@@ -188,6 +188,55 @@ describe('seedSetsFromLastSession', () => {
         const out = seedSetsFromLastSession([{ weight: 100, reps: 10, originalUnit: 'kg' }], { bumped: true, weight: 105 }, null, 'kg', 2.5);
         expect(out[0]).toMatchObject({ weight: 102.5, originalUnit: 'kg', _suggested: true });
     });
+
+    it('a warmup comes back as a warmup (an untyped row was logged as working)', () => {
+        const out = seedSetsFromLastSession(last, null, null, 'lbs', 10);
+        expect(out[0].type).toBe('warmup');
+        expect(out[1].type).toBeUndefined();
+    });
+});
+
+// 11/06 bug log: "Keeps starting with way too many sets — 6 for Smith machine,
+// should be four." Rows copied last session's count, so a +1-set week's extra
+// row (logged) came back next session and the delta landed on top again.
+describe('seedSetsFromLastSession — the plan sets the working-row count', () => {
+    const six = [
+        { weight: 95, reps: 10, type: 'warmup', originalUnit: 'lbs' },
+        ...[185, 185, 185, 185, 185].map((w, i) => ({ weight: w, reps: 8 - (i > 3 ? 1 : 0), originalUnit: 'lbs' })),
+    ];
+
+    it('drops last session\'s extra working sets; warmups ride along, uncounted', () => {
+        const out = seedSetsFromLastSession(six, null, null, 'lbs', 10, { targetSets: 4 });
+        expect(out).toHaveLength(5);
+        expect(out[0].type).toBe('warmup');
+        expect(out.slice(1).every(s => s.weight === 185 && !s.type)).toBe(true);
+    });
+
+    it('a short list repeats its last working set up to the plan', () => {
+        const two = [{ weight: 180, reps: 10, originalUnit: 'lbs' }, { weight: 190, reps: 8, originalUnit: 'lbs' }];
+        const out = seedSetsFromLastSession(two, null, null, 'lbs', 10, { targetSets: 4 });
+        expect(out.map(s => [s.weight, s.reps])).toEqual([[180, 10], [190, 8], [190, 8], [190, 8]]);
+        expect(out[3]).not.toBe(out[1]);
+    });
+
+    it('a +1 week does not compound: 4 planned + 1 → 5, next session 4 planned + 1 → still 5', () => {
+        const weekOne = seedSetsFromLastSession(six.slice(1, 5), null, null, 'lbs', 10, { targetSets: 4 });
+        weekOne.push({ ...weekOne[3] }); // applySetDeltaToExercise(+1)
+        const logged = weekOne.map(s => ({ ...s, completed: true }));
+        const weekTwo = seedSetsFromLastSession(logged, null, null, 'lbs', 10, { targetSets: 4 });
+        expect(weekTwo).toHaveLength(4);
+    });
+
+    it('no plan (freestyle, added mid-workout): last session\'s count stands', () => {
+        expect(seedSetsFromLastSession(six, null, null, 'lbs', 10)).toHaveLength(6);
+        expect(seedSetsFromLastSession(six, null, null, 'lbs', 10, { targetSets: null })).toHaveLength(6);
+    });
+
+    it('the light-session target path is fitted too', () => {
+        const out = seedSetsFromLastSession(six, { weight: 200, reps: 8 }, null, 'lbs', 10, { fromTarget: true, targetSets: 3 });
+        expect(out).toHaveLength(4);
+        expect(out.slice(1).every(s => s.weight === 200)).toBe(true);
+    });
 });
 
 describe('seedSetsFromTemplate', () => {

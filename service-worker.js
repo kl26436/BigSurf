@@ -1,10 +1,9 @@
 // Big Surf Workout Tracker - Service Worker
 // Provides basic offline functionality and faster loading
 
-const CACHE_NAME = 'big-surf-v8.15-offline';
-// Precache list — mirrors styles/index.css @import order. Add new CSS files here when
-// they're added to index.css, otherwise the first-paint on install misses them (cache-first
-// fetch will still pick them up on first navigation, but precaching avoids the blip).
+const CACHE_NAME = 'big-surf-v8.16-offline';
+// Precache list (offline first launch) — its CSS mirrors styles/index.css @import
+// order exactly; service-worker.test.js fails when they drift or a path is gone.
 const STATIC_ASSETS = [
   '/index.html',
   '/styles/index.css',
@@ -18,7 +17,6 @@ const STATIC_ASSETS = [
   '/styles/components/empty-states.css',
   '/styles/components/active-pill.css',
   '/styles/components/range-filter.css',
-  '/styles/components/metric-card.css',
   '/styles/components/charts.css',
   '/styles/components/bodyweight.css',
   '/styles/components/segmented-control.css',
@@ -72,15 +70,18 @@ const STATIC_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => {
-        return cache.addAll(STATIC_ASSETS);
-      })
-      .then(() => {
-        return self.skipWaiting();
+      // One by one, not addAll: addAll rejects on a single 404, and skipWaiting
+      // sat behind it — a precache entry for a deleted file (metric-card.css,
+      // 10/27) would have parked every later worker in "waiting".
+      .then((cache) => Promise.allSettled(STATIC_ASSETS.map((url) => cache.add(url))))
+      .then((results) => {
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        if (failed) console.error(`❌ Service Worker: ${failed} precache file(s) failed`);
       })
       .catch((error) => {
         console.error('❌ Service Worker: Installation failed', error);
       })
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -116,8 +117,10 @@ self.addEventListener('activate', (event) => {
 //     modules fresh and others from the old cache — version skew, the exact
 //     breakage of the old 1-year cache (see CLAUDE.md "Deployment"). Slow
 //     beats broken.
-//   • Other same-origin assets (CSS, images) → cache first, refreshed in the
-//     background (unchanged).
+//   • Our CSS → network first too. It used to be cache first, so the first
+//     launch after a deploy ran new JS against old CSS: a class renamed in
+//     both (DS-4's .vol-chip → .vol-badge) rendered unstyled (10/26 log).
+//   • Images → cache first, refreshed in the background.
 const PASSTHROUGH_HOSTS = [
   'firestore.googleapis.com',
   'firebaseinstallations.googleapis.com',
@@ -197,13 +200,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Our modules: network first (fresh code), cache when offline / slow.
+  // Our modules and styles: network first (fresh code), cache when offline.
+  // Same strategy for both so JS and CSS from different deploys never meet.
   if (url.pathname.endsWith('.js')) {
     event.respondWith(networkFirst(request, request, 'javascript'));
     return;
   }
+  if (url.pathname.endsWith('.css')) {
+    event.respondWith(networkFirst(request, request, 'text/css'));
+    return;
+  }
 
-  // Cache first strategy for static assets (CSS, images, etc.)
+  // Cache first for images and other static files, refreshed in the background.
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const network = fetch(request).then((networkResponse) => {

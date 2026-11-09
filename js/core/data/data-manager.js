@@ -141,6 +141,8 @@ async function writeWorkoutData(state) {
                 ...(ex.defaultReps != null ? { defaultReps: ex.defaultReps } : {}),
                 ...(ex.category ? { category: ex.category } : {}),
                 ...(ex._rpeTarget != null ? { _rpeTarget: ex._rpeTarget } : {}),
+                // Added mid-workout: its set count isn't a plan (set-seeding targetSets).
+                ...(ex._addedLive ? { _addedLive: true } : {}),
             })),
         };
 

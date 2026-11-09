@@ -138,10 +138,20 @@ function measure() {
     };
 }
 
+/**
+ * Is this back/close control one the HUD should measure? Not the HUD's own,
+ * not a non-clickable match, and not one behind an open sheet: the sheet
+ * makes the page `inert`, so a Back it covers is meant to be covered (the
+ * 10/28 More-menu snapshots each reported "1 control defect" for exactly that).
+ */
+export function isMeasurableControl(el) {
+    return el.matches(CLICKABLE) && !el.closest('.shell-hud') && !el.closest('[inert]');
+}
+
 function measureControls() {
     const out = [];
     for (const el of document.querySelectorAll(CONTROL_SELECTOR)) {
-        if (!el.matches(CLICKABLE) || el.closest('.shell-hud')) continue;
+        if (!isMeasurableControl(el)) continue;
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0 || r.bottom < 0 || r.top > window.innerHeight) continue;
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);

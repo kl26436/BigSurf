@@ -586,6 +586,8 @@ async function completeWorkoutNow() {
     if (!isEditingHistorical) {
         pruneUnloggedSets(AppState.savedData);
     }
+    // Where the lift screen was is in-progress state — a finished doc doesn't keep it.
+    delete AppState.savedData.currentExerciseIdx;
 
     // Fire-and-forget save — don't block UI on Firebase write
     saveWorkoutData(AppState).catch(err => {
@@ -1546,8 +1548,13 @@ export function cancelCurrentWorkout() {
 // ===================================================================
 
 export function continueInProgressWorkout() {
-    // Still live in memory (the user backed out to Home): just go back to it.
-    if (AppState.currentWorkout && !window.inProgressWorkout) {
+    // Still live in memory (the user backed out to Home): just go back to it —
+    // the route revives the rest countdown and the elapsed clock. This used to
+    // also require !window.inProgressWorkout, but a live workout always has
+    // that snapshot, so every return ran the cold resume below: the countdown
+    // sat frozen until autofill re-read history for every exercise (11/02).
+    // A workout open for a history edit isn't the live one.
+    if (AppState.currentWorkout && !window.editingHistoricalWorkout) {
         navigateTo('active-workout');
         return;
     }
@@ -1590,8 +1597,11 @@ export function continueInProgressWorkout() {
     const intentReady = AppState.savedData.sessionIntent
         ? Promise.resolve()
         : stampSessionIntent({ freestyle: !!AppState.savedData.isFreestyle });
+    // Render even when the history read fails — renderActiveWorkout is what
+    // restarts the timers.
     intentReady
         .then(() => loadAutofillForAllExercises({ trigger: 'resume' }))
+        .catch(err => console.error('❌ Autofill on resume failed:', err))
         .then(() => renderActiveWorkout());
 
     // Restore location from saved data

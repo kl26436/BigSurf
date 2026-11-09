@@ -28,25 +28,62 @@ const BACK_OFF_FACTOR = 0.9;
  *   (the source session was itself a deload) skips the scaling so a second
  *   deload day can't compound to 0.65².
  * - Otherwise last session's exact numbers — never a number the user didn't earn.
- * Warmups and unweighted sets are copied as they were.
+ * Warmups and unweighted sets are copied as they were, and a set's type
+ * (warmup / dropset / failure) comes with it.
+ *
+ * `targetSets` (the plan's count for this slot) sets how many working rows
+ * there are: last session's extras are dropped and a short list repeats its
+ * last working set. Warmups don't count toward it. Without a plan (freestyle,
+ * an exercise added mid-workout) last session's count stands. Copying the
+ * count blindly ratcheted (11/06): a +1-set week's extra row was logged, so
+ * the next session started from 5 and added one again.
  *
  * A source set that recorded its plate load comes back plate-relative
  * (getLastSessionDefaults), so the seeded number IS plates — `_plateWeight`
  * says so, or completion would subtract the base a second time.
  */
-export function seedSetsFromLastSession(lastSets, prog, intent, unit, inc, { alreadyLight = false, fallbackUnit = 'lbs', fromTarget = false } = {}) {
+export function seedSetsFromLastSession(lastSets, prog, intent, unit, inc, { alreadyLight = false, fallbackUnit = 'lbs', fromTarget = false, targetSets = null } = {}) {
+    const rows = seedRowsFromLastSession(lastSets, prog, intent, unit, inc, { alreadyLight, fallbackUnit, fromTarget });
+    return fitToTarget(rows, lastSets || [], targetSets);
+}
+
+const isWarmup = (s) => (s?.type || 'working') === 'warmup';
+const typeOf = (s) => (s?.type && s.type !== 'working' ? { type: s.type } : {});
+
+function fitToTarget(rows, sources, targetSets) {
+    const target = Number(targetSets);
+    if (!(target > 0)) return rows;
+    const out = [];
+    let working = 0;
+    let lastWorking = null;
+    rows.forEach((row, i) => {
+        if (isWarmup(sources[i])) { out.push(row); return; }
+        if (working >= target) return;
+        out.push(row);
+        lastWorking = row;
+        working++;
+    });
+    while (lastWorking && working < target) {
+        out.push({ ...lastWorking });
+        working++;
+    }
+    return out;
+}
+
+function seedRowsFromLastSession(lastSets, prog, intent, unit, inc, { alreadyLight, fallbackUnit, fromTarget }) {
     const deload = intent?.mode === 'deload';
     // AU-10(a) / AU-11 — the session these rows would copy was skipped as
     // light (or the target came from an earlier session): seed the working
     // sets FROM THE TARGET so rows, card and coach say the same number.
     if (fromTarget && !deload && prog?.weight > 0) {
         return (lastSets || []).map((s) => {
-            const working = (s.type || 'working') !== 'warmup';
+            const working = !isWarmup(s);
             if (!working || !(s.weight > 0)) {
-                return { weight: s.weight > 0 ? s.weight : null, reps: s.reps > 0 ? s.reps : null, completed: false, originalUnit: s.originalUnit || fallbackUnit };
+                return { weight: s.weight > 0 ? s.weight : null, reps: s.reps > 0 ? s.reps : null, completed: false, originalUnit: s.originalUnit || fallbackUnit, ...typeOf(s) };
             }
             return {
                 weight: prog.weight, reps: prog.reps || (s.reps > 0 ? s.reps : null), completed: false, originalUnit: unit,
+                ...typeOf(s),
                 ...(prog.bumped ? { _suggested: true } : {}),
             };
         });
@@ -58,7 +95,7 @@ export function seedSetsFromLastSession(lastSets, prog, intent, unit, inc, { alr
     const step = inc || (unit === 'kg' ? 2.5 : 5);
 
     return (lastSets || []).map(s => {
-        const working = (s.type || 'working') !== 'warmup';
+        const working = !isWarmup(s);
         const weighted = s.weight > 0 && working;
         const bumpThis = bump && weighted;
         const backThis = !bumpThis && backOff && weighted;
@@ -81,6 +118,7 @@ export function seedSetsFromLastSession(lastSets, prog, intent, unit, inc, { alr
             reps,
             completed: false,
             originalUnit: converted ? unit : (s.originalUnit || fallbackUnit),
+            ...typeOf(s),
             ...(bumpThis ? { _suggested: true } : {}),
             ...(lowered ? { _adjusted: deloadThis ? 'deload' : 'back-off' } : {}),
             ...((platesKnown && weight != null) ? { _plateWeight: weight } : {}),

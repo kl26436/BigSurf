@@ -112,8 +112,12 @@ export function renderActiveWorkout() {
     const container = document.getElementById('active-workout');
     if (!container || !AppState.currentWorkout) return;
 
-    // Reset wizard state
-    currentExerciseIdx = 0;
+    // Open where the user was, not on exercise 1 — this runs on every return
+    // from Home / the Workouts tab, after a coach change or a machine edit,
+    // and on resume after a reload (11/08 report). Editing a past workout
+    // starts at the top.
+    setExerciseIdx(window.editingHistoricalWorkout ? 0
+        : resumeExerciseIdx(AppState.savedData, AppState.currentWorkout.exercises));
     exerciseMenuOpen = false;
     workoutMenuOpen = false;
 
@@ -537,7 +541,7 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
         const expected = seedSetsFromLastSession(
             exercise._lastSessionSets, exercise._progression, intent, dbg.seedUnit,
             exercise._progressionInc || (dbg.seedUnit === 'kg' ? 2.5 : 5),
-            { alreadyLight: dbg.recovery, fallbackUnit: AppState.globalUnit || 'lbs', fromTarget: seedFromTarget(exercise, { date: exercise._lastSessionDate }) });
+            { alreadyLight: dbg.recovery, fallbackUnit: AppState.globalUnit || 'lbs', fromTarget: seedFromTarget(exercise, { date: exercise._lastSessionDate }), targetSets: plannedSetCount(exercise) });
         const diffs = [];
         (savedEx.sets || []).forEach((row, i) => {
             const want = expected[i];
@@ -919,6 +923,18 @@ function deloadLineFor(lastSets, displayUnit, exercise, intent) {
  * session when that session was skipped as light, or the target came from an
  * earlier session. Keeps rows, card and coach on one number.
  */
+/**
+ * How many working rows the plan asks for, or null when nothing planned this
+ * slot — a freestyle session, or an exercise added / swapped in mid-workout
+ * (its `sets` is the library default, not a target). Read after a week's
+ * set delta has moved `exercise.sets`, so a reseed keeps the delta.
+ */
+function plannedSetCount(exercise) {
+    if (AppState.savedData?.isFreestyle || exercise?._addedLive) return null;
+    const n = Number(exercise?.sets);
+    return n > 0 ? n : null;
+}
+
 function seedFromTarget(exercise, lastSession) {
     const p = exercise?._progression;
     if (!p) return false;
@@ -1409,7 +1425,9 @@ function renderFooter() {
 export function awJumpTo(idx) {
     exerciseMenuOpen = false;
     workoutMenuOpen = false;
-    currentExerciseIdx = idx;
+    setExerciseIdx(idx);
+    // Saved so a reload comes back here too, not just a trip to Home.
+    debouncedSaveWorkoutData(AppState);
     renderAll();
 }
 
@@ -1599,7 +1617,7 @@ export function awToggleSet(exerciseIdx, setIdx) {
             // notification names the next exercise the user will do — not the
             // one they just finished.
             if (nextIdx !== null && nextIdx !== exerciseIdx) {
-                currentExerciseIdx = nextIdx;
+                setExerciseIdx(nextIdx);
             }
 
             if (isLastInRound) {
@@ -1845,9 +1863,9 @@ export function removeExerciseAt(idx) {
     // exercise that slid into it.
     for (let i = idx; i <= exercises.length; i++) _autofillGen.set(i, (_autofillGen.get(i) || 0) + 1);
 
-    if (currentExerciseIdx >= exercises.length) {
-        currentExerciseIdx = Math.max(0, exercises.length - 1);
-    }
+    // Stay on the same exercise when one before it goes.
+    if (idx < currentExerciseIdx) setExerciseIdx(currentExerciseIdx - 1);
+    else if (currentExerciseIdx >= exercises.length) setExerciseIdx(Math.max(0, exercises.length - 1));
     exerciseMenuOpen = false;
     debouncedSaveWorkoutData(AppState);
     return true;
@@ -1973,6 +1991,8 @@ function commitReplaceExercise(idx, exercise) {
         equipment: exercise.equipment || null,
         equipmentLocation: exercise.equipmentLocation || null,
         category: exercise.category || null,
+        // `sets` came from the library, not the plan — last session's count seeds.
+        _addedLive: true,
     };
 
     // New exercise = fresh start for logged data at this slot
@@ -3663,6 +3683,8 @@ export function awInsertExercise(exerciseName) {
     const newExercise = template
         ? JSON.parse(JSON.stringify(template))
         : { name: exerciseName, sets: 3, defaultReps: 10, category: 'Push' };
+    // Its `sets` is the library default, not a plan — last session's count seeds.
+    newExercise._addedLive = true;
 
     // Add to workout
     AppState.currentWorkout.exercises.push(newExercise);
@@ -4058,8 +4080,8 @@ export function awMoveExercise(fromIdx, direction) {
     }
 
     // Update current index if needed
-    if (currentExerciseIdx === fromIdx) currentExerciseIdx = toIdx;
-    else if (currentExerciseIdx === toIdx) currentExerciseIdx = fromIdx;
+    if (currentExerciseIdx === fromIdx) setExerciseIdx(toIdx);
+    else if (currentExerciseIdx === toIdx) setExerciseIdx(fromIdx);
 
     debouncedSaveWorkoutData(AppState);
     window.inProgressWorkout = { ...AppState.savedData, originalWorkout: AppState.currentWorkout };
@@ -4212,6 +4234,7 @@ async function maybeLogEquipmentLeak({
     lastSession,
     templateEquipment,
     userPickedEquipment,
+    sameMachine = false,
 }) {
     if (!lastSession || !lastSession.equipment) return;
     const surfaced = lastSession.equipment;
@@ -4219,6 +4242,12 @@ async function maybeLogEquipmentLeak({
     // Skip the happy path: strict tier matched (query equipment === returned
     // equipment) means the resolution chain worked as intended, no leak.
     if (queryEquipment && surfaced === queryEquipment) return;
+
+    // A machine is picked and the history came off a different one: its
+    // numbers don't seed (sameMachine gate), nothing is adopted onto the
+    // exercise, and the card says "from <machine>". The 11/06 + 11/08 warnings
+    // were exactly this — summer sessions on machines since renamed/merged.
+    if (queryEquipment && !sameMachine) return;
 
     // Skip supersets — the equipment surfaced is legitimately shared with a
     // grouped partner exercise (Calf Raise + Leg Press was the 7/2 false
@@ -4462,6 +4491,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             lastSession,
             templateEquipment: exercise.equipment || null,
             userPickedEquipment: savedEx?.equipment || null,
+            sameMachine,
         });
         if (lastSession && lastSession.sets) {
             exercise._lastSessionSets = lastSession.sets;
@@ -4568,7 +4598,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             ? seedSetsFromLastSession(
                 lastSession.sets, exercise._progression, intent, progUnit,
                 exercise._progressionInc || (progUnit === 'kg' ? 2.5 : 5),
-                { alreadyLight: !!lastSession.recovery, fallbackUnit: AppState.globalUnit || 'lbs', fromTarget: seedFromTarget(exercise, lastSession) })
+                { alreadyLight: !!lastSession.recovery, fallbackUnit: AppState.globalUnit || 'lbs', fromTarget: seedFromTarget(exercise, lastSession), targetSets: plannedSetCount(exercise) })
             // No history on this machine — template defaults. The template's
             // weight only when there's no history anywhere (a NEW machine
             // starts fresh) and the gear has no base weight (a template
@@ -4735,7 +4765,37 @@ export async function awToggleSessionDeload() {
 }
 
 export function getCurrentExerciseIdx() { return currentExerciseIdx; }
-export function setCurrentExerciseIdx(idx) { currentExerciseIdx = idx; }
+export function setCurrentExerciseIdx(idx) { setExerciseIdx(idx); }
+
+/**
+ * Move the lift screen to `idx` and remember it on savedData (saved with the
+ * workout). Every change of exercise goes through here, so the stored
+ * position is only ever written by this workout — never a leftover from the
+ * last one.
+ */
+function setExerciseIdx(idx) {
+    currentExerciseIdx = idx;
+    if (AppState.savedData) AppState.savedData.currentExerciseIdx = idx;
+}
+
+/**
+ * Which exercise the lift screen opens on: the remembered position when it
+ * still points at an exercise; otherwise (a doc saved before it was stored)
+ * the last exercise with a logged set, or the one after it when that one is
+ * done; a fresh workout opens on the first. Pure.
+ */
+export function resumeExerciseIdx(savedData, exercises) {
+    const n = exercises?.length || 0;
+    if (!n) return 0;
+    const stored = savedData?.currentExerciseIdx;
+    if (Number.isInteger(stored) && stored >= 0 && stored < n) return stored;
+    const logged = (i) => (savedData?.exercises?.[`exercise_${i}`]?.sets || []).filter(s => s?.completed).length;
+    let last = -1;
+    for (let i = 0; i < n; i++) if (logged(i) > 0) last = i;
+    if (last < 0) return 0;
+    const finished = logged(last) >= (Number(exercises[last]?.sets) || 3);
+    return finished && last + 1 < n ? last + 1 : last;
+}
 
 // Same-file window wiring for handlers rendered only by this module's own
 // template strings — immune to main.js version skew (prod caches JS 1 year).
