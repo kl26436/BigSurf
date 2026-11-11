@@ -723,7 +723,7 @@ function renderOnboardingStep() {
         {
             body: `
                 <div class="onb-welcome-body">
-                    <img class="onb-welcome-logo" src="BigSurfNoBG.png" alt="Big Surf" onerror="this.classList.add('hidden')">
+                    <img class="onb-welcome-logo" src="assets/brand/lockup-stacked-600.png" alt="Big Surf Fit" onerror="this.classList.add('hidden')">
                     <div class="onb-title">Welcome to<br>Big Surf</div>
                     <div class="onb-desc">Track your lifts, hit PRs, see trends. Let's set up your profile in under a minute.</div>
                 </div>

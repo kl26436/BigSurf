@@ -1,7 +1,7 @@
 // Big Surf Workout Tracker - Service Worker
 // Provides basic offline functionality and faster loading
 
-const CACHE_NAME = 'big-surf-v8.16-offline';
+const CACHE_NAME = 'big-surf-v8.17-offline';
 // Precache list (offline first launch) — its CSS mirrors styles/index.css @import
 // order exactly; service-worker.test.js fails when they drift or a path is gone.
 const STATIC_ASSETS = [
@@ -57,7 +57,10 @@ const STATIC_ASSETS = [
   '/styles/pages/report-card.css',
   '/styles/animations.css',
   '/styles/utilities.css',
-  '/BigSurf.png',
+  '/assets/brand/mark-256.png',
+  '/assets/brand/lockup-stacked-600.png',
+  '/assets/brand/web-192.png',
+  '/assets/brand/badge-96.png',
   '/js/main.js',
   '/js/core/app-initialization.js',
   '/js/core/utils/app-state.js',
@@ -240,8 +243,8 @@ self.addEventListener('message', (event) => {
     setTimeout(() => {
       self.registration.showNotification(title, {
         body: body,
-        icon: '/BigSurf.png',
-        badge: '/BigSurf.png',
+        icon: '/assets/brand/web-192.png',
+        badge: '/assets/brand/badge-96.png',
         vibrate: [200, 100, 200],
         tag: tag || 'rest-timer',
         requireInteraction: false,
@@ -254,7 +257,7 @@ self.addEventListener('message', (event) => {
 // Push notification event - handle background push notifications
 self.addEventListener('push', (event) => {
 
-  let data = { title: 'Big Surf', body: 'Notification', icon: '/BigSurf.png' };
+  let data = { title: 'Big Surf', body: 'Notification', icon: '/assets/brand/web-192.png' };
 
   if (event.data) {
     try {
@@ -266,8 +269,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/BigSurf.png',
-    badge: '/BigSurf.png',
+    icon: data.icon || '/assets/brand/web-192.png',
+    badge: '/assets/brand/badge-96.png',
     vibrate: [200, 100, 200],
     tag: data.tag || 'bigsurf-notification',
     requireInteraction: data.requireInteraction || false,

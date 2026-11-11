@@ -262,7 +262,6 @@ dialog[open] > .modal-content {
     transition: border-color var(--anim-normal);
 }
 .header--home.header--scrolled { border-bottom-color: var(--border-subtle); }
-.header--home .logo-img { height: var(--tap-sm); }
 .header--home .header__avatar {
     position: relative;
     display: flex;
@@ -289,13 +288,35 @@ dialog[open] > .modal-content {
 #auth-section.hidden {
     display: none !important;
 }
+/* Brand kit v1.1 — mark at 32px (decision 8) + the wordmark set live so it stays
+   crisp; the product word takes the accent. The family becomes Barlow Condensed
+   in the type tier; until then the display weight in the system face. */
+.logo-lockup {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+}
 .logo-img {
-    height: 48px;
+    height: 32px;
+    width: 32px;
+}
+.logo-word {
+    font-size: var(--font-xl);
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-eyebrow);
+    text-transform: uppercase;
+    line-height: 1;
+    color: var(--text-strong);
+    white-space: nowrap;
+}
+.logo-word b {
+    font-weight: inherit;
+    color: var(--brand-accent);
 }
 .logo-fallback {
-    width: 48px;
-    height: 48px;
-    background: var(--primary);
+    width: 32px;
+    height: 32px;
+    background: var(--brand-accent);
     color: var(--bg-app);
     border-radius: var(--radius-sm);
     font-weight: 700;

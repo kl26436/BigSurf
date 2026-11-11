@@ -195,8 +195,8 @@ exports.sendDueNotifications = functions.runWith({ secrets: [vapidPrivateKey] })
             const payload = JSON.stringify({
                 title: 'Rest Complete!',
                 body: `Time for ${notification.exerciseName}`,
-                icon: '/BigSurf.png',
-                badge: '/BigSurf.png',
+                icon: '/assets/brand/web-192.png',
+                badge: '/assets/brand/badge-96.png',
                 tag: 'rest-timer',
                 data: {
                     type: 'rest-timer',
@@ -261,8 +261,8 @@ exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKe
     const payload = JSON.stringify({
         title: title || 'Big Surf',
         body: body || 'Notification',
-        icon: '/BigSurf.png',
-        badge: '/BigSurf.png',
+        icon: '/assets/brand/web-192.png',
+        badge: '/assets/brand/badge-96.png',
         tag: 'bigsurf'
     });
 
@@ -1638,8 +1638,8 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
                 await webpush.sendNotification(sub, JSON.stringify({
                     title: 'Big Surf',
                     body: 'Your weekly training review is ready',
-                    icon: '/BigSurf.png',
-                    badge: '/BigSurf.png',
+                    icon: '/assets/brand/web-192.png',
+                    badge: '/assets/brand/badge-96.png',
                     tag: 'weekly-review',
                     // Tap deep-links to the review (service worker routes on
                     // data.url) instead of dumping the user on the dashboard.
@@ -1773,8 +1773,8 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
                 await webpush.sendNotification(sub, JSON.stringify({
                     title: 'Big Surf',
                     body: "Your week's report card is ready",
-                    icon: '/BigSurf.png',
-                    badge: '/BigSurf.png',
+                    icon: '/assets/brand/web-192.png',
+                    badge: '/assets/brand/badge-96.png',
                     tag: 'report-card',
                     data: { url: `/?open=report-card&week=${built.week.weekKey}` },
                 }));

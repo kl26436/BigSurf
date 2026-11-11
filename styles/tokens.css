@@ -28,8 +28,12 @@
     --highlight-warm: #f7a865;
     --highlight-warm-dark: #b96c2c;
 
+    /* Brand kit v1.1 Surf Teal. Tier 1 uses it only for the header wordmark and the logo
+       fallback tile; Tier 2 makes it --primary (styles/tokens.generated.css). */
+    --brand-accent: #1FA9B5;
+
     /* Backgrounds - darker, softer, less contrasty (Apple Health style) */
-    --bg-app: #05070b;
+    --bg-app: #050F1C; /* Brand kit v1.1 Deep Navy — the mark's inner fill, so the crest sits flush */
     --bg-surface: #0d1218;
     --bg-card: #111820;
     --bg-card-hi: #172030;

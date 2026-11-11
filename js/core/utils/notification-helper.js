@@ -42,8 +42,8 @@ export async function showNotification(title, body, options = {}) {
     // Build notification options (silent notifications can't vibrate)
     const notificationOptions = {
         body: body,
-        icon: options.icon || '/BigSurf.png',
-        badge: '/BigSurf.png',
+        icon: options.icon || '/assets/brand/web-192.png',
+        badge: '/assets/brand/badge-96.png',
         tag: options.tag || 'bigsurf',
         requireInteraction: options.requireInteraction || false,
         silent: isSilent,

@@ -3,10 +3,10 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-        <meta name="theme-color" content="#05070b" />
+        <meta name="theme-color" content="#050F1C" />
 
         <!-- Title and Description -->
-        <title>Big Surf - Workout Tracker</title>
+        <title>Big Surf Fit — Workout tracker</title>
         <meta
             name="description"
             content="Track your gym workouts with Big Surf - a modern, mobile-first workout tracker with real-time tracking, exercise library, and workout history."
@@ -15,16 +15,15 @@
             name="keywords"
             content="workout tracker, gym tracker, fitness app, exercise tracker, weight training, workout log"
         />
-        <meta name="author" content="Big Surf Fitness" />
+        <meta name="author" content="Big Surf" />
 
         <!-- Favicon -->
-        <link rel="icon" type="image/png" href="BigSurf.png" />
-        <link rel="apple-touch-icon" sizes="180x180" href="BigSurf.png" />
-        <link rel="apple-touch-icon" sizes="152x152" href="BigSurf.png" />
-        <link rel="apple-touch-icon" sizes="120x120" href="BigSurf.png" />
+        <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png" />
+        <link rel="icon" type="image/png" sizes="16x16" href="assets/brand/favicon-16.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="assets/brand/apple-touch-icon-180.png" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Big Surf" />
+        <meta name="apple-mobile-web-app-title" content="Big Surf Fit" />
 
         <!-- PWA Manifest -->
         <link rel="manifest" href="manifest.json" />
@@ -32,22 +31,24 @@
         <!-- Open Graph / Facebook -->
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://bigsurf.fit/" />
-        <meta property="og:title" content="Big Surf - Workout Tracker" />
+        <meta property="og:title" content="Big Surf Fit — Workout tracker" />
         <meta
             property="og:description"
             content="Track your gym workouts with real-time set tracking, exercise library, and comprehensive workout history."
         />
-        <meta property="og:image" content="https://bigsurf.fit/BigSurf.png" />
+        <meta property="og:image" content="https://bigsurf.fit/assets/brand/og-cover.png" />
+        <meta property="og:image:width" content="1500" />
+        <meta property="og:image:height" content="500" />
 
         <!-- Twitter -->
         <meta property="twitter:card" content="summary_large_image" />
         <meta property="twitter:url" content="https://bigsurf.fit/" />
-        <meta property="twitter:title" content="Big Surf - Workout Tracker" />
+        <meta property="twitter:title" content="Big Surf Fit — Workout tracker" />
         <meta
             property="twitter:description"
             content="Track your gym workouts with real-time set tracking, exercise library, and comprehensive workout history."
         />
-        <meta property="twitter:image" content="https://bigsurf.fit/BigSurf.png" />
+        <meta property="twitter:image" content="https://bigsurf.fit/assets/brand/og-cover.png" />
 
         <!-- Canonical URL -->
         <link rel="canonical" href="https://bigsurf.fit/" />
@@ -183,7 +184,7 @@
         <!-- Loading Screen -->
         <div id="loading-screen" class="loading-screen">
             <div class="loading-content">
-                <img src="BigSurfNoBG.png" alt="Big Surf Logo" class="loading-logo loading-logo-large" />
+                <img src="assets/brand/lockup-stacked-600.png" alt="Big Surf Fit" class="loading-logo loading-logo-large" />
                 <div class="loading-spinner"></div>
                 <p id="loading-message" class="loading-message">Initializing…</p>
 
@@ -200,16 +201,20 @@
         <div class="app-container">
             <!-- Header with centered logo (shown on dashboard/history pages) -->
             <header class="header" id="main-header">
-                <img
-                    src="BigSurfNoBG.png"
-                    alt="Big Surf Logo"
-                    class="logo-img"
-                    onerror="
-                        this.style.display = 'none';
-                        document.querySelector('.logo-fallback').style.display = 'flex';
-                    "
-                />
-                <div class="logo-fallback" style="display: none">BS</div>
+                <!-- Brand kit v1.1: the mark + the wordmark set live (never a raster lockup in a header). -->
+                <div class="logo-lockup">
+                    <img
+                        src="assets/brand/mark-256.png"
+                        alt=""
+                        class="logo-img"
+                        onerror="
+                            this.style.display = 'none';
+                            document.querySelector('.logo-fallback').style.display = 'flex';
+                        "
+                    />
+                    <div class="logo-fallback" style="display: none">BS</div>
+                    <span class="logo-word">Big Surf <b>Fit</b></span>
+                </div>
                 <button class="header__avatar" id="header-avatar" onclick="navigateTo('settings')" aria-label="Open settings"></button>
             </header>
 
