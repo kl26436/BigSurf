@@ -25,6 +25,7 @@ import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
 import { once } from '../ui/busy.js';
 import { openSheet, closeSheet, closeAllSheets } from '../ui/sheet.js';
 import { getSessionIntent, weekOverrideOf } from '../features/session-intent.js';
+import { stripSessionFields, templateSetCount, lastWorkingSet } from '../utils/template-helpers.js';
 
 // ===================================================================
 // TEMPLATE CHANGE DETECTION
@@ -112,7 +113,22 @@ async function stampSessionIntent({ freestyle = false } = {}) {
     }
 }
 
+/**
+ * Start a saved workout. Resolves true only when a NEW session started —
+ * false when it was refused, kept the running workout, or a start was already
+ * in flight. Callers that change the session after starting (a plan week's
+ * set change, the coach's one-session tweaks) must check it: on "Keep current
+ * workout" they used to land on the running session, a set per tap (11/11).
+ *
+ * Single-flight: the prefix (today's doc, GPS) takes seconds at the gym, and
+ * a second Start tap in that window ran a second start over the same session,
+ * so every exercise autofilled twice and the week's set change landed twice.
+ */
 export async function startWorkout(workoutType) {
+    return (await once('start-workout', () => startWorkoutNow(workoutType))) === true;
+}
+
+async function startWorkoutNow(workoutType) {
     if (!AppState.currentUser) {
         showNotification('Sign in to start a workout', 'warning');
         return;
@@ -232,8 +248,12 @@ export async function startWorkout(workoutType) {
     // cached and the new workout gets blank placeholders.
     clearLastSessionCache();
 
-    // Set up workout state - DEEP CLONE to avoid modifying the template
+    // Set up workout state - DEEP CLONE to avoid modifying the template.
+    // A saved row can carry session-only `_` fields written by an older
+    // "Update workout" (`_addedLive` turned the row's planned set count off for
+    // good); a fresh session starts without them.
     AppState.currentWorkout = JSON.parse(JSON.stringify(workout));
+    AppState.currentWorkout.exercises = (AppState.currentWorkout.exercises || []).map(stripSessionFields);
     applySessionSubstitutions(substitutions);
     AppState.workoutStartTime = new Date();
     // Normalize display name: callers may pass a Firestore id (e.g. "chest___push")
@@ -308,6 +328,7 @@ export async function startWorkout(workoutType) {
     // 5.6.2 — usage stats on the template doc (fire-and-forget merge write):
     // most-used floats to the top of the library, cleanup finds the never-used.
     bumpTemplateUsage(AppState.savedData?.workoutType);
+    return true;
 }
 
 /** 5.6.0 — auto-archive a kind:'oneOff' template after its first completion. */
@@ -354,6 +375,11 @@ async function bumpTemplateUsage(workoutType) {
  *   becomes "Freestyle — Legs"; null → plain "Freestyle".
  */
 export async function startFreestyleWorkout(focus = null, seedExercises = null) {
+    // Same single-flight key as startWorkout — one start at a time, whichever kind.
+    return once('start-workout', () => startFreestyleWorkoutNow(focus, seedExercises));
+}
+
+async function startFreestyleWorkoutNow(focus, seedExercises) {
     if (!AppState.currentUser) {
         showNotification('Sign in to start a workout', 'warning');
         return;
@@ -980,11 +1006,11 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
                     const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
                     const savedEx = workoutData.exercises[key];
                     return {
-                        ...orig,
+                        ...stripSessionFields(orig),
                         machine: workoutData.exerciseNames?.[key] || orig.machine || orig.name,
                         name: workoutData.exerciseNames?.[key] || orig.name || orig.machine,
                         equipment: savedEx.equipment || orig.equipment,
-                        sets: orig.sets || 3,
+                        sets: templateSetCount(orig, savedEx),
                         reps: orig.reps || 10,
                         weight: orig.weight || 0,
                     };
@@ -1038,11 +1064,11 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
                     const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
                     const savedEx = workoutData.exercises[key];
                     return {
-                        ...orig,
+                        ...stripSessionFields(orig),
                         machine: workoutData.exerciseNames?.[key] || orig.machine || orig.name,
                         name: workoutData.exerciseNames?.[key] || orig.name || orig.machine,
                         equipment: savedEx.equipment || orig.equipment,
-                        sets: orig.sets || 3,
+                        sets: templateSetCount(orig, savedEx),
                         reps: orig.reps || 10,
                         weight: orig.weight || 0,
                     };
@@ -1095,11 +1121,11 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
                     const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
                     const savedEx = workoutData.exercises[key];
                     return {
-                        ...orig,
+                        ...stripSessionFields(orig),
                         machine: workoutData.exerciseNames?.[key] || orig.machine || orig.name,
                         name: workoutData.exerciseNames?.[key] || orig.name || orig.machine,
                         equipment: savedEx.equipment || orig.equipment || '',
-                        sets: orig.sets || 3,
+                        sets: templateSetCount(orig, savedEx),
                         reps: orig.reps || 10,
                         weight: orig.weight || 0,
                     };
@@ -1181,17 +1207,16 @@ async function updateExistingTemplate(workoutData) {
             const name = ex.machine || ex.name || workoutData.exerciseNames?.[key] || 'Unknown';
             const stored = storedOf(ex.variantOf || name);
 
-            let sets = ex.sets || 3;
+            // The set count is the plan's, not the row count: prefilled rows
+            // you never did and warmups used to count, so each "Update workout"
+            // grew the plan (11/11). Reps and weight come from the last
+            // working set you actually logged.
+            const sets = templateSetCount(ex, actual);
             let reps = ex.reps || 10;
             let weight = ex.weight || 0;
-
-            // Use actual performance data if available
-            if (actual?.sets?.length > 0) {
-                sets = actual.sets.filter(s => s && (s.reps || s.weight)).length || sets;
-                const lastSet = actual.sets[actual.sets.length - 1];
-                if (lastSet?.reps) reps = lastSet.reps;
-                if (lastSet?.weight) weight = lastSet.weight;
-            }
+            const lastSet = lastWorkingSet(actual?.sets);
+            if (lastSet?.reps) reps = lastSet.reps;
+            if (lastSet?.weight) weight = lastSet.weight;
 
             if (ex.variantOf && stored) return { ...stored, sets, reps };
             const row = {

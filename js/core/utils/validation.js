@@ -2,6 +2,7 @@
 // Sanitize and validate user input before Firestore writes
 
 import { PATTERNS } from '../features/movement-patterns.js';
+import { stripSessionFields } from './template-helpers.js';
 
 /**
  * Sanitize a string: trim, enforce max length, strip HTML tags
@@ -86,8 +87,11 @@ export function validateTemplateData(data) {
     if (clean.name) clean.name = sanitizeString(clean.name, 200);
     if (clean.category) clean.category = sanitizeString(clean.category, 100);
     if (clean.exercises && Array.isArray(clean.exercises)) {
+        // Every `_` field is session / display state (template-helpers.js
+        // #stripSessionFields) — a stored `_addedLive` turned the row's planned
+        // set count off for good. Stripped here so no save path can store one.
         clean.exercises = clean.exercises.map((ex) => ({
-            ...ex,
+            ...stripSessionFields(ex),
             name: sanitizeString(ex.name || '', 200),
             equipment: sanitizeString(ex.equipment || '', 200),
             notes: sanitizeString(ex.notes || '', 1000),

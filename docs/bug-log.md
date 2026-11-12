@@ -32,6 +32,24 @@ week's `coachTraces`; move anything surprising in here.
 
 ## Entries
 
+### 2026-11-11 · prefill · Still more and more sets, after the 11/08 fix
+- Build: prod, 001b1d7 (live since 11/09 05:04Z — prod `set-seeding.js` matched the commit)   Path: hero start, Leg Day — Strength (knee-smart)
+- Expected / Saw: the plan's count / "continues to add more and more sets to my workouts". 47 s after start, 22 rows with numbers across 4 exercises.
+- Trace: errorLogs `user-bug-report` 04:52:41Z. The start traces show every exercise autofilled **twice** at `start`, ms apart (also in the 11/06 report) — two starts overlapped.
+- Root cause: 11/08 made the plan's `sets` drive the prefill, and four paths grew that number or applied the week's set change more than once.
+  1. **Double start.** `startWorkout` had no single-flight guard, and its prefix (today's doc, GPS) takes seconds. A second Start tap ran a second start over the same session. Each run applied the week's set change, so a +1 week landed twice: 4 → 6.
+  2. **"Keep current workout" still applied the week.** `startWithAdjustment` (plan hero) and the coach's `applySessionAdjustments` ran after `startWorkout` whether or not it started anything. Tapping Start with a workout running added the week's set to the running workout, one per tap.
+  3. **Write-back counted rows.** ⋮ → Save as workout → Update workout (`updateExistingTemplate`) set `sets` to every row with numbers, including prefills you never did and warmups. Save as new (`normalizeWorkoutToTemplate`) counted every row. The completion screen's Update / Save as new / freestyle save wrote `orig.sets`, which already included the week's change. Each write grew the workout.
+  4. **Session fields saved into the workout.** The completion paths spread `...orig`, so `_addedLive` (and `_rpeTarget`) landed on the saved row. On a row with `_addedLive`, `plannedSetCount` returns null on every later start, and the old history-count growth comes back for that lift.
+- Fix:
+  - `startWorkout` / `startFreestyleWorkout` are single-flight (`once('start-workout')`), and `startWorkout` resolves true only when a new session started. The plan hero and the coach apply nothing unless it did.
+  - `applySetDeltaToExercise` stamps `_weekSetDelta` (persisted in `originalWorkout`). Every write-back uses `templateSetCount`: the session's planned count, which keeps add/remove-set taps, minus the week's change. Only an exercise added mid-workout counts the working sets you logged.
+  - Reps and weight come from the last working set you logged (`lastWorkingSet`), never a warmup or an untouched prefill.
+  - `validateTemplateData` strips every `_` field from saved rows, and `startWorkout` strips them from the clone, so a workout already carrying `_addedLive` heals on its next start.
+- Test: `start-workout-once.test.js` covers keep-current → false with no set added to the running workout, a second tap ignored, and signed-out. Also `template-management.test.js` (templateSetCount, stripSessionFields, lastWorkingSet, live-session save), `validation.test.js` and `program-session.test.js` (`_weekSetDelta`).
+- **Data — needs a look:** workouts already written with a grown count keep it, because the code can't tell 6 meant 4. Check Leg Day — Strength (knee-smart) and Push — Strength (heavy top set) in the editor and set the count back. The Firestore read to list them was blocked from Claude Code.
+- Status: fixed (11/11, uncommitted)
+
 ### 2026-10-25 · equipment · No visible way to add a machine mid-workout
 - Build: 8844b94…f9b3a60   Path: mid-session equip
 - Expected / Saw: a one-tap "add new machine" (shipped 9ec3198) / nothing until you type a name — the AP-11 rewrite removed the always-visible "New machine" footer entry and showed the Add row only for a 2+ character query.
@@ -100,7 +118,7 @@ week's `coachTraces`; move anything surprising in here.
   - `plannedSetCount(exercise)` in active-workout-ui.js passes the plan's `sets` for template, plan and coach slots. It passes `null` (last session's count stands) for freestyle sessions and for exercises added or swapped in mid-workout. Those carry `_addedLive`, which `saveWorkoutData` writes into `originalWorkout` so it survives a reload.
   - The week's set delta still runs after seeding, so a +1 week shows 5 rows and the next session starts again from 4.
 - Test: set-seeding.test.js — extras dropped, short list padded, "+1 week doesn't compound", no plan = history count, light-session target path, warmup keeps its type.
-- Status: fixed (11/08, uncommitted). Your Smith-machine docs weren't read (the Firestore read was blocked), so which of the three causes hit you is unconfirmed. The fix covers all three.
+- Status: fixed in 001b1d7 — but not all of it: it came back 11/11 on that build. Four more causes (a double start, a week applied to a kept workout, write-backs that counted rows, saved session fields) are in the 2026-11-11 entry.
 
 ### 2026-11-06 / 11-08 · equipment · Autofill equipment leak warnings (2)
 - Build: prod   Path: start

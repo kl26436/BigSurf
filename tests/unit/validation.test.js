@@ -1,6 +1,6 @@
 // Tests for validation utilities
 import { describe, it, expect } from 'vitest';
-import { sanitizeString, validateExerciseData, validateEquipmentData } from '../../js/core/utils/validation.js';
+import { sanitizeString, validateExerciseData, validateEquipmentData, validateTemplateData } from '../../js/core/utils/validation.js';
 
 describe('sanitizeString', () => {
     it('trims whitespace', () => {
@@ -80,5 +80,18 @@ describe('validateEquipmentData', () => {
 
     it('returns null for null input', () => {
         expect(validateEquipmentData(null)).toBeNull();
+    });
+});
+
+describe('validateTemplateData — no session field reaches a saved workout', () => {
+    it('strips `_` fields from every row and keeps the plan fields', () => {
+        const clean = validateTemplateData({
+            name: 'Leg Day',
+            exercises: [
+                { name: 'Leg Press', sets: 4, role: 'main', _addedLive: true, _weekSetDelta: 1, _rpeTarget: 8 },
+            ],
+        });
+        expect(clean.exercises[0]).toMatchObject({ name: 'Leg Press', sets: 4, role: 'main' });
+        expect(Object.keys(clean.exercises[0]).filter(k => k.startsWith('_'))).toEqual([]);
     });
 });

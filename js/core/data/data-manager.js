@@ -143,6 +143,9 @@ async function writeWorkoutData(state) {
                 ...(ex._rpeTarget != null ? { _rpeTarget: ex._rpeTarget } : {}),
                 // Added mid-workout: its set count isn't a plan (set-seeding targetSets).
                 ...(ex._addedLive ? { _addedLive: true } : {}),
+                // This week's set change, so a write-back after a resume can
+                // still take it off (templateSetCount).
+                ...(ex._weekSetDelta ? { _weekSetDelta: ex._weekSetDelta } : {}),
             })),
         };
 

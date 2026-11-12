@@ -5,6 +5,9 @@ import {
     normalizeExercisesToArray,
     normalizeWorkoutToTemplate,
     validateTemplate,
+    templateSetCount,
+    stripSessionFields,
+    lastWorkingSet,
 } from '../../js/core/utils/template-helpers.js';
 
 describe('reorderTemplateExercise', () => {
@@ -164,9 +167,11 @@ describe('normalizeWorkoutToTemplate', () => {
         expect(result.category).toBe('push');
         expect(result.exercises).toHaveLength(2);
 
-        // First exercise should use actual workout data
+        // Sets come from the plan the session carried (templateSetCount), not
+        // the rows logged — counting rows grew the workout a set at a time
+        // (11/11). Reps / weight come from the last working set.
         expect(result.exercises[0].name).toBe('Bench Press');
-        expect(result.exercises[0].sets).toBe(2); // 2 sets were logged
+        expect(result.exercises[0].sets).toBe(3);
         expect(result.exercises[0].reps).toBe(8); // last set reps
         expect(result.exercises[0].weight).toBe(155); // last set weight
         expect(result.exercises[0].equipment).toBe('Hammer Strength Flat');
@@ -174,8 +179,84 @@ describe('normalizeWorkoutToTemplate', () => {
 
         // Second exercise
         expect(result.exercises[1].name).toBe('Incline Press');
-        expect(result.exercises[1].sets).toBe(1);
+        expect(result.exercises[1].sets).toBe(3);
         expect(result.exercises[1].reps).toBe(12);
+    });
+
+    it('a live session saved as a workout keeps the plan: no prefills, no warmups, no week change, no session fields', () => {
+        const result = normalizeWorkoutToTemplate({
+            workoutType: 'Push',
+            exercises: {
+                exercise_0: { sets: [
+                    { reps: 10, weight: 95, type: 'warmup', completed: true },
+                    { reps: 8, weight: 185, completed: true },
+                    { reps: 8, weight: 185, completed: true },
+                    { reps: 8, weight: 185, completed: false },
+                    { reps: 8, weight: 185, completed: false },
+                    { reps: 8, weight: 185, completed: false },
+                ] },
+            },
+            originalWorkout: { exercises: [
+                { name: 'Smith Machine Bench', sets: 5, _weekSetDelta: 1, _addedLive: false, _rpeTarget: 8, reps: 8, weight: 185 },
+            ] },
+        });
+        expect(result.exercises[0].sets).toBe(4);
+        expect(result.exercises[0].weight).toBe(185);
+        expect(Object.keys(result.exercises[0]).some(k => k.startsWith('_'))).toBe(false);
+    });
+
+    it('fallback without a plan counts working sets logged, not warmups', () => {
+        const result = normalizeWorkoutToTemplate({
+            exerciseNames: { exercise_0: 'Squat' },
+            exercises: { exercise_0: { sets: [
+                { reps: 5, weight: 135, type: 'warmup' },
+                { reps: 5, weight: 225 },
+                { reps: 5, weight: 225 },
+            ] } },
+        });
+        expect(result.exercises[0].sets).toBe(2);
+        expect(result.exercises[0].weight).toBe(225);
+    });
+});
+
+describe('templateSetCount / stripSessionFields / lastWorkingSet — what a session writes back', () => {
+    it('the planned count minus the week change, floored at one', () => {
+        expect(templateSetCount({ sets: 4 })).toBe(4);
+        expect(templateSetCount({ sets: 5, _weekSetDelta: 1 })).toBe(4);
+        expect(templateSetCount({ sets: 2, _weekSetDelta: -2 })).toBe(4);
+        expect(templateSetCount({ sets: 1, _weekSetDelta: 3 })).toBe(1);
+        expect(templateSetCount({})).toBe(3);
+    });
+
+    it('an add-set tap is a deliberate change and stays', () => {
+        // Plan 4, +1 week → 5, user added one → 6: the workout becomes 5.
+        expect(templateSetCount({ sets: 6, _weekSetDelta: 1 })).toBe(5);
+    });
+
+    it('an exercise added mid-workout has no plan — the working sets you logged', () => {
+        const saved = { sets: [
+            { reps: 12, weight: 50, type: 'warmup', completed: true },
+            { reps: 10, weight: 70, completed: true },
+            { reps: 10, weight: 70, completed: true },
+            { reps: 10, weight: 70, completed: false },
+        ] };
+        expect(templateSetCount({ sets: 3, _addedLive: true }, saved)).toBe(2);
+        expect(templateSetCount({ sets: 3, _addedLive: true }, { sets: [] })).toBe(3);
+    });
+
+    it('strips every session field and nothing else', () => {
+        expect(stripSessionFields({ name: 'Leg Press', sets: 4, role: 'main', alternates: ['Hack Squat'], _addedLive: true, _weekSetDelta: 1, _lastSessionSets: [] }))
+            .toEqual({ name: 'Leg Press', sets: 4, role: 'main', alternates: ['Hack Squat'] });
+        expect(stripSessionFields(null)).toBeNull();
+    });
+
+    it('the last working set you logged — never a warmup or an untouched prefill', () => {
+        expect(lastWorkingSet([
+            { reps: 8, weight: 185, completed: true },
+            { reps: 8, weight: 195, completed: false },
+            { reps: 15, weight: 95, type: 'warmup', completed: true },
+        ])).toEqual({ reps: 8, weight: 185, completed: true });
+        expect(lastWorkingSet([])).toBeNull();
     });
 
     it('converts workout without originalWorkout (fallback)', () => {

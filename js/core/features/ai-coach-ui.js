@@ -1313,7 +1313,9 @@ export async function applySessionAdjustments(id) {
     try {
         // Start from the EXISTING template through the normal path, then apply
         // the one-session overrides to the (already deep-cloned) session copy.
-        await window.startWorkout(template.name);
+        // Kept the running workout, or a start was already in flight: the
+        // one-session tweaks belong to a new session, never the running one.
+        if (!(await window.startWorkout(template.name))) return;
 
         const unit = AppState.globalUnit || 'lbs';
         const step = weightIncrement(unit,

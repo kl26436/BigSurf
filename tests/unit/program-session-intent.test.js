@@ -42,6 +42,7 @@ function fakeStart(intent) {
                 { weight: 125, reps: 12, completed: false, originalUnit: 'lbs', _adjusted: 'deload' },
             ] } },
         };
+        return true; // a new session started (startWorkout's contract)
     };
 }
 

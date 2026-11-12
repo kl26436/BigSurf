@@ -224,7 +224,11 @@ export function scaleSessionSetTargets(factor) {
  */
 export function applySetDeltaToExercise(ex, saved, delta) {
     if (!ex || !delta) return;
-    ex.sets = Math.max(1, (Number(ex.sets) || 3) + delta);
+    const before = Number(ex.sets) || 3;
+    ex.sets = Math.max(1, before + delta);
+    // What this week moved, so writing the session back to the workout
+    // (templateSetCount) takes it off again — a +1 week was becoming the plan.
+    ex._weekSetDelta = (Number(ex._weekSetDelta) || 0) + (ex.sets - before);
     const rows = saved?.sets;
     if (!Array.isArray(rows)) return;
     if (delta > 0) {
@@ -341,7 +345,12 @@ async function weeklyVolumeSoFar(today) {
  * the adjustment math is identical; only who initiated differs.
  */
 async function startWithAdjustment(templateName, program, adj) {
-    await window.startWorkout(templateName);
+    // Only a session that just started gets the week's levers. "Keep current
+    // workout", a refused start, or a second tap while the first is starting
+    // resolves false — applying anyway added a set to the RUNNING workout per
+    // tap (11/11), or the week's change twice.
+    const started = await window.startWorkout(templateName);
+    if (!started) return;
     if (!adj || !program) return; // plain start — program had nothing for today
     const weeklyVolume = adj.setDelta > 0 ? await weeklyVolumeSoFar(AppState.getTodayDateString()) : [];
     const { skippedBw, clamped } = applyAdjustmentToCurrentSession(program, adj, { weeklyVolume });

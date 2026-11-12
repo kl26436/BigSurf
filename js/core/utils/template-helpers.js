@@ -60,6 +60,59 @@ export function normalizeExercisesToArray(exercises, exerciseNames = null) {
     return result;
 }
 
+const isWarmupRow = (s) => (s?.type || 'working') === 'warmup';
+const hasNumbers = (s) => !!(s && (s.reps || s.weight));
+
+/**
+ * A session exercise row made fit to store on a workout: every `_`-prefixed
+ * field is session or display state (`_addedLive`, `_weekSetDelta`,
+ * `_rpeTarget`, `_lastSessionSets`, `_view`…) and never belongs on the saved
+ * row. A stored `_addedLive` switched the row's planned set count off for
+ * good, so every later start copied last session's row count again.
+ */
+export function stripSessionFields(row) {
+    if (!row || typeof row !== 'object') return row;
+    const out = {};
+    for (const [k, v] of Object.entries(row)) {
+        if (!k.startsWith('_')) out[k] = v;
+    }
+    return out;
+}
+
+/**
+ * The set count to write back to a workout from a session exercise: the
+ * session's planned count (which already includes the add-set / remove-set
+ * taps) minus this week's set change (`_weekSetDelta`, stamped by
+ * applySetDeltaToExercise), so a +1-set week never becomes the plan. Rows
+ * aren't counted: prefilled rows you never did and warmups grew the plan a
+ * set at a time (11/06, 11/11). Only an exercise with no plan (added
+ * mid-workout) counts the working sets you logged.
+ *
+ * @param {Object} ex - session exercise (currentWorkout row or originalWorkout row)
+ * @param {Object} [savedEx] - its savedData entry ({ sets: [...] })
+ */
+export function templateSetCount(ex, savedEx = null) {
+    if (ex?._addedLive) {
+        const logged = loggedWorkingSets(savedEx?.sets).length;
+        if (logged > 0) return logged;
+    }
+    const base = Number(ex?.sets) > 0 ? Number(ex.sets) : 3;
+    return Math.max(1, base - (Number(ex?._weekSetDelta) || 0));
+}
+
+/** Working sets with numbers — only the completed ones once anything is marked done. */
+function loggedWorkingSets(sets) {
+    const rows = (Array.isArray(sets) ? sets : []).filter(s => hasNumbers(s) && !isWarmupRow(s));
+    const done = rows.filter(s => s.completed === true);
+    return done.length ? done : rows;
+}
+
+/** The last working set you logged (a warmup or an untouched prefill never sets the default). */
+export function lastWorkingSet(sets) {
+    const rows = loggedWorkingSets(sets);
+    return rows.length ? rows[rows.length - 1] : null;
+}
+
 /**
  * Convert a completed workout's data into template format.
  * Workouts store exercises as {exercise_0: {sets: [...], ...}} objects,
@@ -91,15 +144,13 @@ export function normalizeWorkoutToTemplate(workoutData) {
             const actual = exerciseData[key];
             const name = origEx.name || origEx.machine || exerciseNames[key] || 'Unknown';
 
-            // Use the actual sets/reps/weight from the workout if available
-            let sets = origEx.sets || 3;
+            // The plan's set count (templateSetCount), the last working set's
+            // reps and weight.
+            const sets = templateSetCount(origEx, actual);
             let reps = origEx.reps || 10;
             let weight = origEx.weight || 0;
-
-            if (actual && actual.sets && actual.sets.length > 0) {
-                sets = actual.sets.length;
-                // Use the last set's reps/weight as the default
-                const lastSet = actual.sets[actual.sets.length - 1];
+            const lastSet = lastWorkingSet(actual?.sets);
+            if (lastSet) {
                 reps = lastSet.reps || reps;
                 weight = lastSet.weight || weight;
             }
@@ -135,9 +186,11 @@ export function normalizeWorkoutToTemplate(workoutData) {
         let reps = 10;
         let weight = 0;
 
-        if (ex.sets && ex.sets.length > 0) {
-            sets = ex.sets.length;
-            const lastSet = ex.sets[ex.sets.length - 1];
+        // No plan to read: the working sets logged (warmups don't count).
+        const logged = loggedWorkingSets(ex.sets);
+        if (logged.length > 0) {
+            sets = logged.length;
+            const lastSet = logged[logged.length - 1];
             reps = lastSet.reps || reps;
             weight = lastSet.weight || weight;
         }

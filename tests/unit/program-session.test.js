@@ -54,8 +54,12 @@ describe('CP-3 — week targets beyond weightPct', () => {
         expect(saved.sets).toHaveLength(4);
         expect(saved.sets[3]).toMatchObject({ weight: 420, reps: 8, completed: false, originalUnit: 'lbs' });
 
+        expect(ex._weekSetDelta).toBe(2);
+
         applySetDeltaToExercise(ex, saved, -3);
         expect(ex.sets).toBe(2);
+        // Records what actually moved, so a write-back takes it off: 3 → 5 → 2.
+        expect(ex._weekSetDelta).toBe(-1);
         // Completed row is never removed; floor is one row.
         expect(saved.sets).toEqual([{ weight: 400, reps: 10, completed: true, originalUnit: 'lbs' }]);
     });
