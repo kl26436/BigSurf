@@ -41,7 +41,7 @@ describe('one page header (SH-4)', () => {
 
     it('the status-bar inset is written only in the primitives', () => {
         const cssFiles = files(path.join(ROOT, 'styles'), '.css').map(f => path.relative(ROOT, f).split(path.sep).join('/'));
-        const allowed = ['styles/components/page-header.css', 'styles/components/sheet.css', 'styles/tokens.css', 'styles/components/shell-hud.css'];
+        const allowed = ['styles/components/page-header.css', 'styles/components/sheet.css', 'styles/tokens.css', 'styles/tokens.generated.css', 'styles/components/shell-hud.css'];
         const offenders = cssFiles.filter(f => !allowed.includes(f))
             .filter(f => /env\(safe-area-inset-top/.test(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
         expect(offenders).toEqual([]);

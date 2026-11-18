@@ -39,7 +39,7 @@
     max-height: calc(85vh - var(--kb-inset, 0px)); /* fallback */
     max-height: calc(85dvh - var(--kb-inset, 0px));
     background: var(--bg-surface);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-radius: var(--bs-component-sheet-radius) var(--bs-component-sheet-radius) 0 0;
     transform: translateY(100%);
     transition: transform var(--anim-slow) var(--ease-out-expo), bottom 0.15s ease, max-height 0.15s ease;
     overscroll-behavior: contain;

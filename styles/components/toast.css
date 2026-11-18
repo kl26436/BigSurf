@@ -49,7 +49,7 @@
     color: var(--bg-app);
     border: 0;
     border-radius: var(--radius-pill);
-    padding: var(--space-6) var(--space-14);
+    padding: var(--space-6) var(--space-16); /* was --space-14, which never existed: the pill had no padding at all */
     font-size: var(--font-sm);
     font-weight: 700;
     cursor: pointer;
@@ -65,7 +65,7 @@
     left: 50%;
     transform: translateX(-50%);
     background: var(--danger);
-    color: var(--text-on-color);
+    color: var(--text-on-accent); /* coral is light — Navy reads, white doesn't */
     padding: 1rem 2rem;
     border-radius: var(--radius-sm);
     z-index: var(--z-toast);

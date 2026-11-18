@@ -271,7 +271,7 @@
 /* --- Error badge (More menu) --- */
 .error-badge {
     background: var(--danger);
-    color: var(--text-on-color);
+    color: var(--text-on-accent); /* coral is light — Navy reads, white doesn't */
     font-size: var(--font-2xs);
     font-weight: 700;
     min-width: 18px;

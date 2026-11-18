@@ -68,7 +68,7 @@ export async function runEquipmentIdBackfill({ apply = false } = {}) {
     console.groupEnd();
 
     if (!apply) {
-        console.log('%cDRY RUN — nothing written. Re-run with runEquipmentIdBackfill({ apply: true }).', 'color:#1dd3b0');
+        console.log('%cDRY RUN — nothing written. Re-run with runEquipmentIdBackfill({ apply: true }).', 'color:#1FA9B5');
         return { wPlan, tPlan, prPreview };
     }
 
@@ -167,7 +167,7 @@ export async function runLocationIdBackfill({ apply = false } = {}) {
     console.groupEnd();
 
     if (!apply) {
-        console.log('%cDRY RUN — nothing written. Re-run with runLocationIdBackfill({ apply: true }).', 'color:#1dd3b0');
+        console.log('%cDRY RUN — nothing written. Re-run with runLocationIdBackfill({ apply: true }).', 'color:#1FA9B5');
         return { plan, orphans };
     }
 

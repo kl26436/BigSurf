@@ -1,12 +1,13 @@
 // Big Surf Workout Tracker - Service Worker
 // Provides basic offline functionality and faster loading
 
-const CACHE_NAME = 'big-surf-v8.17-offline';
+const CACHE_NAME = 'big-surf-v8.18-offline';
 // Precache list (offline first launch) — its CSS mirrors styles/index.css @import
 // order exactly; service-worker.test.js fails when they drift or a path is gone.
 const STATIC_ASSETS = [
   '/index.html',
   '/styles/index.css',
+  '/styles/tokens.generated.css',
   '/styles/tokens.css',
   '/styles/reset.css',
   '/styles/components/cards.css',

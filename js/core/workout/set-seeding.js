@@ -205,6 +205,20 @@ export function weekDeltaAfterSetTap(weekDelta, tap) {
     return d;
 }
 
+/**
+ * The lift screen's set count, saying where a changed count came from: a plan
+ * week that adds or removes sets reads "5 sets (4 + 1 this week)", so the
+ * extra rows aren't a mystery (11/17: three "the sets keep growing" reports
+ * were the plan's +1 / +2 weeks). No week change → "4 sets". Pure.
+ */
+export function setCountLabel(sets, weekDelta) {
+    const n = Number(sets) || 3;
+    const d = Number(weekDelta) || 0;
+    const word = n === 1 ? 'set' : 'sets';
+    if (!d || n - d < 1) return `${n} ${word}`;
+    return `${n} ${word} (${n - d} ${d > 0 ? '+' : '−'} ${Math.abs(d)} this week)`;
+}
+
 /** A row the user has logged or typed into — autofill never overwrites it. */
 export function isTouchedSet(set) {
     return !!set && !!(set.completed || set._userEdited);

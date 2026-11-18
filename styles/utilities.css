@@ -311,12 +311,12 @@ dialog[open] > .modal-content {
 }
 .logo-word b {
     font-weight: inherit;
-    color: var(--brand-accent);
+    color: var(--primary);
 }
 .logo-fallback {
     width: 32px;
     height: 32px;
-    background: var(--brand-accent);
+    background: var(--primary);
     color: var(--bg-app);
     border-radius: var(--radius-sm);
     font-weight: 700;

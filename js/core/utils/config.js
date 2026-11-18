@@ -80,10 +80,10 @@ export const CATEGORY_COLORS = {
     Pull: '#D94A7A',
     Legs: '#7B4AD9',
     Cardio: '#D9A74A',
-    Core: '#4AD9A7',
+    Core: '#7DD35C',
     Arms: '#D96A4A',
     'Full Body': '#4AD9D9',
-    Other: '#1dd3b0',
+    Other: '#1FA9B5',
 };
 
 /**

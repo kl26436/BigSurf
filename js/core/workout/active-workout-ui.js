@@ -23,7 +23,7 @@ import { augmentStaticCatalog } from '../data/equipment-catalog-helpers.js';
 import { ownedEquipmentKeys, searchCatalogMachines, matchesAllTokens } from '../data/catalog-search.js';
 import {
     mergeSeededSets, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
-    plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap,
+    plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap, setCountLabel,
 } from './set-seeding.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
@@ -652,7 +652,7 @@ function renderExerciseView(exercise, idx, savedEx) {
                 <div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>
                 <div class="aw-hero__name">
                     <div class="aw-hero__title">${escapeHtml(exName)}</div>
-                    <div class="aw-hero__sub">${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${targetSets} sets · ${targetReps} reps target`}</div>
+                    <div class="aw-hero__sub">${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
                 </div>
                 ${platesBtn}
                 <button class="aw-hero__more" onclick="awToggleExerciseMenu(${idx})" aria-label="Edit exercise" title="Edit exercise"><i class="fas fa-cog"></i></button>

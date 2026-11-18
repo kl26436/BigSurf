@@ -22,7 +22,8 @@ const ROOT = path.resolve(__dirname, '..');
 const JS_DIR = path.join(ROOT, 'js');
 const STYLES_ROOT = path.join(ROOT, 'styles');
 const INDEX_HTML = path.join(ROOT, 'index.html');
-const TOKENS_CSS = path.join(STYLES_ROOT, 'tokens.css');
+// Brand tier 2: the kit's generated system tokens, then Fit's own (tokens.css header).
+const TOKENS_FILES = ['tokens.generated.css', 'tokens.css'].map(f => path.join(STYLES_ROOT, f));
 const AUDIT_DOC = path.join(ROOT, 'docs', 'ux-shell-audit-2026-10.md');
 
 const MARKER_START = '<!-- shell-audit:start -->';
@@ -51,7 +52,7 @@ const OVERLAY_EXCLUDE = [/^bottom-nav$/, /^toast/, /^app-toast/, /^aw-footer$/, 
 const PAGE_SHELL_ROOTS = new Set(['full-page-section', 'app-section', 'content-section', 'loading-screen']);
 // The primitives that are ALLOWED to carry the status-bar inset (SH-4 target),
 // plus the SH-0 HUD's hidden probe, which reads env() back to measure it.
-const INSET_PRIMITIVE_FILES = new Set(['page-header.css', 'sheet.css', 'tokens.css', 'shell-hud.css']);
+const INSET_PRIMITIVE_FILES = new Set(['page-header.css', 'sheet.css', 'tokens.css', 'tokens.generated.css', 'shell-hud.css']);
 // Lines around each JS/HTML reference to an overlay class that the boolean
 // checks (lock, focus trap, Escape, backdrop tap, role) look at.
 const REF_WINDOW = 40;
@@ -646,7 +647,10 @@ function loadRepo() {
     const cssFiles = walk(STYLES_ROOT, (f) => f.endsWith('.css')).sort().map(read);
     const jsFiles = walk(JS_DIR, (f) => f.endsWith('.js') && !f.includes('node_modules')).sort().map(read);
     const srcFiles = [...jsFiles, ...(fs.existsSync(INDEX_HTML) ? [read(INDEX_HTML)] : [])];
-    const tokens = fs.existsSync(TOKENS_CSS) ? parseTokens(fs.readFileSync(TOKENS_CSS, 'utf8')) : {};
+    // parseTokens keeps the FIRST declaration; in the cascade the LAST file
+    // wins, so read them in reverse (Fit's two deliberate overrides come first).
+    const tokens = parseTokens([...TOKENS_FILES].reverse().filter(f => fs.existsSync(f))
+        .map(f => fs.readFileSync(f, 'utf8')).join('\n'));
     return { cssFiles, jsFiles, srcFiles, tokens };
 }
 

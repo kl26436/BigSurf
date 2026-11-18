@@ -271,7 +271,7 @@
     letter-spacing: var(--tracking-eyebrow);
 }
 .notif-status--ok { color: var(--success); border-color: var(--success); }
-.notif-status--warn { color: var(--warn); border-color: var(--warn); }
+.notif-status--warn { color: var(--warning); border-color: var(--warning); }
 .notif-status--err { color: var(--danger); border-color: var(--danger); }
 
 .notif-ios-hint {

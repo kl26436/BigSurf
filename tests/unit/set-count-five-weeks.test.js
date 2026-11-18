@@ -18,7 +18,7 @@ vi.mock('../../js/core/ui/ui-helpers.js', () => ({
     convertWeight: (w) => w,
 }));
 
-const { seedSetsFromLastSession, mergeSeededSets, weekDeltaAfterSetTap } = await import('../../js/core/workout/set-seeding.js');
+const { seedSetsFromLastSession, mergeSeededSets, weekDeltaAfterSetTap, setCountLabel } = await import('../../js/core/workout/set-seeding.js');
 const { applySetDeltaToExercise } = await import('../../js/core/features/program-session.js');
 const { templateSetCount, stripSessionFields } = await import('../../js/core/utils/template-helpers.js');
 
@@ -119,6 +119,17 @@ describe('five build weeks on a 4-set workout', () => {
         expect(weekDeltaAfterSetTap(1, 1)).toBe(1);
         expect(weekDeltaAfterSetTap(-1, -1)).toBe(-1);
         expect(weekDeltaAfterSetTap(undefined, -1)).toBe(0);
+    });
+
+    it('the lift screen says where a changed count came from', () => {
+        expect(setCountLabel(4, 0)).toBe('4 sets');
+        expect(setCountLabel(5, 1)).toBe('5 sets (4 + 1 this week)');
+        expect(setCountLabel(5, 2)).toBe('5 sets (3 + 2 this week)');
+        expect(setCountLabel(2, -2)).toBe('2 sets (4 − 2 this week)');
+        expect(setCountLabel(1, -1)).toBe('1 set (2 − 1 this week)');
+        // Swiped the week's extra away: the week's change is gone, and so is the note.
+        expect(setCountLabel(4, weekDeltaAfterSetTap(1, -1))).toBe('4 sets');
+        expect(setCountLabel(undefined, undefined)).toBe('3 sets');
     });
 
     it('a lighter week takes one off, and the week after is back at the plan plus one — never below or above', () => {
