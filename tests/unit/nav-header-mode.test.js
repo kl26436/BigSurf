@@ -86,3 +86,33 @@ describe('logo bar visibility (one rule in navigation)', () => {
         expect(logo()).toBe('flex');
     });
 });
+
+// 11/17: "the logo moves after a workout". Home's bar (logo left, avatar
+// right) is a class on the same element, and only route changes set it — a
+// cold launch paints Home without one, so the bar was centered until the first
+// trip away and back.
+describe('Home header layout (logo left, avatar right)', () => {
+    const isHome = () => document.getElementById('main-header').classList.contains('header--home');
+
+    it('is on for Home and off for every other view, logo views included', () => {
+        go('dashboard');
+        expect(isHome()).toBe(true);
+        go('history');
+        expect(isHome()).toBe(false);
+        expect(logo()).toBe('flex');
+        go('plan');
+        expect(isHome()).toBe(false);
+        go('dashboard');
+        expect(isHome()).toBe(true);
+    });
+
+    it('the launch path sets it too — showDashboard is not a route change', async () => {
+        // dashboard-ui.js can't boot here (it is mocked above so no page does);
+        // this pins the one line launch depends on.
+        const { readFileSync } = await import('node:fs');
+        const src = readFileSync('js/core/ui/dashboard-ui.js', 'utf8'); // vitest runs from the repo root
+        const body = src.slice(src.indexOf('export async function showDashboard()'), src.indexOf('await renderDashboard();'));
+        expect(body).toMatch(/setHeaderMode\(true\)/);
+        expect(body).toMatch(/classList\.add\('header--home'\)/);
+    });
+});

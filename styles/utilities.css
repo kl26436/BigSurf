@@ -257,7 +257,10 @@ dialog[open] > .modal-content {
     z-index: var(--z-sticky);
     /* Eat the app container's top padding so the bar sits at the very top. */
     margin: calc(-1 * var(--pad-page)) calc(-1 * var(--pad-page)) 0;
-    padding: calc(var(--space-4) + var(--safe-top)) var(--pad-page) var(--space-10);
+    /* 11/17 bug log: at space-4 the logo sat right under the status bar, inside
+       iOS's top glass, and read fuzzy. Same height as the centered bar now
+       (page pad + space-10 above the mark; the 36px avatar adds the last 2px). */
+    padding: calc(var(--pad-page) + var(--space-8) + var(--safe-top)) var(--pad-page) var(--space-10);
     border-bottom-color: transparent;
     transition: border-color var(--anim-normal);
 }

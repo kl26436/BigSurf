@@ -44,8 +44,18 @@ week's `coachTraces`; move anything surprising in here.
 - Ruled out: "the 11/11 fix wasn't live". Prod has served d4ee2f1 since 11/12 13:21Z (7:21 am Central) — the served files match the commit byte for byte (checked 11/17).
 - **Confirmed from the data (backup 11/18 04:36Z):** the two extra sets were the plan. `programs/program_1793024243091` ("Strength + muscle — 6 weeks", coach-built 10/26) has week 3 = `setDelta: 2`, and every session 11/09–11/12 carries `sessionIntent.setDelta: 2`. Core Focus is saved at 3, so 5 was 3 + 2 — and Lat Pulldown 4 → 6 on 11/11 was the same week. There is no week override (`weekOverride: null`), so cause 1 above never happened to this account; the guard stays as a guard. No saved workout has a grown count (Leg Day 4/4/3/3, Push 4/3/3/3/3, Pull 3/4/3/3/3). The plan's remaining weeks: week 4 (11/16–11/22) +1 set, week 5 none, week 6 −2 sets and 35% lighter.
 - **Found in the same data:** on 11/16 every "+1" row was swiped away (the session rows read planned 4, week +1, logged 4). `awRemoveSet` lowered the count but left `_weekSetDelta`, so "Update workout" would have saved 4 as 3. Removing a set now turns the week's change down first, adding one turns a lighter week's cut up first (`set-seeding.js#weekDeltaAfterSetTap`); only taps beyond the week's change move the plan.
-- **Open, yours to decide:** nothing on the lift screen says the extra rows are the plan's (the start toast is the only notice). Either the plan stops changing set counts, or the screen says "+1 set this week".
+- **Decided 11/17:** the screen says it. The lift screen's set line reads "5 sets (4 + 1 this week)" (`set-seeding.js#setCountLabel`, 9841912). The coach saying it when it proposes a plan is queue row 20a.
 - Status: fixed (11/17) — the guard, the plates, the set-tap rule. The "two over" itself was the plan as written.
+
+### 2026-11-17 · shell · Home's logo moves after a workout, and sits fuzzy under the status bar
+- Build: prod, 6dd6e56   Path: launch → Home; then any trip away and back (a workout, a tab)
+- Expected / Saw: one Home header, in one place / at launch the centered logo bar, and after the first route change the Home bar (logo left, avatar right) with the mark about 20 px higher — right under the status bar, inside iOS's top glass, where it read soft.
+- Root cause:
+  1. **Launch isn't a route change.** `header--home` was only set by `navigation.js#applyHeaderMode`; the cold start calls `showDashboard()` directly, which only called `setHeaderMode(true)`.
+  2. **Two top paddings.** The Home bar put `space-4` above the mark; the centered bar puts the page pad + `space-10`.
+- Fix: `showDashboard()` adds `header--home`; the Home bar's top padding is page pad + `space-8` (the 36 px avatar centers the 32 px mark 2 px lower), so the mark sits where the centered bar puts it. The pinned Home bar is 20 px taller for it.
+- Test: `nav-header-mode.test.js` — the class is on for Home and off for History / Plan; the launch path sets it.
+- Status: fixed (11/18) — written in a Claude Desktop session at the gym, reviewed and committed here.
 
 ### 2026-11-17 · progression · "Hinge" means nothing; Leg Press says "Not trained"
 - Build: prod, d4ee2f1   Path: Home main lifts, movement strip

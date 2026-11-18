@@ -78,6 +78,11 @@ export async function showDashboard() {
 
     dashboardSection.classList.remove('hidden');
     setHeaderMode(true);
+    // HOME.md header (logo left, settings avatar right). The cold-start path
+    // (app-initialization → showDashboard) never goes through navigation's
+    // applyHeaderMode, so launch painted the plain centered bar until the
+    // first route change (11/17 bug log: "logo moves after a workout").
+    document.getElementById('main-header')?.classList.add('header--home');
     setBottomNavVisible(true);
     updateBottomNavActive('dashboard');
 
