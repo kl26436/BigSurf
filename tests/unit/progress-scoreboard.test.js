@@ -191,7 +191,7 @@ describe('buildScoreboard — patterns and headline', () => {
             today: TODAY,
         });
         const hinge = sb.patterns.find(p => p.pattern === 'hip-dominant');
-        expect(hinge).toMatchObject({ label: 'Hinge', setsThisWeek: 3, status: 'under' });
+        expect(hinge).toMatchObject({ label: 'Hip thrust & deadlift', setsThisWeek: 3, status: 'under' });
         expect(sb.patterns.map(p => p.pattern)).not.toContain('shrug');
 
         const lumbar = buildScoreboard({
@@ -288,5 +288,62 @@ describe('applyPrimaryChoice', () => {
 
     it('returns null when nothing changes', () => {
         expect(applyPrimaryChoice([{ machine: 'Squat', role: 'primary' }], new Set(['squat']))).toBeNull();
+    });
+});
+
+describe('main lift pinned to a machine you stopped using (11/17)', () => {
+    const TODAY2 = '2026-11-17';
+    const OLD = 'Panatta Fit Evo — Leg Press';
+    const NEW = 'Arsenal Strength Reloaded — Linear Leg Press';
+    const lp = (date, equipment, w) => ({ date, completedAt: `${date}T12:00:00Z`, exercises: { exercise_0: { name: 'Leg Press', equipment, sets: [{ weight: w, reps: 10, originalUnit: 'lbs', completed: true }] } } });
+    const templates = [{ id: 't', exercises: [{ machine: 'Leg Press', role: 'primary', equipment: OLD }] }];
+    const legPressOf = (workouts) => buildScoreboard({ workouts, templates, today: TODAY2 }).primaries.find(p => p.name === 'Leg Press');
+
+    it('Leg Press on the current machine counts even though the workout row still names an old one', () => {
+        const legPress = legPressOf([
+            lp('2025-09-23', OLD, 300),
+            lp('2026-10-20', NEW, 500),
+            lp('2026-11-10', NEW, 520),
+        ]);
+        expect(legPress.trend).not.toBe('idle');
+        expect(legPress.e1rmNow).toBeGreaterThan(0);
+        expect(legPress.lastDate).toBe('2026-11-10');
+    });
+
+    it('a switch inside the 8 weeks still counts: the series follows the machine you use now', () => {
+        // The row's machine was last used 6 weeks ago (so it still has history
+        // in the window); every session since is on the new one.
+        const legPress = legPressOf([
+            lp('2026-09-29', OLD, 300), lp('2026-10-06', OLD, 310),
+            lp('2026-10-20', NEW, 500), lp('2026-10-27', NEW, 510), lp('2026-11-03', NEW, 510), lp('2026-11-10', NEW, 520),
+        ]);
+        expect(legPress.trend).toBe('up');
+        expect(legPress.equipment).toBe(NEW);
+        expect(legPress.lastDate).toBe('2026-11-10');
+        // One machine's series (AU-12): the old machine's 310 is not the "before".
+        expect(legPress.e1rmPrev).toBeGreaterThan(600);
+    });
+
+    it('the new machine with no earlier window reads "new", never a jump measured against the old machine', () => {
+        const legPress = legPressOf([
+            lp('2026-10-06', OLD, 310),
+            lp('2026-10-27', NEW, 510), lp('2026-11-10', NEW, 520),
+        ]);
+        expect(legPress.trend).toBe('new');
+        expect(legPress.e1rmPrev).toBeNull();
+    });
+
+    it('the row\'s machine keeps its own series while it is the one in use', () => {
+        const legPress = legPressOf([
+            lp('2026-10-13', OLD, 300), lp('2026-11-10', OLD, 320),
+            lp('2026-11-03', NEW, 520),
+        ]);
+        expect(legPress.equipment).toBe(OLD);
+        expect(legPress.lastDate).toBe('2026-11-10');
+    });
+
+    it('a lift nobody trained in 4 weeks is still idle', () => {
+        const legPress = legPressOf([lp('2026-10-06', OLD, 310), lp('2026-10-13', NEW, 500)]);
+        expect(legPress.trend).toBe('idle');
     });
 });

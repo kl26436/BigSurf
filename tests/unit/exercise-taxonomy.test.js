@@ -38,7 +38,7 @@ describe('the vocabulary', () => {
             expect(label.slice(1)).toBe(label.slice(1).toLowerCase());
             expect(findJargon(label)).toEqual([]);
         }
-        expect(movementLabel('hip-dominant')).toBe('Hinge');
+        expect(movementLabel('hip-dominant')).toBe('Hip thrust & deadlift');
         expect(movementLabel('nope')).toBe('');
     });
 
@@ -202,16 +202,16 @@ describe('labels for display', () => {
     it('labelsFor / labelLine read the library and let the machine decide a back extension', () => {
         const library = [{ name: 'Back Extension Machine', bodyPart: 'Lower Back', tags: ['lower back'] }];
         expect(labelsFor('Back Extension Machine', { library, equipment: 'Arsenal Strength Alpha — 45 Degree Back Extension' }))
-            .toEqual({ bodyPart: 'Back', pattern: 'hip-dominant', movement: 'Hinge' });
+            .toEqual({ bodyPart: 'Back', pattern: 'hip-dominant', movement: 'Hip thrust & deadlift' });
         expect(labelLine('Back Extension Machine', { library, equipment: { function: 'Lower Back', name: 'Nautilus Lower Back' } }))
             .toBe('Back · Lower back');
-        expect(labelLine('Leg Press')).toBe('Legs · Squat');
+        expect(labelLine('Leg Press')).toBe('Legs · Squat & leg press');
         expect(labelLine('Treadmill')).toBe('Cardio'); // never "Cardio · Cardio"
         expect(labelLine('Mystery Machine')).toBe('');
     });
 
     it('an explicit pattern on the exercise wins over the name', () => {
-        expect(labelsFor({ name: 'Weird Station', pattern: 'hip-dominant' }).movement).toBe('Hinge');
+        expect(labelsFor({ name: 'Weird Station', pattern: 'hip-dominant' }).movement).toBe('Hip thrust & deadlift');
     });
 
     it('movementChoices offers the body part\'s usual movements, plus the current one, or all', () => {

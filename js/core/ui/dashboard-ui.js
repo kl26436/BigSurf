@@ -91,7 +91,10 @@ export async function showDashboard() {
 // A render that started earlier must not paint over a newer one.
 let _dashRenderSeq = 0;
 
-async function renderDashboard() {
+// Exported: program-session.js#dismissProgramComplete repaints Home after the
+// write. It imported this for months while it wasn't exported, so dismissing
+// the finished-plan banner saved and then threw — the banner stayed up.
+export async function renderDashboard() {
     const container = document.getElementById('dashboard-content');
     if (!container) return;
     perfMark('dashboard:start');

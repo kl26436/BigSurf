@@ -2664,7 +2664,7 @@ function renderBranchScoutingCard() {
     return `
         <div class="eq-discover eq-discover--scout" onclick="discoveryScoutGym('${escapeJsArg(g.gym)}')" role="button" tabindex="0">
             <div class="eq-discover__icon"><i class="fas fa-route"></i></div>
-            <div class="eq-discover__scout-txt"><b>${escapeHtml(g.gym)}</b> has ${g.count} ${escapeHtml(label)} machine${g.count === 1 ? '' : 's'} — ${homeTxt}. Worth a visit.</div>
+            <div class="eq-discover__scout-txt"><b>${escapeHtml(g.gym)}</b> has ${g.count} machine${g.count === 1 ? '' : 's'} for ${escapeHtml(label)} — ${homeTxt}. Worth a visit.</div>
             <i class="fas fa-chevron-right eq-discover__chev"></i>
         </div>
     `;

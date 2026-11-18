@@ -43,7 +43,7 @@ const TYPE_ROWS = [
     { type: 'bodyweight', icon: 'fa-weight-scale', title: 'Body weight', sub: 'Reach a weight — measured as a 7-day average' },
     { type: 'composition', icon: 'fa-person', title: 'Body composition', sub: 'Lean mass or body fat, from your DEXA scans' },
     { type: 'consistency', icon: 'fa-calendar-check', title: 'Days a week', sub: 'Train a number of days every week' },
-    { type: 'balance', icon: 'fa-scale-balanced', title: 'A movement', sub: 'Weekly sets for a pattern, like hinge or vertical pull' },
+    { type: 'balance', icon: 'fa-scale-balanced', title: 'A movement', sub: 'Weekly sets for a movement, like rows or pulldowns' },
 ];
 
 const BALANCE_PATTERNS = ['hip-dominant', 'knee-dominant', 'horizontal-push', 'vertical-push', 'horizontal-pull', 'vertical-pull'];

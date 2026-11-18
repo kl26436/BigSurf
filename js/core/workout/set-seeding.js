@@ -189,6 +189,22 @@ export function reindexAfterDelete(map, deletedIdx) {
     return out;
 }
 
+/**
+ * The week's set change (`_weekSetDelta`) after the user adds (+1) or removes
+ * (−1) a set by hand. A tap against the week's change answers the week first:
+ * swiping away a build week's extra set turns the week down, and adding back
+ * a lighter week's missing set turns it up — neither is a change to the plan.
+ * Without this the write-back (templateSetCount) took the week's change off a
+ * count the user had already put back: a 3-set lift saved as 2 after a "+1"
+ * week, or as 4 after a lighter one. Any other tap leaves it alone. Pure.
+ */
+export function weekDeltaAfterSetTap(weekDelta, tap) {
+    const d = Number(weekDelta) || 0;
+    if (tap < 0 && d > 0) return d - 1;
+    if (tap > 0 && d < 0) return d + 1;
+    return d;
+}
+
 /** A row the user has logged or typed into — autofill never overwrites it. */
 export function isTouchedSet(set) {
     return !!set && !!(set.completed || set._userEdited);

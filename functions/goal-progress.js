@@ -280,7 +280,7 @@ function goalStatus(goal, measured, today, { plates = null } = {}) {
 const fmt = (n) => (n == null ? '?' : String(round1(n)));
 const unitWord = (goal) => (goal.unit === '%' ? '%' : goal.unit === 'days/week' ? '' : ` ${goal.unit}`);
 
-/** "Bench press 225 lbs" · "182 lbs" · "Body fat 16%" · "4 days a week" · "Hinge 8 sets a week". */
+/** "Bench press 225 lbs" · "182 lbs" · "Body fat 16%" · "4 days a week" · "Rows 8 sets a week". */
 function goalName(goal, { events = [] } = {}) {
     if (goal.name) return goal.name;
     const ev = goal.eventId ? events.find(e => e.id === goal.eventId) : null;

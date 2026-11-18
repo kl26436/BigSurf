@@ -74,12 +74,14 @@ export const PATTERN_BODY_PART = {
  * detail. One table (there used to be two that disagreed).
  */
 export const MOVEMENT_LABELS = {
-    'knee-dominant': 'Squat',
-    'hip-dominant': 'Hinge',
-    'horizontal-push': 'Horizontal push',
-    'vertical-push': 'Vertical push',
-    'horizontal-pull': 'Horizontal pull',
-    'vertical-pull': 'Vertical pull',
+    // Named by the exercises people know, not the movement science (11/17:
+    // "I have no idea what hinge is"). The keys stay; only the words changed.
+    'knee-dominant': 'Squat & leg press',
+    'hip-dominant': 'Hip thrust & deadlift',
+    'horizontal-push': 'Chest press',
+    'vertical-push': 'Overhead press',
+    'horizontal-pull': 'Rows',
+    'vertical-pull': 'Pulldowns',
     'knee-flexion': 'Leg curl',
     'calf': 'Calf',
     'lateral-delt': 'Lateral raise',
@@ -269,7 +271,7 @@ export function labelsFor(exerciseOrName, { library = null, equipment = null } =
     };
 }
 
-/** "Legs · Hinge" — the body part and movement, whichever are known. */
+/** "Legs · Hip thrust & deadlift" — the body part and movement, whichever are known. */
 export function labelLine(exerciseOrName, opts = {}) {
     const { bodyPart, movement } = labelsFor(exerciseOrName, opts);
     // "Cardio · Cardio" says it twice.

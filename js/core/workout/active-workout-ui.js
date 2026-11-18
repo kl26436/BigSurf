@@ -23,7 +23,7 @@ import { augmentStaticCatalog } from '../data/equipment-catalog-helpers.js';
 import { ownedEquipmentKeys, searchCatalogMachines, matchesAllTokens } from '../data/catalog-search.js';
 import {
     mergeSeededSets, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
-    plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge,
+    plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap,
 } from './set-seeding.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
@@ -1682,7 +1682,11 @@ export function awAddSet(exerciseIdx) {
 
     // Also update the template exercise target
     const exercise = AppState.currentWorkout.exercises[exerciseIdx];
-    if (exercise) exercise.sets = (exercise.sets || 3) + 1;
+    if (exercise) {
+        exercise.sets = (exercise.sets || 3) + 1;
+        // Adding back a lighter week's missing set isn't a change to the plan.
+        if (exercise._weekSetDelta) exercise._weekSetDelta = weekDeltaAfterSetTap(exercise._weekSetDelta, 1);
+    }
 
     debouncedSaveWorkoutData(AppState);
     renderAll();
@@ -1709,7 +1713,13 @@ export function awRemoveSet(exerciseIdx, setIdx = null) {
     // Update template exercise target
     const exercise = AppState.currentWorkout.exercises[exerciseIdx];
     const targetDropped = !!(exercise && exercise.sets > 1);
-    if (targetDropped) exercise.sets--;
+    // Swiping away a build week's extra set turns the week down, not the plan
+    // (11/16: every "+1" row removed, so "Update workout" would have saved 3 as 2).
+    const weekDeltaBefore = exercise?._weekSetDelta;
+    if (targetDropped) {
+        exercise.sets--;
+        if (weekDeltaBefore) exercise._weekSetDelta = weekDeltaAfterSetTap(weekDeltaBefore, -1);
+    }
 
     debouncedSaveWorkoutData(AppState);
     renderAll();
@@ -1719,7 +1729,10 @@ export function awRemoveSet(exerciseIdx, setIdx = null) {
             const ex = AppState.savedData?.exercises?.[key];
             if (!ex?.sets) return;
             ex.sets.splice(Math.min(at, ex.sets.length), 0, removed);
-            if (targetDropped && exercise) exercise.sets++;
+            if (targetDropped && exercise) {
+                exercise.sets++;
+                if (weekDeltaBefore) exercise._weekSetDelta = weekDeltaBefore;
+            }
             debouncedSaveWorkoutData(AppState);
             renderAll();
         },

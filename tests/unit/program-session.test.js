@@ -55,13 +55,38 @@ describe('CP-3 — week targets beyond weightPct', () => {
         expect(saved.sets[3]).toMatchObject({ weight: 420, reps: 8, completed: false, originalUnit: 'lbs' });
 
         expect(ex._weekSetDelta).toBe(2);
+    });
 
+    it('applySetDeltaToExercise trims uncompleted rows from the end, never a completed one, floor one row', () => {
+        const ex = { machine: 'Leg Press', sets: 3 };
+        const saved = { sets: [
+            { weight: 400, reps: 10, completed: true, originalUnit: 'lbs' },
+            { weight: 420, reps: 8, completed: false, originalUnit: 'lbs' },
+        ] };
         applySetDeltaToExercise(ex, saved, -3);
-        expect(ex.sets).toBe(2);
-        // Records what actually moved, so a write-back takes it off: 3 → 5 → 2.
-        expect(ex._weekSetDelta).toBe(-1);
-        // Completed row is never removed; floor is one row.
+        expect(ex.sets).toBe(1);
+        expect(ex._weekSetDelta).toBe(-2);
         expect(saved.sets).toEqual([{ weight: 400, reps: 10, completed: true, originalUnit: 'lbs' }]);
+    });
+
+    it('a second set change on the same session does nothing (11/12: coach +1 and plan +1 made 3 → 5)', () => {
+        const ex = { machine: 'Machine Crunch', sets: 3 };
+        const saved = { sets: [130, 140, 150].map(weight => ({ weight, reps: 12, completed: false, originalUnit: 'lbs' })) };
+        applySetDeltaToExercise(ex, saved, 1); // week override
+        applySetDeltaToExercise(ex, saved, 1); // plan build week
+        expect(ex.sets).toBe(4);
+        expect(saved.sets).toHaveLength(4);
+        // Survives a resume: the stamp rides on the session copy.
+        const resumed = { ...ex };
+        applySetDeltaToExercise(resumed, saved, 1);
+        expect(resumed.sets).toBe(4);
+    });
+
+    it('an added set on a plate-loaded machine keeps the plates (11/12: 34 kg showed as 23.1)', () => {
+        const ex = { machine: 'Hip Thrust Machine', sets: 3 };
+        const saved = { sets: [{ weight: 34, reps: 12, completed: false, originalUnit: 'kg', _plateWeight: 34, _equipBaseWeight: 10.9 }] };
+        applySetDeltaToExercise(ex, saved, 1);
+        expect(saved.sets[1]).toMatchObject({ weight: 34, _plateWeight: 34, _equipBaseWeight: 10.9, completed: false });
     });
 
     it('clampRepsToRange moves template defaults and open rows into the band, leaves done/edited rows alone', () => {

@@ -187,7 +187,7 @@ function liftSessions(workouts, name, unit, today, machine = null) {
                 .filter(s => s.weight > 0);
             if (!sets.length) return;
             const e1rm = Math.max(0, ...sets.map(s => epley1RM(s.weight, s.reps)));
-            found = { date: w.date, e1rm, sets, spelling: exName };
+            found = { date: w.date, e1rm, sets, spelling: exName, equipment: ex.equipment || null, equipmentId: ex.equipmentId || null };
         });
         if (found) out.push(found);
     }
@@ -370,11 +370,29 @@ function buildScoreboard({ workouts = [], templates = [], unit = 'lbs', today, c
     const prev2To = shiftDay(today, -(2 * days));
 
     const primaries = pickPrimaries({ templates, workouts, today }).map((p) => {
-        // AU-12 — a primary is an exercise ON a machine; fall back to the
-        // name only when that machine has no history.
+        // AU-12 — a primary is an exercise ON a machine (the one on the
+        // workout row, or the one it was last done on — see below).
         let machine = p.equipment || p.equipmentId ? { name: p.equipment, id: p.equipmentId } : null;
         let sessions = liftSessions(workouts, p.name, u, today, machine);
-        if (machine && !sessions.length) { machine = null; sessions = liftSessions(workouts, p.name, u, today); }
+        // The workout row can name a machine you no longer use (a swap, a
+        // rename, the other one was free) — a lift you do every week read
+        // "Not trained" (11/17, Leg Press). When the pinned machine has
+        // nothing in the current 4 weeks, the series follows the machine the
+        // lift was last done on: still ONE machine's series (AU-12), so the
+        // trend never compares two machines. Only a lift with nothing recent
+        // anywhere falls back to every machine, and only once the pinned one
+        // has been out of the whole 8-week window.
+        if (machine && !sessions.some(s => s.date >= from)) {
+            const any = liftSessions(workouts, p.name, u, today);
+            const latest = any[0];
+            if (latest && latest.date >= from) {
+                machine = latest.equipment || latest.equipmentId ? { name: latest.equipment, id: latest.equipmentId } : null;
+                sessions = machine ? liftSessions(workouts, p.name, u, today, machine) : any;
+            } else if (!sessions.some(s => s.date >= prevFrom)) {
+                machine = null;
+                sessions = any;
+            }
+        }
         const bestIn = (a, b) => {
             const vals = sessions.filter(s => s.date >= a && s.date <= b).map(s => s.e1rm).filter(v => v > 0);
             return vals.length ? Math.max(...vals) : null;

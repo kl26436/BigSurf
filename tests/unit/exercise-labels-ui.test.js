@@ -30,6 +30,14 @@ vi.mock('../../js/core/ui/ui-helpers.js', () => ({
     convertWeight: (w) => w,
 }));
 
+// Saving ends with navigateBack(), which lazy-loads the dashboard and doesn't
+// wait for it. That import could land after jsdom was torn down — the run then
+// reported "1 error" with every test green (about one run in five).
+vi.mock('../../js/core/ui/navigation.js', async (importOriginal) => ({
+    ...(await importOriginal()),
+    navigateBack: vi.fn(),
+}));
+
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const ui = await import('../../js/core/ui/exercise-manager-ui.js');
 
@@ -56,7 +64,7 @@ describe('library rows and the picker filter (LB-3)', () => {
         const hip = ui.toLibraryRow(LIBRARY[0]);
         expect(hip.tags).toEqual(['glutes']);
         expect(hip.pattern).toBe('hip-dominant');
-        expect(hip._view).toEqual({ bodyPart: 'Glutes', pattern: 'hip-dominant', movement: 'Hinge' });
+        expect(hip._view).toEqual({ bodyPart: 'Glutes', pattern: 'hip-dominant', movement: 'Hip thrust & deadlift' });
     });
 
     it('body-part cards filter through the one classifier', () => {
@@ -71,11 +79,11 @@ describe('library rows and the picker filter (LB-3)', () => {
         expect(ui.movementsPresent(legs)).toEqual(['knee-dominant', 'hip-dominant', 'calf']);
         expect(names(ui.filterLibraryExercises(legs, { pattern: 'hip-dominant' }))).toEqual(['Barbell Romanian Deadlift']);
         // Search finds by movement word too.
-        expect(names(ui.filterLibraryExercises(rows(), { search: 'hinge' }))).toContain('Hip Thrust Machine');
+        expect(names(ui.filterLibraryExercises(rows(), { search: 'deadlift' }))).toContain('Hip Thrust Machine');
     });
 
     it('the card meta reads body part · movement · equipment type', () => {
-        expect(ui.libraryCardMeta(ui.toLibraryRow(LIBRARY[0]))).toBe('Glutes · Hinge · Machine');
+        expect(ui.libraryCardMeta(ui.toLibraryRow(LIBRARY[0]))).toBe('Glutes · Hip thrust & deadlift · Machine');
         expect(ui.libraryCardMeta(ui.toLibraryRow(LIBRARY[2]))).toBe('Legs · Calf · Machine');
     });
 });

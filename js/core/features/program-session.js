@@ -224,6 +224,11 @@ export function scaleSessionSetTargets(factor) {
  */
 export function applySetDeltaToExercise(ex, saved, delta) {
     if (!ex || !delta) return;
+    // One set change per session. `_weekSetDelta` is persisted with the
+    // session (originalWorkout), so this holds across a resume too — a coach
+    // "add a set this week" plus the plan's build week was landing both
+    // (3 → 5, 11/12 Core Focus).
+    if (Number(ex._weekSetDelta)) return;
     const before = Number(ex.sets) || 3;
     ex.sets = Math.max(1, before + delta);
     // What this week moved, so writing the session back to the workout
@@ -235,7 +240,14 @@ export function applySetDeltaToExercise(ex, saved, delta) {
         const last = rows[rows.length - 1];
         for (let k = 0; k < delta; k++) {
             rows.push(last
-                ? { weight: last.weight ?? null, reps: last.reps ?? null, completed: false, originalUnit: last.originalUnit, ...(last.type && last.type !== 'warmup' ? { type: last.type } : {}) }
+                ? {
+                    weight: last.weight ?? null, reps: last.reps ?? null, completed: false, originalUnit: last.originalUnit,
+                    ...(last.type && last.type !== 'warmup' ? { type: last.type } : {}),
+                    // Plate-loaded machines: the copy is the same plates. Without
+                    // these the row showed weight − base (34 kg → 23.1, 11/12).
+                    ...(typeof last._plateWeight === 'number' ? { _plateWeight: last._plateWeight } : {}),
+                    ...(typeof last._equipBaseWeight === 'number' ? { _equipBaseWeight: last._equipBaseWeight } : {}),
+                }
                 : { weight: null, reps: null, completed: false });
         }
         return;

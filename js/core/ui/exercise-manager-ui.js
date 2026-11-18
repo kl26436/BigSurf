@@ -349,7 +349,7 @@ export function toLibraryRow(exercise) {
     return row;
 }
 
-/** "Legs · Hinge · Machine" — the library card's meta line. */
+/** "Legs · Hip thrust & deadlift · Machine" — the library card's meta line. */
 export function libraryCardMeta(row) {
     const view = row._view || {};
     return [view.bodyPart || formatBodyPart(row.bodyPart), view.movement !== view.bodyPart ? view.movement : '', row.equipmentType]

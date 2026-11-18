@@ -181,7 +181,7 @@ describe('names, lists and the coach lines', () => {
     it('goal names read like the Goals page', () => {
         expect(goalName(lift())).toBe('Bench Press 225 lbs');
         expect(goalName({ type: 'bodyweight', target: 182, unit: 'lbs', eventId: 'e1' }, { events: [{ id: 'e1', name: 'the trip' }] })).toBe('Body weight 182 lbs for the trip');
-        expect(goalName({ type: 'balance', key: { pattern: 'hip-dominant' }, target: 8 })).toBe('Hinge 8 sets a week');
+        expect(goalName({ type: 'balance', key: { pattern: 'hip-dominant' }, target: 8 })).toBe('Hip thrust & deadlift 8 sets a week');
         expect(shortDate('2027-02-14')).toBe('Feb 14');
         expect(weeksUntil('2027-06-06', TODAY)).toBe(32);
     });
