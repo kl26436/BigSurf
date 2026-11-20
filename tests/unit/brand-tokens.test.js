@@ -34,12 +34,12 @@ const GENERATED = read('styles/tokens.generated.css');
 const OWN = read('styles/tokens.css');
 
 /** Names tokens.css redeclares on purpose — each has its reason in that file's header. */
-const DELIBERATE_OVERRIDES = ['--font', '--space-2'];
+const DELIBERATE_OVERRIDES = ['--space-2'];
 
 describe('brand tokens — the kit is the source, Fit keeps only its own', () => {
-    it('the generated file loads first', () => {
+    it('the faces load first, then the generated tokens, then Fit\'s own', () => {
         const imports = [...read('styles/index.css').matchAll(/@import\s+url\('([^']+)'\)/g)].map(m => m[1]);
-        expect(imports.slice(0, 2)).toEqual(['tokens.generated.css', 'tokens.css']);
+        expect(imports.slice(0, 3)).toEqual(['fonts.css', 'tokens.generated.css', 'tokens.css']);
     });
 
     it('tokens.css redeclares nothing the generated file owns', () => {
@@ -108,5 +108,81 @@ describe('brand tokens — the kit is the source, Fit keeps only its own', () =>
             }
         }
         expect(offenders).toEqual([]);
+    });
+});
+
+// Brand tier 3 — the type (kit SYSTEM.md §3). What can go wrong: a face that
+// 404s (the fallback paints and nothing says so), a preload that doesn't match
+// a @font-face URL (downloaded twice), an offline launch without the files,
+// the system face coming back, a display rule asking for a weight that isn't
+// loaded (the browser fakes it).
+describe('brand type — self-hosted Barlow', () => {
+    const FONTS = stripComments(read('styles/fonts.css'));
+    const faces = [...FONTS.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => ({
+        family: body.match(/font-family:\s*'([^']+)'/)[1],
+        weight: Number(body.match(/font-weight:\s*(\d+)/)[1]),
+        display: (body.match(/font-display:\s*(\w+)/) || [])[1],
+        // url() is relative to styles/
+        file: path.posix.normalize('styles/' + body.match(/url\('([^']+)'\)/)[1]),
+    }));
+
+    it('exactly the kit\'s faces: Barlow 400–700 and Barlow Condensed 800, all `swap`, all on disk as WOFF2', () => {
+        expect(faces.map(f => `${f.family} ${f.weight}`)).toEqual([
+            'Barlow 400', 'Barlow 500', 'Barlow 600', 'Barlow 700', 'Barlow Condensed 800',
+        ]);
+        for (const f of faces) {
+            expect(f.display, f.file).toBe('swap');
+            expect(fs.readFileSync(path.join(ROOT, f.file)).subarray(0, 4).toString('latin1'), f.file).toBe('wOF2');
+        }
+        expect(fs.existsSync(path.join(ROOT, 'assets/fonts/OFL.txt'))).toBe(true);
+    });
+
+    it('the families are the ones the kit\'s tokens name, and nothing pins the system face again', () => {
+        expect(GENERATED).toMatch(/--bs-font-body:\s*Barlow,/);
+        expect(GENERATED).toMatch(/--bs-font-display:\s*'Barlow Condensed',/);
+        expect(GENERATED).toMatch(/--font:\s*var\(--bs-font-body\);/);
+        expect(declared(OWN).has('--font')).toBe(false);
+        const stacks = /apple-system|SF Pro|Segoe UI|Helvetica|Roboto/;
+        const files = [...walk(path.join(ROOT, 'styles'), '.css'), ...walk(path.join(ROOT, 'js'), '.js'), path.join(ROOT, 'index.html')]
+            .filter(f => !f.endsWith('tokens.generated.css'));
+        expect(files.filter(f => stacks.test(fs.readFileSync(f, 'utf8'))).map(rel)).toEqual([]);
+    });
+
+    it('index.html preloads two of those files, crossorigin (or the browser fetches them twice)', () => {
+        const html = read('index.html');
+        const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*as="font"[^>]*>/g)].map(m => m[0]);
+        expect(preloads).toHaveLength(2);
+        for (const tag of preloads) {
+            expect(tag).toMatch(/\scrossorigin[\s/>]/);
+            expect(tag).toMatch(/type="font\/woff2"/);
+            const href = tag.match(/href="([^"]+)"/)[1];
+            expect(faces.map(f => f.file), href).toContain(href);
+        }
+    });
+
+    it('the service worker precaches every face (an offline launch keeps the brand)', () => {
+        const sw = read('service-worker.js');
+        for (const f of faces) expect(sw).toContain(`'/${f.file}'`);
+    });
+
+    it('every display rule asks for the loaded weight, and only titles are uppercased', () => {
+        const rules = [];
+        for (const f of walk(path.join(ROOT, 'styles'), '.css')) {
+            const css = stripComments(fs.readFileSync(f, 'utf8'));
+            for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+                if (/font-family:\s*var\(--font-face-display\)/.test(m[2])) rules.push({ sel: m[1].trim(), body: m[2] });
+            }
+        }
+        expect(rules.length).toBeGreaterThan(10);
+        for (const r of rules) {
+            expect(r.body, r.sel).toMatch(/font-weight:\s*var\(--font-display-weight\)/);
+            expect(r.body, r.sel).toMatch(/letter-spacing:\s*var\(--tracking-display\)/);
+            // A number keeps its unit lowercase ("185 lb"): value / count / num
+            // rules never uppercase.
+            if (/(val|value|count|num|display|total)\b|__val/.test(r.sel)) {
+                expect(r.body, r.sel).not.toMatch(/text-transform:\s*uppercase/);
+                expect(r.body, r.sel).toMatch(/font-variant-numeric:\s*tabular-nums/);
+            }
+        }
     });
 });

@@ -218,8 +218,10 @@
     letter-spacing: var(--tracking-eyebrow);
 }
 .bw-card-value {
+    font-family: var(--font-face-display);
+    letter-spacing: var(--tracking-display);
     font-size: var(--font-2xl);
-    font-weight: 800;
+    font-weight: var(--font-display-weight);
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
@@ -674,10 +676,12 @@
 }
 .dash-hero__title {
     margin: var(--space-8) 0 var(--space-4);
+    font-family: var(--font-face-display);
     font-size: var(--font-2xl);
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 1.05;
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    text-transform: uppercase;
+    line-height: 1;
     color: var(--text-strong);
     overflow-wrap: anywhere;
 }
@@ -720,8 +724,10 @@
     background: var(--hero-tile-bg);
 }
 .dash-hero__stat-value {
+    font-family: var(--font-face-display);
+    letter-spacing: var(--tracking-display);
     font-size: var(--font-lg);
-    font-weight: 800;
+    font-weight: var(--font-display-weight);
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -926,9 +932,10 @@
 /* The sparkline gives way first on a narrow half tile. */
 .dash-lift__bottom svg { flex: 0 1 auto; min-width: 24px; max-width: 100%; }
 .dash-lift__value {
+    font-family: var(--font-face-display);
     font-size: var(--font-lg);
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
     line-height: 1;
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;

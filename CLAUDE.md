@@ -186,6 +186,7 @@ CSS is split into modular files under `styles/`:
 ```
 styles/
 ├── index.css              # @import all modules (load order matters)
+├── fonts.css              # Self-hosted Barlow 400–700 + Barlow Condensed 800 (assets/fonts/, OFL); index.html preloads two, the SW precaches all
 ├── tokens.generated.css   # Brand kit system tokens — the kit's generated fit.tokens.css (`--bs-*` + Fit's legacy names as aliases). Never hand-edit; re-copy from the kit
 ├── tokens.css             # Fit's own tokens only (category / equipment / badge / hero palettes, tints the kit has no step for) — never redeclare a name the generated file owns (brand-tokens.test.js)
 ├── reset.css              # Reset & base styles
@@ -534,6 +535,7 @@ These rules are canonical for all new CSS and JS that renders markup. When in do
 
 5. **No raw color literals in page/component CSS.** `pages/*.css` and `components/*.css` (other than `tokens.css`) must use `var(--*)` for color. For tints not in tokens, add a token to [styles/tokens.css](styles/tokens.css) — don't inline the RGBA.
 6. **No raw font sizes.** `font-size:` values use the `--font-2xs` / `--font-xs` / `--font-sm` / `--font-base` / `--font-md` / `--font-lg` / `--font-xl` / `--font-2xl` / `--font-3xl` scale only. Snap to nearest; don't add `0.82rem` as a one-off.
+6b. **Two faces (brand tier 3).** Everything is Barlow (`--font`, inherited — form controls too). The display face is for the wordmark, big titles (xl and up), hero numbers and big stats only: `font-family: var(--font-face-display)` + `font-weight: var(--font-display-weight)` + `letter-spacing: var(--tracking-display)`; a title adds `text-transform: uppercase` (the string stays sentence case), a number adds `font-variant-numeric: tabular-nums` and never uppercases (units stay `lb`). Never on rows, body or anything under `--font-lg`. [brand-tokens.test.js](tests/unit/brand-tokens.test.js) pins the faces, the preloads, the precache and these rules.
 7. **No raw radii.** `border-radius:` uses `--radius-xs` / `--radius-sm` / `--radius-md` / `--radius-lg` / `--radius-pill`. The sheet's top corners are `var(--bs-component-sheet-radius)` (24px, the brand kit's), never a raw `24px 24px 0 0`.
 8. **No inline styles in JS.** No `style="..."` in template strings; no `element.style.*` except for truly dynamic values (width %, transform translate, SVG coordinates) — and those should use CSS custom properties (`style.setProperty('--progress', pct + '%')` referenced by `width: var(--progress)` in CSS). For static colors/spacing/layout, create a utility class in [utilities.css](styles/utilities.css) (see `.text-primary`, `.text-muted`, `.btn-block`) or a component-internal class.
 

@@ -32,12 +32,18 @@
    ============================================================================ */
 :root {
     /* Kept from the kit's alias list, on purpose:
-       --font      the system face until the type tier loads Barlow (tier 3).
        --space-2   the kit generator emits `--bs-space-0.5` (not a valid name)
                    and aliases `--bs-space-0-5`, so its --space-2 resolves to
                    nothing. Reported to the kit; defined here until it's fixed. */
-    --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
     --space-2: 2px;
+
+    /* Display type (tier 3, kit SYSTEM.md §3): Barlow Condensed 800 for the
+       wordmark, big titles, hero numbers and big stats — never body or rows.
+       A title also sets `text-transform: uppercase` (the string stays
+       sentence case); a number doesn't, so units read "lb", not "LB".
+       The kit has no Fit alias for these two, so they're named here. */
+    --font-face-display: var(--bs-font-display);
+    --tracking-display: var(--bs-typography-tracking-display);
 
     /* Warm highlight - for streaks, achievements, PRs */
     --highlight-warm-dark: #b96c2c;

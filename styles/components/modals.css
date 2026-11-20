@@ -224,9 +224,12 @@
     margin-top: var(--space-16);
 }
 .modal-rest-display {
+    font-family: var(--font-face-display);
+    letter-spacing: var(--tracking-display);
     font-size: var(--font-3xl);
-    font-weight: 700;
+    font-weight: var(--font-display-weight);
     color: var(--primary);
+    font-variant-numeric: tabular-nums;
 }
 .modal-rest-controls {
     display: flex;

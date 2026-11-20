@@ -279,10 +279,13 @@
 
 .aw-hero__name { flex: 1; min-width: 0; }
 .aw-hero__title {
+    font-family: var(--font-face-display);
     font-size: var(--font-xl);
-    font-weight: 800;
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    text-transform: uppercase;
     color: var(--text-strong);
-    line-height: 1.1;
+    line-height: 1;
 }
 .aw-hero__sub {
     font-size: var(--font-xs);

@@ -128,11 +128,14 @@
 
 /* Title & description */
 .onb-title {
+    font-family: var(--font-face-display);
     font-size: 1.6rem;
-    font-weight: 800;
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    text-transform: uppercase;
     color: var(--text-strong);
     margin-bottom: 8px;
-    line-height: 1.2;
+    line-height: 1;
 }
 
 .onb-desc {

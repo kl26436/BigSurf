@@ -185,10 +185,13 @@
     min-width: 0;
 }
 .equip-detail-hero__name {
+    font-family: var(--font-face-display);
     font-size: var(--font-xl);
-    font-weight: 700;
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    text-transform: uppercase;
     color: var(--text-strong);
-    line-height: 1.25;
+    line-height: 1;
 }
 .equip-detail-hero__subtitle {
     margin-top: var(--space-2);

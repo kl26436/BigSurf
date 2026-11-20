@@ -45,6 +45,16 @@ textarea {
     font-size: 1rem; /* Prevent iOS auto-zoom on focus */
 }
 
+/* Form controls don't inherit the page's face — browsers give them the
+   system one. Without this the set rows' numbers stayed in the system face
+   after the brand type landed (tier 3). */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+}
+
 /* Disable double-tap zoom delay on interactive elements */
 button,
 a,

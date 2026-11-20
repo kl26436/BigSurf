@@ -3,6 +3,9 @@
    Import order: tokens → reset → components → pages → utilities (last)
    ============================================================================ */
 
+/* 0. The brand faces (Barlow, Barlow Condensed) — self-hosted @font-face. */
+@import url('fonts.css');
+
 /* 1. Design tokens (CSS custom properties). The brand kit's generated system
    tokens first, then Fit's own — see the header of tokens.css. */
 @import url('tokens.generated.css');

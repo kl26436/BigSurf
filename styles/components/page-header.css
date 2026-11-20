@@ -326,9 +326,11 @@
     cursor: pointer;
 }
 .lib-switch__title {
+    font-family: var(--font-face-display);
     font-size: calc(var(--font-lg) + (var(--font-2xl) - var(--font-lg)) * (1 - var(--collapse, 0)));
-    font-weight: 800;
-    letter-spacing: -0.025em;
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    text-transform: uppercase;
 }
 .lib-switch__chev {
     font-size: var(--font-2xs);

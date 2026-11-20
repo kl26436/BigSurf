@@ -101,7 +101,10 @@ function audit(root = ROOT) {
                     rowClasses.set(cls, r);
                 }
             }
-            if (/text-transform:\s*uppercase/.test(body)) {
+            // Display type (the condensed face, kit §3) has its own tracking,
+            // --tracking-display; brand-tokens.test.js pins those rules.
+            // This budget is the eyebrow labels' one value.
+            if (/text-transform:\s*uppercase/.test(body) && !/font-family:\s*var\(--font-face-display\)/.test(body)) {
                 const ls = body.match(/letter-spacing:\s*([^;]+)/);
                 if (ls) eyebrowSpacing.add(ls[1].trim());
             }

@@ -66,8 +66,10 @@
     font-weight: 700;
 }
 .d-stat__val {
+    font-family: var(--font-face-display);
+    letter-spacing: var(--tracking-display);
     font-size: 1.6rem;
-    font-weight: 800;
+    font-weight: var(--font-display-weight);
     color: var(--text-strong);
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -240,8 +242,10 @@
     border-radius: var(--radius-md);
 }
 .progress-summary__val {
+    font-family: var(--font-face-display);
+    letter-spacing: var(--tracking-display);
     font-size: var(--font-xl);
-    font-weight: 800;
+    font-weight: var(--font-display-weight);
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
 }

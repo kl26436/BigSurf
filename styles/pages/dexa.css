@@ -60,9 +60,12 @@
 }
 
 .dexa-stat-value {
+    font-family: var(--font-face-display);
+    letter-spacing: var(--tracking-display);
     font-size: var(--font-xl);
-    font-weight: 700;
+    font-weight: var(--font-display-weight);
     color: var(--text-strong);
+    font-variant-numeric: tabular-nums;
 }
 
 .dexa-stat-label {
@@ -464,8 +467,10 @@
 }
 
 .stat-val {
+    font-family: var(--font-face-display);
+    letter-spacing: var(--tracking-display);
     font-size: var(--font-xl);
-    font-weight: 700;
+    font-weight: var(--font-display-weight);
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
     line-height: 1.1;

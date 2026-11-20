@@ -11,7 +11,12 @@
 }
 .completion-header h2 {
     margin: var(--space-12) 0 var(--space-4);
+    font-family: var(--font-face-display);
     font-size: var(--font-xl);
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    text-transform: uppercase;
+    line-height: 1;
     color: var(--text-strong);
 }
 .completion-workout-name {

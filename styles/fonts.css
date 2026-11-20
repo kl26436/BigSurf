@@ -1,0 +1,48 @@
+/* ============================================================================
+   Brand kit tier 3 — the type. Barlow 400–700 is the interface face (the kit's
+   generated --bs-font-body, aliased as --font), Barlow Condensed 800 the
+   display face (--bs-font-display: wordmark, titles, hero numbers, big stats).
+
+   Self-hosted, Latin subset (Fontsource 5.1.0 builds of the Google Fonts
+   files; SIL OFL 1.1, see assets/fonts/OFL.txt). `swap` paints the fallback
+   first, never invisible text. index.html preloads the two faces the first
+   screen needs; the service worker precaches all five so an offline launch
+   doesn't fall back. A weight between faces (800 on body text) uses the
+   nearest real face — no synthetic bold.
+   ============================================================================ */
+
+@font-face {
+    font-family: 'Barlow';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../assets/fonts/barlow-400.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Barlow';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('../assets/fonts/barlow-500.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Barlow';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('../assets/fonts/barlow-600.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Barlow';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('../assets/fonts/barlow-700.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Barlow Condensed';
+    font-style: normal;
+    font-weight: 800;
+    font-display: swap;
+    src: url('../assets/fonts/barlow-condensed-800.woff2') format('woff2');
+}
