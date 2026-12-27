@@ -15,7 +15,7 @@ export function escapeHtml(text) {
 // browser decodes &#39; back to ' before the handler's code is parsed.
 export function escapeAttr(text) {
     if (!text) return '';
-    return escapeHtml(text).replace(/'/g, '&#39;');
+    return escapeHtml(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 /**
