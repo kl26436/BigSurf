@@ -194,24 +194,14 @@ describe('planMachineFacts: sets already logged', () => {
         expect(p.leftAlone).toEqual([{ date: '2026-07-11', machine: 'Leg Press A', exercise: 'Leg Press', why: 'its name and id point at two different machines' }]);
     });
 
-    it('goes by the machine the row names, not by an id left over in the plan', () => {
+    it("leaves a row alone when the plan's id points at another machine, and lists it", () => {
+        // The one real case (Nov 20, 2026): the name shown was the wrong one, and the id was right.
         const w = workout('w1', '2026-11-20', [{ equipment: 'Leg Press A', sets }], {
             originalWorkout: { exercises: [{ equipment: 'Leg Press A', equipmentId: 'someone-else' }] },
         });
         const p = plan({ facts, equipment, workouts: [w] });
-        expect(p.leftAlone).toEqual([]);
-        // The app falls back to the plan's id, so the row gets its own machine's.
-        expect(p.workouts[0].rows).toMatchObject([{ equipmentId: { before: null, after: 'e1' } }]);
-        const undo = planUndo({ workouts: p.workouts }, { workouts: [{ id: 'w1', data: { exercises: { exercise_0: { equipmentId: 'e1', sets: p.workouts[0].rows[0].after } } } }] });
-        expect(undo.workouts[0].rows[0].equipmentId).toEqual({ before: 'e1', after: null });
-    });
-
-    it('leaves the id of a row alone when the plan agrees with it or has none', () => {
-        const w = (id, planId) => workout(id, '2026-11-20', [{ equipment: 'Leg Press A', sets }], {
-            originalWorkout: { exercises: [{ equipment: 'Leg Press A', ...(planId ? { equipmentId: planId } : {}) }] },
-        });
-        const p = plan({ facts, equipment, workouts: [w('w1', 'e1'), w('w2')] });
-        expect(p.workouts.map(x => x.rows[0].equipmentId)).toEqual([undefined, undefined]);
+        expect(p.workouts).toEqual([]);
+        expect(p.leftAlone).toMatchObject([{ date: '2026-11-20', why: expect.stringContaining('two different machines') }]);
     });
 
     it("leaves a row alone when the machine doesn't do that exercise, and lists it", () => {

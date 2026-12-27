@@ -182,11 +182,7 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
             const id = ex.equipmentId || planned?.equipmentId || null;
             const name = ex.equipment || planned?.equipment || null;
             let sets = ex.sets;
-            let rowKeyId = id;
-            // The row's own name goes with the row's own id. The plan's can still point at an
-            // earlier pick. (Records keep `id`, which is what the app files them under.)
-            const rowId = ex.equipment ? ex.equipmentId || null : id;
-            const idHit = rebase.has(rowId) ? rowId : null;
+            const idHit = rebase.has(id) ? id : null;
             const nameHit = byName.get(norm(name)) || null;
             const hit = idHit || nameHit;
             if (hit) {
@@ -197,7 +193,7 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
                 if (ex.sets.some(skip)) plan.leftAlone.push({ date: d.date, machine: m.name, exercise, why: 'its sets may already include the bar' });
                 const after = ex.sets.map(s => (skip(s) ? s : withBase(s, m.baseLb)));
                 if (after.some((s, i) => s !== ex.sets[i])) {
-                    const conflict = (rowId && name) && idHit !== nameHit;
+                    const conflict = (id && name) && idHit !== nameHit;
                     const unclear = ex.sets.some(s => mayBeTotal(s, { hadBase: firstWithBase.get(hit) <= d.date, loaded: m.loaded }));
                     if (conflict || !m.uses.has(norm(exercise)) || unclear) {
                         plan.leftAlone.push({
@@ -207,17 +203,14 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
                                     : "it can't tell whether the weight already includes the machine",
                         });
                     } else {
-                        // Without its own id the app takes the plan's, and files the records under that machine.
-                        const stale = ex.equipment && !ex.equipmentId && id && id !== hit;
-                        if (stale) rowKeyId = hit;
-                        rows.push({ key, machine: m.name, exercise, before: ex.sets, after, ...(stale ? { equipmentId: { before: null, after: hit } } : {}) });
+                        rows.push({ key, machine: m.name, exercise, before: ex.sets, after });
                         sets = after;
-                        const k = recordKey(prs[exercise] || {}, rowKeyId, name);
+                        const k = recordKey(prs[exercise] || {}, id, name);
                         if (k) touched.add(`${exercise}\n${k}`);
                     }
                 }
             }
-            recordRows.push({ exercise, id: rowKeyId, name, date: d.date, location: d.location || 'Unknown Location', sets });
+            recordRows.push({ exercise, id, name, date: d.date, location: d.location || 'Unknown Location', sets });
         }
         if (rows.length) plan.workouts.push({ id: w.id, date: d.date, rows });
     }
@@ -255,10 +248,7 @@ export function planUndo(record, { equipment = [], workouts = [], prs = {} }) {
     for (const w of record.workouts || []) {
         const now = wo.get(w.id);
         const rows = w.rows.filter(r => isDeepStrictEqual(now?.exercises?.[r.key]?.sets, r.after));
-        if (rows.length) out.workouts.push({ id: w.id, date: w.date, rows: rows.map(r => ({
-            ...r, before: r.after, after: r.before,
-            ...(r.equipmentId ? { equipmentId: { before: r.equipmentId.after, after: r.equipmentId.before } } : {}),
-        })) });
+        if (rows.length) out.workouts.push({ id: w.id, date: w.date, rows: rows.map(r => ({ ...r, before: r.after, after: r.before })) });
         if (rows.length < w.rows.length) out.changedSince.push(`workout ${w.date}`);
     }
     for (const p of record.prs || []) {

@@ -75,7 +75,6 @@ const list = (title, lines) => { if (lines.length) console.log(`\n${title}: ${li
 const nameOf = new Map(data.equipment.map(e => [e.id, e.data.name]));
 const best = (r) => (r ? `${r.weight} x ${r.reps}` : 'none');
 
-list('Sessions tied to another machine behind the scenes, to tie to the one they show', plan.workouts.flatMap(w => w.rows.filter(r => r.equipmentId?.after).map(r => `${w.date} ${r.exercise}: ${r.machine}`)));
 list(undoFile ? 'Starting weights to put back' : 'Starting weights to fill in', plan.equipment.filter(e => 'baseWeight' in e.set).map((e) => {
     const mine = rows.filter(r => r.machine === e.name);
     return `${e.name}: ${e.set.baseWeight ?? 0} lb${mine.length ? `, and ${setCount(mine)} logged sets to match` : ''}`;
@@ -119,10 +118,7 @@ const unlessChanged = (ref) => ({ lastUpdateTime: updateTimes.get(ref.path) });
 const writes = [
     ...plan.workouts.map(w => (b) => {
         const ref = user.collection('workouts').doc(w.id);
-        b.update(ref, ...w.rows.flatMap(r => [
-            new FieldPath('exercises', r.key, 'sets'), r.after,
-            ...(r.equipmentId ? [new FieldPath('exercises', r.key, 'equipmentId'), r.equipmentId.after ?? FieldValue.delete()] : []),
-        ]), unlessChanged(ref));
+        b.update(ref, ...w.rows.flatMap(r => [new FieldPath('exercises', r.key, 'sets'), r.after]), unlessChanged(ref));
     }),
     ...(plan.prs.length ? [(b) => {
         const ref = user.collection('stats').doc('personalRecords');
