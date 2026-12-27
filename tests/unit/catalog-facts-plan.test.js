@@ -49,6 +49,23 @@ describe('planCatalogFacts', () => {
         expect(partly.filled[0].set).not.toHaveProperty('startingWeight');
     });
 
+    it("replaces a use guessed from the machine's name when the file now says something else, and can put it back", () => {
+        const guess = [{ exercise: 'Leg Press', pattern: 'knee-dominant', basis: 'name' }];
+        const live = brand([machine({ ...FILLED, uses: guess })]);
+        const plan = planCatalogFacts({ facts: [fact()], brands: [live] });
+        expect(machinesOf(plan)).toEqual([{ ...machine(), ...FILLED }]);
+        expect(plan.filled).toEqual([{ ref: fact().ref, set: { uses: FILLED.uses }, was: { uses: guess } }]);
+        expect(planCatalogUndo(plan.undo, asLive(plan)).brands).toEqual([{ id: 'acme', after: live.data }]);
+        // A file with nothing to say, or the same guess, leaves it alone.
+        expect(planCatalogFacts({ facts: [fact({ exercises: [] })], brands: [live] }).brands).toEqual([]);
+        expect(planCatalogFacts({ facts: [fact({ exercises: guess })], brands: [live] }).brands).toEqual([]);
+    });
+
+    it('keeps uses when even one of them is more than a guess', () => {
+        const uses = [{ exercise: 'Leg Press', pattern: 'knee-dominant', basis: 'name' }, { exercise: 'Mine', pattern: 'calf', basis: 'confirmed' }];
+        expect(planCatalogFacts({ facts: [fact()], brands: [brand([machine({ ...FILLED, uses })])] }).brands).toEqual([]);
+    });
+
     it('running it again finds nothing to do', () => {
         const facts = [fact(), fact({ ref: 'acme/new-line/row', line: 'New Line', name: 'Row' }), fact({ ref: 'other/a/b', brand: 'Other', line: 'A', name: 'B' })];
         const once = planCatalogFacts({ facts, brands: [brand()] });

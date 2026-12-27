@@ -10,8 +10,11 @@
 //
 // Every account reads this catalog. The script only adds: it fills in what is
 // blank and adds missing machines, and never replaces, renames or removes
-// anything. Safe to run again after adding machines to the file. --apply first
-// saves what it is about to add to backups/ (gitignored), which --undo reads.
+// anything, except exercises that were only a guess from the machine's name
+// (basis "name") when the file now says something else. Safe to run again after
+// the file changes. --apply first saves what it is about to change to backups/
+// (gitignored), which --undo reads. Undo covers the catalog, not machines people
+// have already added from it.
 // All or nothing: if someone changed the catalog in between, nothing is written.
 // Needs the same key as backup-user-data.mjs ($env:GOOGLE_APPLICATION_CREDENTIALS).
 
@@ -76,6 +79,8 @@ if (undoFile) {
     }
     const has = (k) => plan.filled.filter(f => f.set[k]);
     list('Starting weights to fill in on machines already there', has('startingWeight').map(f => `${f.ref}: ${f.set.startingWeight.lb} lb`));
+    const names = (uses) => uses.map(u => u.exercise).join(', ');
+    list('Guessed exercises to replace', plan.filled.filter(f => f.was).map(f => `${f.ref}: ${names(f.was.uses)} becomes ${names(f.set.uses)}`));
     console.log(`\nMachines already there that get exercises: ${has('uses').length}, videos: ${has('videos').length}`);
     list('Skipped', plan.skipped.map(s => `${s.ref}: ${s.why}`));
     console.log(`\nTotal: ${plan.added.length} machines added, ${plan.filled.length} filled in, across ${plan.brands.length} brands.`);

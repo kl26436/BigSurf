@@ -3,11 +3,16 @@
 // The shared catalog is read by every account, so loading facts into it only
 // ever fills blanks and adds machines. Nothing that is already there is
 // replaced, renamed or removed, and everything written can be taken back out.
+// The one exception: exercises that are only a guess from the machine's name
+// give way when the file says something else.
 
 import { isDeepStrictEqual } from 'node:util';
 import { slugify } from '../../js/core/data/equipment-catalog-helpers.js';
 
 const isBlank = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/** Exercises nobody looked up: every one is a guess from the machine's name. */
+const isGuess = (uses) => uses.every(u => u.basis === 'name');
 
 /** What makers say about a machine, in the shape the catalog stores. Only what is known. */
 function factFields(fact) {
@@ -43,7 +48,7 @@ const countMachines = (data) => data.lines.reduce((n, l) => n + (l.machines || [
  * @param {object} args
  * @param {Array} args.facts - catalog-facts.json `machines`
  * @param {Array<{id, data}>} args.brands - the live equipmentCatalog docs
- * @returns {{brands: Array<{id, isNew, after}>, added: string[], filled: Array<{ref, set}>,
+ * @returns {{brands: Array<{id, isNew, after}>, added: string[], filled: Array<{ref, set, was?}>,
  *   skipped: Array<{ref, why}>, undo: {brands: Array}}} brands holds only docs that change
  */
 export function planCatalogFacts({ facts, brands }) {
@@ -74,11 +79,14 @@ export function planCatalogFacts({ facts, brands }) {
         }
 
         if (matches.length === 1) {
-            const set = Object.fromEntries(Object.entries(factFields(fact)).filter(([k]) => isBlank(matches[0][k])));
+            const now = matches[0];
+            const isBetter = (k, v) => k === 'uses' && isGuess(now.uses) && !isDeepStrictEqual(now.uses, v);
+            const set = Object.fromEntries(Object.entries(factFields(fact)).filter(([k, v]) => isBlank(now[k]) || isBetter(k, v)));
             if (!Object.keys(set).length) continue;
-            Object.assign(matches[0], set);
-            filled.push({ ref: fact.ref, set });
-            undoOf(brandSlug, false).filled.push({ ref: fact.ref, set });
+            const fill = { ref: fact.ref, set, ...(set.uses && !isBlank(now.uses) ? { was: { uses: now.uses } } : {}) };
+            Object.assign(now, set);
+            filled.push(fill);
+            undoOf(brandSlug, false).filled.push(fill);
             continue;
         }
 
@@ -119,12 +127,14 @@ export function planCatalogUndo(saved, brands) {
         const after = structuredClone(before);
         const find = (ref) => after.lines.flatMap(l => l.machines || []).find(m => m.id === ref);
 
-        for (const { ref, set } of was.filled) {
+        for (const { ref, set, was: old = {} } of was.filled) {
             const m = find(ref);
             if (!m) continue;
             for (const [k, v] of Object.entries(set)) {
-                if (isDeepStrictEqual(m[k], v)) delete m[k];
-                else if (!isBlank(m[k])) changedSince.push(`${ref}: ${k}`);
+                if (isDeepStrictEqual(m[k], v)) {
+                    if (k in old) m[k] = old[k];
+                    else delete m[k];
+                } else if (!isBlank(m[k])) changedSince.push(`${ref}: ${k}`);
             }
         }
         for (const machine of was.added) {

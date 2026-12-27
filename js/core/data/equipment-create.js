@@ -33,16 +33,22 @@ export function suggestedBaseWeight(type, unit = 'lbs') {
  * the exercises it does and its video, as equipment-doc fields. Only what the
  * catalog knows, so spread it over the fields you already have. For NEW docs
  * only: a weight changed under logged sets makes them read as totals.
+ * Exercises guessed from the machine's name (basis 'name') are only a
+ * suggestion: linked when nothing else is, where the user can change them, and
+ * not saved as `uses`, which outrank the links.
  * @param {object|null} machine - catalog machine (see scripts/load-catalog-facts.mjs)
  * @param {{libraryNames?: string[], linked?: string[], unit?: 'lbs'|'kg'}} opts - linked: exercises it is being added for
  */
 export function catalogMachineFacts(machine, { libraryNames = [], linked = [], unit = 'lbs' } = {}) {
-    const exerciseTypes = [...new Set([...linked, ...catalogExercises(machine, libraryNames)])];
+    const known = (machine?.uses || []).some(u => u.basis !== 'name');
+    const listed = catalogExercises(machine, libraryNames);
+    const exerciseTypes = known || !linked.length ? [...new Set([...linked, ...listed])] : [...linked];
     const lb = machine?.startingWeight?.lb;
     const video = machine?.videos?.[0];
     return {
         ...(lb > 0 ? { baseWeight: unit === 'kg' ? convertToUnit(lb, 'lbs', 'kg') : Math.round(lb), startingWeight: machine.startingWeight } : {}),
-        ...(machine?.uses?.length ? { uses: machine.uses, exerciseTypes } : {}),
+        ...(known ? { uses: machine.uses } : {}),
+        ...(exerciseTypes.length ? { exerciseTypes } : {}),
         ...(video && exerciseTypes.length ? { exerciseVideos: Object.fromEntries(exerciseTypes.map(name => [name, video])) } : {}),
     };
 }

@@ -71,6 +71,17 @@ describe('adding a catalog machine', () => {
         expect(saved()[0].exerciseVideos['Landmine Press']).toBe(VIDEO);
     });
 
+    it("only suggests exercises guessed from the machine's name: links you can change, never a saved fact", async () => {
+        AppState.equipmentCatalog = catalog({ ...FACTS, uses: [{ exercise: 'Shoulder Press Machine', pattern: 'vertical-push', basis: 'name' }] });
+        await add();
+        expect(saved()[0]).not.toHaveProperty('uses');
+        expect(saved()[0]).toMatchObject({ exerciseTypes: ['Shoulder Press Machine'], exerciseVideos: { 'Shoulder Press Machine': VIDEO } });
+        store.clear();
+        AppState._cachedEquipment = null;
+        await add({ exerciseTypes: ['Landmine Press'] });
+        expect(saved()[0].exerciseTypes).toEqual(['Landmine Press']);
+    });
+
     it('saves the starting weight in kg for someone who lifts in kg', async () => {
         await add({ baseWeightUnit: 'kg' });
         expect(saved()[0]).toMatchObject({ baseWeight: 8, baseWeightUnit: 'kg' });
