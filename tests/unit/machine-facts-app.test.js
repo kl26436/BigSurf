@@ -106,6 +106,12 @@ describe('list_equipment', () => {
         expect(await list({ exerciseTypes: ['Leg Press'] })).toMatchObject({ exercises: ['Leg Press'] });
     });
 
+    it("says when an exercise is only a guess from the machine's name", async () => {
+        const uses = [use('Leg Press', 'knee-dominant', { basis: 'name' }), use('Calf Raise Machine', 'calf', { basis: 'name', how: 'feet low' }), use('Row', 'horizontal-pull', { basis: 'logged' })];
+        expect((await list({ uses })).exercises)
+            .toEqual(["Leg Press (a guess from the machine's name)", "Calf Raise Machine (feet low; a guess from the machine's name)", 'Row']);
+    });
+
     it('says a plate-loaded starting weight is unknown, never zero, and says nothing about a stack', async () => {
         expect((await list({ baseWeight: 0 })).startingWeight).toBe('unknown');
         expect(await list({ baseWeight: 0, equipmentType: 'Selectorized' })).not.toHaveProperty('startingWeight');

@@ -1052,11 +1052,15 @@ async function computeUserVerdicts({ db, userId, today = null, unit = null, scop
 /**
  * What list_equipment says about one machine beyond its name: what it does,
  * what it weighs empty, how its stack steps, and the user's seat settings.
- * Only what is known, so a long inventory stays short.
+ * Only what is known, so a long inventory stays short. A use nobody looked up
+ * or logged says it's a guess, so the coach doesn't state it as a fact.
  */
 function machineFacts(eq, unit) {
     const exercises = eq.uses?.length
-        ? eq.uses.map(u => (u.how ? `${u.exercise} (${u.how})` : u.exercise))
+        ? eq.uses.map(u => {
+            const note = [u.how, u.basis === 'name' && "a guess from the machine's name"].filter(Boolean).join('; ');
+            return note ? `${u.exercise} (${note})` : u.exercise;
+        })
         : (eq.exerciseTypes || []).slice(0, 8);
     let startingWeight = null;
     if (eq.baseWeight > 0) {
