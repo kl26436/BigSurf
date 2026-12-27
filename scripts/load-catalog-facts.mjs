@@ -67,10 +67,12 @@ if (undoFile) {
     list('Changed since that run, so left alone', plan.changedSince);
 } else {
     const nameOf = new Map(plan.brands.map(b => [b.id, b.after.name]));
-    const byBrand = Map.groupBy(plan.added, ref => ref.split('/')[0]);
     if (plan.added.length) {
         console.log(`\nMachines to add: ${plan.added.length}`);
-        for (const [id, refs] of byBrand) console.log(`  ${nameOf.get(id)}, ${refs.length}: ${refs.map(r => r.split('/').slice(1).join('/')).join(', ')}`);
+        for (const [id, name] of nameOf) {
+            const mine = plan.added.filter(ref => ref.startsWith(`${id}/`)).map(ref => ref.slice(id.length + 1));
+            if (mine.length) console.log(`  ${name}, ${mine.length}: ${mine.join(', ')}`);
+        }
     }
     const has = (k) => plan.filled.filter(f => f.set[k]);
     list('Starting weights to fill in on machines already there', has('startingWeight').map(f => `${f.ref}: ${f.set.startingWeight.lb} lb`));
