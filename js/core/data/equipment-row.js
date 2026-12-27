@@ -10,6 +10,8 @@
 // "Panatta Monolith — Leg Press" to "Panatta Monolith — Leg Extension".
 
 import { normalizeEquipName } from './equipment-id-resolver.js';
+import { sameMachine } from '../features/progression.js';
+import { stripSessionFields, templateSetCount } from '../utils/template-helpers.js';
 
 const usable = (docs) => (Array.isArray(docs) ? docs.filter((d) => d && d.id) : []);
 
@@ -88,4 +90,92 @@ export function reconcileRowEquipment(row, docs) {
     if (hits.length === 1) return { ...row, equipmentId: hits[0].id };
     if (hits.length > 1) return row.equipmentId ? withoutId(row) : row;
     return row;
+}
+
+/** The machine a session slot was done on: what was logged, else the plan's. */
+export function loggedMachine(savedEx, orig) {
+    if (savedEx?.equipment) return { name: savedEx.equipment, id: savedEx.equipmentId || null };
+    if (orig?.equipment) return { name: orig.equipment, id: orig.equipmentId || null };
+    return { name: null, id: null };
+}
+
+const slotNumber = (key) => {
+    const n = parseInt(String(key).split('_')[1], 10);
+    return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
+};
+
+/** `exercise_N` keys by N — a plain sort puts exercise_10 before exercise_2. */
+export function exerciseKeysInOrder(exercises) {
+    return Object.keys(exercises || {}).sort((a, b) => slotNumber(a) - slotNumber(b) || a.localeCompare(b));
+}
+
+/**
+ * A finished workout's exercises as saved-workout rows, on the machines
+ * actually logged (Workout complete → Update workout / Save as new /
+ * Save as workout).
+ */
+export function completedTemplateRows(workoutData, docs = []) {
+    const exercises = workoutData?.exercises || {};
+    return exerciseKeysInOrder(exercises).map((key) => {
+        const idx = key.replace('exercise_', '');
+        const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
+        const savedEx = exercises[key] || {};
+        const named = workoutData.exerciseNames?.[key];
+        const row = {
+            ...stripSessionFields(orig),
+            machine: named || orig.machine || orig.name,
+            name: named || orig.name || orig.machine,
+            sets: templateSetCount(orig, savedEx),
+            reps: orig.reps || 10,
+            weight: orig.weight || 0,
+        };
+        return setRowEquipment(row, loggedMachine(savedEx, orig), docs);
+    });
+}
+
+const exKey = (n) => String(n || '').trim().toLowerCase();
+const rowName = (r) => r?.machine || r?.name || '';
+
+function countBy(names) {
+    const m = new Map();
+    names.forEach((n) => { if (n) m.set(n, (m.get(n) || 0) + 1); });
+    return m;
+}
+
+/**
+ * Machines used today that differ from the saved workout — one day's choice
+ * until you say "Use from now on" (PR 4). Matched BY EXERCISE NAME, never by
+ * position: reordering, or doing Leg Extension in the Leg Press slot, isn't
+ * a machine change. Skipped: exercises not in the saved workout, names that
+ * appear twice (either side), and machines already listed as that row's
+ * alternate (a planned alternating week isn't a change).
+ *
+ * @returns {Array<{index:number, exercise:string, from:{name:string|null,id:string|null}, to:{name:string,id:string|null}}>}
+ */
+export function machineChanges(workout, template) {
+    const rows = Array.isArray(template?.exercises) ? template.exercises : [];
+    const exercises = workout?.exercises || {};
+    if (!rows.length) return [];
+
+    const logged = Object.keys(exercises).map((k) => ({
+        name: exKey(workout.exerciseNames?.[k] || exercises[k]?.name),
+        ex: exercises[k] || {},
+    }));
+    const rowCounts = countBy(rows.map((r) => exKey(rowName(r))));
+    const loggedCounts = countBy(logged.map((l) => l.name));
+
+    const out = [];
+    rows.forEach((row, index) => {
+        const n = exKey(rowName(row));
+        if (!n || rowCounts.get(n) !== 1 || loggedCounts.get(n) !== 1) return;
+        const { ex } = logged.find((l) => l.name === n);
+        if (!ex.equipment) return;
+        const to = { name: ex.equipment, id: ex.equipmentId || null };
+        const from = { name: row.equipment || null, id: row.equipmentId || null };
+        if (from.name && sameMachine(to.name, to.id, { equipment: from.name, equipmentId: from.id })) return;
+        const alts = Array.isArray(row.alternates) ? row.alternates : [];
+        if (alts.some((a) => a?.equipment && sameMachine(to.name, to.id, a))) return;
+        out.push({ index, exercise: rowName(row), from, to });
+    });
+    return out;
 }

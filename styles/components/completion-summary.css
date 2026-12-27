@@ -123,6 +123,33 @@
     flex-shrink: 0;
     margin-top: 2px;
 }
+/* PR 4 — "Lat Pulldown: used Newtech High Row today." + Use from now on.
+   Doing nothing keeps the saved workout's machine. */
+.completion-machine-changes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    margin-bottom: var(--space-16);
+    text-align: left;
+}
+.completion-machine-change {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-10) var(--space-12);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+}
+.completion-machine-change__text {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--font-xs);
+    color: var(--text-main);
+}
+.completion-machine-change .btn {
+    flex-shrink: 0;
+}
 .completion-notes-section {
     margin-bottom: var(--space-20);
     text-align: left;

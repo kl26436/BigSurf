@@ -25,7 +25,8 @@ import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
 import { once } from '../ui/busy.js';
 import { openSheet, closeSheet, closeAllSheets } from '../ui/sheet.js';
 import { getSessionIntent, weekOverrideOf } from '../features/session-intent.js';
-import { stripSessionFields, templateSetCount, lastWorkingSet } from '../utils/template-helpers.js';
+import { stripSessionFields, templateSetCount, lastWorkingSet, normalizeExercisesToArray } from '../utils/template-helpers.js';
+import { setRowEquipment, loggedMachine, completedTemplateRows, machineChanges } from '../data/equipment-row.js';
 
 // ===================================================================
 // TEMPLATE CHANGE DETECTION
@@ -661,12 +662,11 @@ async function completeWorkoutNow() {
         }
     }
 
-    // Auto-sync equipment selections back to template (Phase 16)
-    if (!isEditingHistorical && completedWorkoutData.templateId) {
-        syncEquipmentToTemplate(completedWorkoutData).catch(err => {
-            console.error('Equipment sync failed (non-critical):', err);
-        });
-    }
+    // A different machine today is one day's choice (four-fixes PR 4). The
+    // old auto-sync copied it into the saved workout by POSITION — reordering
+    // swapped two rows' machines, and Leg Extension done in the Leg Press
+    // slot put Leg Press on the leg extension machine. The summary now lists
+    // each change with "Use from now on" (machineChanges).
 
     // Detect structural changes (reorder, swap, add, remove) for template update prompt.
     // Compare current exercises against the INITIAL template snapshot. Prefer the
@@ -884,6 +884,10 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
         `;
     }
 
+    // Another machine today: one line each, "Use from now on" to keep it (PR 4).
+    let machineSwaps = [];
+    try { machineSwaps = sessionMachineChanges(workoutData); } catch (e) { console.error('❌ Machine changes skipped:', e); }
+
     content.innerHTML = `
         <div class="completion-summary">
             <div class="completion-header">
@@ -915,6 +919,8 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
             </div>
 
             ${renderMappedEquipmentCard(workoutData)}
+
+            ${renderMachineChanges(machineSwaps)}
 
             <div class="completion-compare hidden" id="completion-compare"></div>
 
@@ -987,6 +993,7 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
     // Async-hydrate a "vs. last {type}" volume delta once prior history loads.
     // Best-effort progressive enhancement — the modal is already usable without it.
     hydratePriorComparison(workoutData, totalVolume);
+    wireMachineChanges(workoutData, machineSwaps);
 
     // Done button handler
     document.getElementById('completion-done-btn')?.addEventListener('click', async () => {
@@ -1016,22 +1023,8 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
             const workoutManager = new FirebaseWorkoutManager(AppState);
 
             // Build updated exercises from the completed workout
-            const updatedExercises = Object.keys(workoutData.exercises || {})
-                .sort()
-                .map(key => {
-                    const idx = key.replace('exercise_', '');
-                    const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
-                    const savedEx = workoutData.exercises[key];
-                    return {
-                        ...stripSessionFields(orig),
-                        machine: workoutData.exerciseNames?.[key] || orig.machine || orig.name,
-                        name: workoutData.exerciseNames?.[key] || orig.name || orig.machine,
-                        equipment: savedEx.equipment || orig.equipment,
-                        sets: templateSetCount(orig, savedEx),
-                        reps: orig.reps || 10,
-                        weight: orig.weight || 0,
-                    };
-                });
+            // In exercise order, on the machines you logged, name and id together.
+            const updatedExercises = completedTemplateRows(workoutData, AppState._cachedEquipment);
 
             if (workoutData.templateIsDefault) {
                 // Defaults are shared seed data — we can't mutate them. Save
@@ -1074,22 +1067,8 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
             const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
             const workoutManager = new FirebaseWorkoutManager(AppState);
 
-            const updatedExercises = Object.keys(workoutData.exercises || {})
-                .sort()
-                .map(key => {
-                    const idx = key.replace('exercise_', '');
-                    const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
-                    const savedEx = workoutData.exercises[key];
-                    return {
-                        ...stripSessionFields(orig),
-                        machine: workoutData.exerciseNames?.[key] || orig.machine || orig.name,
-                        name: workoutData.exerciseNames?.[key] || orig.name || orig.machine,
-                        equipment: savedEx.equipment || orig.equipment,
-                        sets: templateSetCount(orig, savedEx),
-                        reps: orig.reps || 10,
-                        weight: orig.weight || 0,
-                    };
-                });
+            // In exercise order, on the machines you logged, name and id together.
+            const updatedExercises = completedTemplateRows(workoutData, AppState._cachedEquipment);
 
             // Omit id so saveWorkoutTemplate generates a fresh one from the
             // new name — keeps the source template untouched.
@@ -1131,22 +1110,7 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
             const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
             const workoutManager = new FirebaseWorkoutManager(AppState);
 
-            const exercises = Object.keys(workoutData.exercises || {})
-                .sort()
-                .map(key => {
-                    const idx = key.replace('exercise_', '');
-                    const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
-                    const savedEx = workoutData.exercises[key];
-                    return {
-                        ...stripSessionFields(orig),
-                        machine: workoutData.exerciseNames?.[key] || orig.machine || orig.name,
-                        name: workoutData.exerciseNames?.[key] || orig.name || orig.machine,
-                        equipment: savedEx.equipment || orig.equipment || '',
-                        sets: templateSetCount(orig, savedEx),
-                        reps: orig.reps || 10,
-                        weight: orig.weight || 0,
-                    };
-                });
+            const exercises = completedTemplateRows(workoutData, AppState._cachedEquipment);
 
             await workoutManager.saveWorkoutTemplate({
                 name: newName.trim(),
@@ -1203,7 +1167,7 @@ async function resolveForPlanWeek(workout) {
     }
 }
 
-async function updateExistingTemplate(workoutData) {
+export async function updateExistingTemplate(workoutData) {
     if (!workoutData.templateId || !AppState.currentUser) return;
 
     try {
@@ -1241,16 +1205,15 @@ async function updateExistingTemplate(workoutData) {
                 machine: name,
                 name: name,
                 bodyPart: ex.bodyPart || stored?.bodyPart || '',
-                equipment: actual?.equipment || ex.equipment || '',
                 equipmentLocation: ex.equipmentLocation || '',
                 sets,
                 reps,
                 weight,
                 video: ex.video || '',
             };
-            // A different machine today: the stored machine's id isn't this one's.
-            if (stored && row.equipment !== (stored.equipment || '')) delete row.equipmentId;
-            return row;
+            // The machine you used, name and id together — this used to drop
+            // the id when the machine changed instead of saving the new one.
+            return setRowEquipment(row, loggedMachine(actual, ex), AppState._cachedEquipment);
         });
 
         await workoutManager.updateWorkoutTemplate(workoutData.templateId, {
@@ -1270,49 +1233,71 @@ async function updateExistingTemplate(workoutData) {
 }
 
 /**
- * Silently sync equipment selections from a completed workout back to its template.
- * Only updates equipment fields — does not change reps, weights, or sets.
+ * "Use from now on" (PR 4): put today's machine on the saved workout's row.
+ * Reloads the saved workout and finds the row BY NAME again — the list may
+ * have changed since the summary was drawn — then writes name and id together.
+ * @returns {Promise<boolean>} saved
  */
-async function syncEquipmentToTemplate(workoutData) {
-    if (!workoutData.templateId || !AppState.currentUser) return;
-
+export async function useMachineFromNowOn(templateId, change) {
+    if (!templateId || !change?.exercise || !change?.to?.name || !AppState.currentUser) return false;
     const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
     const workoutManager = new FirebaseWorkoutManager(AppState);
-
-    // Load the current template
     const templates = await workoutManager.getUserWorkoutTemplates();
-    const template = templates.find(t => t.id === workoutData.templateId);
-    if (!template || !template.exercises || template.isDefault) return;
+    const template = templates.find(t => t.id === templateId);
+    if (!template || template.isDefault) return false;
+    const rows = normalizeExercisesToArray(template.exercises);
+    const key = (n) => String(n || '').trim().toLowerCase();
+    const hits = rows.map((r, i) => [r, i]).filter(([r]) => key(r?.machine || r?.name) === key(change.exercise));
+    if (hits.length !== 1) return false;
+    const at = hits[0][1];
+    const exercises = rows.map((r, i) => (i === at ? setRowEquipment(r, change.to, AppState._cachedEquipment) : r));
+    await workoutManager.updateWorkoutTemplate(templateId, { exercises });
+    // Patch what we hold instead of re-reading every workout.
+    AppState.workoutPlans = (AppState.workoutPlans || []).map(t => (t.id === templateId ? { ...t, exercises } : t));
+    return true;
+}
 
-    // Check if any equipment actually changed
-    let hasChanges = false;
-    const updatedExercises = template.exercises.map((ex, i) => {
-        const key = `exercise_${i}`;
-        const actual = workoutData.exercises?.[key];
-        if (!actual) return ex;
+/** The summary's "used another machine today" lines — empty for starters and freestyle. */
+function sessionMachineChanges(workoutData) {
+    if (!workoutData?.templateId || workoutData.templateIsDefault) return [];
+    const template = (AppState.workoutPlans || []).find(t => t.id === workoutData.templateId);
+    if (!template || template.isDefault || template._isDefault) return [];
+    return machineChanges(workoutData, { ...template, exercises: normalizeExercisesToArray(template.exercises) });
+}
 
-        const newEquipment = actual.equipment || '';
-        const newLocation = actual.equipmentLocation || '';
+function renderMachineChanges(changes) {
+    if (!changes.length) return '';
+    return `
+        <div class="completion-machine-changes">
+            ${changes.map((c, i) => `
+                <div class="completion-machine-change" data-change="${i}">
+                    <span class="completion-machine-change__text">${escapeHtml(c.exercise)}: used ${escapeHtml(c.to.name)} today.</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-use-machine="${i}">Use from now on</button>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
 
-        if (newEquipment && newEquipment !== (ex.equipment || '')) {
-            hasChanges = true;
-            return { ...ex, equipment: newEquipment, equipmentLocation: newLocation || ex.equipmentLocation || '' };
-        }
-        if (newLocation && newLocation !== (ex.equipmentLocation || '')) {
-            hasChanges = true;
-            return { ...ex, equipmentLocation: newLocation };
-        }
-        return ex;
+function wireMachineChanges(workoutData, changes) {
+    document.querySelectorAll('[data-use-machine]').forEach((btn) => {
+        const change = changes[Number(btn.dataset.useMachine)];
+        if (!change) return;
+        btn.addEventListener('click', () => once(`use-machine-${change.exercise}`, async () => {
+            try {
+                const saved = await useMachineFromNowOn(workoutData.templateId, change);
+                const line = btn.closest('.completion-machine-change');
+                if (!saved) {
+                    showNotification(`Couldn't find ${change.exercise} in this workout`, 'warning');
+                    return;
+                }
+                if (line) line.innerHTML = `<span class="completion-machine-change__text"><i class="fas fa-check completion-template-saved" aria-hidden="true"></i> ${escapeHtml(change.exercise)} now uses ${escapeHtml(change.to.name)}.</span>`;
+            } catch (err) {
+                console.error('❌ Saving the machine change failed:', err);
+                showNotification("Couldn't save — try again", 'error');
+            }
+        }, { button: btn, label: 'Saving…' }));
     });
-
-    if (!hasChanges) return;
-
-    await workoutManager.updateWorkoutTemplate(workoutData.templateId, {
-        exercises: updatedExercises,
-    });
-
-    // Refresh cached plans
-    AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
 }
 
 export function toggleWorkoutOverflowMenu() {
