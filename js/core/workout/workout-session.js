@@ -355,7 +355,10 @@ async function bumpTemplateUsage(workoutType) {
     try {
         if (!workoutType || !AppState.currentUser) return;
         const t = (AppState.workoutPlans || []).find(p => (p.name || p.day) === workoutType);
-        if (!t?.id) return;
+        // Built-in starters aren't the user's: writing a use count under a
+        // starter's id created a nameless doc in their own workouts, and
+        // that hid all six starters the next day (Dec 2026).
+        if (!t?.id || t.isDefault) return;
         const { db, doc, setDoc } = await import('../data/firebase-config.js');
         const usageCount = (t.usageCount || 0) + 1;
         const lastUsedDate = AppState.getTodayDateString();

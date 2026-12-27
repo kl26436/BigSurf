@@ -755,6 +755,9 @@ export class FirebaseWorkoutManager {
             // Load user customs and overrides (only if signed in)
             const customTemplates = [];
             const overriddenDefaultIds = new Set();
+            const defaultIds = new Set(defaultTemplates.map(t => t.id).filter(Boolean));
+            // Workouts the user made (or the coach made) — not an edited starter.
+            let ownWorkouts = 0;
 
             if (this.appState.currentUser) {
                 const customTemplatesRef = collection(
@@ -793,6 +796,12 @@ export class FirebaseWorkoutManager {
                         exercises = keys.map((key) => exercises[key]).filter((ex) => ex);
                     }
 
+                    // No name, no day, no exercises: not a workout. Starting a
+                    // starter used to merge a use count under its id here, and
+                    // that ghost hid every starter (Dec 2026) — skipping it
+                    // also repairs accounts already affected.
+                    if (!data.name && !data.day && exercises.length === 0) return;
+
                     customTemplates.push({
                         id: doc.id,
                         ...data,
@@ -802,19 +811,25 @@ export class FirebaseWorkoutManager {
                         source: 'user-firebase',
                     });
 
-                    // Track which defaults are overridden
-                    if (data.overridesDefault) {
-                        overriddenDefaultIds.add(data.overridesDefault);
-                    }
+                    // Track which defaults are overridden. An edited starter
+                    // carries overridesDefault, or — after a second edit, which
+                    // drops that field — the starter's own id. Either way it
+                    // replaces only its own original.
+                    const editsStarter = !!data.overridesDefault || defaultIds.has(doc.id);
+                    if (data.overridesDefault) overriddenDefaultIds.add(data.overridesDefault);
+                    if (defaultIds.has(doc.id)) overriddenDefaultIds.add(doc.id);
+                    if (!editsStarter) ownWorkouts++;
                 });
             }
 
             // Defaults exist to bootstrap an EMPTY library. Once the user has
-            // any templates of their own, defaults are noise — and worse: the
+            // a workout of their OWN, defaults are noise — and worse: the
             // name-based dedup below shadowed them only while user templates
             // kept the SAME names, so renaming a template resurrected its
-            // stale day-named ghost in the list (owner report, 7/8).
-            const visibleDefaults = customTemplates.length > 0
+            // stale day-named ghost in the list (owner report, 7/8). An edited
+            // starter isn't "your own": editing one used to hide the other
+            // five (Dec 2026).
+            const visibleDefaults = ownWorkouts > 0
                 ? []
                 : defaultTemplates.filter(
                     (template) => !overriddenDefaultIds.has(template.id || template.day)

@@ -385,7 +385,13 @@ async function renderWorkoutSelectorUI() {
     // the plan stay on the Plan page (splitTemplatesForList). Unfiltered, the
     // ones not done in 90 days fold under "Older".
     let older = [];
+    let starters = [];
     if (activeSelectorCategory === null && !possibleHereFilter) {
+        // Built-in starters are never "Older": never done reads as "not done
+        // in 90 days", so a new user saw only "Older (6)" (Dec 2026). They
+        // get their own heading instead.
+        starters = filtered.filter(t => t._isDefault);
+        filtered = filtered.filter(t => !t._isDefault);
         const g = groupMyWorkouts(filtered, {
             lastUsed: t => getLastWorkoutDate(t._name, t._id) || (String(t.createdAt || t.lastUpdated || '').slice(0, 10) || null),
             today: AppState.getTodayDateString(),
@@ -395,7 +401,7 @@ async function renderWorkoutSelectorUI() {
     }
 
     // Render template rows (older + archived groups appended when not category-filtered)
-    renderTemplateRows(listContainer, filtered, activeSelectorCategory !== null, archivedTemplates, older);
+    renderTemplateRows(listContainer, filtered, activeSelectorCategory !== null, archivedTemplates, older, starters);
     renderPlanGroup(listContainer, allTemplates);
 
     // Set up delegation for clicks
@@ -552,7 +558,7 @@ function getLastWorkoutDate(templateName, templateId = null) {
     return last?.date || null;
 }
 
-function renderTemplateRows(container, templates, isFiltered, archivedTemplates = [], olderTemplates = []) {
+function renderTemplateRows(container, templates, isFiltered, archivedTemplates = [], olderTemplates = [], starterTemplates = []) {
     // Category filter with no matches — simple message (archived group not shown
     // while a filter is active).
     if (templates.length === 0 && isFiltered) {
@@ -566,7 +572,7 @@ function renderTemplateRows(container, templates, isFiltered, archivedTemplates 
     }
 
     // Truly empty — no active AND no archived workouts. New-user two-door state.
-    if (templates.length === 0 && archivedTemplates.length === 0 && olderTemplates.length === 0) {
+    if (templates.length === 0 && archivedTemplates.length === 0 && olderTemplates.length === 0 && starterTemplates.length === 0) {
         container.innerHTML = `
             <div class="template-empty-state">
                 <div class="template-empty-state__icon"><i class="fas fa-dumbbell"></i></div>
@@ -621,6 +627,9 @@ function renderTemplateRows(container, templates, isFiltered, archivedTemplates 
         + ordered.map(t => isNestedVariation(t)
             ? `<div class="template-row--variation">${renderSingleTemplateRow(t)}</div>`
             : renderSingleTemplateRow(t)).join('')
+        + (starterTemplates.length
+            ? `<div class="sec-head"><h3>Starter workouts</h3></div>${starterTemplates.map(t => renderSingleTemplateRow(t)).join('')}`
+            : '')
         + (olderTemplates.length ? `<details class="ws-older"><summary>Older (${olderTemplates.length})</summary>${olderTemplates.map(t => renderSingleTemplateRow(t)).join('')}</details>` : '')
         + (isFiltered ? '' : renderArchivedGroup(archivedTemplates));
 
