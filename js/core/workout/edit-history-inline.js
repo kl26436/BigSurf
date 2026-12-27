@@ -17,6 +17,7 @@ import { formatDateShort } from '../utils/date-helpers.js';
 import { getCategoryIcon } from '../utils/config.js';
 import { openSharedAddExerciseSheet, openSharedEquipmentSheet } from './active-workout-ui.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
+import { setRowEquipment } from '../data/equipment-row.js';
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -245,11 +246,15 @@ function buildEditStateFromWorkout(docId, workoutData) {
             ? (originalAtIdx.machine || originalAtIdx.name || null)
             : null;
         const originalSlotNameMatches = originalName && originalName === name;
+        // The id comes from wherever the name came from — the save rewrites
+        // the whole exercises map, so an id not loaded here was dropped (PR 3).
+        const equipFromSlot = !e.equipment && originalSlotNameMatches && originalAtIdx?.equipment;
         exercises[newKey] = {
             name,
             equipment: e.equipment
                 || (originalSlotNameMatches ? originalAtIdx?.equipment : null)
                 || null,
+            equipmentId: (e.equipment ? e.equipmentId : (equipFromSlot ? originalAtIdx.equipmentId : null)) || null,
             equipmentLocation: e.equipmentLocation
                 || (originalSlotNameMatches ? originalAtIdx?.equipmentLocation : null)
                 || null,
@@ -275,6 +280,7 @@ function buildEditStateFromWorkout(docId, workoutData) {
                     weight: src.weight ?? 0,
                     video: src.video || '',
                     equipment: exercises[`exercise_${i}`].equipment,
+                    equipmentId: exercises[`exercise_${i}`].equipmentId,
                     equipmentLocation: exercises[`exercise_${i}`].equipmentLocation,
                 };
             }),
@@ -332,6 +338,7 @@ function deriveSavePayload(state) {
         exercises[key] = {
             name: e.name,
             equipment: e.equipment || null,
+            ...(e.equipment && e.equipmentId ? { equipmentId: e.equipmentId } : {}),
             equipmentLocation: e.equipmentLocation || null,
             sets: (e.sets || []).map((s) => ({
                 reps: s.reps ?? null,
@@ -385,6 +392,7 @@ function deriveSavePayload(state) {
                 weight: src.weight ?? 0,
                 video: src.video || '',
                 equipment: e.equipment || null,
+                ...(e.equipment && e.equipmentId ? { equipmentId: e.equipmentId } : {}),
                 equipmentLocation: e.equipmentLocation || null,
             };
         });
@@ -682,8 +690,12 @@ export function wehChangeEquipment(exKey) {
     openSharedEquipmentSheet({
         exerciseName: ex.name,
         currentEquipment: ex.equipment,
-        onSelect: (equipName) => {
-            ex.equipment = equipName || null;
+        onSelect: (equipName, equipId) => {
+            // Name and id together (PR 3); an empty pick clears both.
+            const next = setRowEquipment(ex, { name: equipName, id: equipId }, AppState._cachedEquipment);
+            ex.equipment = next.equipment;
+            if (next.equipmentId) ex.equipmentId = next.equipmentId;
+            else delete ex.equipmentId;
             renderEditMode();
         },
     });

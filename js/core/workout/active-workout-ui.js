@@ -2341,7 +2341,7 @@ async function awSharedEquipFastPathNow(type, name) {
         const doc = await resolveGenericEquipment(type, name);
         if (!doc) return;
         equipFreeWeightsOpen = false;
-        await awSharedSelectEquipment(doc.name);
+        await awSharedSelectEquipment(doc.name, doc.id || null);
     } catch (e) {
         console.error('Fast-path equipment failed:', e);
     }
@@ -2707,7 +2707,7 @@ function browseCatalogRowHTML(onclick, locName) {
 
 function selectEquipFromScope(scope, eq) {
     if (scope?.kind === 'aw') return awSelectEquipment(scope.idx, eq.name, eq.id || null);
-    return awSharedSelectEquipment(eq.name);
+    return awSharedSelectEquipment(eq.name, eq.id || null);
 }
 
 /**
@@ -3214,7 +3214,7 @@ function buildSharedEquipListHTML() {
         const baseWeight = eq.baseWeight ? ` · ${eq.baseWeight} ${eq.baseWeightUnit || 'lb'}` : '';
         const locStr = equipLocationCue(eq, locName);
         return `
-            <div class="js-row ${isCurrent ? 'current' : ''}" onclick="awSharedSelectEquipment('${escapeJsArg(eq.name)}')">
+            <div class="js-row ${isCurrent ? 'current' : ''}" onclick="awSharedSelectEquipment('${escapeJsArg(eq.name)}', '${escapeJsArg(eq.id || '')}')">
                 <div class="js-row__icon js-row__icon--equip"><i class="fas fa-cog"></i></div>
                 <div class="js-row__info">
                     <div class="js-row__name">${escapeHtml(eq.name)}${isCurrent ? ' ✓' : ''}</div>
@@ -3334,7 +3334,7 @@ export async function awSharedAddCatalogMachine(resultIdx) {
         haptic('tap');
         const eq = await addCatalogMachineDoc(m);
         if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
-        await awSharedSelectEquipment(eq.name);
+        await awSharedSelectEquipment(eq.name, eq.id || null);
     } catch (e) {
         console.error('Catalog machine add failed:', e);
         showNotification("Couldn't save — try again", 'error');
@@ -3343,13 +3343,18 @@ export async function awSharedAddCatalogMachine(resultIdx) {
     }
 }
 
-export async function awSharedSelectEquipment(equipName) {
+/**
+ * The shared picker's answer: `onSelect(name, id)`. Every row hands back its
+ * machine's id too (PR 3) — with only the name, a changed row kept the old
+ * machine's id, and two machines sharing a name couldn't be told apart.
+ */
+export async function awSharedSelectEquipment(equipName, equipId = null) {
     const ctx = _sharedEquipmentContext;
     if (!ctx) { awCloseSheet(); return; }
     const cb = ctx.onSelect;
     _sharedEquipmentContext = null;
     awCloseSheet();
-    try { await cb(equipName); } catch (e) { console.error('Shared equipment onSelect threw:', e); }
+    try { await cb(equipName, equipName ? (equipId || null) : null); } catch (e) { console.error('Shared equipment onSelect threw:', e); }
 }
 
 export function awSharedCancelEquipment() {
@@ -3380,7 +3385,7 @@ export function awSharedOpenCatalogQuickAdd() {
             if (added.length === 1) {
                 const cb = ctx.onSelect;
                 _sharedEquipmentContext = null;
-                try { await cb(added[0].name); } catch (e) { console.error('Shared equipment onSelect threw:', e); }
+                try { await cb(added[0].name, added[0].id || null); } catch (e) { console.error('Shared equipment onSelect threw:', e); }
             } else {
                 _sharedEquipmentContext = ctx;
                 renderSharedEquipmentSheet();

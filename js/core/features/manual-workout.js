@@ -12,6 +12,7 @@ import { showNotification, escapeHtml, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
 import { navigateTo, navigateBack } from '../ui/navigation.js';
 import { once } from '../ui/busy.js';
+import { setRowEquipment } from '../data/equipment-row.js';
 
 // ===================================================================
 // STATE
@@ -559,6 +560,7 @@ export function addExerciseToManualWorkout(exerciseData, opts = {}) {
         bodyPart: exercise.bodyPart || '',
         equipmentType: exercise.equipmentType || '',
         equipment: exercise.equipment || null,
+        ...(exercise.equipment && exercise.equipmentId ? { equipmentId: exercise.equipmentId } : {}),
         equipmentLocation: exercise.equipmentLocation || null,
         defaultSets,
         defaultReps: lastSets?.[0]?.reps ?? exercise.reps ?? 10,
@@ -759,6 +761,7 @@ async function saveManualWorkoutNow() {
                     reps: Number(ex.defaultReps) || 0,
                     weight: Number(ex.defaultWeight) || 0,
                     equipment: ex.equipment ?? null,
+                    ...(ex.equipment && ex.equipmentId ? { equipmentId: ex.equipmentId } : {}),
                     equipmentLocation: ex.equipmentLocation ?? null,
                     bodyPart: ex.bodyPart || null,
                 })),
@@ -784,6 +787,7 @@ async function saveManualWorkoutNow() {
                 notes: exercise.notes || '',
                 completed: true,
                 equipment: exercise.equipment || null,
+                ...(exercise.equipment && exercise.equipmentId ? { equipmentId: exercise.equipmentId } : {}),
                 equipmentLocation: exercise.equipmentLocation || null,
             };
         });
@@ -883,17 +887,23 @@ export async function openEquipmentPickerForManual(exerciseIndex) {
     await openSharedEquipmentSheet({
         exerciseName: exercise.name,
         currentEquipment: exercise.equipment || null,
-        onSelect: (name) => applyManualEquipment(name),
+        onSelect: (name, id) => applyManualEquipment(name, id),
         onCancel: () => { manualEquipmentEditIndex = null; },
     });
 }
 
-function applyManualEquipment(name) {
+function applyManualEquipment(name, id = null) {
     if (manualEquipmentEditIndex === null) return;
     const exercise = manualWorkoutState.exercises[manualEquipmentEditIndex];
     if (exercise) {
-        const eq = name ? (AppState._cachedEquipment || []).find(e => e.name === name) : null;
-        exercise.equipment = name || null;
+        // Name and id together (PR 3).
+        const docs = AppState._cachedEquipment || [];
+        const next = setRowEquipment(exercise, { name, id }, docs);
+        const eq = next.equipmentId ? docs.find(e => e.id === next.equipmentId)
+            : (name ? docs.find(e => e.name === name) : null);
+        exercise.equipment = next.equipment;
+        if (next.equipmentId) exercise.equipmentId = next.equipmentId;
+        else delete exercise.equipmentId;
         exercise.equipmentLocation = eq?.locations?.[0] || null;
     }
     manualEquipmentEditIndex = null;

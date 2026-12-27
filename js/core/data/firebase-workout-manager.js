@@ -27,7 +27,7 @@ import {
     validateWorkoutData,
 } from '../utils/validation.js';
 import { Config, debugLog } from '../utils/config.js';
-import { confidentEquipmentId } from './equipment-id-resolver.js';
+import { reconcileRowEquipment } from './equipment-row.js';
 import { resolveLocationId } from './location-id-resolver.js';
 import { captureWarning } from '../utils/error-handler.js';
 import { matchOwnedEquipment, parseEquipmentName, knownBrands } from './equipment-create.js';
@@ -906,16 +906,12 @@ export class FirebaseWorkoutManager {
                 isDefault: false,
             };
 
-            // Phase 8b dual-write: stamp a stable equipmentId next to each
-            // exercise's equipment NAME so a template started later carries the id
-            // forward. Additive — confident (exact/alias) matches only.
+            // The machine's name and id move together (PR 3): stamp an id the
+            // name clearly owns, swap one the name clearly disowns, drop one
+            // a shared name can't settle. Exact names and aliases only.
             if (Array.isArray(templateToSave.exercises)) {
                 const equipCache = this.appState._cachedEquipment || [];
-                templateToSave.exercises = templateToSave.exercises.map((ex) => {
-                    if (!ex || !ex.equipment) return ex;
-                    const eid = confidentEquipmentId(ex.equipment, equipCache);
-                    return eid ? { ...ex, equipmentId: eid } : ex;
-                });
+                templateToSave.exercises = templateToSave.exercises.map((ex) => reconcileRowEquipment(ex, equipCache));
             }
 
             // Remove undefined fields (Firebase doesn't allow them)
@@ -950,6 +946,12 @@ export class FirebaseWorkoutManager {
                 lastUpdated: new Date().toISOString(),
                 isCustom: true,
             };
+            // Same repair as saveWorkoutTemplate — this path stamped nothing,
+            // so a changed name kept the old machine's id.
+            if (Array.isArray(updateData.exercises)) {
+                const equipCache = this.appState._cachedEquipment || [];
+                updateData.exercises = updateData.exercises.map((ex) => reconcileRowEquipment(ex, equipCache));
+            }
 
             await setDoc(docRef, updateData, { merge: true });
 

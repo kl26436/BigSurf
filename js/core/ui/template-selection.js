@@ -8,6 +8,7 @@ import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { createPendingEdit } from './pending-edit.js';
+import { setRowEquipment } from '../data/equipment-row.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 import { getEquipmentAtLocation, getExercisesAtLocation, checkTemplateCompatibility } from '../features/equipment-planner.js';
@@ -1525,8 +1526,10 @@ async function openEquipmentSheetForTemplate(templateId, index) {
     openSharedEquipmentSheet({
         exerciseName: getExerciseName(exercise),
         currentEquipment: exercise.equipment || '',
-        onSelect: async (equipName) => {
-            exercise.equipment = equipName || '';
+        onSelect: async (equipName, equipId) => {
+            // Name and id together (PR 3) — only the name used to change, so
+            // the row kept the old machine's id and its history.
+            exercises[index] = setRowEquipment(exercise, { name: equipName, id: equipId }, AppState._cachedEquipment);
             template.exercises = exercises;
             await saveTemplateInline(template, exercises);
             refreshEditorOrList();
