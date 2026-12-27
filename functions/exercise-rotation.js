@@ -118,8 +118,10 @@ function patternCandidates({ pattern, atGym, lookup, skipEquipment = () => false
         const key = doc.name.toLowerCase();
         if (skipEquipment(key)) continue;
         if (!patternsForEquipment(doc, lookup).includes(pattern)) continue;
-        // The exercise this machine trains in THIS pattern.
-        const exName = (doc.exerciseTypes || []).find(n => {
+        // The exercise this machine trains in THIS pattern: from its list of
+        // uses when it has one (only exercises that exist), else its links.
+        const exName = (doc.uses || []).find(u => u?.pattern === pattern && (!lookup || lookup(u.exercise)))?.exercise
+        || (doc.exerciseTypes || []).find(n => {
             const ex = (lookup && lookup(n)) || { name: n };
             // LB-1 — same hint patternsForEquipment used: the machine itself.
             return inferPattern(ex, { equipment: doc }) === pattern;

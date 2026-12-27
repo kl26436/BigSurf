@@ -117,7 +117,7 @@ const TOOL_DEFINITIONS = [
     },
     {
         name: 'list_equipment',
-        description: "The user's full equipment library grouped by gym, INCLUDING pieces never used in a logged workout (lastUsed: null). Call before picking exercises or equipment for a template or program — the first-message summary is truncated, this is the complete inventory, and never-used machines are prime variety material.",
+        description: "The user's full equipment library grouped by gym, INCLUDING pieces never used in a logged workout (lastUsed: null). Each piece says which exercises it does (a note in brackets says how), its startingWeight (what a plate-loaded machine weighs before any plates; 'unknown' means nobody has checked, not zero), its weightStep when a stack moves in its own steps, and the user's saved seat settings. Call before picking exercises or equipment for a template or program — the first-message summary is truncated, this is the complete inventory, and never-used machines are prime variety material.",
         input_schema: {
             type: 'object',
             properties: {
@@ -1050,6 +1050,30 @@ async function computeUserVerdicts({ db, userId, today = null, unit = null, scop
 // ── Firestore executors (Admin SDK, scoped to users/{userId}) ───────
 
 /**
+ * What list_equipment says about one machine beyond its name: what it does,
+ * what it weighs empty, how its stack steps, and the user's seat settings.
+ * Only what is known, so a long inventory stays short.
+ */
+function machineFacts(eq, unit) {
+    const exercises = eq.uses?.length
+        ? eq.uses.map(u => (u.how ? `${u.exercise} (${u.how})` : u.exercise))
+        : (eq.exerciseTypes || []).slice(0, 8);
+    let startingWeight = null;
+    if (eq.baseWeight > 0) {
+        const from = { published: ', published by the maker or a dealer', measured: ', weighed' }[eq.startingWeight?.status] || '';
+        startingWeight = `${convertToUnit(eq.baseWeight, normalizeUnit(eq.baseWeightUnit), unit)} ${unit}${from}`;
+    } else if (eq.equipmentType === 'Plate-Loaded') startingWeight = 'unknown';
+    const settings = Object.entries(eq.exerciseSettings || {})
+        .map(([name, pairs]) => [name, (pairs || []).map(p => `${p.label} ${p.value}`).join(', ')]).filter(([, v]) => v);
+    return {
+        ...(exercises.length ? { exercises } : {}),
+        ...(startingWeight ? { startingWeight } : {}),
+        ...(eq.weightStep?.value > 0 ? { weightStep: `${eq.weightStep.value} ${eq.weightStep.unit}` } : {}),
+        ...(settings.length ? { settings: Object.fromEntries(settings) } : {}),
+    };
+}
+
+/**
  * @param {object} args
  * @param {object} args.db - Admin Firestore
  * @param {string} args.userId
@@ -1194,10 +1218,21 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const args = { workouts: ctx.workouts, exercise: e.machine, weight: e.weight, unit, plates: ctx.plates };
             const stall = progressionGuard({ ...args, repTarget: e.reps });
             if (stall) return toolError('invalid_input', stall, 'Use the rule\'s target weight, or explain the deviation to the user without writing it.');
-            const load = loadabilityGuard(args);
+            const load = loadabilityGuard({ ...args, ...stackOf(ctx, e.equipment) });
             if (load) return toolError('invalid_input', load);
         }
         return null;
+    };
+    /** The step and name of a machine whose stack moves in its own steps, for loadabilityGuard. */
+    const stackOf = (ctx, name) => {
+        const eq = name && ctx.equipment.find(x => x.name.toLowerCase() === String(name).toLowerCase());
+        return eq?.weightStep?.value > 0 ? { step: eq.weightStep, machine: eq.name } : {};
+    };
+    /** The machine an exercise is on in the workout under way. */
+    const liveMachine = (ctx, exercise) => {
+        const key = Object.keys(ctx.live?.exercises || {})
+            .find(k => String(ctx.live.exerciseNames?.[k] || '').toLowerCase() === String(exercise || '').toLowerCase());
+        return key ? ctx.live.exercises[key]?.equipment : null;
     };
 
     return {
@@ -1222,7 +1257,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 const rule = toolName === 'propose_next_target'
                     ? progressionGuard({ ...args, repTarget: proposal.reps, intent: ctx.intent }) : null;
                 if (rule) return toolError('invalid_input', rule, 'Propose the rule\'s target, or hold the weight.');
-                const load = loadabilityGuard(args);
+                const load = loadabilityGuard({ ...args, ...stackOf(ctx, liveMachine(ctx, proposal.exercise)) });
                 if (load) return toolError('invalid_input', load);
             }
             if (toolName === 'propose_week_adjustment') {
@@ -1446,6 +1481,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     type: eq.equipmentType || null,
                     // Date only — enough to spot staples vs never-touched.
                     lastUsed: eq.lastUsed ? String(eq.lastUsed).slice(0, 10) : null,
+                    ...machineFacts(eq, unit),
                 };
                 for (const loc of locs) {
                     if (locFilter && !String(loc).toLowerCase().includes(locFilter)) continue;

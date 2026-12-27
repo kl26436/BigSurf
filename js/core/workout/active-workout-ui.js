@@ -4583,8 +4583,9 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
                     // Plate-aware jump: without 2.5s the smallest real barbell
                     // move is 10, not 5 — one increment feeds BOTH the advisory
                     // string and the seeded targets so they can never disagree.
+                    // A pin stack that moves in its own steps uses those.
                     const plates = nudgeUnit === 'kg' ? AppState.settings?.plateKg : AppState.settings?.plateLbs;
-                    const progInc = weightIncrement(nudgeUnit, plates);
+                    const progInc = weightIncrement(nudgeUnit, plates, getEquipmentDoc(equipName, equipId)?.weightStep);
                     exercise._progressionInc = progInc;
                     exercise._progressionSessions = sessions; // AU-3: plate-relative card nudge
                     // AU-11 (2/2) — set rows (and live mode, which reads _progression) pass today:
