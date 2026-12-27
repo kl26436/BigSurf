@@ -517,10 +517,11 @@ export async function processWorkoutForPRs(workoutData) {
 
         if (!exerciseName || !exerciseData.sets) continue;
 
-        // Get equipment and body part from original workout template
+        // Equipment: what was LOGGED first, then the plan's. The plan's alone
+        // filed a machine switched mid-workout under the planned machine (Dec 2026).
         const exerciseIndex = exerciseKey.replace('exercise_', '');
         const originalExercise = workoutData.originalWorkout?.exercises?.[exerciseIndex];
-        const equipment = originalExercise?.equipment || 'Unknown Equipment';  // copy-ok: stored fallback key — matched against saved data
+        const equipment = exerciseData.equipment || originalExercise?.equipment || 'Unknown Equipment';  // copy-ok: stored fallback key — matched against saved data
         // Stable equipment id (backfilled/dual-written) keys PRs so they survive an
         // equipment rename; falls back to the name key when absent (see getExercisePRs).
         const equipmentId = exerciseData.equipmentId || originalExercise?.equipmentId || null;
@@ -780,7 +781,8 @@ export async function rebuildPRsFromHistory() {
                     // Get equipment from original workout
                     const exerciseIndex = exerciseKey.replace('exercise_', '');
                     const originalExercise = workoutData.originalWorkout?.exercises?.[exerciseIndex];
-                    const equipment = originalExercise?.equipment || 'Unknown Equipment';  // copy-ok: stored fallback key — matched against saved data
+                    // Logged machine first, then the plan's (same as processWorkoutForPRs).
+                    const equipment = exerciseData.equipment || originalExercise?.equipment || 'Unknown Equipment';  // copy-ok: stored fallback key — matched against saved data
                     const equipmentId = exerciseData.equipmentId || originalExercise?.equipmentId || null;
                     const bodyPart = originalExercise?.bodyPart || getExerciseBodyPart(exerciseName);
 

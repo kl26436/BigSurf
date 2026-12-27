@@ -575,7 +575,10 @@ function renderExerciseView(exercise, idx, savedEx) {
     const completedSets = (savedEx.sets || []).filter(s => s.completed).length;
     const remaining = Math.max(0, targetSets - completedSets);
 
-    const equipmentName = savedEx.equipment || exercise.equipment || exercise.machine || null;
+    // Never `exercise.machine`: that's the exercise's own (legacy) name, so an
+    // exercise with no machine read "Bench Press" as if it were one and never
+    // offered "Choose equipment" (Dec 2026).
+    const equipmentName = savedEx.equipment || exercise.equipment || null;
     const equipmentId = savedEx.equipmentId || exercise.equipmentId || null;
     const isBW = isBodyweightExercise(exercise);
     const equipDoc = getEquipmentDoc(equipmentName, equipmentId);
@@ -600,14 +603,16 @@ function renderExerciseView(exercise, idx, savedEx) {
     // already compact and the BW banner stays the visual lead.
     let contextBanner;
     if (isBW) {
-        contextBanner = renderBWBanner();
-        if (equipmentName) contextBanner += renderEquipLine(equipmentName, idx, equipmentId);
+        // Always drawn: with no machine it says "Choose equipment" — the only
+        // way to pick a station for a bodyweight move (it used to show only
+        // when the exercise-name fallback filled it in).
+        contextBanner = renderBWBanner() + renderEquipLine(equipmentName, idx, equipmentId);
     } else {
         contextBanner = renderEquipLine(equipmentName, idx, equipmentId);
     }
 
     // Same set table for ALL exercise types — always Reps | Weight | ✓
-    const sets = buildSetRows(exercise, idx, savedEx, unit, hasBaseWeight ? equipDoc.baseWeight : 0);
+    const sets = buildSetRows(exercise, idx, savedEx, unit, hasBaseWeight ? equipDoc : null);
     if (Config.DEBUG_MODE) checkAutofillMismatch(exercise, idx, savedEx);
 
     // Autofill hint: shown once per USER (persisted in settings), not once per
@@ -963,13 +968,16 @@ function renderLastSessionCard(exerciseName, idx) {
         savedExForCard?.equipment || exercise.equipment || null,
         savedExForCard?.equipmentId || exercise.equipmentId || null
     );
+    // `base` stays in the doc's own unit (the nudge below takes base + baseUnit);
+    // a legacy total loses the base in the SET's unit.
     const base = (!isBodyweightExercise(exercise) && cardEquip?.baseWeight > 0) ? cardEquip.baseWeight : 0;
     const plateSets = base > 0
         ? lastDefaults.map(s => {
             // getLastSessionDefaults already returns the typed plate load for
             // sets that recorded one; only legacy totals need the base removed.
             const alreadyPlates = typeof s._plateWeight === 'number' && s._equipBaseWeight > 0;
-            return alreadyPlates ? s : { ...s, weight: Math.max(0, (s.weight || 0) - base) };
+            const setBase = equipBaseIn(cardEquip, s.originalUnit || 'lbs');
+            return alreadyPlates ? s : { ...s, weight: Math.max(0, (s.weight || 0) - setBase) };
         })
         : lastDefaults;
 
@@ -1171,12 +1179,28 @@ function beatBadgeFor(set, lastSet, displayUnit) {
     return null;
 }
 
+/**
+ * A machine's bar/base weight in `unit`. The equipment doc stores it in its
+ * own baseWeightUnit (absent on older docs = lb), and a set's total is in the
+ * SET's unit — adding the raw number made a 20 kg bar add 20 to a pound
+ * total, not 44.1 (Dec 2026). Every place that adds or removes the base goes
+ * through here so the screen and the saved total agree. Exported for tests.
+ */
+export function equipBaseIn(equipDoc, unit) {
+    const b = Number(equipDoc?.baseWeight) || 0;
+    if (!(b > 0)) return 0;
+    const norm = (u) => (u === 'kg' ? 'kg' : 'lbs');
+    const from = norm(equipDoc.baseWeightUnit);
+    const to = norm(unit);
+    return from === to ? b : convertWeight(b, from, to);
+}
+
 // `baseWeight` (> 0 only for plate-loaded gear with a recorded bar/base) makes
 // the weight column show what's ON the machine, not the stored total. Storage
 // stays total (PRs/volume/history compare like-for-like); only display and the
 // entered→stored conversion in awToggleSet are plate-relative. 8/12 report:
 // "machine base is 90, I did 270 — show me 270 next week, not 380".
-function buildSetRows(exercise, idx, savedEx, unit, baseWeight = 0) {
+function buildSetRows(exercise, idx, savedEx, unit, baseEquipDoc = null) {
     const targetSets = exercise.sets || 3;
     const persistent = ensurePersistentSets(idx, targetSets);
     const sets = persistent.sets;
@@ -1232,6 +1256,8 @@ function buildSetRows(exercise, idx, savedEx, unit, baseWeight = 0) {
             return convertWeight(raw, from, unitLabel);
         };
         // Plate-relative view (AP-4 / D6): see set-seeding#plateRelativeDisplay.
+        // The base in THIS set's unit — the total it comes off is stored in it.
+        const baseWeight = baseEquipDoc ? equipBaseIn(baseEquipDoc, set.originalUnit || unitLabel) : 0;
         const weightShown = displayWeight(plateRelativeDisplay(set, baseWeight));
         const weightVal = set._userEdited || set.completed ? (weightShown ?? '') : '';
         const repsVal = set._userEdited || set.completed ? (set.reps ?? '') : '';
@@ -1532,7 +1558,7 @@ export function awToggleSet(exerciseIdx, setIdx) {
         // COMPLETE the set
         const exercise = AppState.currentWorkout.exercises[exerciseIdx];
         const isBW = isBodyweightExercise(exercise);
-        const equipName = savedEx.equipment || exercise.equipment || exercise.machine || null;
+        const equipName = savedEx.equipment || exercise.equipment || null; // not exercise.machine — see renderExerciseView
         const equipDoc = getEquipmentDoc(equipName, savedEx.equipmentId || exercise.equipmentId || null);
 
         // Read current input values from DOM — always Reps (0), Weight (1)
@@ -1585,7 +1611,8 @@ export function awToggleSet(exerciseIdx, setIdx) {
         // autofill value is a stored TOTAL from history — subtract the base
         // first, or confirming "380" re-adds 90 and logs 470 (the 8/12 confusion).
         if (!isBW && equipDoc?.baseWeight > 0) {
-            const baseWeight = equipDoc.baseWeight || 0;
+            // In the set's unit (stamped just above): a 20 kg bar on a lb set is 44.1.
+            const baseWeight = equipBaseIn(equipDoc, set.originalUnit || currentUnit);
             const plateWeight = (userTypedWeight || set._plateWeight != null)
                 ? enteredWeight
                 : Math.max(0, enteredWeight - baseWeight);
@@ -2280,7 +2307,13 @@ export function awEquipFreeWeights(exerciseIdx) {
     renderEquipmentSheet(exerciseIdx);
 }
 
-export async function awEquipFastPath(exerciseIdx, type, name) {
+// Single-flight: a double tap on Barbell made three identical Barbell docs
+// within 7 ms (Dec 2026) — each tap found none and created one.
+export function awEquipFastPath(exerciseIdx, type, name) {
+    return once('equip-fast-path', () => awEquipFastPathNow(exerciseIdx, type, name));
+}
+
+async function awEquipFastPathNow(exerciseIdx, type, name) {
     try {
         const doc = await resolveGenericEquipment(type, name);
         if (!doc) { showNotification("Couldn't save — try again", 'error'); return; }
@@ -2298,7 +2331,11 @@ export function awSharedEquipFreeWeights() {
     renderSharedEquipmentSheet();
 }
 
-export async function awSharedEquipFastPath(type, name) {
+export function awSharedEquipFastPath(type, name) {
+    return once('equip-fast-path', () => awSharedEquipFastPathNow(type, name));
+}
+
+async function awSharedEquipFastPathNow(type, name) {
     if (!_sharedEquipmentContext) return;
     try {
         const doc = await resolveGenericEquipment(type, name);
@@ -4034,10 +4071,11 @@ export function awToggleUnit(exerciseIdx) {
         // has a VALUE; an autofilled row keeps its number in the placeholder
         // (D7: writing it as a value made the next check-off read it as typed
         // and log plates + base).
-        const base = hasBaseWeight ? equipDoc.baseWeight : 0;
         (savedEx?.sets || []).forEach((set, setIdx) => {
             const input = document.querySelector(`.aw-set-row[data-set-idx="${setIdx}"] input[data-field="weight"]`);
             if (!input || document.activeElement === input) return;
+            // The base in this set's unit (its total is stored in it).
+            const base = hasBaseWeight ? equipBaseIn(equipDoc, set.originalUnit || newUnit) : 0;
             const shown = plateRelativeDisplay(set, base);
             if (set._userEdited || set.completed) {
                 input.value = shown != null ? shown : '';
