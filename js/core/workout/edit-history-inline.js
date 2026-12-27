@@ -12,12 +12,13 @@
 
 import { AppState } from '../utils/app-state.js';
 import { loadWorkoutById, updateHistoricalWorkout } from '../data/data-manager.js';
-import { displayWeight, escapeHtml, escapeAttr, showNotification, escapeJsArg } from '../ui/ui-helpers.js';
+import { displayWeight, convertWeight, escapeHtml, escapeAttr, showNotification, escapeJsArg } from '../ui/ui-helpers.js';
 import { formatDateShort } from '../utils/date-helpers.js';
 import { getCategoryIcon } from '../utils/config.js';
-import { openSharedAddExerciseSheet, openSharedEquipmentSheet } from './active-workout-ui.js';
+import { openSharedAddExerciseSheet, openSharedEquipmentSheet, equipBaseIn } from './active-workout-ui.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { setRowEquipment } from '../data/equipment-row.js';
+import { sameMachine } from '../features/progression.js';
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -300,14 +301,71 @@ function buildEditStateFromWorkout(docId, workoutData) {
     };
 }
 
+// On a machine with a starting weight a logged set stores the TOTAL in
+// `weight` and what you loaded in `_plateWeight` (+ `_equipBaseWeight`).
+// This editor used to save only reps/weight/unit/type/done, so every save
+// dropped them and the app then read the total as plates — the next
+// prefill added the base a second time (Dec 2026 History editor fix).
+const recordsPlates = (s) => typeof s?._plateWeight === 'number' && s._equipBaseWeight > 0;
+const round1 = (n) => Math.round(n * 10) / 10;
+
 function normalizeSet(s) {
-    return {
+    const out = {
         reps: s.reps ?? null,
         weight: s.weight ?? null,
         originalUnit: s.originalUnit || 'lbs',
         type: s.type || 'working',
         completed: s.completed !== false,
     };
+    if (typeof s._plateWeight === 'number') out._plateWeight = s._plateWeight;
+    if (typeof s._equipBaseWeight === 'number') out._equipBaseWeight = s._equipBaseWeight;
+    return out;
+}
+
+/**
+ * After a weight edit (the editor edits the TOTAL): plates become the new
+ * total minus the starting weight, in the set's unit now. An untouched
+ * weight leaves them alone; a cleared one drops them.
+ * @param {Object} set - the set, already holding the edited weight/unit
+ * @param {Object} before - { weight, originalUnit, _plateWeight, _equipBaseWeight } before the edit
+ */
+export function rebaseEditedSet(set, before) {
+    if (set.weight == null) {
+        delete set._plateWeight;
+        delete set._equipBaseWeight;
+        return set;
+    }
+    if (!recordsPlates(before)) return set;
+    const fromUnit = before.originalUnit || 'lbs';
+    const toUnit = set.originalUnit || 'lbs';
+    if (fromUnit === toUnit && set.weight === before.weight) return set;
+    const base = fromUnit === toUnit ? before._equipBaseWeight : convertWeight(before._equipBaseWeight, fromUnit, toUnit);
+    set._equipBaseWeight = base;
+    set._plateWeight = Math.max(0, round1(set.weight - base));
+    return set;
+}
+
+/**
+ * A changed machine: each set goes back to its plates, then takes the new
+ * machine's starting weight if it has one. `baseFor(unit)` is that starting
+ * weight in a set's unit (0 = none). Sets that never recorded their plates
+ * (older history, bodyweight) stay as logged — a total alone can't say
+ * which part was plates.
+ */
+export function moveSetsToMachine(sets, baseFor) {
+    for (const s of sets || []) {
+        if (s?.isBodyweight || !recordsPlates(s)) continue;
+        const base = Number(baseFor(s.originalUnit || 'lbs')) || 0;
+        if (base > 0) {
+            s._equipBaseWeight = base;
+            s.weight = round1(s._plateWeight + base);
+        } else {
+            s.weight = s._plateWeight;
+            delete s._plateWeight;
+            delete s._equipBaseWeight;
+        }
+    }
+    return sets;
 }
 
 function deriveDisplayUnitForSets(sets) {
@@ -340,13 +398,7 @@ function deriveSavePayload(state) {
             equipment: e.equipment || null,
             ...(e.equipment && e.equipmentId ? { equipmentId: e.equipmentId } : {}),
             equipmentLocation: e.equipmentLocation || null,
-            sets: (e.sets || []).map((s) => ({
-                reps: s.reps ?? null,
-                weight: s.weight ?? null,
-                originalUnit: s.originalUnit || 'lbs',
-                type: s.type || 'working',
-                completed: s.completed !== false,
-            })),
+            sets: (e.sets || []).map(normalizeSet),
             notes: e.notes || '',
             completed: e.completed !== false,
         };
@@ -544,6 +596,7 @@ export function wehCommitSet(exKey, setIdx) {
     }
 
     const set = ex.sets[setIdx];
+    const before = { weight: set.weight, originalUnit: set.originalUnit, _plateWeight: set._plateWeight, _equipBaseWeight: set._equipBaseWeight };
     const reps = parseInt(editingSet.draftReps, 10);
     const weightDisplay = parseFloat(editingSet.draftWeight);
 
@@ -559,6 +612,7 @@ export function wehCommitSet(exKey, setIdx) {
         set.weight = weightDisplay;
         set.originalUnit = ex.displayUnit;
     }
+    rebaseEditedSet(set, before);
 
     editingSet = null;
     renderEditMode();
@@ -692,7 +746,14 @@ export function wehChangeEquipment(exKey) {
         currentEquipment: ex.equipment,
         onSelect: (equipName, equipId) => {
             // Name and id together (PR 3); an empty pick clears both.
-            const next = setRowEquipment(ex, { name: equipName, id: equipId }, AppState._cachedEquipment);
+            const docs = AppState._cachedEquipment || [];
+            const next = setRowEquipment(ex, { name: equipName, id: equipId }, docs);
+            const moved = !sameMachine(next.equipment, next.equipmentId || null, { equipment: ex.equipment, equipmentId: ex.equipmentId })
+                || (!next.equipment && !!ex.equipment);
+            if (moved) {
+                const doc = next.equipmentId ? docs.find(d => d.id === next.equipmentId) : null;
+                moveSetsToMachine(ex.sets, (unit) => equipBaseIn(doc, unit));
+            }
             ex.equipment = next.equipment;
             if (next.equipmentId) ex.equipmentId = next.equipmentId;
             else delete ex.equipmentId;
