@@ -85,7 +85,15 @@ if (!undoFile) {
     console.log(`\nMachines that get their list of uses: ${plan.equipment.filter(e => e.set.uses).length}`);
 }
 list('Records to match (heaviest set, before and after)', plan.prs.map(p => `${p.exercise}, ${nameOf.get(p.key) || p.after.equipmentName || p.key}: ${best(p.before.maxWeight)} becomes ${best(p.after.maxWeight)}`));
-list('Logged rows left as they are', (plan.leftAlone || []).map(l => `${l.date} ${l.exercise} on ${l.machine}: ${l.why}`));
+const alone = new Map(); // one line per machine and reason
+for (const l of plan.leftAlone || []) {
+    const key = `${l.exercise} on ${l.machine}: ${l.why}`;
+    alone.set(key, [...(alone.get(key) || []), l.date]);
+}
+list('Logged rows left as they are', [...alone].map(([what, dates]) => {
+    const days = [...new Set(dates)].sort();
+    return `${days.length > 4 ? `${days.length} days from ${days[0]} to ${days.at(-1)}` : days.join(', ')} ${what}`;
+}));
 list('Machines left as they are', (plan.notFilled || []).map(l => `${l.machine}: ${l.why}`));
 list('Plate-loaded, starting weight still unknown', plan.toWeigh || []);
 list('Changed since that run, so not put back', plan.changedSince || []);

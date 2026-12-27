@@ -88,7 +88,7 @@ function recordKey(entries, id, name) {
 function startingWeightOf(fact, ownLb) {
     const s = fact.startingWeight || {};
     const known = (s.status === 'published' || s.status === 'measured') && s.totalLb > 0;
-    if (known && (s.status === 'measured' || !ownLb || ownLb === Math.round(s.totalLb))) {
+    if (known && (s.status === 'measured' || !ownLb || ownLb === Math.round(s.totalLb) || ownLb === s.replaces)) {
         const src = s.sources?.[0] || {};
         const record = {
             status: s.status, lb: s.totalLb,
@@ -128,7 +128,7 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
     const plan = { equipment: [], workouts: [], prs: [], notFilled: [], toWeigh: [], leftAlone: [] };
     const docs = new Map(equipment.map(e => [e.id, e]));
     const library = new Set(libraryNames.map(norm));
-    const rebase = new Map(); // equipment id → {baseLb, name, uses}
+    const rebase = new Map(); // equipment id → {baseLb, name, loaded, bar, uses}
 
     for (const fact of facts) {
         const eq = docs.get(fact.equipmentId);
@@ -141,8 +141,12 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
         if (sw.record) want.startingWeight = sw.record;
         if (sw.baseLb) {
             if (sw.baseLb !== ownLb) Object.assign(want, { baseWeight: sw.baseLb, baseWeightUnit: 'lbs' });
+        }
+        // With a number already in the app and none to replace it, older sets follow the app's.
+        const baseLb = sw.baseLb || ownLb;
+        if (baseLb) {
             // A record with a number means an earlier run already did this machine's sets.
-            rebase.set(eq.id, { baseLb: sw.baseLb, name, loaded: data.startingWeight?.lb > 0, uses: new Set((fact.uses || []).map(u => norm(u.exercise))) });
+            rebase.set(eq.id, { baseLb, name, loaded: data.startingWeight?.lb > 0, bar: fact.loading !== 'plates', uses: new Set((fact.uses || []).map(u => norm(u.exercise))) });
         }
         if (sw.own != null) plan.notFilled.push({ machine: name, why: `the app already says ${data.baseWeight} ${data.baseWeightUnit || 'lbs'}${sw.own}` });
         if (sw.unknown) plan.toWeigh.push(name);
@@ -178,14 +182,21 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
             const id = ex.equipmentId || planned?.equipmentId || null;
             const name = ex.equipment || planned?.equipment || null;
             let sets = ex.sets;
-            const idHit = rebase.has(id) ? id : null;
+            // The row's own name goes with the row's own id. The plan's can still point at an
+            // earlier pick. (Records keep `id`, which is what the app files them under.)
+            const rowId = ex.equipment ? ex.equipmentId || null : id;
+            const idHit = rebase.has(rowId) ? rowId : null;
             const nameHit = byName.get(norm(name)) || null;
             const hit = idHit || nameHit;
             if (hit) {
                 const m = rebase.get(hit);
-                const after = ex.sets.map(s => withBase(s, m.baseLb));
+                // On a bar the number typed is often the total already, so only sets that say
+                // what their plates were can be corrected.
+                const skip = (s) => m.bar && !hasBase(s) && Number(s?.weight) > 0 && !s.isBodyweight;
+                if (ex.sets.some(skip)) plan.leftAlone.push({ date: d.date, machine: m.name, exercise, why: 'its sets may already include the bar' });
+                const after = ex.sets.map(s => (skip(s) ? s : withBase(s, m.baseLb)));
                 if (after.some((s, i) => s !== ex.sets[i])) {
-                    const conflict = (id && name) && idHit !== nameHit;
+                    const conflict = (rowId && name) && idHit !== nameHit;
                     const unclear = ex.sets.some(s => mayBeTotal(s, { hadBase: firstWithBase.get(hit) <= d.date, loaded: m.loaded }));
                     if (conflict || !m.uses.has(norm(exercise)) || unclear) {
                         plan.leftAlone.push({

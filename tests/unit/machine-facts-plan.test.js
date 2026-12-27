@@ -93,14 +93,14 @@ describe('planMachineFacts: starting weights', () => {
         });
     });
 
-    it("never replaces a number typed into the app, and leaves that machine's sets alone", () => {
+    it("never replaces a number typed into the app: that machine's older sets follow the app's number", () => {
         const p = plan({
             facts: [fact('e1', 'Leg Press A', { totalLb: 100 })],
             equipment: [machine('e1', 'Leg Press A', { baseWeight: 110 })],
             workouts: [workout('w1', '2026-08-03', [{ ...LP, sets: [{ weight: 270, reps: 10 }] }])],
         });
         expect(p.equipment[0]?.set.baseWeight).toBeUndefined();
-        expect(p.workouts).toEqual([]);
+        expect(p.workouts[0].rows[0].after[0]).toMatchObject({ weight: 380, _plateWeight: 270 });
         expect(p.notFilled).toEqual([{ machine: 'Leg Press A', why: 'the app already says 110 lbs' }]);
     });
 
@@ -121,6 +121,19 @@ describe('planMachineFacts: starting weights', () => {
         });
         expect(p.equipment[0].set.baseWeight).toBe(86);
         expect(p.workouts[0].rows[0].after[0]).toMatchObject({ weight: 356, _plateWeight: 270, _equipBaseWeight: 86 });
+    });
+
+    it('replaces a typed number only when the fact names that number', () => {
+        const typed = (lb) => plan({
+            facts: [fact('e1', 'Leg Press A', { totalLb: 16, replaces: 8 })],
+            equipment: [machine('e1', 'Leg Press A', { baseWeight: lb })],
+            workouts: [workout('w1', '2026-12-21', [{ ...LP, sets: [{ weight: 180 + lb, reps: 6, _plateWeight: 180, _equipBaseWeight: lb }] }])],
+        });
+        const p = typed(8);
+        expect(p.equipment[0].set).toMatchObject({ baseWeight: 16 });
+        expect(p.workouts[0].rows[0].after[0]).toMatchObject({ weight: 196, _plateWeight: 180, _equipBaseWeight: 16 });
+        expect(typed(12).workouts).toEqual([]); // 12 stands, and its set already agrees with it
+        expect(typed(12).notFilled).toMatchObject([{ why: expect.stringContaining('already says 12') }]);
     });
 
     it('fills nothing when sources disagree or no total is published, but says it is unknown', () => {
@@ -181,6 +194,15 @@ describe('planMachineFacts: sets already logged', () => {
         expect(p.leftAlone).toEqual([{ date: '2026-07-11', machine: 'Leg Press A', exercise: 'Leg Press', why: 'its name and id point at two different machines' }]);
     });
 
+    it('goes by the machine the row names, not by an id left over in the plan', () => {
+        const w = workout('w1', '2026-11-20', [{ equipment: 'Leg Press A', sets }], {
+            originalWorkout: { exercises: [{ equipment: 'Leg Press A', equipmentId: 'someone-else' }] },
+        });
+        const p = plan({ facts, equipment, workouts: [w] });
+        expect(p.leftAlone).toEqual([]);
+        expect(p.workouts[0].rows).toHaveLength(1);
+    });
+
     it("leaves a row alone when the machine doesn't do that exercise, and lists it", () => {
         const p = plan({ facts, equipment, workouts: [workout('w1', '2026-11-05', [{ ...LP, exercise: 'Smith Machine Bench Press', sets }])] });
         expect(p.workouts).toEqual([]);
@@ -235,6 +257,44 @@ describe("planMachineFacts: sets that may already include the machine", () => {
         ]);
         expect(p.workouts.map(w => [w.id, w.rows[0].after[0].weight])).toEqual([['before', 200], ['typed', 160]]);
         expect(p.leftAlone).toMatchObject([{ date: '2026-09-02', why: expect.stringMatching(CANT_TELL) }]);
+    });
+});
+
+describe("planMachineFacts: the app's own number, where no published one is used", () => {
+    const disagree = (extra) => [fact('e1', 'Leg Press A', { status: 'sources-disagree', totalLb: 110 }, extra)];
+    const plates = (...weights) => weights.map(weight => ({ weight, reps: 8, originalUnit: 'lbs' }));
+    const withMachine = (plateWeight, base) => ({ weight: plateWeight + base, reps: 8, originalUnit: 'lbs', _plateWeight: plateWeight, _equipBaseWeight: base });
+
+    it('brings sets from before it was typed in line with it, and leaves the number itself alone', () => {
+        const equipment = [machine('e1', 'Leg Press A', { baseWeight: 110 })];
+        const workouts = [
+            workout('old', '2026-07-21', [{ ...LP, sets: plates(360, 450) }]),
+            workout('new', '2026-08-11', [{ ...LP, sets: [withMachine(270, 110)] }]),
+        ];
+        const p = plan({ facts: disagree(), equipment, workouts });
+        expect(p.workouts.map(w => [w.id, w.rows[0].after.map(s => s.weight)])).toEqual([['old', [470, 560]]]);
+        expect(p.equipment[0].set).not.toHaveProperty('baseWeight');
+        expect(p.equipment[0].set).not.toHaveProperty('startingWeight');
+    });
+
+    it("never adds a bar to a set that doesn't say what its plates were, and lists it", () => {
+        // On bars the number typed is often the total: 60 before the bar was saved, 60 (30 + 30) after.
+        const equipment = [machine('e1', 'Leg Press A', { baseWeight: 30, equipmentType: 'Barbell' })];
+        const p = plan({
+            facts: disagree({ loading: 'bar' }), equipment,
+            workouts: [workout('w1', '2026-04-12', [{ ...LP, sets: plates(60, 70) }])],
+        });
+        expect(p.workouts).toEqual([]);
+        expect(p.leftAlone).toMatchObject([{ date: '2026-04-12', why: expect.stringContaining('may already include the bar') }]);
+    });
+
+    it('corrects a kg bar that was added to a pound set as if it were pounds', () => {
+        const equipment = [machine('e1', 'Leg Press A', { baseWeight: 20, baseWeightUnit: 'kg' })];
+        const p = plan({
+            facts: disagree({ loading: 'bar' }), equipment,
+            workouts: [workout('w1', '2026-12-14', [{ ...LP, sets: [withMachine(90, 20)] }])],
+        });
+        expect(p.workouts[0].rows[0].after[0]).toMatchObject({ weight: 134.1, _plateWeight: 90, _equipBaseWeight: 44.1 });
     });
 });
 
