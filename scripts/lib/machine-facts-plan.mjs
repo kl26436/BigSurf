@@ -101,8 +101,10 @@ function startingWeightOf(fact, ownLb) {
     return fact.loading === 'plates' ? { record: { status: 'unknown' }, unknown: true } : {};
 }
 
-// What the app's player can show (js/core/workout/form-video.js#convertYouTubeUrl).
-const PLAYABLE = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)[\w-]{11}/;
+// What the app's player can show: the sites and files videoSource() plays in
+// js/core/workout/form-video.js, which a script can't import. An app without
+// videoSource() (before the any-video branch) plays only the YouTube ones.
+const PLAYABLE = /^https:\/\/(?:(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)[\w-]{11}|(?:www\.)?vimeo\.com\/\d+|www\.instagram\.com\/(?:reel|p)\/[\w-]+|[^?#]+\.(?:mp4|webm|mov|m4v)(?:[?#]|$))/;
 
 const cleanUse = (u) => ({ exercise: u.exercise, pattern: u.pattern, basis: u.basis, ...(u.how ? { how: u.how } : {}) });
 

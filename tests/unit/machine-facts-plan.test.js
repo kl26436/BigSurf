@@ -97,10 +97,19 @@ describe("planMachineFacts: the maker's video of the machine", () => {
 
     it("leaves out a link the app's player can't show", () => {
         const p = plan({
-            facts: [withVideo([{ url: 'https://vimeo.com/1064752886', exercises: ['Leg Press'] }])],
+            facts: [withVideo([{ url: 'https://www.somegym.com/leg-press', exercises: ['Leg Press'] }])],
             equipment: [machine('e1', 'Leg Press A')],
         });
         expect(p.equipment[0]?.set.exerciseVideos).toBeUndefined();
+    });
+
+    it.each([
+        'https://vimeo.com/1069043385',
+        'https://www.instagram.com/reel/DMoqaG4gIFO/',
+        'https://cdn.example.com/row.mp4',
+    ])('adds a video from another site the app plays: %s', (url) => {
+        const p = plan({ facts: [withVideo([{ url, exercises: ['Leg Press'] }])], equipment: [machine('e1', 'Leg Press A')] });
+        expect(p.equipment[0].set.exerciseVideos).toEqual({ 'Leg Press': url });
     });
 
     it('changes nothing the second time', () => {
