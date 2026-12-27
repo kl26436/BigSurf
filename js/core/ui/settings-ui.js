@@ -16,6 +16,7 @@ import { inferPattern } from '../features/movement-patterns.js';
 import { isFCMAvailable, getPushSubscription, initializeFCM, scheduleRestNotification } from '../utils/push-notification-manager.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { getUnreadErrorCount } from '../utils/error-handler.js';
+import { relocalizeBuiltIns } from '../data/builtin-weights.js';
 
 // Default settings — merged with user overrides on load
 const DEFAULT_SETTINGS = {
@@ -148,6 +149,10 @@ function applySettingsToConfig() {
     const s = AppState.settings;
     if (s.restTimerDuration) Config.DEFAULT_REST_TIMER_SECONDS = s.restTimerDuration;
     if (s.weightUnit) AppState.globalUnit = s.weightUnit;
+    // Built-in starter and library weights follow the unit. A new user picks
+    // kg in setup AFTER the workouts loaded, so converting only at load
+    // would miss them (Dec 2026).
+    relocalizeBuiltIns(AppState);
     if (s.weeklyGoal) Config.WEEKLY_GOAL = s.weeklyGoal;
     // Seed the shared range from the persisted pick so dashboard + drill-downs
     // open on the user's last-used range instead of the cold-start default.

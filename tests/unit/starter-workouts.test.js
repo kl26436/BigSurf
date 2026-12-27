@@ -81,3 +81,17 @@ describe('the Workouts page files starters under their own heading', () => {
         expect(src).toMatch(/<h3>Starter workouts<\/h3>/);
     });
 });
+
+describe('starter weights follow the unit (PR 8)', () => {
+    it('a kg user sees the starters in kg, converted from the original pounds', async () => {
+        AppState.globalUnit = 'kg';
+        try {
+            const templates = await new FirebaseWorkoutManager(AppState).getUserWorkoutTemplates();
+            const row = templates[0].exercises[0];
+            expect(row.weight).toBe(45); // 100 lb
+            expect(row._builtInLbs).toBe(100);
+        } finally {
+            AppState.globalUnit = 'lbs';
+        }
+    });
+});

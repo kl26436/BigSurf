@@ -33,6 +33,7 @@ import { captureWarning } from '../utils/error-handler.js';
 import { matchOwnedEquipment, parseEquipmentName, knownBrands } from './equipment-create.js';
 import { mergeExerciseOverride } from '../features/exercise-taxonomy.js';
 import { PATTERNS } from '../features/movement-patterns.js';
+import { localizeBuiltIn } from './builtin-weights.js';
 
 // LB-5 — the static catalog, augmented once, loaded only when a catalog-
 // linked equipment write needs a pattern. Dynamic so the 1,300-machine seed
@@ -326,7 +327,8 @@ export class FirebaseWorkoutManager {
                     originalData: exercise, // Keep reference to original
                 };
             }
-            return exercise;
+            // An unedited built-in: its weight is pounds with no unit.
+            return exercise.isDefault ? localizeBuiltIn(exercise, this.appState.globalUnit || 'lbs') : exercise;
         });
 
         // Combine all exercises
@@ -655,6 +657,11 @@ export class FirebaseWorkoutManager {
                     const keys = Object.keys(exercises).sort();
                     exercises = keys.map((key) => exercises[key]).filter((ex) => ex);
                 }
+
+                // Built-in weights are pounds with no unit — show them in the
+                // user's (builtin-weights.js; relocalized when the unit changes).
+                const unit = this.appState.globalUnit || 'lbs';
+                exercises = exercises.map((ex) => localizeBuiltIn({ ...ex }, unit));
 
                 globalDefaults.push({
                     id: doc.id,
