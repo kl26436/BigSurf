@@ -1,0 +1,73 @@
+// Exercise guides — core/features/exercise-guides.js
+//
+// The animation, steps and common mistakes for a built-in exercise. They come
+// from a licensed pack, so the text and the files live in Firebase and never in
+// this repo (which is public):
+//   exerciseGuides/_index  one read: every exercise's picture, clip and other names
+//   exerciseGuides/<id>    one exercise's steps, mistakes and muscles
+// Written by scripts/load-exercise-guides.mjs. Read-only here.
+//
+// The index is held in memory so a list can draw its pictures while rendering.
+// Everything is optional: with no index the app looks and works as it did.
+
+import { db, doc, getDoc, getDocFromCache } from '../data/firebase-config.js';
+import { readWithCacheFallback } from '../data/offline.js';
+import { makeSessionCache } from '../data/session-cache.js';
+import { AppState } from '../utils/app-state.js';
+import { exerciseNameMatches } from '../utils/workout-helpers.js';
+
+const GUIDE_TTL_MS = 24 * 60 * 60 * 1000; // the content only changes when the loader runs
+const cache = makeSessionCache({ ttlMs: GUIDE_TTL_MS });
+let index = null; // Map: lowercase exercise name → { id, name, still, clip, names }
+
+const keyOf = (name) => String(name || '').trim().toLowerCase();
+
+async function readGuideDoc(id) {
+    const ref = doc(db, 'exerciseGuides', id);
+    const snap = await readWithCacheFallback(() => getDoc(ref), () => getDocFromCache(ref));
+    return snap.exists() ? snap.data() : null;
+}
+
+/** Read the index once per session. Resolves false when there is none (or no signal yet). */
+export async function loadGuideIndex() {
+    const uid = AppState.currentUser?.uid;
+    if (!uid) return false;
+    try {
+        const data = await cache.get('_index', uid, () => readGuideDoc('_index'));
+        index = new Map((data?.guides || []).map(g => [keyOf(g.name), g]));
+        return index.size > 0;
+    } catch {
+        return false; // the pictures are an extra; the next call tries again
+    }
+}
+
+/** What the index says about an exercise, or null. Sync, for use while rendering. */
+export function guideFor(exerciseName) {
+    return index?.get(keyOf(exerciseName)) || null;
+}
+
+/** Does the search match one of the exercise's other names? ("DB chest fly" → Dumbbell Fly) */
+export function guideNameMatches(exercise, search) {
+    const guide = guideFor(typeof exercise === 'string' ? exercise : exercise?.name || exercise?.machine);
+    return !!guide?.names?.some(n => exerciseNameMatches(n, search));
+}
+
+/**
+ * Steps, mistakes and muscles for one exercise.
+ * @returns {Promise<{steps: string[], mistakes: string[], works: string[], also: string[], clipNote: string|null}|null>}
+ *   null when there is no guide. Rejects when it couldn't be read.
+ */
+export async function loadGuide(exerciseName) {
+    const guide = guideFor(exerciseName);
+    const uid = AppState.currentUser?.uid;
+    if (!guide || !uid) return null;
+    const d = await cache.get(guide.id, uid, () => readGuideDoc(guide.id));
+    return d && {
+        steps: d.steps || [], mistakes: d.mistakes || [], works: d.works || [], also: d.also || [], clipNote: d.clipNote || null,
+    };
+}
+
+export function clearGuideCache() {
+    cache.clear();
+    index = null;
+}

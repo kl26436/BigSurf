@@ -16,6 +16,8 @@ import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
+import { guideThumbHtml } from '../ui/exercise-guide-ui.js';
+import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
 import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
@@ -566,7 +568,39 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
     }
 }
 
+/** The still that stands in for the category icon; tapping it opens the guide. '' = keep the icon. */
+function heroPicHtml(exName, idx) {
+    const guide = guideFor(exName);
+    if (!guide?.still) return '';
+    return `
+        <button type="button" class="guide-thumb" onclick="awShowGuide(${idx})" aria-label="How to do ${escapeAttr(exName)}">
+            <img src="${escapeAttr(guide.still)}" alt="" width="48" height="48">
+        </button>`;
+}
+
+/** The guide for the lift on screen, with a tab for the machine picked for it. */
+export async function awShowGuide(idx) {
+    const exercise = AppState.currentWorkout?.exercises?.[idx];
+    if (!exercise) return;
+    const savedEx = AppState.savedData?.exercises?.[`exercise_${idx}`] || {};
+    const equipmentName = savedEx.equipment || exercise.equipment || null;
+    const eq = getEquipmentDoc(equipmentName, savedEx.equipmentId || exercise.equipmentId || null);
+    const name = getExerciseName(exercise);
+    const { showExerciseGuide } = await import('../ui/exercise-guide-ui.js');
+    showExerciseGuide(name, { equipmentName, settings: eq?.exerciseSettings?.[name] || [] });
+}
+window.awShowGuide = awShowGuide;
+
+/** First lift of a session: the pictures may land after the screen was drawn. */
+async function hydrateHeroPic(exName, idx) {
+    if (guideFor(exName) || !(await loadGuideIndex())) return;
+    const el = [...document.querySelectorAll('[data-guide-hero]')].find(e => e.dataset.guideHero === exName);
+    const pic = el && heroPicHtml(exName, idx);
+    if (pic) el.innerHTML = pic;
+}
+
 function renderExerciseView(exercise, idx, savedEx) {
+    hydrateHeroPic(getExerciseName(exercise), idx);
     const category = getCategory(exercise);
     const iconClass = getCategoryIcon(exercise.category || category) || 'fas fa-dumbbell';
     const exName = getExerciseName(exercise);
@@ -654,7 +688,7 @@ function renderExerciseView(exercise, idx, savedEx) {
     return `
         <div class="aw-hero">
             <div class="aw-hero__top">
-                <div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>
+                <div class="aw-hero__pic" data-guide-hero="${escapeAttr(exName)}">${heroPicHtml(exName, idx) || `<div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>`}</div>
                 <div class="aw-hero__name">
                     <div class="aw-hero__title">${escapeHtml(exName)}</div>
                     <div class="aw-hero__sub">${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
@@ -1317,7 +1351,10 @@ function renderExerciseMenu(idx) {
     const equipName = savedEx.equipment || exercise.equipment || null;
     const equipId = savedEx.equipmentId || exercise.equipmentId || null;
     const eq = getEquipmentDoc(equipName, equipId);
-    const videoUrl = exercise._formVideoUrl || null;
+    // The guide's animation replaces the library's default video. A machine's own
+    // video stays.
+    const replaced = exercise._formVideoIsDefault && guideFor(exName)?.clip;
+    const videoUrl = replaced ? null : exercise._formVideoUrl || null;
 
     return `
         <div class="aw-ex-menu">
@@ -3554,7 +3591,7 @@ export function filterAddExerciseList(library, filter = 'All', search = '') {
         return filter !== 'All' && awExerciseBucket(ex) === filter ? 1 : 2;
     };
     return library
-        .filter(ex => exerciseNameMatches(ex, q))
+        .filter(ex => exerciseNameMatches(ex, q) || guideNameMatches(ex, q))
         .map((ex, i) => ({ ex, i, r: rank(ex) }))
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(x => x.ex);
@@ -3615,7 +3652,16 @@ export function awAddExercise(seedFilter = null) {
     }
 
     renderAddExerciseSheet();
+    refreshWhenGuidesLoad(updateAddExerciseList);
 }
+
+/** Draw the list again once the pictures and other names are in, if they weren't yet. */
+async function refreshWhenGuidesLoad(redraw) {
+    if (_guidesLoaded) return;
+    _guidesLoaded = await loadGuideIndex();
+    if (_guidesLoaded) redraw();
+}
+let _guidesLoaded = false;
 
 /**
  * The add-exercise list inner HTML — ONE builder shared by the initial sheet
@@ -3642,6 +3688,8 @@ function buildAddExerciseListHTML() {
     const trimmed = (addExerciseSearch || '').trim();
     const exactMatch = trimmed && filtered.some(ex =>
         (ex.name || ex.machine || '').toLowerCase() === trimmed.toLowerCase()
+        // "DB chest fly" IS Dumbbell Fly: don't offer to make a second one.
+        || guideFor(ex.name || ex.machine)?.names?.some(n => n.toLowerCase() === trimmed.toLowerCase())
     );
     const createRowHTML = trimmed && !exactMatch
         ? `<div class="aw-add-ex-row aw-add-ex-row--create" onclick="awCreateAndInsertExercise('${escapeJsArg(trimmed)}')">
@@ -3662,6 +3710,7 @@ function buildAddExerciseListHTML() {
         if (recent.length) {
             recentHTML = `<div class="aw-add-ex-group">Recent</div>`
                 + recent.map(r => `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(r.name)}')">
+                    ${guideThumbHtml(r.name)}
                     <span class="aw-add-ex-row__name">${escapeHtml(r.name)}</span>
                     <span class="aw-add-ex-row__cat">${escapeHtml(r.bodyPart || '')}</span>
                 </div>`).join('')
@@ -3673,6 +3722,7 @@ function buildAddExerciseListHTML() {
         const name = ex.name || ex.machine || 'Unknown';
         const cat = ex.bodyPart || '';
         return `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(name)}')">
+            ${guideThumbHtml(name)}
             <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
             <span class="aw-add-ex-row__cat">${escapeHtml(cat)}</span>
         </div>`;
@@ -3842,6 +3892,7 @@ export function openSharedAddExerciseSheet({ targetWorkoutLabel, alreadyAdded, o
         gymSection: gymSection || null,
     };
     renderSharedAddExerciseSheet();
+    refreshWhenGuidesLoad(updateSharedAddListInPlace);
 }
 
 function renderSharedAddExerciseSheet() {
@@ -3891,11 +3942,13 @@ function renderSharedAddListBody() {
         const isAdded = ctx.alreadyAdded.has(name.toLowerCase());
         if (isAdded) {
             return `<div class="aw-add-ex-row aw-add-ex-row--added">
+                ${guideThumbHtml(name)}
                 <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
                 <span class="aw-add-ex-row__cat">Added</span>
             </div>`;
         }
         return `<div class="aw-add-ex-row" onclick="awSharedAddInsert('${escapeJsArg(name)}')">
+            ${guideThumbHtml(name)}
             <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
             <span class="aw-add-ex-row__cat">${escapeHtml(cat)}</span>
         </div>`;
@@ -4497,6 +4550,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
         const { resolveFormVideo } = await import('./form-video.js');
         const formVideo = await resolveFormVideo(exName, equipName);
         exercise._formVideoUrl = formVideo?.url || null;
+        exercise._formVideoIsDefault = formVideo?.source === 'exercise';
     } catch {
         exercise._formVideoUrl = null;
     }

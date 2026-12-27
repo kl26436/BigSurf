@@ -17,6 +17,12 @@ service cloud.firestore {
       allow read: if request.auth != null;
     }
 
+    // Exercise guides (steps, mistakes, clip links): licensed text, so signed-in
+    // users only. Written by scripts/load-exercise-guides.mjs (Admin SDK).
+    match /exerciseGuides/{docId} {
+      allow read: if request.auth != null;
+    }
+
     // Global default workout templates (read-only for authenticated users)
     match /workouts/{docId} {
       allow read: if request.auth != null;

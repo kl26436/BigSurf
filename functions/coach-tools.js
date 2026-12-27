@@ -522,6 +522,15 @@ const TOOL_DEFINITIONS = [
             },
         },
     },
+    {
+        name: 'get_exercise_guide',
+        description: "How to do one exercise: the steps, common mistakes and muscles the app shows beside its animation. Call it when the user asks how to do an exercise, what it works, or whether their form is right. Answer in your own words, only the part they asked about, and don't paste the list. Not every exercise has a guide.",
+        input_schema: {
+            type: 'object',
+            properties: { exercise: { type: 'string', description: 'Exercise name, as in list_exercises' } },
+            required: ['exercise'],
+        },
+    },
 ];
 
 // ── Pure validation / transformation ────────────────────────────────
@@ -1283,6 +1292,28 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
         // template generator), so it could only suggest what was already in
         // the templates. The built-in library is a static JSON on the client;
         // functions/data/exercises.json mirrors it (parity-tested).
+        async get_exercise_guide(input) {
+            const asked = String(input?.exercise || '').trim();
+            if (!asked) return asToolError('exercise is required');
+            const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            const guides = db.collection('exerciseGuides');
+            const index = await guides.doc('_index').get();
+            const all = index.exists ? index.data().guides || [] : [];
+            const want = norm(asked);
+            const hit = all.find(g => norm(g.name) === want) || all.find(g => (g.names || []).some(n => norm(n) === want));
+            const snap = hit ? await guides.doc(hit.id).get() : null;
+            if (!snap?.exists) {
+                return asToolError(`No guide for "${asked}"`, 'not_found', 'Check the name with list_exercises. If it has no guide, answer from general knowledge and say the app has no guide for it.');
+            }
+            const g = snap.data();
+            return {
+                exercise: hit.name, works: g.works || [], also: g.also || [],
+                steps: g.steps || [], commonMistakes: g.mistakes || [],
+                // The coach must not describe the clip as showing what it doesn't.
+                animation: hit.clip ? g.clipNote || 'The app shows an animation: tap the exercise\'s picture.' : 'No animation for this one.',
+            };
+        },
+
         async list_exercises(input) {
             const builtIn = require('./data/exercises.json');
             // LB-2/LB-3 — one taxonomy: canonical body parts, the pattern each
@@ -2666,6 +2697,7 @@ const TOOL_STATUS = {
     update_workout_template: 'Updating your workout…',
     replace_day: 'Rewriting your workout…',
     list_exercises: 'Checking your exercise library…',
+    get_exercise_guide: 'Reading how it\'s done…',
     remember_fact: 'Noting that…',
     forget_fact: 'Forgetting that…',
     get_week_plan: 'Checking your week…',

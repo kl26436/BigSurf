@@ -13,6 +13,7 @@ import {
     canonicalBodyPart, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart,
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
+import { guideNameMatches } from '../features/exercise-guides.js';
 
 let allExercises = [];
 let filteredExercises = [];
@@ -251,6 +252,7 @@ export function filterLibraryExercises(list, { search = '', bodyPart = '', equip
         const view = exercise._view || {};
         const matchesSearch = !term
             || exercise.name.toLowerCase().includes(term)
+            || guideNameMatches(exercise, term)
             || String(view.bodyPart || exercise.bodyPart || '').toLowerCase().includes(term)
             || String(view.movement || '').toLowerCase().includes(term)
             || String(exercise.equipmentType || '').toLowerCase().includes(term)

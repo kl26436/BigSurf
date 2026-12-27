@@ -9,6 +9,7 @@ import {
 import { chartTrend } from '../features/charts/chart-trend.js';
 import { renderRangeFilter, DEFAULT_RANGE, persistRange, rangeLabel } from '../features/metrics/range-filter.js';
 import { detectPlateaus } from '../features/training-insights.js';
+import { hydrateGuideSection } from './exercise-guide-ui.js';
 
 const BP_ICONS = {
     chest: 'fa-hand-paper', back: 'fa-fist-raised', legs: 'fa-walking',
@@ -181,9 +182,11 @@ export function renderExerciseDetail(exerciseName) {
                 `;
             })() : ''}
             `}
+            <div id="exd-guide"></div>
             <div id="exd-places"></div>
         </div>
     `;
+    hydrateGuideSection(document.getElementById('exd-guide'), exerciseName);
     hydratePlaces(exerciseName);
 }
 
