@@ -38,8 +38,8 @@ describe('withBase: one logged set on a machine whose starting weight is now kno
         expect(withBase({ weight: 170, reps: 12, _plateWeight: 140, _equipBaseWeight: 30 }, 50)).toMatchObject({ weight: 190, _plateWeight: 140, _equipBaseWeight: 50 });
     });
 
-    it('a set whose weight was edited afterwards goes by the edited number', () => {
-        // The history editor changes `weight` and leaves the two underscore fields behind.
+    it('plates that no longer add up to the saved number go by the saved number', () => {
+        // Before Dec 2026 a set copied from last time could be finished without the machine added.
         expect(withBase({ weight: 270, reps: 6, _plateWeight: 360 }, 44)).toMatchObject({ weight: 314, _plateWeight: 270 });
         expect(withBase({ weight: 140, reps: 12, _plateWeight: 40, _equipBaseWeight: 30 }, 50)).toMatchObject({ weight: 190, _plateWeight: 140 });
     });
@@ -197,6 +197,44 @@ describe('planMachineFacts: sets already logged', () => {
         expect([again.equipment, again.workouts, again.prs]).toEqual([[], [], []]);
         const late = workout('w2', '2026-08-10', [{ ...LP, sets }]);
         expect(plan({ facts, equipment: [doc2], workouts: [w2, late] }).workouts.map(x => x.id)).toEqual(['w2']);
+    });
+});
+
+describe("planMachineFacts: sets that may already include the machine", () => {
+    // What the History editor saves: the total, `type`, and neither underscore field.
+    const fromHistory = (weight) => ({ reps: 8, weight, originalUnit: 'lbs', type: 'working', completed: true });
+    const F = [fact('m1', 'Press', { totalLb: 20 })];
+    const on = (sets) => ({ equipment: 'Press', equipmentId: 'm1', sets });
+    const run = (equipment, workouts) => planMachineFacts({ facts: F, equipment, workouts });
+    const loaded = { baseWeight: 20, startingWeight: { status: 'published', lb: 20 } };
+    const CANT_TELL = /can't tell/;
+
+    it('a session saved in History after loading is listed, not given the machine a second time', () => {
+        const eq = [machine('m1', 'Press')];
+        const first = run(eq, [workout('w1', '2026-10-01', [on([{ weight: 90, reps: 8, originalUnit: 'lbs' }])])]);
+        expect(first.workouts[0].rows[0].after[0].weight).toBe(110);
+        const again = run([machine('m1', 'Press', first.equipment[0].set)],
+            [workout('w1', '2026-10-01', [on([fromHistory(110)])])]);
+        expect(again.workouts).toEqual([]);
+        expect(again.leftAlone).toMatchObject([{ date: '2026-10-01', machine: 'Press', why: expect.stringMatching(CANT_TELL) }]);
+    });
+
+    it('so is one on a loaded machine whose plates no longer add up', () => {
+        const p = run([machine('m1', 'Press', loaded)],
+            [workout('w1', '2026-10-01', [on([{ weight: 130, reps: 8, _plateWeight: 90, _equipBaseWeight: 20 }])])]);
+        expect(p.workouts).toEqual([]);
+        expect(p.leftAlone).toMatchObject([{ why: expect.stringMatching(CANT_TELL) }]);
+    });
+
+    it('before loading, it depends on whether the machine had a number by then', () => {
+        const own = [on([{ weight: 170, reps: 8, _plateWeight: 140, _equipBaseWeight: 30 }])];
+        const p = run([machine('m1', 'Press')], [
+            workout('before', '2026-05-14', [on([fromHistory(180)])]),
+            workout('typed', '2026-08-12', own),
+            workout('after', '2026-09-02', [on([fromHistory(170)])]),
+        ]);
+        expect(p.workouts.map(w => [w.id, w.rows[0].after[0].weight])).toEqual([['before', 200], ['typed', 160]]);
+        expect(p.leftAlone).toMatchObject([{ date: '2026-09-02', why: expect.stringMatching(CANT_TELL) }]);
     });
 });
 

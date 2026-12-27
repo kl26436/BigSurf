@@ -23,17 +23,33 @@ export const PR_CUTOFF_DATE = '2025-07-01';
 const norm = (s) => String(s || '').trim().toLowerCase();
 const round1 = (n) => Math.round(n * 10) / 10;
 
+const hasBase = (set) => set?._equipBaseWeight > 0 && typeof set._plateWeight === 'number';
+const addsUp = (set) => hasBase(set) && Math.abs(Number(set.weight) - (set._plateWeight + set._equipBaseWeight)) < 0.15;
+
+/**
+ * Could this set's `weight` already include the machine, with nothing left to
+ * say so? The History editor shows totals and, until Dec 2026, saved every set
+ * in the workout without the two underscore fields. `type: 'working'` is its
+ * mark (the lift screen leaves it out). Adding the machine to one of those
+ * would count it twice.
+ * @param {boolean} hadBase - the machine had a starting weight when this was logged
+ * @param {boolean} loaded - this script has filled the machine in before
+ */
+export function mayBeTotal(set, { hadBase, loaded }) {
+    if (!(Number(set?.weight) > 0) || set.isBodyweight || addsUp(set)) return false;
+    if (hasBase(set)) return loaded;
+    return (loaded || hadBase) && 'type' in set && !set._userEdited;
+}
+
 /** A logged set as it would have been stored with `baseLb` on the machine. Same object back when nothing changes. */
 export function withBase(set, baseLb) {
     const weight = Number(set?.weight);
     if (!set || set.isBodyweight || !(weight > 0)) return set;
     const unit = set.originalUnit === 'kg' ? 'kg' : 'lbs';
     const base = convertToUnit(baseLb, 'lbs', unit);
-    // Trust the saved plates only while they still add up: the history editor
-    // changes `weight` and leaves the other two fields as they were.
-    const addsUp = set._equipBaseWeight > 0 && typeof set._plateWeight === 'number'
-        && Math.abs(weight - (set._plateWeight + set._equipBaseWeight)) < 0.15;
-    const plates = addsUp ? set._plateWeight : weight;
+    // Trust the saved plates only while they add up: before Dec 2026 a set
+    // copied from last time could be finished without the machine added.
+    const plates = addsUp(set) ? set._plateWeight : weight;
     const next = { ...set, weight: round1(plates + base), _plateWeight: plates, _equipBaseWeight: base };
     return isDeepStrictEqual(next, set) ? set : next;
 }
@@ -87,6 +103,19 @@ function startingWeightOf(fact, ownLb) {
 
 const cleanUse = (u) => ({ exercise: u.exercise, pattern: u.pattern, basis: u.basis, ...(u.how ? { how: u.how } : {}) });
 
+/** equipment id → the first day a set was saved with a starting weight on it. */
+function firstDatesWithBase(workouts, rebase, byName) {
+    const first = new Map();
+    for (const { data: d } of workouts) {
+        for (const ex of Object.values(d?.exercises || {})) {
+            const hit = rebase.has(ex?.equipmentId) ? ex.equipmentId : byName.get(norm(ex?.equipment));
+            if (!hit || !d.date || !ex.sets?.some?.(hasBase)) continue;
+            if (!first.has(hit) || d.date < first.get(hit)) first.set(hit, d.date);
+        }
+    }
+    return first;
+}
+
 /**
  * @param {object} args
  * @param {Array} args.facts - machines.json `machines`
@@ -112,7 +141,8 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
         if (sw.record) want.startingWeight = sw.record;
         if (sw.baseLb) {
             if (sw.baseLb !== ownLb) Object.assign(want, { baseWeight: sw.baseLb, baseWeightUnit: 'lbs' });
-            rebase.set(eq.id, { baseLb: sw.baseLb, name, uses: new Set((fact.uses || []).map(u => norm(u.exercise))) });
+            // A record with a number means an earlier run already did this machine's sets.
+            rebase.set(eq.id, { baseLb: sw.baseLb, name, loaded: data.startingWeight?.lb > 0, uses: new Set((fact.uses || []).map(u => norm(u.exercise))) });
         }
         if (sw.own != null) plan.notFilled.push({ machine: name, why: `the app already says ${data.baseWeight} ${data.baseWeightUnit || 'lbs'}${sw.own}` });
         if (sw.unknown) plan.toWeigh.push(name);
@@ -136,6 +166,7 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
     for (const [id, r] of rebase) byName.set(norm(r.name), id);
     const touched = new Set(); // "exercise\nrecord key"
     const recordRows = []; // every finished row, with the sets as they will be
+    const firstWithBase = firstDatesWithBase(workouts, rebase, byName);
     for (const w of workouts) {
         const d = w.data || {};
         if (!d.completedAt || d.cancelledAt || !d.date) continue;
@@ -155,10 +186,13 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
                 const after = ex.sets.map(s => withBase(s, m.baseLb));
                 if (after.some((s, i) => s !== ex.sets[i])) {
                     const conflict = (id && name) && idHit !== nameHit;
-                    if (conflict || !m.uses.has(norm(exercise))) {
+                    const unclear = ex.sets.some(s => mayBeTotal(s, { hadBase: firstWithBase.get(hit) <= d.date, loaded: m.loaded }));
+                    if (conflict || !m.uses.has(norm(exercise)) || unclear) {
                         plan.leftAlone.push({
                             date: d.date, machine: m.name, exercise,
-                            why: conflict ? 'its name and id point at two different machines' : "the machine isn't known to do this exercise",
+                            why: conflict ? 'its name and id point at two different machines'
+                                : !m.uses.has(norm(exercise)) ? "the machine isn't known to do this exercise"
+                                    : "it can't tell whether the weight already includes the machine",
                         });
                     } else {
                         rows.push({ key, machine: m.name, exercise, before: ex.sets, after });
