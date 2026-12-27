@@ -101,6 +101,9 @@ function startingWeightOf(fact, ownLb) {
     return fact.loading === 'plates' ? { record: { status: 'unknown' }, unknown: true } : {};
 }
 
+// What the app's player can show (js/core/workout/form-video.js#convertYouTubeUrl).
+const PLAYABLE = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)[\w-]{11}/;
+
 const cleanUse = (u) => ({ exercise: u.exercise, pattern: u.pattern, basis: u.basis, ...(u.how ? { how: u.how } : {}) });
 
 /** equipment id → the first day a set was saved with a starting weight on it. */
@@ -156,6 +159,12 @@ export function planMachineFacts({ facts = [], equipment = [], workouts = [], pr
         const has = new Set(linked.map(norm));
         const add = (fact.uses || []).filter(u => u.basis !== 'name' && library.has(norm(u.exercise)) && !has.has(norm(u.exercise))).map(u => u.exercise);
         if (add.length) want.exerciseTypes = [...linked, ...add];
+        const videos = { ...(data.exerciseVideos || {}) };
+        for (const v of fact.videos || []) {
+            if (!PLAYABLE.test(v.url)) continue;
+            for (const exercise of v.exercises || []) videos[exercise] ||= v.url;
+        }
+        if (Object.keys(videos).length) want.exerciseVideos = videos;
         const step = parseWeightStep(fact.stack);
         if (step) want.weightStep = step;
 

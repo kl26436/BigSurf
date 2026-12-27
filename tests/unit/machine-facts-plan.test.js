@@ -81,6 +81,37 @@ const workout = (id, date, rows, extra = {}) => ({
 const LP = { equipment: 'Leg Press A', equipmentId: 'e1' };
 const plan = (args) => planMachineFacts({ libraryNames: ['Leg Press', 'Calf Raise Machine'], today: '2026-12-27', ...args });
 
+describe("planMachineFacts: the maker's video of the machine", () => {
+    const YT = 'https://www.youtube.com/watch?v=yyC_u0jyTEs';
+    const withVideo = (videos) => ({ ...fact('e1', 'Leg Press A', {}), videos });
+
+    it('is added for the exercise it shows, and only where the machine has none', () => {
+        const mine = 'https://youtu.be/3ahVv7OD89o';
+        const p = plan({
+            facts: [withVideo([{ url: YT, exercises: ['Leg Press', 'Calf Raise Machine'] }])],
+            equipment: [machine('e1', 'Leg Press A', { exerciseVideos: { 'Calf Raise Machine': mine } })],
+        });
+        expect(p.equipment[0].set.exerciseVideos).toEqual({ 'Calf Raise Machine': mine, 'Leg Press': YT });
+        expect(p.equipment[0].before.exerciseVideos).toEqual({ 'Calf Raise Machine': mine });
+    });
+
+    it("leaves out a link the app's player can't show", () => {
+        const p = plan({
+            facts: [withVideo([{ url: 'https://vimeo.com/1064752886', exercises: ['Leg Press'] }])],
+            equipment: [machine('e1', 'Leg Press A')],
+        });
+        expect(p.equipment[0]?.set.exerciseVideos).toBeUndefined();
+    });
+
+    it('changes nothing the second time', () => {
+        const facts = [withVideo([{ url: YT, exercises: ['Leg Press'] }])];
+        const p = plan({ facts, equipment: [machine('e1', 'Leg Press A')] });
+        const done = machine('e1', 'Leg Press A');
+        Object.assign(done.data, p.equipment[0].set);
+        expect(plan({ facts, equipment: [done] }).equipment).toEqual([]);
+    });
+});
+
 describe('planMachineFacts: starting weights', () => {
     it('fills a blank one in whole pounds and records where the number came from', () => {
         const p = plan({

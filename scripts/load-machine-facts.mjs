@@ -81,6 +81,8 @@ list(undoFile ? 'Starting weights to put back' : 'Starting weights to fill in', 
 }));
 if (!undoFile) {
     list('Exercises to link', plan.equipment.filter(e => e.set.exerciseTypes).map(e => `${e.name}: ${e.set.exerciseTypes.slice((e.before.exerciseTypes || []).length).join(', ')}`));
+    list('Videos to add', plan.equipment.filter(e => e.set.exerciseVideos).flatMap(e => Object.entries(e.set.exerciseVideos)
+        .filter(([ex]) => !e.before.exerciseVideos?.[ex]).map(([ex, url]) => `${e.name}, ${ex}: ${url}`)));
     list('Weight steps', plan.equipment.filter(e => e.set.weightStep).map(e => `${e.name}: ${e.set.weightStep.value} ${e.set.weightStep.unit}`));
     console.log(`\nMachines that get their list of uses: ${plan.equipment.filter(e => e.set.uses).length}`);
 }
