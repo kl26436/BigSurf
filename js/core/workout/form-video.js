@@ -1,22 +1,91 @@
 // Form video helpers — core/workout/form-video.js
 //
-// The two live pieces of the retired v1 exercise cards (exercise-ui.js,
-// deleted in UD-6): the active workout's form-video viewer and its cog-menu
-// lookup use them.
+// What a form-video link is and how to play it, and which link an exercise on
+// a machine should use. The active workout's viewer and cog menu use both.
 
 import { AppState } from '../utils/app-state.js';
+import { escapeAttr, escapeHtml } from '../ui/ui-helpers.js';
 
-/** A YouTube watch / share / shorts link as an embeddable URL; anything else as-is. */
-export function convertYouTubeUrl(url) {
-    if (!url) return url;
+/** The site a link belongs to, as the user knows it. */
+const SITE_NAMES = {
+    'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'youtube-nocookie.com': 'YouTube',
+    'vimeo.com': 'Vimeo', 'instagram.com': 'Instagram', 'tiktok.com': 'TikTok',
+};
 
-    const pattern = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
-    const match = url.match(pattern);
-    if (match) {
-        return `https://www.youtube.com/embed/${match[1]}`;
+/**
+ * How the app can play a link. The one place that knows about video sites, so
+ * every video slot plays the same things:
+ *   embed: the site's own player in a frame (YouTube, Vimeo, Instagram, TikTok)
+ *   file:  a video file (mp4, webm, mov, m4v)
+ *   image: an animation or picture (gif, webp, png, jpg)
+ *   link:  a page that can only be opened outside the app
+ * `tall` marks upright video. null = not a web link.
+ *
+ * @param {string} url - what the user pasted
+ * @returns {{kind: 'embed'|'file'|'image'|'link', src: string, tall: boolean, site: string, link: string}|null}
+ */
+export function videoSource(url) {
+    const typed = String(url || '').trim();
+    let u;
+    try {
+        u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+    } catch {
+        return null;
+    }
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+    u.protocol = 'https:'; // the app is on https, which blocks plain http video
+
+    const host = u.hostname.replace(/^(www|m|player|vm|vt)\./, '');
+    const site = SITE_NAMES[host] || host;
+    const as = (kind, src = u.href, tall = false) => ({ kind, src, tall, site, link: u.href });
+    const path = u.pathname;
+
+    if (site === 'YouTube') {
+        const id = host === 'youtu.be' ? path.slice(1) : u.searchParams.get('v') || path.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1];
+        if (/^[\w-]{11}$/.test(id || '')) return as('embed', `https://www.youtube.com/embed/${id}`, path.startsWith('/shorts/'));
+    } else if (site === 'Vimeo') {
+        // An unlisted video carries a key, in the path or as ?h=
+        const m = path.match(/\/(\d{6,})(?:\/(\w+))?\/?$/);
+        const key = m?.[2] || u.searchParams.get('h');
+        if (m) return as('embed', `https://player.vimeo.com/video/${m[1]}${key ? `?h=${encodeURIComponent(key)}` : ''}`);
+    } else if (site === 'Instagram') {
+        // /share/reel/<code> is a redirect with a code of its own, not the reel's
+        const m = path.match(/^\/(?!share\/)(?:[\w.]+\/)?(reels?|p|tv)\/([\w-]+)/);
+        if (m) return as('embed', `https://www.instagram.com/${m[1].replace('reels', 'reel')}/${m[2]}/embed/`, true);
+    } else if (site === 'TikTok') {
+        const id = path.match(/\/video\/(\d+)/)?.[1];
+        if (id) return as('embed', `https://www.tiktok.com/player/v1/${id}`, true);
     }
 
-    return url; // Return as-is if not YouTube
+    if (/\.(mp4|webm|mov|m4v)$/i.test(path)) return as('file');
+    if (/\.(gif|webp|png|jpe?g)$/i.test(path)) return as('image');
+    return as('link');
+}
+
+/**
+ * The player for a link, ready to drop into a page or sheet, with a way to open
+ * the original underneath: a site can refuse to play inside another app, and a
+ * frame can't tell us when it has. '' when there is nothing to show.
+ */
+export function videoPlayerHtml(url, title) {
+    const v = videoSource(url);
+    if (!v) return '';
+    const src = escapeAttr(v.src);
+    const name = escapeAttr(title || 'Form video');
+    const player = {
+        embed: () => `<iframe src="${src}" title="${name}"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowfullscreen></iframe>`,
+        file: () => `<video src="${src}" aria-label="${name}" controls playsinline preload="metadata"></video>`,
+        image: () => `<img src="${src}" alt="${name}">`,
+        link: () => '<p class="aw-form-video__note">This page can\'t play inside the app.</p>',
+    }[v.kind]();
+    return `
+        <div class="aw-form-video__frame aw-form-video__frame--${v.tall ? 'tall' : v.kind}">${player}</div>
+        <a class="aw-form-video__open" href="${escapeAttr(v.link)}" target="_blank" rel="noopener noreferrer">
+            Open on ${escapeHtml(v.site)} <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        </a>
+    `;
 }
 
 /**

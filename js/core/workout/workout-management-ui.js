@@ -773,7 +773,7 @@ export function showCreateExerciseForm({ initialName = '' } = {}) {
                 </div>
                 <div class="field">
                     <div class="field-label">Form video URL (optional)</div>
-                    <input class="field-input" type="url" id="new-exercise-video" placeholder="YouTube or direct video link">
+                    <input class="field-input" type="url" id="new-exercise-video" placeholder="Paste a video link">
                 </div>
             </div>
         </div>
