@@ -22,7 +22,7 @@ vi.mock('../../js/core/workout/workout-core.js', () => ({
 // window.startWorkout — a bare object is all the node env needs.
 vi.stubGlobal('window', {});
 
-import { applyProgramWeekAndStart } from '../../js/core/features/program-session.js';
+import { applyProgramWeekAndStart, applyPlanWeekToNewSession } from '../../js/core/features/program-session.js';
 import { AppState } from '../../js/core/utils/app-state.js';
 
 const program = {
@@ -67,5 +67,71 @@ describe('hero start in a deload week', () => {
         await applyProgramWeekAndStart('Push');
         const rows = AppState.savedData.exercises.exercise_0.sets;
         expect(rows[0].weight).toBeLessThan(125);
+    });
+});
+
+// Dec 2026 (open issues, bug 2): a plan week's extra or fewer sets, rep range
+// and effort target only landed when the workout was started from Home. Every
+// other start (Workouts tab, Plan page, history repeat) stamped the week's
+// intent but never applied its levers. startWorkoutNow now applies them via
+// applyPlanWeekToNewSession; Home and the coach pass { planWeek: false }
+// because they apply their own.
+describe('plan week from any start path', () => {
+    const buildProgram = {
+        id: 'program_2', name: 'Shaped block', weeks: 6, startDate: '2026-09-21', trustLevel: 'propose',
+        weekTargets: [{ week: 2, label: 'accumulate', setDelta: 1, repRange: [8, 10] }],
+    };
+    const TODAY = '2026-09-29'; // week 2
+
+    function freshSession(intent) {
+        AppState.currentWorkout = { exercises: [{ machine: 'Leg Press', sets: 3, reps: 12, weight: 200 }] };
+        AppState.savedData = {
+            date: TODAY,
+            sessionIntent: intent,
+            exercises: { exercise_0: { sets: [1, 2, 3].map(() => ({ weight: 200, reps: 12, completed: false, originalUnit: 'lbs' })) } },
+        };
+    }
+
+    beforeEach(() => {
+        AppState.getTodayDateString = () => TODAY;
+        AppState._activeProgram = buildProgram;
+    });
+
+    it('adds the week\'s set and clamps reps once', async () => {
+        freshSession({ mode: 'build', setDelta: 1, repRange: [8, 10], source: 'program' });
+        const applied = await applyPlanWeekToNewSession();
+        expect(applied).toBe(true);
+        const ex = AppState.currentWorkout.exercises[0];
+        expect(ex.sets).toBe(4);
+        expect(ex._weekSetDelta).toBe(1);
+        const rows = AppState.savedData.exercises.exercise_0.sets;
+        expect(rows).toHaveLength(4);
+        expect(rows.every(r => r.reps === 10)).toBe(true);
+        expect(AppState.savedData.basedOn).toBe('program_2');
+        // A second call (resume, double tap) never adds another set.
+        await applyPlanWeekToNewSession();
+        expect(ex.sets).toBe(4);
+        expect(rows).toHaveLength(4);
+    });
+
+    it('does nothing when the week override, not the plan, decides the session', async () => {
+        freshSession({ mode: 'build', setDelta: 2, source: 'manual' });
+        expect(await applyPlanWeekToNewSession()).toBe(false);
+        expect(AppState.currentWorkout.exercises[0].sets).toBe(3);
+    });
+
+    it('does nothing with no active plan', async () => {
+        AppState._activeProgram = null;
+        freshSession({ mode: 'build', setDelta: 1, source: 'program' });
+        expect(await applyPlanWeekToNewSession()).toBe(false);
+        expect(AppState.currentWorkout.exercises[0].sets).toBe(3);
+    });
+
+    it('Home\'s start tells startWorkout not to apply the week a second time', async () => {
+        const calls = [];
+        window.startWorkout = async (name, opts) => { calls.push(opts); freshSession({ mode: 'build', setDelta: 1, source: 'program' }); return true; };
+        await applyProgramWeekAndStart('Push');
+        expect(calls).toEqual([{ planWeek: false }]);
+        expect(AppState.currentWorkout.exercises[0].sets).toBe(4);
     });
 });

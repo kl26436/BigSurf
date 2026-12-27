@@ -1315,7 +1315,10 @@ export async function applySessionAdjustments(id) {
         // the one-session overrides to the (already deep-cloned) session copy.
         // Kept the running workout, or a start was already in flight: the
         // one-session tweaks belong to a new session, never the running one.
-        if (!(await window.startWorkout(template.name))) return;
+        // planWeek: false — the coach's one-session proposal is this
+        // session's adjustment, as it always was; adding the plan week's
+        // levers on top would stack the two.
+        if (!(await window.startWorkout(template.name, { planWeek: false }))) return;
 
         const unit = AppState.globalUnit || 'lbs';
         const step = weightIncrement(unit,

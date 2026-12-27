@@ -124,11 +124,11 @@ async function stampSessionIntent({ freestyle = false } = {}) {
  * a second Start tap in that window ran a second start over the same session,
  * so every exercise autofilled twice and the week's set change landed twice.
  */
-export async function startWorkout(workoutType) {
-    return (await once('start-workout', () => startWorkoutNow(workoutType))) === true;
+export async function startWorkout(workoutType, { planWeek = true } = {}) {
+    return (await once('start-workout', () => startWorkoutNow(workoutType, { planWeek }))) === true;
 }
 
-async function startWorkoutNow(workoutType) {
+async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
     if (!AppState.currentUser) {
         showNotification('Sign in to start a workout', 'warning');
         return;
@@ -313,6 +313,10 @@ async function startWorkoutNow(workoutType) {
     // V2 wizard UI: load autofill then render
     await loadAutofillForAllExercises();
     await applyOverrideSetDelta();
+    // The plan week's set / rep / effort changes, from every start path —
+    // they used to land only from Home's hero (Dec 2026). Home and the
+    // coach's one-session tweaks pass planWeek: false and apply their own.
+    if (planWeek) await applyPlanWeek();
     renderActiveWorkout();
 
     // Initialize window.inProgressWorkout so saveWorkoutData can update it
@@ -540,6 +544,16 @@ async function applyOverrideSetDelta() {
         });
     } catch (e) {
         console.error('❌ Week override set delta failed:', e);
+    }
+}
+
+/** applyPlanWeekToNewSession, never fatal: on failure it's a plain session. */
+async function applyPlanWeek() {
+    try {
+        const { applyPlanWeekToNewSession } = await import('../features/program-session.js');
+        await applyPlanWeekToNewSession();
+    } catch (e) {
+        console.error('❌ Plan week on start failed:', e);
     }
 }
 

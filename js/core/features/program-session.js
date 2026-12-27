@@ -360,15 +360,22 @@ async function startWithAdjustment(templateName, program, adj) {
     // Only a session that just started gets the week's levers. "Keep current
     // workout", a refused start, or a second tap while the first is starting
     // resolves false — applying anyway added a set to the RUNNING workout per
-    // tap (11/11), or the week's change twice.
-    const started = await window.startWorkout(templateName);
+    // tap (11/11), or the week's change twice. planWeek: false — this path
+    // applies the week itself (with the hero's own adjustment), so the start
+    // must not apply it as well.
+    const started = await window.startWorkout(templateName, { planWeek: false });
     if (!started) return;
     if (!adj || !program) return; // plain start — program had nothing for today
-    const weeklyVolume = adj.setDelta > 0 ? await weeklyVolumeSoFar(AppState.getTodayDateString()) : [];
-    const { skippedBw, clamped } = applyAdjustmentToCurrentSession(program, adj, { weeklyVolume });
+    await applyWeekAndAnnounce(program, adj);
     const { renderActiveWorkout } = await import('../workout/workout-core.js');
     renderActiveWorkout();
     debouncedSaveWorkoutData(AppState);
+}
+
+/** Apply the week's levers to the session just started, then say what changed. */
+async function applyWeekAndAnnounce(program, adj) {
+    const weeklyVolume = adj.setDelta > 0 ? await weeklyVolumeSoFar(AppState.getTodayDateString()) : [];
+    const { skippedBw, clamped } = applyAdjustmentToCurrentSession(program, adj, { weeklyVolume });
     // Unchanged dips on a "+5%" week read as a bug — say the skip out loud;
     // same for a muscle the governor held at MRV.
     const parts = [describeWeekTarget(adj)];
@@ -376,6 +383,25 @@ async function startWithAdjustment(templateName, program, adj) {
     const held = [...new Set(clamped.map(c => c.bodyPart.toLowerCase()))];
     if (held.length) parts.push(`${held.join(', ')} at the most sets a muscle can recover from — no extra set`);
     showNotification(`${adj.label} week — ${parts.join(' · ')}`, 'success');
+}
+
+/**
+ * The plan week's levers (extra or fewer sets, rep range, effort, weight) on
+ * a session that just started anywhere but Home's hero — the Workouts tab,
+ * the Plan page, a history repeat. Those paths stamped the week's intent but
+ * never applied it, so the week only happened from Home (Dec 2026). Same
+ * math and toast as the hero. Only when the PLAN decides today's session: a
+ * week override applies its own set change (workout-session.js). Resolves
+ * true when it applied something. Called by startWorkoutNow before render
+ * and the first save; the set change is once per session either way.
+ */
+export async function applyPlanWeekToNewSession() {
+    const program = AppState._activeProgram;
+    if (!program || AppState.savedData?.sessionIntent?.source !== 'program') return false;
+    const adj = programNoticeForToday(program, AppState.getTodayDateString());
+    if (!adj) return false;
+    await applyWeekAndAnnounce(program, adj);
+    return true;
 }
 
 /**
