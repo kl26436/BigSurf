@@ -31,7 +31,8 @@ import { Config, debugLog } from '../utils/config.js';
 import { reconcileRowEquipment } from './equipment-row.js';
 import { resolveLocationId } from './location-id-resolver.js';
 import { captureWarning } from '../utils/error-handler.js';
-import { matchOwnedEquipment, parseEquipmentName, knownBrands } from './equipment-create.js';
+import { matchOwnedEquipment, parseEquipmentName, knownBrands, catalogMachineFacts } from './equipment-create.js';
+import { resolveCatalogRef } from './equipment-catalog-helpers.js';
 import { mergeExerciseOverride, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { PATTERNS } from '../features/movement-patterns.js';
 import { localizeBuiltIn } from './builtin-weights.js';
@@ -1198,6 +1199,10 @@ export class FirebaseWorkoutManager {
                 // owned/suggestion matchers dedupe by ref across reloads.
                 catalogRef: equipmentData.catalogRef || null,
                 ...(pattern ? { pattern } : {}),
+                // Where the starting weight came from and what the machine does,
+                // copied from its catalog entry (catalogMachineFacts).
+                ...(equipmentData.startingWeight ? { startingWeight: equipmentData.startingWeight } : {}),
+                ...(equipmentData.uses?.length ? { uses: equipmentData.uses } : {}),
                 exerciseTypes: equipmentData.exerciseTypes || [],
                 exerciseVideos,
                 // Per-exercise machine settings (Tier 3 3.2 / traveler D4):
@@ -1552,6 +1557,14 @@ export class FirebaseWorkoutManager {
                 exerciseTypes: exerciseName ? [exerciseName] : [],
                 ...extraFields,
             };
+            // What the catalog knows about the machine comes along here, once,
+            // for every way of adding one.
+            const inCatalog = resolveCatalogRef(extraFields.catalogRef, this.appState.equipmentCatalog)?.machine;
+            Object.assign(newEquipment, catalogMachineFacts(inCatalog, {
+                libraryNames: (this.appState.exerciseDatabase || []).map(ex => ex.name || ex.machine).filter(Boolean),
+                linked: newEquipment.exerciseTypes || [],
+                unit: newEquipment.baseWeightUnit,
+            }));
             // Options-form callers may pass locations[] (the active-workout
             // "Create <typed name>" path tags the session gym at creation);
             // keep locationIds[] dual-written for them like the string form.
@@ -1559,7 +1572,7 @@ export class FirebaseWorkoutManager {
                 newEquipment.locationIds = this._deriveLocationIds(extraFields.locations);
             }
 
-            const videoMap = { ...(extraFields.exerciseVideos || {}) };
+            const videoMap = { ...(newEquipment.exerciseVideos || {}), ...(extraFields.exerciseVideos || {}) };
             if (videoUrl && exerciseName && !videoMap[exerciseName]) {
                 videoMap[exerciseName] = videoUrl;
             }

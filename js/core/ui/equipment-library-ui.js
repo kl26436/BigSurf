@@ -28,6 +28,7 @@ import { findBestMatch } from '../features/fuzzy-match.js';
 import { suggestExercisesForMachine, exercisesForGear } from '../features/machine-exercise-matcher.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
+import { catalogExercises } from '../data/equipment-catalog-helpers.js';
 import { suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
 import { resolveLocationId } from '../data/location-id-resolver.js';
 import { normalizeEquipName } from '../data/equipment-id-resolver.js';
@@ -1111,11 +1112,16 @@ function machineGroupsHTML(groups) {
 }
 
 /**
- * Suggest exerciseTypes for a machine name from the in-memory exercise
- * library. Conservative by design — see machine-exercise-matcher.js.
+ * Suggest exerciseTypes for a machine: what its catalog entry says it does,
+ * else a guess from its name against the in-memory exercise library.
+ * Conservative by design — see machine-exercise-matcher.js.
  */
-function suggestMachineExercises(machineName, type) {
-    return suggestExercisesForMachine(machineName, exercisesForGear(AppState.exerciseDatabase, { name: machineName, type }));
+function suggestMachineExercises(machineName, type, machine = null) {
+    const names = (AppState.exerciseDatabase || [])
+        .map((ex) => ex.name || ex.machine)
+        .filter(Boolean);
+    const known = catalogExercises(machine, names);
+    return known.length ? known : suggestExercisesForMachine(machineName, exercisesForGear(AppState.exerciseDatabase, { name: machineName, type }));
 }
 
 /**
@@ -1153,11 +1159,11 @@ async function promoteCatalogToEquipment(catalogRef, gymName = null, { refresh =
                 baseWeight,
                 baseWeightUnit: 'lbs',
                 catalogRef,
-                // Catalog entries carry no exercise mapping — infer it from the
-                // machine name so the promoted doc shows up under "For <exercise>"
-                // in the workout picker and counts toward planner compatibility.
-                // Only applies on create; existing docs keep their exerciseTypes.
-                exerciseTypes: suggestMachineExercises(machine.name, type),
+                // Linked exercises make the promoted doc show up under "For
+                // <exercise>" in the workout picker and count toward planner
+                // compatibility. The starting weight and video come along in
+                // getOrCreateEquipment.
+                exerciseTypes: suggestMachineExercises(machine.name, type, machine),
                 sameCatalogMachineAt: gymName,
             },
             null,

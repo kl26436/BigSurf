@@ -11,6 +11,8 @@
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { equipNameKey, inferEquipmentType } from './catalog-search.js';
 import { diceSimilarity } from '../features/fuzzy-match.js';
+import { convertToUnit } from '../features/coach-outcomes.js';
+import { catalogExercises } from './equipment-catalog-helpers.js';
 
 /** A typed name this close to one you own is probably that machine. */
 export const SIMILAR_EQUIPMENT_THRESHOLD = 0.75;
@@ -24,6 +26,25 @@ export const BASE_WEIGHT_SUGGESTIONS = {
 export function suggestedBaseWeight(type, unit = 'lbs') {
     const row = BASE_WEIGHT_SUGGESTIONS[type];
     return row ? (row[unit === 'kg' ? 'kg' : 'lbs'] || 0) : 0;
+}
+
+/**
+ * What a catalog machine brings along when someone adds it: starting weight,
+ * the exercises it does and its video, as equipment-doc fields. Only what the
+ * catalog knows, so spread it over the fields you already have. For NEW docs
+ * only: a weight changed under logged sets makes them read as totals.
+ * @param {object|null} machine - catalog machine (see scripts/load-catalog-facts.mjs)
+ * @param {{libraryNames?: string[], linked?: string[], unit?: 'lbs'|'kg'}} opts - linked: exercises it is being added for
+ */
+export function catalogMachineFacts(machine, { libraryNames = [], linked = [], unit = 'lbs' } = {}) {
+    const exerciseTypes = [...new Set([...linked, ...catalogExercises(machine, libraryNames)])];
+    const lb = machine?.startingWeight?.lb;
+    const video = machine?.videos?.[0];
+    return {
+        ...(lb > 0 ? { baseWeight: unit === 'kg' ? convertToUnit(lb, 'lbs', 'kg') : Math.round(lb), startingWeight: machine.startingWeight } : {}),
+        ...(machine?.uses?.length ? { uses: machine.uses, exerciseTypes } : {}),
+        ...(video && exerciseTypes.length ? { exerciseVideos: Object.fromEntries(exerciseTypes.map(name => [name, video])) } : {}),
+    };
 }
 
 /**

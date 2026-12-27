@@ -48,6 +48,8 @@ New features split the same way: rules in `features/<name>.js` (pure, tested), s
 
 Two are generated in part: a catalog machine's `pattern` in `equipment-catalog.js` (re-run `scripts/stamp-catalog-patterns.mjs` after editing) and the preload lines in `index.html` (`npm run build:preload` after adding or removing a module).
 
+The live machine catalog (`equipmentCatalog/`) holds more than `equipment-catalog.js`: add to it with `scripts/load-catalog-facts.mjs`, never re-seed it.
+
 ### Progress and its pages
 
 1. **Progress** (`progress-ui.js`), one of the library's three tabs: sets per muscle, what's going up, stuck or down →

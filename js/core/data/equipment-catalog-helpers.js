@@ -104,11 +104,23 @@ export function resolveCatalogRef(ref, catalog) {
 
     const brand = catalog.find((b) => b.slug === brandSlug);
     if (!brand) return null;
-    const line = brand.lines.find((l) => l.slug === lineSlug);
-    if (!line) return null;
-    const machine = line.machines.find((m) => m.slug === machineSlug);
-    if (!machine) return null;
-    return { brand, line, machine };
+    // Two lines can share a name: Gymleco's plate and pin machines are both "General".
+    for (const line of brand.lines.filter((l) => l.slug === lineSlug)) {
+        const machine = line.machines.find((m) => m.slug === machineSlug);
+        if (machine) return { brand, line, machine };
+    }
+    return null;
+}
+
+/**
+ * The exercises a catalog machine does that exist in this library, spelled the
+ * library's way. The catalog can name exercises an app version doesn't have.
+ * @param {{uses?: Array<{exercise: string}>}|null} machine
+ * @param {string[]} libraryNames
+ */
+export function catalogExercises(machine, libraryNames) {
+    const byKey = new Map((libraryNames || []).map((n) => [n.toLowerCase(), n]));
+    return (machine?.uses || []).map((u) => byKey.get(String(u.exercise).toLowerCase())).filter(Boolean);
 }
 
 /**

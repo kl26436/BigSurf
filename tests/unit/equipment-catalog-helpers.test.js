@@ -191,6 +191,19 @@ describe('resolveCatalogRef', () => {
         expect(result.machine.name).toBe('Iso-Lateral Bench Press');
     });
 
+    it('finds a machine in the second of two lines that share a name', () => {
+        const twoGenerals = augmentStaticCatalog([{
+            brand: 'Gymleco',
+            lines: [
+                { name: 'General', type: 'Plate-Loaded', machines: [{ name: 'Seated Row' }] },
+                { name: 'General', type: 'Selectorized', machines: [{ name: 'Forearm Machine' }] },
+            ],
+        }]);
+        const result = resolveCatalogRef('gymleco/general/forearm-machine', twoGenerals);
+        expect(result?.machine.name).toBe('Forearm Machine');
+        expect(result.line.type).toBe('Selectorized');
+    });
+
     it('returns null when brand does not exist', () => {
         expect(resolveCatalogRef('unknown-brand/plate-loaded/iso-lateral-bench-press', catalog)).toBeNull();
     });

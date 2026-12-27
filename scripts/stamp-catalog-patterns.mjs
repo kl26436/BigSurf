@@ -11,8 +11,9 @@
 //   node scripts/stamp-catalog-patterns.mjs --family   list the hip/glute/back-ext family for hand-checking
 //   node scripts/stamp-catalog-patterns.mjs --nulls    list machines left without a pattern, with the reason
 //
-// The Firestore copy (`equipmentCatalog/`) only gets the field after a
-// re-seed: node scripts/seed-equipment-catalog.mjs --merge-exercises
+// The Firestore copy (`equipmentCatalog/`) doesn't get the field from this. The
+// app falls back to this file for it, so don't re-seed the live catalog: that
+// erases the facts and machines scripts/load-catalog-facts.mjs added.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

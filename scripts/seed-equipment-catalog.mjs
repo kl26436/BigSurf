@@ -19,10 +19,13 @@
  *
  * Usage:
  *   node scripts/seed-equipment-catalog.mjs --dry-run     # validate, no writes
- *   node scripts/seed-equipment-catalog.mjs               # write all 21 brands
- *   node scripts/seed-equipment-catalog.mjs --merge-exercises   # preserve curated mappings
+ *   node scripts/seed-equipment-catalog.mjs               # first load, into an empty catalog
+ *   node scripts/seed-equipment-catalog.mjs --overwrite   # replace every brand, erasing edits
+ *   node scripts/seed-equipment-catalog.mjs --overwrite --merge-exercises   # same, keeping curated mappings
  *
- * Idempotent — deterministic doc IDs from brand slugs. Re-running overwrites.
+ * Deterministic doc IDs from brand slugs. Once the catalog is live it holds
+ * more than the code file (starting weights, videos, added machines), so this
+ * stops unless you pass --overwrite. To add to it: load-catalog-facts.mjs.
  */
 
 import fs from 'node:fs';
@@ -42,6 +45,7 @@ const CLIENT_SECRET = 'j9iVZfS8kkCEFUPaAeJV0sAi';
 const argv = process.argv.slice(2);
 const DRY_RUN = argv.includes('--dry-run');
 const MERGE_EXERCISES = argv.includes('--merge-exercises');
+const OVERWRITE = argv.includes('--overwrite');
 
 // ---------------------------------------------------------------------------
 // Auth
@@ -220,6 +224,17 @@ async function main() {
     console.log('🔑 Authenticating via Firebase CLI token…');
     const token = await getAccessToken();
     console.log('✅ Authenticated.');
+
+    if (!OVERWRITE) {
+        const resp = await fetch(`${BASE_URL}/equipmentCatalog?pageSize=1`, { headers: { Authorization: `Bearer ${token}` } });
+        const live = await resp.json();
+        if (live.error) throw new Error(`Read failed: ${live.error.message}`);
+        if (live.documents?.length) {
+            console.error('❌ The catalog is already live, and this would erase what has been added to it. Nothing written.\n'
+                + '   To add machines or facts, use scripts/load-catalog-facts.mjs. To replace it anyway, pass --overwrite.');
+            process.exit(1);
+        }
+    }
 
     let priorByBrand = new Map();
     if (MERGE_EXERCISES) {

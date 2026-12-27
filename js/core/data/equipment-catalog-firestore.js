@@ -11,7 +11,9 @@
 // because the augmented shape preserves those fields. New consumers can use
 // `id` (catalog ref) and `exercises` (machine→exercise mapping).
 //
-// Seeding the Firestore catalog: see `scripts/seed-equipment-catalog.js`.
+// A machine can also carry what its maker publishes: `uses`, `startingWeight`
+// {status, lb, source, checked}, `videos`, `page` (scripts/load-catalog-facts.mjs).
+// First load into an empty catalog: `scripts/seed-equipment-catalog.mjs`.
 // Pure helpers (slugify / augment / resolve): see `equipment-catalog-helpers.js`.
 
 import {
