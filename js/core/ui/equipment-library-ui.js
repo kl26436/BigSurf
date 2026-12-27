@@ -3454,6 +3454,8 @@ export function identitySheetPickField(equipmentId, field) {
     if (field === 'brand') openBrandPicker(equipmentId);
     else if (field === 'line') openLinePicker(equipmentId);
     else openFunctionPicker(equipmentId);
+    // After the pick, come back to this sheet — not the bare detail page.
+    fieldPickerState.returnToIdentity = true;
 }
 
 export function closeEquipmentIdentitySheet(refresh, equipmentId) {
@@ -3995,6 +3997,7 @@ const fieldPickerState = {
     field: null,          // 'brand' | 'line' | 'function'
     searchTerm: '',
     customMode: false,
+    returnToIdentity: false, // opened from the identity ("Edit equipment") sheet
 };
 
 // Edit-mode entry points — open the picker scoped to an existing equipment doc.
@@ -4014,7 +4017,17 @@ function openFieldPicker(equipmentId, field, mode = 'edit') {
     fieldPickerState.field = field;
     fieldPickerState.searchTerm = '';
     fieldPickerState.customMode = false;
+    fieldPickerState.returnToIdentity = false;
     renderFieldPicker();
+}
+
+/**
+ * Which identity fields an edit-mode update empties that HAD a value — the
+ * brand → line + function cascade (Dec 2026: changing Brand erased Line and
+ * Function without a word). Pure; exported for tests. → e.g. ['line', 'function'].
+ */
+export function cascadeClearedFields(before = {}, update = {}) {
+    return ['line', 'function'].filter(f => f in update && update[f] == null && before[f]);
 }
 
 /**
@@ -4283,11 +4296,42 @@ export async function selectFieldValue(equipmentId, field, value) {
         const eq = allEquipment.find(e => e.id === equipmentId);
         if (eq) Object.assign(eq, update);
 
+        const backToIdentity = fieldPickerState.returnToIdentity;
         closeSheet(FIELD_PICKER_ID, { immediate: true });
-        openEquipmentDetail(equipmentId);
+        await reopenAfterFieldEdit(equipmentId, backToIdentity);
+
+        // Say what the cascade emptied, with Undo — restores every field
+        // this pick changed, including a regenerated name.
+        const cleared = cascadeClearedFields(doc0, update);
+        if (cleared.length) {
+            const previous = Object.fromEntries(Object.keys(update).map(k => [k, doc0[k] ?? null]));
+            const what = cleared.length === 2 ? 'Line and function' : (cleared[0] === 'line' ? 'Line' : 'Function');
+            showNotification(`${what} cleared`, 'info', null, {
+                label: 'Undo',
+                onClick: () => undoFieldEdit(equipmentId, previous, backToIdentity),
+            });
+        }
     } catch (err) {
         console.error(`Error saving ${field}:`, err);
         showNotification(`Couldn't save ${field}`, 'error');
+    }
+}
+
+async function reopenAfterFieldEdit(equipmentId, backToIdentity) {
+    await openEquipmentDetail(equipmentId);
+    if (backToIdentity) openEquipmentIdentitySheet(equipmentId);
+}
+
+async function undoFieldEdit(equipmentId, previous, backToIdentity) {
+    try {
+        await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'equipment', equipmentId), previous);
+        const eq = allEquipment.find(e => e.id === equipmentId);
+        if (eq) Object.assign(eq, previous);
+        await reopenAfterFieldEdit(equipmentId, backToIdentity);
+        showNotification('Restored', 'success');
+    } catch (err) {
+        console.error('Undo of equipment edit failed:', err);
+        showNotification("Couldn't undo — try again", 'error');
     }
 }
 
@@ -4513,7 +4557,7 @@ async function confirmAddEquipmentNow(addAnother = false) {
 // BASE WEIGHT ACTIONS
 // ===================================================================
 
-let fieldSaveTimeout = null;
+const fieldSaveTimeouts = new Map(); // `${equipmentId}:${field}` → timer
 
 export async function removeEquipmentLocation(equipmentId, locationName) {
     try {
@@ -4603,16 +4647,22 @@ export async function saveEquipmentField(equipmentId, field, value) {
     const eq = allEquipment.find(e => e.id === equipmentId);
     if (eq) eq[field] = value;
 
-    if (fieldSaveTimeout) clearTimeout(fieldSaveTimeout);
-    fieldSaveTimeout = setTimeout(async () => {
+    // One timer PER machine + field (Dec 2026): a shared timer meant renaming
+    // and then tapping a Type within 600 ms saved the type and dropped the
+    // new name — the screen showed it, Firestore kept the old one.
+    const key = `${equipmentId}:${field}`;
+    clearTimeout(fieldSaveTimeouts.get(key));
+    fieldSaveTimeouts.set(key, setTimeout(async () => {
+        fieldSaveTimeouts.delete(key);
         try {
             const userId = AppState.currentUser.uid;
             await updateDoc(doc(db, 'users', userId, 'equipment', equipmentId), { [field]: value });
             showNotification('Saved', 'success', 900);
         } catch (error) {
             console.error(`Error saving equipment ${field}:`, error);
+            showNotification("Couldn't save — try again", 'error');
         }
-    }, 600);
+    }, 600));
 }
 
 let baseWeightSaveTimeout = null;

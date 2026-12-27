@@ -7,6 +7,7 @@ import { showNotification, escapeHtml, escapeAttr, formatSet, unitLabel, escapeJ
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
+import { createPendingEdit } from './pending-edit.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 import { getEquipmentAtLocation, getExercisesAtLocation, checkTemplateCompatibility } from '../features/equipment-planner.js';
@@ -1414,27 +1415,20 @@ async function updateExerciseField(templateId, index, field, value, reRender = t
     if (reRender) refreshEditorOrList();
 }
 
-// Pending inline edit — used by the input-event debounce path so we keep
+// Pending inline edits — used by the input-event debounce path so we keep
 // autosaving while the user types (instead of relying on a blur that may
-// never fire if they tap a nav button on iOS). Always holds at most one
-// entry; flushed on blur, on navigation, or when the debounce timer fires.
-let _pendingTemplateEdit = null;
+// never fire if they tap a nav button on iOS). One waiting edit PER TARGET
+// (pending-edit.js): a quick change to a second field saves the first
+// instead of dropping it (Dec 2026 — Reps + then Sets + lost the reps).
+// Flushed on blur, on navigation, or when the debounce timer fires.
 const PENDING_EDIT_DEBOUNCE_MS = 500;
+const pendingTemplateEdits = createPendingEdit(runPendingTemplateEdit, PENDING_EDIT_DEBOUNCE_MS);
 
 function schedulePendingTemplateEdit(edit) {
-    if (_pendingTemplateEdit?.timeoutId) {
-        clearTimeout(_pendingTemplateEdit.timeoutId);
-    }
-    edit.timeoutId = setTimeout(() => runPendingTemplateEdit(), PENDING_EDIT_DEBOUNCE_MS);
-    _pendingTemplateEdit = edit;
+    pendingTemplateEdits.schedule(edit);
 }
 
-async function runPendingTemplateEdit() {
-    const p = _pendingTemplateEdit;
-    if (!p) return;
-    if (p.timeoutId) clearTimeout(p.timeoutId);
-    _pendingTemplateEdit = null;
-
+async function runPendingTemplateEdit(p) {
     if (p.kind === 'field') {
         // Don't re-render while typing — preserves focus + caret on mobile.
         await updateExerciseField(p.templateId, p.index, p.field, p.value, false);
@@ -1455,8 +1449,7 @@ async function runPendingTemplateEdit() {
  * doesn't lose it to the debounce.
  */
 export async function flushPendingTemplateEdits() {
-    if (!_pendingTemplateEdit) return;
-    await runPendingTemplateEdit();
+    await pendingTemplateEdits.flush();
 }
 
 /**
@@ -1838,11 +1831,8 @@ function setupSelectorDelegation(container) {
             const template = loadedTemplates.find(t => t._id === templateId);
             if (!template) return;
 
-            // Cancel any pending debounce — we're committing now.
-            if (_pendingTemplateEdit?.timeoutId) {
-                clearTimeout(_pendingTemplateEdit.timeoutId);
-                _pendingTemplateEdit = null;
-            }
+            // Committing now: drop the waiting rename, save any other edit first.
+            await pendingTemplateEdits.supersede({ kind: 'rename', templateId });
 
             if (!newName) {
                 renameInput.value = template._name || '';
@@ -1860,14 +1850,15 @@ function setupSelectorDelegation(container) {
         // 2) Sets / reps / weight / notes on an expanded exercise row
         const fieldEl = e.target.closest('[data-action="updateExerciseField"]');
         if (fieldEl) {
-            if (_pendingTemplateEdit?.timeoutId) {
-                clearTimeout(_pendingTemplateEdit.timeoutId);
-                _pendingTemplateEdit = null;
-            }
             const templateId = fieldEl.dataset.templateId;
             const index = parseInt(fieldEl.dataset.index, 10);
             const field = fieldEl.dataset.field;
-            await updateExerciseField(templateId, index, field, fieldEl.value);
+            // Read the value BEFORE awaiting: saving another waiting edit can
+            // redraw the row and replace this input.
+            const value = fieldEl.value;
+            // Committing now: drop the waiting copy of this field, save any other first.
+            await pendingTemplateEdits.supersede({ kind: 'field', templateId, index, field });
+            await updateExerciseField(templateId, index, field, value);
             return;
         }
     });

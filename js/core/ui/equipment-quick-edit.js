@@ -20,6 +20,7 @@ import { composeEquipmentName } from '../utils/equipment-name.js';
 import { catalogLinkCandidate } from '../data/catalog-search.js';
 import { augmentStaticCatalog } from '../data/equipment-catalog-helpers.js';
 import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
+import { once } from './busy.js';
 
 let state = null;
 // Shape: { equipmentId, original, name, brand, line, function,
@@ -292,9 +293,35 @@ async function qeOpenFullDetails() {
     if (typeof window.navigateTo === 'function') window.navigateTo('equipment-library');
 }
 
-async function qeSave() {
+/**
+ * Text still in the "Link an exercise…" box when Save is tapped (Dec 2026:
+ * Save said "updated" but the typed exercise was never linked — only the
+ * small + added it). Pure. → null (box empty or already linked),
+ * { name } (exact library match, ignoring case — the library's spelling), or
+ * { unmatched: text } (nothing by that name; don't drop it silently).
+ */
+export function pendingExerciseLink(query, library = [], linked = []) {
+    const text = String(query || '').trim();
+    if (!text) return null;
+    const lower = text.toLowerCase();
+    if (linked.some(n => String(n).toLowerCase() === lower)) return null;
+    const hit = library.map(ex => ex?.name || ex?.machine).find(n => n && n.toLowerCase() === lower);
+    return hit ? { name: hit } : { unmatched: text };
+}
+
+function qeSave() {
+    return once('qe-save', qeSaveNow);
+}
+
+async function qeSaveNow() {
     const st = state;
     if (!st) { closeEquipmentQuickEdit(); return; }
+    const typed = pendingExerciseLink(st.addExerciseQuery, AppState.exerciseDatabase || [], st.exerciseTypes);
+    if (typed?.unmatched) {
+        showNotification(`No exercise called "${typed.unmatched}" — pick one from the list, tap + to add it as typed, or clear the box`, 'warning');
+        return;
+    }
+    if (typed?.name) st.exerciseTypes.push(typed.name);
     const original = st.original;
     closeEquipmentQuickEdit();
 

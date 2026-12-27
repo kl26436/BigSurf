@@ -114,17 +114,23 @@
 .sheet__footer[hidden] {
     display: none;
 }
-/* Keyboard up while a SEARCH field has focus (10/25, bf9877a): use every
+/* Keyboard up in a sheet that has a SEARCH field (10/25, bf9877a): use every
    pixel above the keyboard; the footer, subtitle and handle step aside.
-   Forms (quick-edit, add-machine) keep their actions — the rule only fires
-   for .field-search inputs. */
-.kb-open .sheet:has(.field-search input:focus) {
+   Keyed to the keyboard (.kb-open), NOT to the search input's :focus (Dec
+   2026): touching a result blurs the input first, so a :focus rule brought
+   the footer back mid-tap, the list jumped under the finger, and press and
+   release landed on different rows — the first tap on every search result
+   was lost. Now the chrome returns when the keyboard closes, after the tap.
+   Sheets with no search field (quick-edit forms) keep their actions; a form
+   inside a searchable sheet (Choose equipment → add a machine) relies on its
+   own buttons while typing. */
+.kb-open .sheet:has(.field-search input) {
     max-height: calc(100vh - var(--kb-inset, 0px) - var(--safe-top) - 8px); /* fallback */
     max-height: calc(100dvh - var(--kb-inset, 0px) - var(--safe-top) - 8px);
 }
-.kb-open .sheet:not(.sheet--keep-footer):has(.field-search input:focus) .sheet__footer,
-.kb-open .sheet:has(.field-search input:focus) .sheet__subtitle,
-.kb-open .sheet:has(.field-search input:focus) .sheet__handle {
+.kb-open .sheet:not(.sheet--keep-footer):has(.field-search input) .sheet__footer,
+.kb-open .sheet:has(.field-search input) .sheet__subtitle,
+.kb-open .sheet:has(.field-search input) .sheet__handle {
     display: none;
 }
 /* With no footer, the body keeps the home indicator clear itself. */

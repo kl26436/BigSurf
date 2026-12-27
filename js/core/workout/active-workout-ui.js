@@ -3509,6 +3509,28 @@ function withWorkoutOnlyExercises(library) {
     return extras.size ? [...library, ...extras.values()] : library;
 }
 
+/**
+ * The add-exercise list for a body-part chip + search text (Dec 2026, taps
+ * review 2.2). With no search, the chip filters. With search text, EVERY body
+ * part is searched — the chip stays parked for the whole workout, so "chest
+ * press" with Legs still selected found only "Create", and Create filed a
+ * duplicate under Legs. Order: an exact name first, then the chosen body
+ * part, then the rest (stable). Exported for tests.
+ */
+export function filterAddExerciseList(library, filter = 'All', search = '') {
+    const q = String(search || '').trim().toLowerCase();
+    if (!q) return filter === 'All' ? library : library.filter(ex => awExerciseBucket(ex) === filter);
+    const rank = (ex) => {
+        if ((ex.name || ex.machine || '').toLowerCase() === q) return 0;
+        return filter !== 'All' && awExerciseBucket(ex) === filter ? 1 : 2;
+    };
+    return library
+        .filter(ex => exerciseNameMatches(ex, q))
+        .map((ex, i) => ({ ex, i, r: rank(ex) }))
+        .sort((a, b) => a.r - b.r || a.i - b.i)
+        .map(x => x.ex);
+}
+
 function awExerciseBucket(ex) {
     const bp = (ex.bodyPart || ex.category || '').toLowerCase();
     if (bp.includes('chest') || bp.includes('pec')) return 'Chest';
@@ -3582,20 +3604,12 @@ export function awAddExercise(seedFilter = null) {
  */
 function buildAddExerciseListHTML() {
     const library = withWorkoutOnlyExercises(AppState.exerciseDatabase || []);
-    let filtered = library;
-
-    if (addExerciseFilter !== 'All') {
-        filtered = filtered.filter(ex => awExerciseBucket(ex) === addExerciseFilter);
-    }
-    if (addExerciseSearch) {
-        const q = addExerciseSearch.toLowerCase();
-        filtered = filtered.filter(ex =>
-            exerciseNameMatches(ex, q)
-        );
-    }
+    const filtered = filterAddExerciseList(library, addExerciseFilter, addExerciseSearch);
 
     // Show an inline "+ Create" row when the search yields no exact match —
     // create + insert in one tap instead of a detour through the library.
+    // `filtered` spans every body part while searching, so this checks the
+    // whole library.
     const trimmed = (addExerciseSearch || '').trim();
     const exactMatch = trimmed && filtered.some(ex =>
         (ex.name || ex.machine || '').toLowerCase() === trimmed.toLowerCase()
@@ -3832,15 +3846,7 @@ function renderSharedAddExerciseSheet() {
 
 function getFilteredSharedAddExercises() {
     const library = withWorkoutOnlyExercises(AppState.exerciseDatabase || []);
-    let filtered = library;
-    if (_sharedAddFilter !== 'All') {
-        filtered = filtered.filter(ex => awExerciseBucket(ex) === _sharedAddFilter);
-    }
-    if (_sharedAddSearch) {
-        const q = _sharedAddSearch.toLowerCase();
-        filtered = filtered.filter(ex => exerciseNameMatches(ex, q));
-    }
-    return filtered;
+    return filterAddExerciseList(library, _sharedAddFilter, _sharedAddSearch);
 }
 
 function renderSharedAddListBody() {
