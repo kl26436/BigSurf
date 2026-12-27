@@ -42,7 +42,8 @@ export function videoSource(url) {
 
     if (site === 'YouTube') {
         const id = host === 'youtu.be' ? path.slice(1) : u.searchParams.get('v') || path.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1];
-        if (/^[\w-]{11}$/.test(id || '')) return as('embed', `https://www.youtube.com/embed/${id}`, path.startsWith('/shorts/'));
+        // Ids are 11 long; the exercise library has a few saved with a stray 12th.
+        if (/^[\w-]{11,12}$/.test(id || '')) return as('embed', `https://www.youtube.com/embed/${id.slice(0, 11)}`, path.startsWith('/shorts/'));
     } else if (site === 'Vimeo') {
         // An unlisted video carries a key, in the path or as ?h=
         const m = path.match(/\/(\d{6,})(?:\/(\w+))?\/?$/);

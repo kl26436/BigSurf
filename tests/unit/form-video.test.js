@@ -16,6 +16,13 @@ describe('videoSource: how the app can play a link', () => {
         expect(videoSource(url)).toEqual(embed('https://www.youtube.com/embed/n8TOta_pfr4', { site: 'YouTube' }));
     });
 
+    it.each([
+        ['https://www.youtube.com/watch?v=Pf1nDoqx_1Ao', 'https://www.youtube.com/embed/Pf1nDoqx_1A'],
+        ['https://www.youtube.com/shorts/6K_N9AGhItQo', 'https://www.youtube.com/embed/6K_N9AGhItQ'],
+    ])('still plays a YouTube link saved with one letter too many: %s', (url, src) => {
+        expect(videoSource(url)).toMatchObject({ kind: 'embed', src });
+    });
+
     it('gives a YouTube short a tall player', () => {
         expect(videoSource('https://www.youtube.com/shorts/Q3bO1Fh4734'))
             .toEqual(embed('https://www.youtube.com/embed/Q3bO1Fh4734', { tall: true }));
