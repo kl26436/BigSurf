@@ -211,7 +211,7 @@ describe('liveToolDefinitions', () => {
     it('reads + proposals + remember_fact (AP-23h) — NO template writes mid-set', () => {
         const names = liveToolDefinitions().map(t => t.name).sort();
         expect(names).toEqual([
-            'get_exercise_history', 'get_prs', 'log_advice',
+            'get_exercise_guide', 'get_exercise_history', 'get_prs', 'log_advice',
             'propose_add_exercise', 'propose_next_target', 'propose_rest', 'propose_skip_exercise', 'propose_swap',
             'remember_fact',
         ]);

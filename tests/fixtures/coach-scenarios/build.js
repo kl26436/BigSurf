@@ -208,6 +208,11 @@ export function seedDocs(user, { live = null } = {}) {
     for (const m of user.measurements || []) docs[`${U}/measurements/${m.id || `${m.date}_m`}`] = { ...m };
     for (const d of user.dexa || []) docs[`${U}/dexa/${d.id || `scan_${d.date}`}`] = { ...d };
     if (live) docs[`${U}/workouts/${live.doc.id}`] = live.doc;
+    // Exercise guides are shared, not per user: { id, name, names, ...guide }.
+    if (user.guides) {
+        docs['exerciseGuides/_index'] = { guides: user.guides.map(g => ({ id: g.id, name: g.name, names: g.names || [], still: null, clip: 'https://example.test/clip.mp4' })) };
+        for (const g of user.guides) docs[`exerciseGuides/${g.id}`] = { ...g };
+    }
     return docs;
 }
 

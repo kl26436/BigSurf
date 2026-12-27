@@ -2679,7 +2679,7 @@ function validateProposal(toolName, input) {
 // NO template writes and no memory writes — those belong to the coach tab.
 // remember_fact (AP-23h): an injury reported between sets is the most
 // important thing to remember, and it's reported here.
-const LIVE_TOOL_NAMES = ['get_exercise_history', 'get_prs', 'log_advice', 'remember_fact'];
+const LIVE_TOOL_NAMES = ['get_exercise_history', 'get_exercise_guide', 'get_prs', 'log_advice', 'remember_fact'];
 function liveToolDefinitions() {
     return [
         ...TOOL_DEFINITIONS.filter(t => LIVE_TOOL_NAMES.includes(t.name)),
