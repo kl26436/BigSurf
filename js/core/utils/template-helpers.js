@@ -35,6 +35,20 @@ export function reorderTemplateExercise(exercises, fromIndex, direction) {
  * @param {Object} [exerciseNames] - optional map of {exercise_0: "Bench Press", ...}
  * @returns {Array}
  */
+const slotNumber = (key) => {
+    const n = parseInt(String(key).split('_')[1], 10);
+    return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
+};
+
+/**
+ * `exercise_N` keys by N. A plain .sort() is alphabetical — exercise_10 lands
+ * before exercise_2 — and several callers SAVE the array they build, so a
+ * workout of 11 or more exercises would be stored scrambled.
+ */
+export function exerciseKeysInOrder(exercises) {
+    return Object.keys(exercises || {}).sort((a, b) => slotNumber(a) - slotNumber(b) || a.localeCompare(b));
+}
+
 export function normalizeExercisesToArray(exercises, exerciseNames = null) {
     if (!exercises) return [];
 
@@ -43,7 +57,7 @@ export function normalizeExercisesToArray(exercises, exerciseNames = null) {
     if (Array.isArray(exercises)) {
         result = exercises;
     } else if (typeof exercises === 'object') {
-        const keys = Object.keys(exercises).sort();
+        const keys = exerciseKeysInOrder(exercises);
         result = keys.map((key) => {
             const ex = exercises[key];
             if (!ex) return null;
@@ -175,7 +189,7 @@ export function normalizeWorkoutToTemplate(workoutData) {
     // Fallback: build from workout exercises directly (no originalWorkout)
     const exerciseNames = workoutData.exerciseNames || {};
     const exercises = workoutData.exercises || {};
-    const keys = Object.keys(exercises).sort();
+    const keys = exerciseKeysInOrder(exercises);
 
     template.exercises = keys.map((key) => {
         const ex = exercises[key];

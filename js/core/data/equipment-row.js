@@ -11,7 +11,7 @@
 
 import { normalizeEquipName } from './equipment-id-resolver.js';
 import { sameMachine } from '../features/progression.js';
-import { stripSessionFields, templateSetCount } from '../utils/template-helpers.js';
+import { stripSessionFields, templateSetCount, exerciseKeysInOrder } from '../utils/template-helpers.js';
 
 const usable = (docs) => (Array.isArray(docs) ? docs.filter((d) => d && d.id) : []);
 
@@ -97,16 +97,6 @@ export function loggedMachine(savedEx, orig) {
     if (savedEx?.equipment) return { name: savedEx.equipment, id: savedEx.equipmentId || null };
     if (orig?.equipment) return { name: orig.equipment, id: orig.equipmentId || null };
     return { name: null, id: null };
-}
-
-const slotNumber = (key) => {
-    const n = parseInt(String(key).split('_')[1], 10);
-    return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
-};
-
-/** `exercise_N` keys by N — a plain sort puts exercise_10 before exercise_2. */
-export function exerciseKeysInOrder(exercises) {
-    return Object.keys(exercises || {}).sort((a, b) => slotNumber(a) - slotNumber(b) || a.localeCompare(b));
 }
 
 /**

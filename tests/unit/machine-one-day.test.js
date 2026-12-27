@@ -18,7 +18,8 @@ vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), 
 vi.mock('../../js/core/ui/navigation.js', async (orig) => ({ ...(await orig()), navigateTo: () => {}, enterSection: () => {} }));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
-const { machineChanges, completedTemplateRows, exerciseKeysInOrder } = await import('../../js/core/data/equipment-row.js');
+const { machineChanges, completedTemplateRows } = await import('../../js/core/data/equipment-row.js');
+const { exerciseKeysInOrder } = await import('../../js/core/utils/template-helpers.js');
 const session = await import('../../js/core/workout/workout-session.js');
 
 const PRESS = { id: 'eq_press', name: 'Arsenal Linear Leg Press' };
@@ -203,5 +204,34 @@ describe('Update workout during a workout (updateExistingTemplate)', () => {
             originalWorkout: { exercises: [{ name: 'Lat Pulldown', machine: 'Lat Pulldown', equipment: PANATTA.name, equipmentId: PANATTA.id, sets: 3, reps: 10 }] },
         });
         expect(store.get(`users/${UID}/workoutTemplates/pull`).exercises[0]).toMatchObject({ equipment: HIGH_ROW.name, equipmentId: HIGH_ROW.id });
+    });
+});
+
+describe('exercise 10 never loads before exercise 2 where the order is saved', () => {
+    const eleven = () => Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`exercise_${i}`, { name: `Exercise ${i + 1}`, sets: [] }]));
+    const names = Array.from({ length: 11 }, (_, i) => `Exercise ${i + 1}`);
+
+    it('normalizeExercisesToArray (the workout editor and "Use from now on" save this)', async () => {
+        const { normalizeExercisesToArray } = await import('../../js/core/utils/template-helpers.js');
+        expect(normalizeExercisesToArray(eleven()).map(e => e.name)).toEqual(names);
+    });
+
+    it('normalizeWorkoutToTemplate with no plan copy (history → Save as workout)', async () => {
+        const { normalizeWorkoutToTemplate } = await import('../../js/core/utils/template-helpers.js');
+        expect(normalizeWorkoutToTemplate({ workoutType: 'Big day', exercises: eleven() }).exercises.map(e => e.name)).toEqual(names);
+    });
+
+    it('a saved workout stored as exercise_N reads back in order', async () => {
+        store.clear();
+        AppState.currentUser = { uid: 'order-user' };
+        store.set('users/order-user/workoutTemplates/big', { name: 'Big day', exercises: eleven() });
+        const { FirebaseWorkoutManager } = await import('../../js/core/data/firebase-workout-manager.js');
+        const list = await new FirebaseWorkoutManager(AppState).getUserWorkoutTemplates();
+        expect(list.find(t => t.id === 'big').exercises.map(e => e.name)).toEqual(names);
+    });
+
+    it('no alphabetical exercise-key sort is left in the app', () => {
+        const files = ['js/core/utils/template-helpers.js', 'js/core/data/firebase-workout-manager.js', 'js/core/ui/template-selection.js', 'js/core/workout/workout-session.js'];
+        for (const f of files) expect(fs.readFileSync(f, 'utf8')).not.toMatch(/Object\.keys\([\w.?]*exercises[\w.?]*\)\s*\.sort\(\)/);
     });
 });

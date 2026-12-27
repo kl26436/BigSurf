@@ -9,6 +9,7 @@ import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { createPendingEdit } from './pending-edit.js';
 import { setRowEquipment } from '../data/equipment-row.js';
+import { normalizeExercisesToArray } from '../utils/template-helpers.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 import { getEquipmentAtLocation, getExercisesAtLocation, checkTemplateCompatibility } from '../features/equipment-planner.js';
@@ -2085,28 +2086,6 @@ export function getWorkoutCategory(workoutName) {
 }
 
 // getExerciseName imported from workout-helpers.js
-
-/**
- * Normalize exercises to array format
- * Handles both array format: [{...}, {...}]
- * and object format: {exercise_0: {...}, exercise_1: {...}}
- */
-function normalizeExercisesToArray(exercises) {
-    if (!exercises) return [];
-
-    // If already an array, return as-is
-    if (Array.isArray(exercises)) {
-        return exercises;
-    }
-
-    // If it's an object (e.g., {exercise_0: {...}, exercise_1: {...}}), convert to array
-    if (typeof exercises === 'object') {
-        const keys = Object.keys(exercises).sort(); // Sort to maintain order
-        return keys.map((key) => exercises[key]).filter((ex) => ex); // Filter out null/undefined
-    }
-
-    return [];
-}
 
 // ===================================================================
 // MISSING UTILITY FUNCTIONS

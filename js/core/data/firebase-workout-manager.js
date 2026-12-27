@@ -34,6 +34,7 @@ import { matchOwnedEquipment, parseEquipmentName, knownBrands } from './equipmen
 import { mergeExerciseOverride } from '../features/exercise-taxonomy.js';
 import { PATTERNS } from '../features/movement-patterns.js';
 import { localizeBuiltIn } from './builtin-weights.js';
+import { exerciseKeysInOrder } from '../utils/template-helpers.js';
 
 // LB-5 — the static catalog, augmented once, loaded only when a catalog-
 // linked equipment write needs a pattern. Dynamic so the 1,300-machine seed
@@ -654,7 +655,7 @@ export class FirebaseWorkoutManager {
                 let exercises = data.exercises || [];
                 if (!Array.isArray(exercises) && typeof exercises === 'object') {
                     // Convert object format {exercise_0: {...}, exercise_1: {...}} to array
-                    const keys = Object.keys(exercises).sort();
+                    const keys = exerciseKeysInOrder(exercises);
                     exercises = keys.map((key) => exercises[key]).filter((ex) => ex);
                 }
 
@@ -799,7 +800,7 @@ export class FirebaseWorkoutManager {
                     let exercises = data.exercises || [];
                     if (!Array.isArray(exercises) && typeof exercises === 'object') {
                         // Convert object format {exercise_0: {...}, exercise_1: {...}} to array
-                        const keys = Object.keys(exercises).sort();
+                        const keys = exerciseKeysInOrder(exercises);
                         exercises = keys.map((key) => exercises[key]).filter((ex) => ex);
                     }
 
