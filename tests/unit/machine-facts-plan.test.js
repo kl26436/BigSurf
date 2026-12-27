@@ -200,7 +200,18 @@ describe('planMachineFacts: sets already logged', () => {
         });
         const p = plan({ facts, equipment, workouts: [w] });
         expect(p.leftAlone).toEqual([]);
-        expect(p.workouts[0].rows).toHaveLength(1);
+        // The app falls back to the plan's id, so the row gets its own machine's.
+        expect(p.workouts[0].rows).toMatchObject([{ equipmentId: { before: null, after: 'e1' } }]);
+        const undo = planUndo({ workouts: p.workouts }, { workouts: [{ id: 'w1', data: { exercises: { exercise_0: { equipmentId: 'e1', sets: p.workouts[0].rows[0].after } } } }] });
+        expect(undo.workouts[0].rows[0].equipmentId).toEqual({ before: 'e1', after: null });
+    });
+
+    it('leaves the id of a row alone when the plan agrees with it or has none', () => {
+        const w = (id, planId) => workout(id, '2026-11-20', [{ equipment: 'Leg Press A', sets }], {
+            originalWorkout: { exercises: [{ equipment: 'Leg Press A', ...(planId ? { equipmentId: planId } : {}) }] },
+        });
+        const p = plan({ facts, equipment, workouts: [w('w1', 'e1'), w('w2')] });
+        expect(p.workouts.map(x => x.rows[0].equipmentId)).toEqual([undefined, undefined]);
     });
 
     it("leaves a row alone when the machine doesn't do that exercise, and lists it", () => {
