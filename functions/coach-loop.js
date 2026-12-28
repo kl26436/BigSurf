@@ -13,6 +13,25 @@ const { plainWords } = require('./coach-words');
 
 const MAX_TOOL_ROUNDS = 12;
 
+/** This many words before a look-up is an answer, not "let me check". */
+const ANSWER_WORDS = 40;
+/** Cards that wait for the user's choice. After any other card, the coach may have more to do. */
+const PLAN_CARDS = ['program_choices', 'plan_draft'];
+const countWords = (text) => (String(text).match(/[A-Za-z0-9][^\s]*/g) || []).length;
+
+/**
+ * What's written before a look-up is already on their screen, and the model
+ * tends to write its answer again afterwards. So the last look-up says so.
+ */
+function sayWhatsWritten(resultBlocks, fullText) {
+    const words = countWords(fullText);
+    const last = resultBlocks.at(-1);
+    if (!words || !last || last.is_error) return;
+    const payload = JSON.parse(last.content);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+    last.content = JSON.stringify({ ...payload, alreadyWritten: `The user can already read the ${words} words you've written this turn. Go on from there: no second opening, and don't repeat a reason, a question or an ending.` });
+}
+
 /**
  * Prompt caching for chat threads: the FIRST user turn carries the big
  * training-context block and is resent verbatim every turn — mark it as a
@@ -131,6 +150,14 @@ async function runCoachToolLoop({ callRound, modeRequest, messages, executors, s
                 is_error: !!out.error,
             });
         }
+        // The plan cards are up, the answer is written, and all that was left was a
+        // note to self: another round would only end the answer twice.
+        const onlyNoted = toolUses.every(tu => tu.name === 'remember_fact') && resultBlocks.every(b => !b.is_error);
+        if (onlyNoted && PLAN_CARDS.includes(actionCards.at(-1)?.kind) && countWords(roundText) >= ANSWER_WORDS) {
+            trace.stopReason = 'answered';
+            break;
+        }
+        sayWhatsWritten(resultBlocks, fullText);
         // Pass the assistant turn back VERBATIM (incl. thinking blocks with
         // signatures — required when extended thinking is enabled).
         msgs = [...msgs, { role: 'assistant', content: blocks }, { role: 'user', content: resultBlocks }];

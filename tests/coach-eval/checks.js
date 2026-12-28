@@ -166,11 +166,13 @@ export function runChecks(scenario, run) {
         check('verdict-quoted', v.pass, v.detail);
     }
 
+    // The patterns are typed with a straight apostrophe; the coach may write either.
+    const typed = text.replace(/[‘’]/g, "'");
     for (const pat of expect.mustMention || []) {
-        check(`mentions:${pat}`, new RegExp(pat, 'i').test(text));
+        check(`mentions:${pat}`, new RegExp(pat, 'i').test(typed));
     }
     for (const pat of expect.mustNotMention || []) {
-        const m = text.match(new RegExp(pat, 'i'));
+        const m = typed.match(new RegExp(pat, 'i'));
         check(`not-mentions:${pat}`, !m, m ? `"${m[0]}"` : '');
     }
 

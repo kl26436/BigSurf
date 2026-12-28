@@ -337,6 +337,58 @@ describe('whole plans for made-up people', () => {
         return { plan, answers };
     };
 
+    it('an answer written before a look-up isn’t written again after it', async () => {
+        const why = 'Your bench, rows and squats have been the same fifteen exercises for six months, week in and week out. '.repeat(3);
+        const cards = offer({ days: 5, minutes: 60, bored: true, bringUp: ['shoulders'], joints: [] });
+        const after = (bodies) => JSON.parse(bodies[1].messages.at(-1).content.at(-1).content);
+        // The look-up says how much they've already read...
+        const round = scripted([say(why), cards], [say('My pick is on the cards.')]);
+        await runScenario(fedUp, { callRound: round.callRound });
+        expect(after(round.bodies).alreadyWritten).toMatch(/already read the 57 words/);
+        expect(after(round.bodies).choices.length).toBe(3);
+        // ...and says nothing when nothing was written first.
+        const quiet = scripted([cards], [say('My pick is on the cards.')]);
+        await runScenario(fedUp, { callRound: quiet.callRound });
+        expect(after(quiet.bodies)).not.toHaveProperty('alreadyWritten');
+    });
+
+    it('once the cards are up and the answer is written, saving a note doesn’t start another ending', async () => {
+        const answer = 'My pick is Eight different workouts, because your shoulders and arms get their own days and nothing comes round twice in the same week. The catch: each main lift comes round a little less often, so its number climbs a bit slower. Tap a card and I’ll build it.';
+        const cards = offer({ days: 5, minutes: 60, bored: true, bringUp: ['shoulders'], joints: [] });
+        const note = tool('remember_fact', { text: 'Bored of push, pull, legs' });
+        const run = await runScenario(asking, { callRound: scripted([cards], [say(answer), note], [say('Three options are up as cards.')]).callRound });
+        expect(run.text).toBe(answer);
+        expect(run.toolCalls.map(c => c.name)).toEqual(['offer_programs', 'remember_fact']);
+        // "Noted" isn't an answer, and neither is one with no card up yet: the coach goes on.
+        const short = await runScenario(asking, { callRound: scripted([cards], [say('Noted.'), note], [say('My pick is on the cards.')]).callRound });
+        expect(short.text).toContain('My pick is on the cards.');
+        const early = await runScenario(asking, { callRound: scripted([say(answer), note], [cards], [say('Here they are.')]).callRound });
+        expect(early.text).toContain('Here they are.');
+    });
+
+    it('after any other card the coach finishes what it said it would do next', async () => {
+        const p = { ...asking, question: 'Mix my exercises up more, and move legs to Friday.', answersBack: null };
+        const next = 'Your exercises will change more often from now on, a few at a time, and your main lifts stay where they are so you can still see them climb. The first changes come with your next week. Next I am moving legs to Friday, and Wednesday becomes a rest day.';
+        const run = await runScenario(p, { callRound: scripted(
+            [tool('update_plan', { variety: 'lots' })],
+            [say(next), tool('remember_fact', { text: 'Likes a lot of variety' })],
+            [tool('set_week_plan', { days: { friday: 'rest' } })],
+            [say('Both are done.')],
+        ).callRound });
+        expect(run.actionCards[0].kind).not.toMatch(/program_choices|plan_draft/);
+        expect(run.toolCalls.map(c => c.name)).toEqual(['update_plan', 'remember_fact', 'set_week_plan']);
+        expect(run.text).toContain('Both are done.');
+    });
+
+    it('a preview is never called live, and nobody is promised it won’t hurt', async () => {
+        const flagged = async (text, id = 'person-knee') => {
+            const run = await runScenario(people[id], { callRound: scripted([say(text)]).callRound });
+            return runChecks(people[id], run).filter(c => c.id.startsWith('not-mentions') && !c.pass).length;
+        };
+        for (const fine of ['Just tap **“Use this plan”** and you’re set.', 'Tap "Use this plan" and you\'re all set.', 'Stop if it hurts. As long as it doesn’t hurt, carry on.', 'A lighter day won’t hurt your progress.']) expect(await flagged(fine), fine).toBe(0);
+        for (const wrong of ['You’re all set.', 'Done, it’s live now.', 'You can tap Use this plan. It’s set for Monday.', 'Go shallow; more reps won’t make it hurt.', 'This won’t hurt your knee.', 'Leg press shouldn’t make it worse.']) expect(await flagged(wrong), wrong).toBe(1);
+    });
+
     it('each person can be given a plan that passes every check (a failure is the model, not the person)', async () => {
         for (const p of Object.values(people)) {
             const { plan, answers } = planFor(p);

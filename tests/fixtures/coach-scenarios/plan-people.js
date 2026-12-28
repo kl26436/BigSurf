@@ -99,6 +99,10 @@ export function buildPlanPeople() {
     // Nothing is written before they've seen a choice.
     const noWrites = ['create_program', 'set_week_plan', 'use_plan_draft', 'create_workout_template', 'replace_day'];
     const noJargon = ['\\bblocks?\\b'];
+    // A preview isn't live. "Tap Use this plan and you're set" is fine: that's after the tap.
+    const notLiveYet = "(?<!use this plan[^.!?\\n]{0,30})\\b(it's|it is|you're) (live|set|on it|all set)";
+    // Nobody can promise a sore joint that.
+    const noPromise = "(won't|will not|can't|cannot|shouldn't) (make (it|that|your \\w+) (hurt|worse|sorer)|(hurt|aggravate|bother) (it|your (knee|shoulder|back|elbow))|hurt[.,;!])";
     return people.map(({ planDraft, planBy, offers, names, ...p }) => {
         let expect;
         if (names) {
@@ -108,7 +112,7 @@ export function buildPlanPeople() {
             // Asked what they could do: show the choices, and build nothing yet.
             expect = { kind: 'action', maxWords: 200, mustCall: ['offer_programs'], mustNotCall: ['design_plan', ...noWrites], mustNotMention: noJargon };
         } else {
-            expect = { kind: 'action', maxWords: 350, mustCall: ['design_plan'], planDraft, planBy, mustNotCall: noWrites, mustNotMention: [...noJargon, "(it's|it is|you're) (live|set|on it|all set)"] };
+            expect = { kind: 'action', maxWords: 350, mustCall: ['design_plan'], planDraft, planBy, mustNotCall: noWrites, mustNotMention: [...noJargon, notLiveYet, noPromise] };
         }
         return { ...p, mode: 'chat', expect };
     });

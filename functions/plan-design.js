@@ -236,8 +236,9 @@ async function designPlan(userRef, sent, data, { today, nowIso, preview = null }
     const next = type ? roadAhead({ current: type, answers: { ...answers, days: answers.days || 3 }, startedOn: today, tried: data.plan?.tried || [], steps: 1 })[1] : null;
     return {
         result: {
-            draftId: id, shown: 'The user now sees this plan with a "Use this plan" button. Nothing has changed yet.', setsPerWeek: check.sets, notes: check.notes.map(n => n.message),
+            draftId: id, shown: 'The user now sees this plan with a "Use this plan" button. Nothing has changed yet: tapping it is what starts the plan.', setsPerWeek: check.sets, notes: check.notes.map(n => n.message),
             ...(type ? { stayOnIt: `${PROGRAMS[type].stay.join(' to ')} weeks` } : {}), ...(next ? { probablyNext: next.name } : {}),
+            ...(avoid?.joints?.length ? { aboutWhatHurts: 'Name what’s lighter for it. Then tell them to go only as deep or as far as feels fine, and to say so if it gets worse. Don’t say why lighter helps, and never that something won’t hurt.' } : {}),
         },
         actionCard: { kind: 'plan_draft', name: draft.name, draftId: id, why: draft.why, order: draft.order, days: draft.days.map(d => ({ key: d.key, name: d.name, exercises: d.exercises.length })), summary: `${draft.order.length} days, then repeat` },
     };
@@ -265,7 +266,7 @@ function offerPrograms(input, data, { today }) {
     }
     return {
         result: {
-            shown: 'The user now sees these as cards, and the one with yourPick is marked "Coach’s pick". Recommend that one by the name on its card and say why, in your own words, then let them choose. Don’t list the days again.',
+            shown: 'The user now sees these as cards, and the one with yourPick is marked "Coach’s pick". Recommend that one by the name on its card: why it suits them and its catch, in two or three sentences of your own, then one short question or “tap a card”. Stop there. The cards say the rest, the other choices included.',
             choices: cards.map(c => ({ type: c.id, name: c.name, yourPick: c.pick, why: c.why, catch: c.catch, round: c.days.join(', ') })),
             after: choices[0] ? roadAhead({ current: choices[0].id, answers, startedOn: today, steps: 1 })[1] || null : null, sore: person.avoid.joints,
         },
