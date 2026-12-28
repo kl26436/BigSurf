@@ -16,18 +16,20 @@ const lc = (s) => String(s || '').trim().toLowerCase();
 /**
  * @param {object} data - { workouts, equipment, locations, library, plan }
  * @param {{today:string, location?:string|null, gear?:string[]|null}} at - location: another gym than the usual · gear: told just now, before it's saved
- * @returns {{location:string|null, level:string, pool:Array}}
+ * @returns {{location:string|null, level:string, finds:object, pool:Array}} finds: gear they looked for there (gym-finds.js)
  */
 function poolFor(data, { today, location: at = null, gear = null }) {
     const places = data.locations || [];
     const location = at || usualGym(data.workouts, { today }) || (places.length === 1 ? places[0].name : null);
     const asked = data.plan?.answers?.gymLevel;
     const mapped = location ? (data.equipment || []).filter(e => (e.locations || []).includes(location)).length : 0;
-    const level = !location && EQUIPMENT_LEVELS.includes(asked) ? asked : gymLevel(places.find(l => l.name === location), mapped);
-    const pool = buildPool({ library: data.library, equipment: data.equipment, location, level, workouts: data.workouts, gear: gear || data.plan?.answers?.gear || [] });
+    const place = places.find(l => l.name === location);
+    const finds = place?.gearFinds || {};
+    const level = !location && EQUIPMENT_LEVELS.includes(asked) ? asked : gymLevel(place, mapped);
+    const pool = buildPool({ library: data.library, equipment: data.equipment, location, level, workouts: data.workouts, gear: gear || data.plan?.answers?.gear || [], finds });
     // A home gym is taken to have dumbbells, unless they said it doesn't.
     const without = level === 'home' && data.plan?.answers?.noDumbbells === true;
-    return { location, level, pool: without ? pool.filter(o => lc(o.equipmentType) !== 'dumbbell') : pool };
+    return { location, level, finds, pool: without ? pool.filter(o => lc(o.equipmentType) !== 'dumbbell') : pool };
 }
 
 /** Exercises never to suggest: the ones that hurt (plan/notes) and any the coach was told to leave out (plan/current). */

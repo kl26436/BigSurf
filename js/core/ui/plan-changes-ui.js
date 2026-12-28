@@ -43,12 +43,12 @@ export async function rulesFor(ctx, { location: at = null } = {}) {
     const settings = AppState.settings || {};
     const library = AppState.exerciseDatabase || [];
     const ids = planTemplateIds(ctx.weekPlan);
-    const { pool, location } = poolFor({ ...gear, library, workouts: ctx.workouts, plan: ctx.plan }, { today: ctx.today, location: at });
+    const { pool, location, level, finds } = poolFor({ ...gear, library, workouts: ctx.workouts, plan: ctx.plan }, { today: ctx.today, location: at });
     return {
         templates: ids.map(id => (ctx.templates || []).find(t => t.id === id)).filter(t => t && !t.archived),
-        workouts: ctx.workouts, pool, library, location, today: ctx.today, log,
+        workouts: ctx.workouts, pool, library, location, level, finds, today: ctx.today, log,
         variety: ctx.plan?.variety || DEFAULT_VARIETY,
-        avoid: avoidFor({ plan: ctx.plan, notes, settings }),
+        avoid: { ...avoidFor({ plan: ctx.plan, notes, settings }), likely: true, sure: true }, distinct: true,
         maxLearn: answersFrom(settings, ctx.plan).experience === 'new' ? 2 : 3,
     };
 }

@@ -146,6 +146,13 @@ function withReps(plan, days, a, pool) {
     }) };
 }
 
+/**
+ * What the screens ask on top of the shared rules: nothing in a workout that
+ * feels the same as something else in it, only gear the gym is known to have,
+ * and care with a sore joint also for exercises added by hand. The coach's own plans don't yet: its test was run without.
+ */
+export const screenRules = (rules) => ({ ...rules, distinct: true, avoid: { ...rules.avoid, likely: true, sure: true } });
+
 const full = (a) => ({ ...a, bringUp: a.bringUp || [], minutes: a.minutes || 60, goal: a.goal || 'both' });
 
 function build(program, order, answers, rules, evenly = false) {

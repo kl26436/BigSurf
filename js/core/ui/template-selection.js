@@ -8,6 +8,7 @@ import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, 
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
+import { drawWorkoutGearNote } from './gear-note.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { once } from './busy.js';
 import { createPendingEdit } from './pending-edit.js';
@@ -769,6 +770,7 @@ export async function renderActiveWorkoutEditor() {
     setupSelectorDelegation(container);
     hydrateLastSession();
     hydrateRowPictures(container);
+    drawWorkoutGearNote(document.getElementById('workout-gear-note'), activeEditorTemplateId, () => refreshEditorOrList());
     if (typeof window.awAutoGrowNotes === 'function') {
         container.querySelectorAll('.te-row__notes-field textarea')
             .forEach((t) => window.awAutoGrowNotes(t));
@@ -844,6 +846,7 @@ function renderWorkoutEditorPage(template) {
             <button type="button" class="btn btn-primary btn-block" data-action="addTemplateExercise" data-template-id="${escapeAttr(templateId)}">
                 <i class="fas fa-plus" aria-hidden="true"></i> Add exercise
             </button>`}
+            <div id="workout-gear-note"></div>
             ${archiveSuggestion}
             <div class="group template-editor__more">
                 <button type="button" class="srow srow--button" data-action="openWorkoutSettings" data-template-id="${escapeAttr(templateId)}">

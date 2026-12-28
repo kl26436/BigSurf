@@ -22,6 +22,8 @@
 const { inferPattern, inferRole, patternsForEquipment } = require('./movement-patterns');
 const { PATTERN_BODY_PART, findInLibrary } = require('./exercise-taxonomy');
 const { LEVEL_IMPLEMENTS, EQUIPMENT_LEVELS } = require('./gym-profile');
+const { tooAlike, likelyJoints } = require('./look-alikes');
+const { THINGS, thingFor } = require('./gym-finds');
 
 /** A swapped-out exercise isn't offered again for this long. */
 const RECENT_DAYS = 84;
@@ -108,7 +110,7 @@ const MUSCLES = ['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 
 const SETUP_AT = { rack: ['full', 'standard'], bench: ['full', 'standard', 'hotel'], bar: ['full', 'standard'], 'dip bars': ['full', 'standard'], ball: ['full', 'standard', 'hotel'], 'ab wheel': ['full', 'standard'], 'trap bar': ['full'], 'special machine': [], landmine: [], kettlebell: [], band: [] };
 /** Saving one of these at a gym is enough: no one links "Resistance Bands" to every band exercise by hand. */
 const GEAR_NAMES = [[/\bbands?\b/, 'band'], [/kettlebell/, 'kettlebell'], [/landmine/, 'landmine'], [/(trap|hex) bar/, 'trap bar'], [/(stability|swiss|exercise) ball/, 'ball']];
-const gearIn = (docs) => docs.flatMap(d => GEAR_NAMES.filter(([re]) => re.test(lc(d.name))).map(([, g]) => g));
+const gearIn = (docs) => docs.flatMap(d => [...GEAR_NAMES.filter(([re]) => re.test(lc(d.name))).map(([, g]) => g), ...Object.keys(THINGS).filter(k => THINGS[k].called.test(d.name))]);
 
 /**
  * What usually leads a day, best first, once someone knows their way around.
@@ -167,19 +169,21 @@ const usesOf = (doc, lookup) => (doc.uses || []).filter(u => u?.pattern && looku
  * @param {'full'|'standard'|'hotel'|'home'|null} [args.level]
  * @param {Array} [args.workouts]
  * @param {string[]} [args.gear] - what they say they have besides: 'band', 'kettlebell', 'bench', 'bar'…
- * @returns {Array<{name, equipment, equipmentId, pattern, compound, shape, bodyPart, equipmentType, learn, joints, setup, source, extra, addOn, like, times, last}>}
+ * @param {object} [args.finds] - what they found at this gym, or didn't (gym-finds.js)
+ * @returns {Array<{name, equipment, equipmentId, pattern, compound, shape, bodyPart, equipmentType, learn, joints, setup, source, extra, addOn, like, times, last, unsure}>} unsure: gear the gym is only guessed to have
  */
-function buildPool({ library = [], equipment = [], location = null, level = null, workouts = [], gear = [] } = {}) {
+function buildPool({ library = [], equipment = [], location = null, level = null, workouts = [], gear = [], finds = {} } = {}) {
     const byName = new Map((library || []).filter(e => e?.name).map(e => [lc(e.name), e]));
     const lookup = (n) => findInLibrary(n, library) || undefined;
     const done = doneIndex(workouts);
     const lvl = EQUIPMENT_LEVELS.includes(level) ? level : 'standard';
     const has = new Set(LEVEL_IMPLEMENTS[lvl]);
     const here = (equipment || []).filter(d => d?.name && (!location || (d.locations || []).some(l => lc(l) === lc(location))));
-    const owned = new Set([...(gear || []), ...gearIn(here)]);
+    const owned = new Set([...(gear || []), ...gearIn(here), ...Object.keys(finds || {}).filter(k => finds[k] === 'yes')]);
+    const gone = (name) => finds?.[thingFor(name)] === 'no';
     const wellMapped = here.length >= WELL_MAPPED_MACHINES;
     const out = new Map();
-    const add = (name, doc, pattern, source) => {
+    const add = (name, doc, pattern, source, unsure = null) => {
         const key = optionKey(name, doc?.name);
         if (out.has(key) || !pattern || pattern === 'cardio') return;
         const lib = lookup(name) || {};
@@ -192,6 +196,8 @@ function buildPool({ library = [], equipment = [], location = null, level = null
             extra: lib.extra === true, addOn: lib.addOn || null, like: lib.like || null, reps: lib.reps || null,
             oneSided: (lib.tags || []).includes('unilateral'), hold: (lib.tags || []).includes('isometric'), easyBodyweight: lc(lib.equipmentType) === 'bodyweight' && (lib.learn || 2) < 3,
             times: d?.times || 0, last: d?.last || null, regular: (d?.lately || 0) >= REGULAR.times,
+            ...(Array.isArray(lib.joints) ? {} : { likely: likelyJoints({ name, pattern, equipment: doc }, library) }), // added by hand: nobody wrote down what it loads
+            ...(unsure ? { unsure } : {}),
         });
     };
     // Once someone looked up what a machine does for a movement, an old link or
@@ -228,7 +234,7 @@ function buildPool({ library = [], equipment = [], location = null, level = null
     }
     const machineNames = new Set([...out.values()].map(o => lc(o.name)));
     for (const [key, d] of done) {
-        if (d.equipment || key.endsWith('|*') || machineNames.has(lc(d.name))) continue;
+        if (d.equipment || key.endsWith('|*') || machineNames.has(lc(d.name)) || gone(d.name)) continue;
         const lib = lookup(d.name) || { name: d.name };
         const imp = implementOf(lib);
         if (imp && !has.has(imp)) continue;
@@ -236,13 +242,15 @@ function buildPool({ library = [], equipment = [], location = null, level = null
     }
     for (const ex of byName.values()) {
         const imp = implementOf(ex);
-        const mine = owned.has(ex.setup);
+        const thing = thingFor(ex.name);
+        const mine = owned.has(ex.setup) || owned.has(thing);
+        if (gone(ex.name)) continue;
         // Bands and kettlebells aren't an implement every gym of a size has, so they count only when they're owned.
         if (imp ? !has.has(imp) : !mine) continue;
         if (machineNames.has(lc(ex.name)) || (ex.extra && !ex.learn)) continue; // an extra nobody has labelled is only there to search for
-        if (wellMapped && (imp === 'machine' || imp === 'smith')) continue;
+        if (wellMapped && !mine && (imp === 'machine' || imp === 'smith')) continue;
         if (!mine && ex.setup && SETUP_AT[ex.setup] && !SETUP_AT[ex.setup].includes(lvl)) continue;
-        add(ex.name, null, inferPattern(ex), 'library');
+        add(ex.name, null, inferPattern(ex), 'library', mine ? null : thing);
     }
     return [...out.values()];
 }
@@ -253,16 +261,27 @@ function soreJoints(note) {
     return JOINT_WORDS.filter(([re]) => re.test(String(note || ''))).map(([, j]) => j);
 }
 
+/** Does it load a joint that's sore? */
+function loadsSore(option, avoid) {
+    return [...(option.joints || []), ...(avoid?.likely ? option.likely || [] : [])].some(j => (avoid?.joints || []).includes(j));
+}
+
 /**
  * May this person be given this? `avoid` = { names, joints }, `maxLearn` 1–3.
  * A sore joint keeps new exercises away from it. What they already do every
  * week stays, until they say that one hurts (then it's in `names`).
+ * `avoid.likely`: also go by what an exercise added by hand probably loads.
+ * `avoid.sure`: only with gear the gym is known to have.
  */
 function allowed(option, { avoid = null, maxLearn = 3 } = {}) {
+    if (avoid?.sure && option.unsure) return false;
     if (option.learn > maxLearn && !option.times) return false;
     if ((avoid?.names || []).some(n => lc(n) === lc(option.name))) return false;
-    return option.regular === true || !(option.joints || []).some(j => (avoid?.joints || []).includes(j));
+    return option.regular === true || !loadsSore(option, avoid);
 }
+
+/** Picking by hand, a guess at the gym's gear is offered too, after what's known to be there. */
+const sureFirst = (options) => [...options.filter(o => !o.unsure), ...options.filter(o => o.unsure)];
 
 /** A less common variation they haven't made their own yet. */
 const isExtra = (o) => o.extra === true && !o.times;
@@ -280,13 +299,14 @@ const daysSince = (date, today) => (date && today ? Math.round((new Date(`${toda
  * @param {object} row - template row
  * @param {Array} pool - buildPool()
  * @param {{usedNames?: Iterable<string>, usedMachines?: Iterable<string>, recent?: Iterable<string>, avoid?: object, maxLearn?: number,
- *   today?: string, library?: Array, newExercise?: boolean|'main', extras?: 'sooner'|'later'|'last'}} [opts]
+ *   today?: string, library?: Array, newExercise?: boolean|'main', extras?: 'sooner'|'later'|'last', unlike?: Array}} [opts]
  *   usedNames, usedMachines: what's already elsewhere in the plan · recent: optionKeys just
  *   moved off · newExercise: never the same exercise on another machine; 'main' also keeps to a close relative
  *   extras: when the less common variations get a turn. 'later' = once the usual ones have been done lately;
  *   'sooner' = mixed in; 'last' = only when nothing else fits. Never for a main lift, unless they do it already.
+ *   unlike: the workout's other rows. Nothing that feels the same as one of them, while anything else fits.
  */
-function standIns(row, pool, { usedNames = [], usedMachines = [], recent = [], avoid = null, maxLearn = 3, today = null, library = [], newExercise = false, extras = 'later' } = {}) {
+function standIns(row, pool, { usedNames = [], usedMachines = [], recent = [], avoid = null, maxLearn = 3, today = null, library = [], newExercise = false, extras = 'later', unlike = [] } = {}) {
     const name = rowName(row);
     const known = (n) => findInLibrary(n, library) || null; // an old name in a saved workout is still the same exercise
     const lib = known(name) || {};
@@ -300,7 +320,7 @@ function standIns(row, pool, { usedNames = [], usedMachines = [], recent = [], a
     const busy = new Set([...usedMachines].map(lc));
     const loaded = lc(me.equipmentType) !== 'bodyweight';
     const oneSided = (me.tags || []).includes('unilateral');
-    const options = pool.filter((o) => {
+    const fits = pool.filter((o) => {
         // A main lift hands over to a close relative, not to lunges or push-ups.
         if (newExercise === 'main' && (o.oneSided !== oneSided || (loaded && o.easyBodyweight) || isExtra(o))) return false;
         if (isExtra(o) && o.learn > (me.learn || 2) + 1) return false; // unfamiliar or much harder, not both
@@ -312,6 +332,9 @@ function standIns(row, pool, { usedNames = [], usedMachines = [], recent = [], a
         if (old.has(optionKey(o.name, o.equipment)) || (!same && old.has(optionKey(o.name, '*')))) return false;
         return allowed(o, { avoid, maxLearn });
     });
+    const others = unlike.map(r => ({ ...(known(rowName(r)) || {}), ...r }));
+    const fresh = others.length ? fits.filter(o => !tooAlike(o, others)) : fits;
+    const options = fresh.length ? fresh : fits;
     const family = (t) => ({ barbell: 'free', dumbbell: 'free', machine: 'fixed', cable: 'fixed' }[lc(t)] || lc(t));
     const rank = (o) => [
         extras === 'last' && isExtra(o) ? 1 : 0,
@@ -334,4 +357,4 @@ function standIns(row, pool, { usedNames = [], usedMachines = [], recent = [], a
     }).map(x => x.o);
 }
 
-module.exports = { RECENT_DAYS, WELL_MAPPED_MACHINES, rowName, optionKey, shapeOf, isCompound, musclesOf, MUSCLES, LEADS, REGULAR, doneIndex, buildPool, soreJoints, allowed, isExtra, standIns };
+module.exports = { RECENT_DAYS, WELL_MAPPED_MACHINES, rowName, optionKey, shapeOf, isCompound, musclesOf, MUSCLES, LEADS, REGULAR, doneIndex, buildPool, soreJoints, loadsSore, allowed, sureFirst, isExtra, standIns };

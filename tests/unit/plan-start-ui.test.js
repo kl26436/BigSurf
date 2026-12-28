@@ -344,3 +344,99 @@ describe('using it', () => {
         get.mockRestore(); quiet.mockRestore();
     });
 });
+
+describe('gear nobody knows the gym has', () => {
+    const GYM = { id: 'g1', name: 'Main Street Gym', equipmentLevel: 'full' };
+    const gymNow = () => saved('locations/g1');
+    const ready = () => vi.waitFor(() => { if (!document.querySelector('#plan-start .plan-day')) throw new Error('still loading'); }, { timeout: 4000 });
+    const row = (name, more = {}) => ({ name, machine: name, sets: 3, reps: 10, ...more });
+    /** The coach put an ab wheel in it. */
+    const draft = async (gym = GYM, days = [{ key: 'a', name: 'Core', exercises: [row('Leg Press', { role: 'primary', pattern: 'knee-dominant' }), row('Ab Wheel Rollout')] }]) => {
+        h.store.set('users/u1/locations/g1', { ...gym });
+        h.AppState._cachedLocations = [{ ...gym }];
+        h.store.set('users/u1/planDrafts/d1', { name: 'Two days', programId: null, order: ['a', 'rest'], days, answers: { days: 3, experience: 'years' }, why: 'Because.' });
+        ui.openPlanDraft('d1');
+        await ready();
+    };
+    const note = () => document.querySelector('#plan-start .gear-note');
+    const inDay = () => [...document.querySelectorAll('#plan-start .plan-day .row-card__title')].map(e => e.textContent);
+
+    it('says it isn’t sure, what to look for, and what to do instead', async () => {
+        await draft();
+        expect(words(note())).toMatch(/^Is there an ab wheel at Main Street Gym\? A small wheel with a handle on each side, usually near the mats\. Ab Wheel Rollout needs it\. If it isn’t there, do .+ instead\. Not here Found it$/);
+    });
+    it('Found it: remembered on the gym, and the question is gone', async () => {
+        await draft();
+        tap('Found it');
+        await says('Got it. Main Street Gym has an ab wheel');
+        expect(gymNow().gearFinds).toEqual({ 'ab wheel': 'yes' });
+        expect(gymNow().equipmentLevel).toBe('full');
+        expect(inDay()).toContain('Ab Wheel Rollout');
+        expect(words(note() || document.createElement('i'))).not.toContain('ab wheel');
+    });
+    it('Not here: the other exercise is in, it’s remembered, and Undo takes both back', async () => {
+        await draft();
+        const other = words(note()).match(/there, do (.+) instead/)[1];
+        tap('Not here');
+        await says(`${other} is in for Ab Wheel Rollout`);
+        expect(inDay()).toEqual(['Leg Press', other]);
+        expect(gymNow().gearFinds).toEqual({ 'ab wheel': 'no' });
+        await vi.waitFor(() => expect(saved('planDrafts/d1').days[0].exercises[1].name).toBe(other)); // the coach’s plan is kept as changed
+        await h.toasts.at(-1)[3].onClick();
+        await settle();
+        expect(inDay()).toEqual(['Leg Press', 'Ab Wheel Rollout']);
+        expect(gymNow().gearFinds).toEqual({});
+    });
+    it('already known not to be there: just the swap', async () => {
+        await draft({ ...GYM, gearFinds: { 'ab wheel': 'no' } });
+        expect(words(note())).toMatch(/^There’s no ab wheel at Main Street Gym .+ does the same job\. Change it$/);
+        tap('Change it');
+        await vi.waitFor(() => expect(inDay()).not.toContain('Ab Wheel Rollout'));
+    });
+    it('when it couldn’t be saved, it says so and nothing changes', async () => {
+        await draft();
+        h.store.delete('users/u1/locations/g1');
+        tap('Not here');
+        await says('Couldn\'t save that — try again');
+        expect(inDay()).toContain('Ab Wheel Rollout');
+    });
+    it('no gym saved: it’s said, with only the swap to tap', async () => {
+        h.store.set('users/u1/planDrafts/d1', { name: 'Two days', programId: null, order: ['a', 'rest'], days: [{ key: 'a', name: 'Core', exercises: [row('Ab Wheel Rollout')] }], answers: { days: 3, experience: 'years' }, why: '', gym: { level: 'full' } });
+        ui.openPlanDraft('d1');
+        await ready();
+        expect(words(note())).toMatch(/^Is there an ab wheel at your gym\?/);
+        expect(button('Found it')).toBeFalsy();
+        tap('Not here');
+        await vi.waitFor(() => expect(inDay()).not.toContain('Ab Wheel Rollout'));
+    });
+    it('a new plan has nothing in doubt, and one day says what’s worth looking for', async () => {
+        h.AppState._cachedLocations = [{ ...GYM }];
+        h.store.set('users/u1/locations/g1', { ...GYM });
+        await open('plan');
+        tap('4'); tap('Years');
+        tap('Show my plan');
+        [...document.querySelectorAll('#plan-cards button')].find(b => /^See/.test(b.textContent.trim())).click();
+        const notes = [...document.querySelectorAll('#plan-start .gear-note')];
+        expect(notes.length).toBe(1);
+        const [, name, was] = words(notes[0]).match(/^Worth looking for: an? .+\. If Main Street Gym has one, try (.+) in place of (.+)\. Not here Found it$/);
+        expect(inDay()).toContain(was);
+        tap('Found it');
+        await says(`${name} is in for ${was}`);
+        expect(inDay()).toContain(name);
+        expect(Object.values(gymNow().gearFinds)).toEqual(['yes']);
+    });
+    it('someone new isn’t sent looking', async () => {
+        h.AppState._cachedLocations = [{ ...GYM }];
+        await open('plan');
+        tap('New');
+        tap('Show my plan');
+        [...document.querySelectorAll('#plan-cards button')].find(b => /^See/.test(b.textContent.trim())).click();
+        expect(note()).toBe(null);
+    });
+    it('the swap list says which one is a guess', async () => {
+        await draft(GYM, [{ key: 'a', name: 'Core', exercises: [row('Plank')] }]);
+        document.querySelector('#plan-start .plan-day .row-card').click();
+        const r = [...document.querySelectorAll('#plan-start-swap .row-card')].find(x => x.textContent.includes('Ab Wheel Rollout'));
+        expect(words(r)).toContain('Needs an ab wheel, and we’re not sure there is one');
+    });
+});

@@ -11,7 +11,7 @@
 import { db, doc, getDoc, setDoc, getDocs, collection, query, orderBy, limit } from '../data/firebase-config.js';
 import { AppState } from '../utils/app-state.js';
 import { makeSessionCache } from '../data/session-cache.js';
-import { applyChange, undoChanges, HOLD_WEEKS } from './exercise-clock.js';
+import { holdChange, applyChange, undoChanges, HOLD_WEEKS } from './exercise-clock.js';
 import { rowName } from './exercise-pool.js';
 import { addDaysTo } from './plan-days.js';
 import { mondayOf } from './plan-timeline.js';
@@ -208,7 +208,7 @@ export async function changeNow(templateId, name, to, { kind = 'swap', code = 'p
     const change = {
         kind, templateId, templateName: t?.name || templateId, index, main, asked: true,
         from: rowName(old), fromEquipment: old.equipment || null, to: to.name, equipment: to.equipment || null, equipmentId: to.equipmentId || null,
-        bodyPart: to.bodyPart || null, equipmentType: to.equipmentType || null, code, why, state: 'done', old,
+        bodyPart: to.bodyPart || null, equipmentType: to.equipmentType || null, code, why, state: 'done', old, ...(kind === 'swap' ? holdChange(old, to, AppState.exerciseDatabase || []) : {}),
     };
     await writeRows(templateId, rows.map((r, i) => (i === index ? applyChange(old, change, { today }) : r)));
     const rec = await readWeek(week);

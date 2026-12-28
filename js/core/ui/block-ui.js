@@ -18,7 +18,8 @@ import { rollUndoable } from '../features/plan-roller.js';
 import { waitingSwaps, variantForWeek, DEFAULT_VARIETY_CADENCE } from '../features/exercise-rotation.js';
 import { inferPattern } from '../features/movement-patterns.js';
 import { travelOn, genericFallbacks, LEVEL_LABELS } from '../features/gym-profile.js';
-import { standIns } from '../features/exercise-pool.js';
+import { standIns, sureFirst } from '../features/exercise-pool.js';
+import { unsureLine } from './gear-note.js';
 import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
 import { currentWeekPlan } from '../features/week-plan.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
@@ -603,7 +604,7 @@ const nameOfRow = (ex) => ex?.machine || ex?.name || '';
 /** What the row under an option says: where it is, and when it was last done. */
 function optionMeta(o) {
     const last = o.last ? `Last done ${fmtDate(o.last)}` : 'New for you';
-    return [o.equipment, last].filter(Boolean).join(' · ');
+    return [o.equipment, last, unsureLine(o)].filter(Boolean).join(' · ');
 }
 
 /** Pick what one exercise in the plan changes to, now. */
@@ -615,12 +616,12 @@ export async function openRotateSheet(templateId, index) {
     const rules = await rulesFor(_ctx);
     const inPlan = rules.templates.flatMap(x => x.exercises || []);
     const ownRows = t.exercises || [];
-    const options = standIns(row, rules.pool, {
+    const options = sureFirst(standIns(row, rules.pool, {
         // One workout never gets the same exercise twice; a plan may.
         usedNames: ownRows.map(nameOfRow), usedMachines: inPlan.map(r => r.equipment).filter(Boolean),
-        recent: recentlyOut(row, { log: rules.log, today: rules.today }), avoid: rules.avoid, maxLearn: rules.maxLearn,
-        today: rules.today, library: rules.library, extras: extrasFor(rules.variety, rules.maxLearn),
-    }).slice(0, 5);
+        recent: recentlyOut(row, { log: rules.log, today: rules.today }), avoid: { ...rules.avoid, sure: false }, maxLearn: rules.maxLearn,
+        today: rules.today, library: rules.library, extras: extrasFor(rules.variety, rules.maxLearn), unlike: ownRows.filter(r => r !== row),
+    })).slice(0, 5);
     _rotate = { templateId, name, options };
     const paired = (row.alternates || []).map(a => a?.name).filter(Boolean);
     openSheet({

@@ -22,6 +22,7 @@
 //   node scripts/sync-mirror.mjs js/core/features/exercise-clock.js functions/exercise-clock.js
 
 import { inferPattern } from './movement-patterns.js';
+import { findInLibrary } from './exercise-taxonomy.js';
 import { convertToUnit } from './coach-outcomes.js';
 import { isRecoveryWorkout } from './session-intent.js';
 import { machineKey } from './progression.js';
@@ -196,12 +197,13 @@ export function leftLately({ templates = [], log = [], today } = {}) {
  * @param {'steady'|'some'|'lots'} [args.variety]
  * @param {boolean} [args.mainsMayChange] - only in the first week after a lighter one
  * @param {Array} [args.log] - earlier changes [{from, fromEquipment, date}]
+ * @param {boolean} [args.distinct] - nothing that feels the same as something else in that workout, while anything else fits
  * @param {boolean} [args.onlyAsked] - just what they asked for (a lighter week, a trip, someone new)
  * @returns {{changes: Array, mains: string[], slots: Array}}
  */
 export function planChanges({
     templates = [], workouts = [], pool = [], library = [], today, variety = DEFAULT_VARIETY, mainsMayChange = false,
-    log = [], avoid = null, maxLearn = 3, onlyAsked = false,
+    log = [], avoid = null, maxLearn = 3, onlyAsked = false, distinct = false,
 } = {}) {
     const mains = mainLiftsOf({ templates, workouts, today });
     const mainSet = new Set(mains.map(lc));
@@ -225,22 +227,23 @@ export function planChanges({
             .sort((a, b) => b.urgency - a.urgency || a.index - b.index);
         // Most of a workout stays familiar.
         const now = rows.map(r => lc(rowName(r)));
+        const others = (s) => (distinct ? { unlike: now.map((n, i) => (n === lc(rowName(rows[i])) ? rows[i] : { name: n })).filter((_, i) => i !== s.index) } : {});
         const options = (s) => {
-            const others = now.filter((n, i) => i !== s.index && lessCommon.has(n)).length;
-            return pool.filter(o => !usedKeys.has(optionKey(o.name, o.equipment)) && !(others >= MOST_EXTRAS && lessCommon.has(lc(o.name))));
+            const rare = now.filter((n, i) => i !== s.index && lessCommon.has(n)).length;
+            return pool.filter(o => !usedKeys.has(optionKey(o.name, o.equipment)) && !(rare >= MOST_EXTRAS && lessCommon.has(lc(o.name))));
         };
         let made = 0;
         for (const s of queue) {
             if (made >= room && !asked(s)) break;
             if (s.main && !asked(s) && changes.some(c => c.main && !c.asked)) continue; // one main lift at a time
             const [to] = standIns(s.row, options(s), {
-                usedNames, usedMachines, recent: recentlyOut(s.row, { log, today }), avoid, maxLearn, today, library, newExercise: s.main ? 'main' : s.code === 'hurts', extras,
+                usedNames, usedMachines, recent: recentlyOut(s.row, { log, today }), avoid, maxLearn, today, library, newExercise: s.main ? 'main' : s.code === 'hurts', extras, ...others(s),
             });
             if (!to) { s.stay = 'nothing else here for this movement'; continue; }
             changes.push({
                 kind: 'swap', templateId: t.id, templateName: s.templateName, index: s.index, main: s.main, asked: asked(s),
                 from: s.name, fromEquipment: s.row.equipment || null, to: to.name, equipment: to.equipment, equipmentId: to.equipmentId,
-                bodyPart: to.bodyPart, equipmentType: to.equipmentType, code: s.code, why: s.why,
+                bodyPart: to.bodyPart, equipmentType: to.equipmentType, code: s.code, why: s.why, ...holdChange(s.row, to, library),
             });
             now[s.index] = lc(to.name);
             usedNames.add(lc(to.name));
@@ -252,7 +255,7 @@ export function planChanges({
             for (const s of mine) {
                 if (made >= room) break;
                 if (s.main || s.code === 'kept' || (s.row.alternates || []).length || changes.some(c => c.templateId === t.id && c.index === s.index)) continue;
-                const [to] = standIns(s.row, options(s), { usedNames, usedMachines, recent: recentlyOut(s.row, { log, today }), avoid, maxLearn, today, library, extras });
+                const [to] = standIns(s.row, options(s), { usedNames, usedMachines, recent: recentlyOut(s.row, { log, today }), avoid, maxLearn, today, library, extras, ...others(s) });
                 if (!to) continue;
                 changes.push({
                     kind: 'turns', templateId: t.id, templateName: s.templateName, index: s.index, main: false, asked: false,
@@ -283,6 +286,9 @@ export function applyChange(row, change, { today }) {
     if (change.equipmentId) next.equipmentId = change.equipmentId;
     if (change.bodyPart) next.bodyPart = change.bodyPart;
     if (change.equipmentType) next.equipmentType = change.equipmentType;
+    // A plank is held and a rollout is counted, so neither keeps the other's numbers.
+    if (change.hold === true) { Object.assign(next, { reps: 1, progression: 'hold' }); delete next.repRange; }
+    if (change.hold === false) { Object.assign(next, { reps: 10, repRange: [8, 12] }); delete next.progression; }
     next.pattern = row.pattern || inferPattern(row, { equipment: row.equipment }) || undefined;
     if (!next.pattern) delete next.pattern;
     // The new lift holds still in its place, unless main lifts were never picked by hand.
@@ -292,6 +298,12 @@ export function applyChange(row, change, { today }) {
     next.rotatedAt = today;
     next.rotatedWhy = change.why;
     return next;
+}
+
+/** Set on a change only when one of the two is held and the other is counted. */
+export function holdChange(row, to, library = []) {
+    const held = row?.progression === 'hold' || (findInLibrary(rowName(row), library)?.tags || []).includes('isometric');
+    return typeof to?.hold === 'boolean' && to.hold !== held ? { hold: to.hold } : {};
 }
 
 /** Changes onto a template's rows. A row that no longer holds `from` is left alone and reported. */

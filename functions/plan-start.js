@@ -14,7 +14,7 @@ const { programChoices, roadAhead, roundOf, whyFor } = require('./program-path')
 const { checkPlan } = require('./plan-check');
 const { workoutsByWeek } = require('./plan-fit');
 const { poolFor, avoidFor } = require('./plan-pool');
-const { standIns, rowName, MUSCLES } = require('./exercise-pool');
+const { standIns, rowName, sureFirst, MUSCLES } = require('./exercise-pool');
 const { workoutsPerWeek } = require('./plan-days');
 
 const DAY_CHOICES = [2, 3, 4, 5, 6];
@@ -74,16 +74,16 @@ function rulesFrom(data, answers, gym, { today, notes = null, settings = {} }) {
     const told = gym.ask && answers.gymLevel;
     const plan = { ...(data.plan || {}), answers: { ...(data.plan?.answers || {}), ...answers } };
     const locations = told && gym.location ? (data.locations || []).map(l => (l.name === gym.location ? { ...l, equipmentLevel: answers.gymLevel } : l)) : data.locations;
-    const { pool, level } = poolFor({ ...data, plan, locations }, { today, location: gym.location, gear: answers.gear || [] });
+    const { pool, level, finds } = poolFor({ ...data, plan, locations }, { today, location: gym.location, gear: answers.gear || [] });
     const known = avoidFor({ plan: data.plan, notes, settings });
-    return { pool, level, avoid: { ...known, joints: answers.joints || known.joints }, library: data.library || [], today };
+    return { pool, level, finds, avoid: { ...known, joints: answers.joints || known.joints }, library: data.library || [], today };
 }
 
 const fewest = (a, b) => a.check.errors.length - b.check.errors.length;
 
 /** One type as a finished plan for them, checked. Null when it can't be made for these days. */
-function draftOf(id, answers, { pool, library = [], avoid = null, mains = [], stale = [] }) {
-    const plan = buildProgram(id, { ...answers, pool, avoid, mains, stale });
+function draftOf(id, answers, { pool, library = [], avoid = null, mains = [], stale = [], distinct = false }) {
+    const plan = buildProgram(id, { ...answers, pool, avoid, mains, stale, distinct });
     return plan ? { ...plan, check: checkPlan(plan, { answers, pool, library, avoid, keep: mains }) } : null;
 }
 
@@ -161,10 +161,11 @@ function swapOptions(plan, dayKey, index, answers, rules) {
     const row = day?.exercises[index];
     if (!row) return [];
     const maxLearn = answers.experience === 'new' ? 2 : 3;
-    return standIns(row, rules.pool, {
+    return sureFirst(standIns(row, rules.pool, {
         usedNames: day.exercises.map(rowName), usedMachines: plan.days.flatMap(d => d.exercises.map(r => r.equipment)).filter(Boolean),
-        avoid: rules.avoid, maxLearn, today: rules.today, library: rules.library, extras: maxLearn < 3 ? 'last' : 'later',
-    }).slice(0, 6);
+        avoid: { ...rules.avoid, sure: false }, maxLearn, today: rules.today, library: rules.library, extras: maxLearn < 3 ? 'last' : 'later',
+        ...(rules.distinct ? { unlike: day.exercises.filter((_, i) => i !== index) } : {}),
+    })).slice(0, 6);
 }
 
 /** Swap one exercise. Sets stay; reps change only when the new one needs its own (a hold, or bodyweight). */

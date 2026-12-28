@@ -10,10 +10,12 @@ import {
     firstAnswers, gymQuestion, rulesFrom, everyType, checkAgain, restChoices, withOrder, swapOptions, swapIn,
     byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, goalFor, trainedOn, DAY_CHOICES, MINUTE_CHOICES, JOINTS, GYM_SIZES, HOME_GEAR, PROFILE_LEVEL,
 } from '../features/plan-start.js';
-import { dealThree, rebuildThree, shapedDraft, dayThemes, whyThisPlan, minutesPerSet } from '../features/plan-shape.js';
+import { dealThree, rebuildThree, shapedDraft, dayThemes, whyThisPlan, minutesPerSet, screenRules } from '../features/plan-shape.js';
 import { NEW_LIFTER_WEEKS, MINUTES_PER_SET, PROGRAMS } from '../features/program-catalog.js';
 import { LEVEL_LABELS } from '../features/gym-profile.js';
 import { VARIETY_CHOICES, fromOldPlan } from '../features/change-words.js';
+import { inDoubt, worthLooking } from '../features/worth-finding.js';
+import { gearNoteHTML, goesIn, gotIt, rememberFind, unsureLine } from './gear-note.js';
 import { colorOf } from '../features/order-view.js';
 import { typeCard, daysStrip, roundLine, count } from './plan-type-card.js';
 import { planTemplateIds } from '../features/plan-days.js';
@@ -23,7 +25,7 @@ import { once } from './busy.js';
 
 const SHEET = 'plan-start';
 const SWAP = 'plan-start-swap';
-let _s = null; // { from, data, notes, settings, today, gym, answers, step, rules, found, news, draft, draftAnswers, rests, themes, back, saved }
+let _s = null; // { from, data, notes, settings, today, gym, answers, step, rules, found, news, draft, draftAnswers, rests, themes, tips, back, saved }
 
 const GOAL_WORDS = [['muscle', 'Muscle'], ['strength', 'Strength'], ['both', 'Both'], ['health', 'Health']];
 const LIFTING_WORDS = [['new', 'New'], ['some', 'A year or so'], ['years', 'Years']];
@@ -102,7 +104,7 @@ export function openPlanDraft(draftId) {
             if (!saved) { say('This plan isn’t here any more', 'Ask the coach to make it again.'); return; }
             const told = Object.fromEntries(Object.entries(saved.answers || {}).filter(([, v]) => v !== null));
             const answers = { ...s.answers, ...told, ...(saved.gym ? { gymLevel: saved.gym.level } : {}) };
-            const rules = { ...rulesFrom(s.data, answers, s.gym, { today: s.today, notes: s.notes, settings: s.settings }), mains: s.mains, stale: s.stale };
+            const rules = { ...screenRules(rulesFrom(s.data, answers, s.gym, { today: s.today, notes: s.notes, settings: s.settings })), mains: s.mains, stale: s.stale };
             _s = { ...s, saved, answers, draftAnswers: answers, rules, rests: [], found: { choices: [], closest: null }, draft: checkAgain(saved, answers, rules) };
         } catch (e) {
             console.error('❌ The coach’s plan failed to load:', e);
@@ -277,7 +279,7 @@ function deal({ lead = [], without = null, said = '' } = {}) {
 }
 
 function setRules() {
-    _s.rules = { ...rulesFrom(_s.data, _s.answers, _s.gym, { today: _s.today, notes: _s.notes, settings: _s.settings }), mains: _s.mains, stale: _s.stale };
+    _s.rules = { ...screenRules(rulesFrom(_s.data, _s.answers, _s.gym, { today: _s.today, notes: _s.notes, settings: _s.settings })), mains: _s.mains, stale: _s.stale };
 }
 
 /** `kinds`: answers that call for other plans. `fit`: ones the same plans can be built again for. */
@@ -519,6 +521,7 @@ function dayHTML(d, open) {
                     <span class="row-card__detail">${escapeHtml([setsLine(r), r.equipment].filter(Boolean).join(' · '))}</span></span>
                     <i class="fas fa-arrow-right-arrow-left row-card__action" aria-hidden="true"></i>
                 </button>`).join('')}</div>
+            ${gearNoteHTML(_s.tips[d.key], rows, { gym: _s.gym.location, saved: Boolean(_s.gym.locationId), call: (a) => `planStartGear('${escapeJsArg(d.key)}', '${a}')` })}
             <div class="plan-day__else"></div>
         </details>`;
 }
@@ -550,8 +553,51 @@ export function planStartTheme(dayKey, i) {
     });
 }
 
+/**
+ * Gear nobody knows the gym has, by day. Every exercise that needs some is
+ * asked about; what else is worth looking for is said once in a plan.
+ */
+function gearTips() {
+    if (_s.saved?.usedAt) return {};
+    const { days } = _s.draft;
+    const isNew = _s.draftAnswers.experience === 'new';
+    const rules = { ..._s.rules, logged: _s.data.workouts, maxLearn: isNew ? 2 : 3 };
+    const tips = Object.fromEntries(days.map(d => [d.key, inDoubt(d.exercises, rules)]));
+    const look = isNew ? null : worthLooking(days.map(d => (tips[d.key] ? [] : d.exercises)), rules);
+    if (look) tips[days[look.at].key] = look;
+    return tips;
+}
+
+/** "Found it" or "Not here", remembered for the gym. The plan changes with it. */
+export function planStartGear(dayKey, answer) {
+    const tip = _s?.tips?.[dayKey];
+    if (!tip) return null;
+    return once('gear-note', async () => {
+        const s = _s;
+        const { draft: before, gym } = s;
+        const row = before.days.find(d => d.key === dayKey).exercises[tip.index];
+        const keep = async (value) => { const was = await rememberFind(gym.locationId, tip.thing, value); setRules(); return was; };
+        const redraw = (plan) => { Object.assign(s, { draft: plan, openDay: dayKey, themes: null }); redrawPreview(); keepDraftDays(); };
+        const failed = (e) => { console.error('❌ Gym answer failed:', e); showNotification("Couldn't save that — try again", 'error'); };
+        let was;
+        try { was = await keep(answer); } catch (e) { failed(e); return; }
+        if (_s !== s) return;
+        const to = goesIn(tip, answer);
+        const after = to ? swapIn(before, dayKey, tip.index, to, s.draftAnswers, s.rules) : before;
+        redraw(after);
+        showNotification(to ? `${to.name} is in for ${row.name}` : gotIt(tip, answer, gym.location), 'success', 6000, {
+            label: 'Undo',
+            onClick: async () => {
+                try { await keep(was); } catch (e) { failed(e); return; }
+                if (_s === s && s.draft === after && s.step === 'preview' && sheetById(SHEET)) redraw(before);
+            },
+        });
+    });
+}
+
 function previewScreen() {
     const plan = _s.draft;
+    _s.tips = gearTips();
     const p = PROGRAMS[plan.programId];
     const workouts = plan.order.filter(k => k !== 'rest').length;
     const problems = problemsOf(plan.check);
@@ -615,7 +661,7 @@ export function planStartSwap(dayKey, index) {
         id: SWAP, title: `Change ${row.name}`, subtitle: 'These train the same thing',
         bodyHTML: options.length ? `<div class="order-list">${options.map((o, i) => `
             <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwapTo(${i})">
-                <span class="row-card__content"><span class="row-card__title">${escapeHtml(o.name)}</span><span class="row-card__detail">${escapeHtml([o.equipment, last(o)].filter(Boolean).join(' · '))}</span></span>
+                <span class="row-card__content"><span class="row-card__title">${escapeHtml(o.name)}</span><span class="row-card__detail">${escapeHtml([o.equipment, last(o), unsureLine(o)].filter(Boolean).join(' · '))}</span></span>
             </button>`).join('')}</div>` : '<div class="empty-state-compact"><p>Nothing else here does this</p></div>',
         actions: [{ label: 'Keep it', onClick: 'closePlanStartSwap()' }],
     });
@@ -633,6 +679,11 @@ export function planStartSwapTo(i) {
     _s.openDay = dayKey;
     closeSheet(SWAP, { immediate: true });
     redrawPreview();
+    keepDraftDays();
+}
+
+/** The coach's plan is kept as they change it. */
+function keepDraftDays() {
     if (!_s.saved) return;
     const { id, days } = { id: _s.saved.id, days: _s.draft.days };
     import('../features/plan-use.js').then(m => m.saveDraftDays(id, days)).catch((e) => {
@@ -784,6 +835,7 @@ if (typeof window !== 'undefined') {
     window.planStartOwn = planStartOwn;
     window.planStartSee = planStartSee;
     window.planStartRest = planStartRest;
+    window.planStartGear = planStartGear;
     window.planStartSwap = planStartSwap;
     window.closePlanStartSwap = closePlanStartSwap;
     window.planStartSwapTo = planStartSwapTo;

@@ -17,7 +17,10 @@ import { findInLibrary } from '../features/exercise-taxonomy.js';
 import { recentlyOut, extrasFor } from '../features/exercise-clock.js';
 import { painStep, PAIN } from '../features/program-path.js';
 import { noteHurt, forgetHurt, answerNextDay, painNotesNow, toAskAbout } from '../features/pain-notes.js';
-import { REASONS, WHY, changesPlan, nameInPlan, turnsPartner, somethingElse, switchLine, standInRow, lastBestSet } from '../features/session-swap.js';
+import { REASONS, NOT_HERE, WHY, changesPlan, nameInPlan, turnsPartner, somethingElse, switchLine, standInRow, lastBestSet } from '../features/session-swap.js';
+import { thingFor } from '../features/gym-finds.js';
+import { usualGym } from '../features/gym-profile.js';
+import { gymIdOf, rememberFind, unsureLine } from '../ui/gear-note.js';
 import { saveWorkoutData } from '../data/data-manager.js';
 import { renderActiveWorkout, savedWorkoutNow, savedRowOf, swapInSession, awReplaceExercise, awSelectEquipment, awNextExercise, awFinishWorkout } from './active-workout-ui.js';
 
@@ -67,8 +70,15 @@ export async function openSomethingElse(idx, { hurt = null } = {}) {
     draw();
 }
 
-/** Bored of it or it hurts goes in the plan too, unless this is only standing in for today. */
-const byDefault = (s) => !!s.planRow && !s.standingIn && changesPlan(s.reason);
+/** Bored of it or it hurts goes in the plan too, unless this is only standing in for today. Not here does at the gym the plan is for. */
+const byDefault = (s) => !!s.planRow && !s.standingIn && changesPlan(s.reason) && (s.reason !== 'missing' || atUsualGym(s));
+const atUsualGym = (s) => lc(usualGym(s.rules?.workouts || [], { today: AppState.getTodayDateString() }) || gymNow()) === lc(gymNow());
+
+/** What this exercise needs that nobody said this gym has; null for anything else, or with no saved gym to remember it for. */
+function inDoubt(s) {
+    const thing = s.rules && !s.exercise.equipment ? thingFor(s.name) : null;
+    return thing && s.rules.finds?.[thing] !== 'yes' && gymIdOf(gymNow()) ? thing : null;
+}
 
 /** What fits this person at the gym they're in now. */
 export async function rulesHere() {
@@ -116,6 +126,7 @@ function optionRow(s, o, i) {
                 <span class="js-row__name">${escapeHtml(o.name)}</span>
                 <span class="js-row__meta">${escapeHtml([o.equipment, last].filter(Boolean).join(' · '))}</span>
                 ${why ? `<span class="js-row__meta">${escapeHtml(why)}</span>` : ''}
+                ${o.unsure ? `<span class="js-row__meta">${escapeHtml(unsureLine(o))}</span>` : ''}
             </span>
             <i class="fas fa-chevron-right" aria-hidden="true"></i>
         </button>`;
@@ -174,7 +185,7 @@ function draw() {
     // The button they tapped is drawn again: put the focus back on it.
     const focused = _sheet.body.contains(document.activeElement) ? document.activeElement.getAttribute('onclick') : null;
     _sheet.setBody(`
-        <div class="chips aw-swap-reasons" role="group" aria-label="Why?">${REASONS.map(([k, label]) => `
+        <div class="chips aw-swap-reasons" role="group" aria-label="Why?">${[...REASONS, ...(inDoubt(s) ? [NOT_HERE] : [])].map(([k, label]) => `
             <button type="button" class="chip ${s.reason === k ? 'active' : ''}" aria-pressed="${s.reason === k}" onclick="awSwapReason('${k}')">${label}</button>`).join('')}</div>
         ${s.reason === 'hurts' ? painHTML(s, step) : ''}
         ${list ? `${listHTML(s)}${planHTML(s, step)}` : ''}`);
@@ -298,6 +309,12 @@ export async function pickSomethingElse(s, option) {
         }
     }
     await writeHurt(hurt);
+    const missing = s.reason === 'missing' ? inDoubt(s) : null;
+    const gymId = gymIdOf(gymNow());
+    let found = null;
+    if (missing) {
+        try { found = { was: await rememberFind(gymId, missing, 'no') }; } catch (e) { console.error('❌ Gym answer failed:', e); }
+    }
     if (renamed || forGood) saveWorkoutData(AppState);
     renderActiveWorkout();
 
@@ -307,6 +324,7 @@ export async function pickSomethingElse(s, option) {
         try {
             if (plan) await plan.undo();
             if (hurt) await forgetHurt(name, { allow: allowed });
+            if (found) await rememberFind(gymId, missing, found.was);
             renderActiveWorkout();
             showNotification(`Back to ${name}`, 'success', 1500);
         } catch (e) {

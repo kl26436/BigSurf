@@ -9,17 +9,20 @@
 //
 // Pure: no DOM, no Firestore.
 
-import { standIns, rowName, optionKey } from './exercise-pool.js';
+import { standIns, rowName, optionKey, sureFirst } from './exercise-pool.js';
 import { findInLibrary } from './exercise-taxonomy.js';
+import { thingFor } from './gym-finds.js';
 
 const lc = (s) => String(s || '').trim().toLowerCase();
 
 /** The three answers to "why?", in the order they're shown. */
 export const REASONS = [['busy', 'Someone’s on it'], ['bored', 'Bored of it'], ['hurts', 'It hurts']];
-/** Bored of it or it hurts: that's true next week too. Someone on the machine isn't. */
-export const changesPlan = (reason) => reason === 'bored' || reason === 'hurts';
+/** A fourth, only for something this gym may not have (gym-finds.js). */
+export const NOT_HERE = ['missing', 'It’s not here'];
+/** Bored of it, it hurts or it's not here: that's true next week too. Someone on the machine isn't. */
+export const changesPlan = (reason) => reason === 'bored' || reason === 'hurts' || reason === 'missing';
 /** Stored with the change, and read back as "it was bothering you". */
-export const WHY = { bored: 'you were bored of it', hurts: 'it was bothering you' };
+export const WHY = { bored: 'you were bored of it', hurts: 'it was bothering you', missing: 'your gym doesn’t have what it needs' };
 
 /** The name this session row has in the saved workout. */
 export const nameInPlan = (ex) => ex?.variantOf || ex?._inPlanAs || rowName(ex);
@@ -34,7 +37,7 @@ export function turnsPartner(exercise, planRow) {
 /**
  * Up to three, best first. The way back, then a pair's other half, then the rules' picks.
  * @param {object} exercise - the session row
- * @param {object} rules - { pool, library, avoid, maxLearn, today, extras, recent }
+ * @param {object} rules - { pool, library, avoid, maxLearn, today, extras, recent, distinct }
  * @param {{reason?: string|null, inWorkout?: string[], inPlan?: string[], partner?: object|null, usual?: object|null, onMachine?: string|null, main?: boolean}} [at]
  *   inWorkout: every name in today's workout · inPlan: names in the plan's other workouts · onMachine: the machine in use now
  *   usual: what this row is standing in for today, so there's a way back · main: a main lift hands over to a close relative
@@ -52,10 +55,11 @@ export function somethingElse(exercise, rules, { reason = null, inWorkout = [], 
     };
     offer(usual, { usual: true });
     offer(partner, { turns: true });
-    const find = (extraUsed) => standIns({ ...exercise, name, equipment: onMachine || exercise?.equipment }, rules.pool, {
-        usedNames: [...inWorkout, ...extraUsed], recent: rules.recent || [], avoid: rules.avoid, maxLearn: rules.maxLearn,
+    const find = (extraUsed) => sureFirst(standIns({ ...exercise, name, equipment: onMachine || exercise?.equipment }, rules.pool, {
+        usedNames: [...inWorkout, ...extraUsed], recent: rules.recent || [], avoid: { ...rules.avoid, sure: false }, maxLearn: rules.maxLearn,
         today: rules.today, library: rules.library, extras: rules.extras, newExercise: reason === 'hurts' || (reason === 'bored' && main ? 'main' : false),
-    }).filter(o => !(reason === 'busy' && o.equipment && lc(o.equipment) === machine));
+        ...(rules.distinct ? { unlike: inWorkout.filter(n => lc(n) !== lc(name)).map(n => ({ name: n })) } : {}),
+    })).filter(o => !(reason === 'busy' && o.equipment && lc(o.equipment) === machine) && !(reason === 'missing' && thingFor(o.name) === thingFor(name)));
     // When it's for good, something the plan doesn't have yet comes before a repeat.
     const lists = changesPlan(reason) ? [find(inPlan), find([])] : [find([])];
     const seen = new Set(out.map(o => lc(o.name)));

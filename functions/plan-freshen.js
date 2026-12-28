@@ -47,10 +47,10 @@ async function freshenPlanForUser(userRef, data, { today, nowIso }) {
     const templates = ids.map(id => data.templates.find(t => t.id === id)).filter(t => t && !t.archived);
     const { pool } = poolFor(data, { today });
     const rules = weekRules({ plan: data.plan, programs: data.programs, workouts: data.workouts, events: data.events, settings: data.settings, today, monday });
-    const avoid = avoidFor(data);
+    const avoid = { ...avoidFor(data), likely: true, sure: true };
     const { changes } = planChanges({
         templates, workouts: data.workouts, pool, library: data.library, today, variety: data.plan?.variety || 'some',
-        mainsMayChange: rules.firstWeekOfRun, onlyAsked: rules.onlyAsked, avoid, log: data.changeLog || [],
+        mainsMayChange: rules.firstWeekOfRun, onlyAsked: rules.onlyAsked, distinct: true, avoid, log: data.changeLog || [],
         maxLearn: answersFrom(data.settings, data.plan).experience === 'new' ? 2 : 3,
     });
     if (!changes.length) return { status: 'nothing_due', changes: 0 };

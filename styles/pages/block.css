@@ -131,6 +131,31 @@
     gap: var(--space-8);
     margin-top: var(--space-12);
 }
+/* "Is there an ab wheel at your gym?" (gear-note.js), in a new plan and on a workout's page */
+.gear-note {
+    margin: var(--space-12) 0;
+    padding: var(--space-12);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-card-hi);
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.plan-day .gear-note { margin: 0 var(--space-12) var(--space-12); }
+.gear-note__title {
+    display: block;
+    font-size: var(--font-base);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.gear-note__text { margin: var(--space-4) 0 0; }
+.gear-note__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-8);
+    margin-top: var(--space-12);
+}
 /* TP-6 a — Plan settings sheet */
 .plan-settings {
     display: flex;
