@@ -346,8 +346,11 @@ function renderWorkoutHeader() {
                 <i class="fas fa-chevron-left"></i>
             </button>
             <div class="aw-title">
-                <div class="aw-title__name">${escapeHtml(workoutName)}${locName ? ` <button type="button" class="aw-title__loc" onclick="changeWorkoutLocation()" aria-label="Change gym, now ${escapeAttr(locName)}"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> ${escapeHtml(locName)}</button>` : ''}</div>
-                <div class="aw-title__elapsed">${elapsed}</div>
+                <div class="aw-title__name">${escapeHtml(workoutName)}</div>
+                <div class="aw-title__line">
+                    <span class="aw-title__elapsed">${elapsed}</span>
+                    ${locName ? `<button type="button" class="aw-title__loc" onclick="changeWorkoutLocation()" aria-label="Change gym, now ${escapeAttr(locName)}"><i class="fas fa-map-marker-alt" aria-hidden="true"></i><span>${escapeHtml(locName)}</span></button>` : ''}
+                </div>
                 ${exerciseCount > 0 ? `<div class="aw-title__meta">Exercise ${currentExerciseIdx + 1}/${exerciseCount}${programMeta}${intentMeta}</div>` : ''}
             </div>
             ${Config.LIVE_COACH_ENABLED ? `

@@ -49,12 +49,23 @@
     font-size: var(--font-md);
     font-weight: 800;
     color: var(--text-strong);
-    white-space: nowrap;
+    /* A long name takes a second line before it's cut. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
     line-height: 1.15;
 }
+/* The clock keeps its room; a long gym name is what shortens. */
+.aw-title__line {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: var(--space-6);
+}
 .aw-title__elapsed {
+    flex-shrink: 0;
     color: var(--text-muted);
     font-weight: 600;
     font-size: var(--font-sm);
@@ -69,6 +80,10 @@
 }
 .aw-title__loc {
     position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    min-width: 0;
     padding: 0;
     background: none;
     border: 0;
@@ -76,7 +91,6 @@
     font-size: var(--font-2xs);
     font-weight: 500;
     color: var(--text-muted);
-    margin-left: 4px;
     cursor: pointer;
 }
 /* A finger-sized target without making the header taller. */
@@ -85,9 +99,11 @@
     position: absolute;
     inset: -12px -6px;
 }
-.aw-title__loc > i {
-    font-size: var(--font-2xs);
-    margin-right: 1px;
+.aw-title__loc > i { font-size: var(--font-2xs); }
+.aw-title__loc > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* === GYM QUESTION === under the pills until it's answered or closed */

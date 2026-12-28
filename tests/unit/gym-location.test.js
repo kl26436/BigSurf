@@ -157,3 +157,13 @@ describe('the gym list', () => {
         expect(asks).toHaveLength(0);
     });
 });
+
+describe('the gym name on the lift screen', () => {
+    it('sits beside the clock, so the workout name has its line to itself', async () => {
+        gym('g', 'Planet Fitness Waterbury Connecticut', here);
+        answers = [here];
+        await session.startWorkout('Push');
+        expect(document.querySelector('.aw-title__name').textContent).toBe('Push');
+        expect(document.querySelector('.aw-title__line .aw-title__loc').textContent).toBe('Planet Fitness Waterbury Connecticut');
+    });
+});
