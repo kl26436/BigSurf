@@ -28,6 +28,7 @@ import {
     plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap, setCountLabel,
 } from './set-seeding.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
+import { setRowEquipment } from '../data/equipment-row.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { suggestMachinesForExercise } from '../features/exercise-machine-matcher.js';
 import { getEquipmentAtLocation, getExercisesAtLocation } from '../features/equipment-planner.js';
@@ -35,7 +36,7 @@ import { programHeartbeat } from '../features/program-session.js';
 import { deriveProgramWeek } from '../features/week-targets.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { footerMode, matchesFocus, isFocus } from '../features/add-as-you-go.js';
-import { machineLineState, machinePrompt } from '../features/machine-display.js';
+import { machineLineState, machinePrompt, freeWeightOf, machineTypeLabel } from '../features/machine-display.js';
 import { freestyleFocusOf } from '../features/freestyle-memory.js';
 
 // ===================================================================
@@ -2407,41 +2408,12 @@ let equipSheetShowAll = false;
 // ── F2 fast paths + reverse-matcher suggestions (Tier 3 Phase 2) ──
 // "Three levels of caring": skip / generic bucket / exact machine. The
 // lowest-friction options get the best real estate (traveler-flow D0).
-let equipFreeWeightsOpen = false;   // "Free weights" revealed Dumbbells/Barbell
 let awMachineSuggestions = [];      // last-rendered reverse-matcher results
 let awCatalogSearchResults = [];    // last-rendered inline catalog search results
 
 /**
- * Fast-path chip row rendered at the top of the equipment sheets.
- * `handlers` supplies the onclick strings per surface (workout vs shared).
- */
-function renderEquipFastPathsHTML(handlers) {
-    return `
-        <div class="aw-equip-fastpaths">
-            ${handlers.skip ? `
-                <button type="button" class="chip" onclick="${handlers.skip}">
-                    <i class="fas fa-ban"></i> Skip equipment
-                </button>` : ''}
-            ${equipFreeWeightsOpen ? `
-                <button type="button" class="chip" onclick="${handlers.dumbbells}">
-                    <i class="fas fa-dumbbell"></i> Dumbbells
-                </button>
-                <button type="button" class="chip" onclick="${handlers.barbell}">
-                    <i class="fas fa-grip-lines"></i> Barbell
-                </button>` : `
-                <button type="button" class="chip" onclick="${handlers.freeWeights}">
-                    <i class="fas fa-dumbbell"></i> Free weights
-                </button>`}
-            <button type="button" class="chip" onclick="${handlers.cable}">
-                <i class="fas fa-stream"></i> Cable machine
-            </button>
-        </div>
-    `;
-}
-
-/**
  * Find-or-create a generic (brand-less, catalog-less) equipment doc of a
- * type — the "Cable machine" / "Dumbbells" buckets. Reuses an existing
+ * type — the "Barbell" / "Dumbbells" rows. Reuses an existing
  * generic doc at the session gym (or by exact name anywhere) so repeated
  * fast-path taps never spawn duplicates.
  */
@@ -2474,11 +2446,6 @@ async function resolveGenericEquipment(type, name) {
     return doc;
 }
 
-export function awEquipFreeWeights(exerciseIdx) {
-    equipFreeWeightsOpen = true;
-    renderEquipmentSheet(exerciseIdx);
-}
-
 // Single-flight: a double tap on Barbell made three identical Barbell docs
 // within 7 ms (Dec 2026) — each tap found none and created one.
 export function awEquipFastPath(exerciseIdx, type, name) {
@@ -2489,18 +2456,12 @@ async function awEquipFastPathNow(exerciseIdx, type, name) {
     try {
         const doc = await resolveGenericEquipment(type, name);
         if (!doc) { showNotification("Couldn't save — try again", 'error'); return; }
-        equipFreeWeightsOpen = false;
         // awSelectEquipment gym-tags + exercise-links (auto-associate) + selects.
         await awSelectEquipment(exerciseIdx, doc.name, doc.id || null);
     } catch (e) {
         console.error('Fast-path equipment failed:', e);
         showNotification("Couldn't save — try again", 'error');
     }
-}
-
-export function awSharedEquipFreeWeights() {
-    equipFreeWeightsOpen = true;
-    renderSharedEquipmentSheet();
 }
 
 export function awSharedEquipFastPath(type, name) {
@@ -2512,7 +2473,6 @@ async function awSharedEquipFastPathNow(type, name) {
     try {
         const doc = await resolveGenericEquipment(type, name);
         if (!doc) return;
-        equipFreeWeightsOpen = false;
         await awSharedSelectEquipment(doc.name, doc.id || null);
     } catch (e) {
         console.error('Fast-path equipment failed:', e);
@@ -2520,80 +2480,85 @@ async function awSharedEquipFastPathNow(type, name) {
 }
 
 /**
- * "Skip equipment" — permanent per exercise (traveler-flow D10). Clears the
- * equipment expectation on the live workout AND the source template, so
- * every availability surface (badges, sheets, pickers) goes quiet for this
- * exercise everywhere, immediately. Undoable from the toast.
+ * "Don't track a machine": clears it here and, when it came from the saved
+ * workout, there too, so it isn't back next week. Name and id always move
+ * together. Undo puts all of it back.
  */
 export async function awSkipEquipment(exerciseIdx) {
     const exercise = AppState.currentWorkout.exercises[exerciseIdx];
     if (!exercise) return;
+    const saved = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`] || null;
+    const had = saved?.equipment || exercise.equipment || null;
+    // Nothing picked: remember "none" so autofill doesn't bring one back.
+    if (!had) { await awSelectEquipment(exerciseIdx, ''); return; }
+
+    const keep = (row) => ({
+        equipment: row?.equipment || null,
+        equipmentId: row?.equipmentId || null,
+        equipmentExplicitNone: row?.equipmentExplicitNone,
+    });
+    const before = { exercise: keep(exercise), saved: keep(saved) };
     const exName = getExerciseName(exercise);
-    const key = `exercise_${exerciseIdx}`;
-    const prevLive = exercise.equipment || null;
 
-    exercise.equipment = null;
-    if (AppState.savedData?.exercises?.[key]) {
-        AppState.savedData.exercises[key].equipment = null;
-    }
-    const prevTemplate = await setTemplateEquipmentForExercise(exName, null);
+    await awSelectEquipment(exerciseIdx, '');
+    const savedBefore = setSavedWorkoutMachine(exName, null);
 
-    debouncedSaveWorkoutData(AppState);
-    awCloseSheet();
-    renderAll();
-
-    showNotification(`Won't ask about equipment for ${exName} again`, 'info', 0, {
+    showNotification(`Machine off for ${exName}`, 'info', 0, {
         label: 'Undo',
-        onClick: async () => {
-            exercise.equipment = prevLive;
-            if (AppState.savedData?.exercises?.[key]) {
-                AppState.savedData.exercises[key].equipment = prevLive;
+        onClick: () => {
+            const idx = AppState.currentWorkout?.exercises?.indexOf(exercise) ?? -1;
+            const row = AppState.savedData?.exercises?.[`exercise_${idx}`];
+            if (idx >= 0 && row) {
+                exercise.equipment = before.exercise.equipment;
+                exercise.equipmentId = before.exercise.equipmentId;
+                Object.assign(row, before.saved);
+                if (!before.saved.equipmentExplicitNone) delete row.equipmentExplicitNone;
+                debouncedSaveWorkoutData(AppState);
+                renderAll();
+                loadAutofillForExercise(idx, { reseed: true, trigger: 'equipment' });
             }
-            if (prevTemplate !== undefined) {
-                await setTemplateEquipmentForExercise(exName, prevTemplate);
-            }
-            debouncedSaveWorkoutData(AppState);
-            renderAll();
+            if (savedBefore) setSavedWorkoutMachine(exName, savedBefore);
         },
     });
 }
 
 /**
- * Set (or clear) the equipment expectation for an exercise on the current
- * workout's source template. Returns the previous value, or undefined when
- * the template/exercise couldn't be found (nothing was written).
+ * Set or clear one exercise's machine in the saved workout this session came
+ * from. Returns what was there, or null when there was nothing to change (then
+ * nothing is written). The save runs in the background.
  */
-async function setTemplateEquipmentForExercise(exName, equipment) {
+function setSavedWorkoutMachine(exName, machine) {
+    const { templateId, workoutType } = AppState.savedData || {};
+    const plans = AppState.workoutPlans || [];
+    const tpl = (templateId && plans.find(p => p.id === templateId))
+        || (AppState.savedData?.isFreestyle ? null : plans.find(p => (p.name || p.day) === workoutType));
+    if (!tpl) return null;
+    const exercises = Array.isArray(tpl.exercises) ? tpl.exercises : Object.values(tpl.exercises || {});
+    const i = exercises.findIndex(e => (e.name || e.machine) === exName);
+    if (i < 0) return null;
+    const prev = exercises[i].equipment
+        ? { name: exercises[i].equipment, id: exercises[i].equipmentId || null } : null;
+    if (!prev && !machine) return null;
+
+    tpl.exercises = exercises.map((e, n) => (n === i ? setRowEquipment(e, machine || {}, AppState._cachedEquipment || []) : e));
+    saveSavedWorkout(tpl);
+    return prev;
+}
+
+async function saveSavedWorkout(tpl) {
     try {
-        const tplName = AppState.savedData?.workoutType;
-        if (!tplName) return undefined;
-        const tpl = (AppState.workoutPlans || []).find(p => (p.name || p.day) === tplName);
-        if (!tpl) return undefined;
-        const exercises = Array.isArray(tpl.exercises)
-            ? tpl.exercises
-            : Object.values(tpl.exercises || {});
-        const target = exercises.find(e => (e.name || e.machine) === exName);
-        if (!target) return undefined;
-
-        const prev = target.equipment || null;
-        target.equipment = equipment;
-        tpl.exercises = exercises;
-
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-        const mgr = new FirebaseWorkoutManager(AppState);
         const payload = {
             id: tpl.id || tpl.day,
             name: tpl.name || tpl.day,
-            exercises,
+            exercises: tpl.exercises,
             suggestedDays: Array.isArray(tpl.suggestedDays) ? tpl.suggestedDays : [],
         };
         if (tpl.category) payload.category = tpl.category;
         if (!tpl.isCustom) payload.overridesDefault = payload.id;
-        await mgr.saveWorkoutTemplate(payload);
-        return prev;
+        await new FirebaseWorkoutManager(AppState).saveWorkoutTemplate(payload);
     } catch (e) {
-        console.error('Template equipment update failed:', e);
-        return undefined;
+        console.error('Saving the workout without its machine failed:', e);
     }
 }
 
@@ -2604,16 +2569,29 @@ async function setTemplateEquipmentForExercise(exName, equipment) {
  * of truth; the old location.equipment[] mirror is gone). Created, gym-tagged,
  * exercise-linked, selected.
  */
-export async function awPickSuggestedMachine(exerciseIdx, suggestionIdx) {
-    const s = awMachineSuggestions[suggestionIdx];
-    if (!s) return;
+export function awPickSuggestedMachine(exerciseIdx, suggestionIdx) {
+    return addCatalogAndPick(awMachineSuggestions[suggestionIdx], (eq) => awSelectEquipment(exerciseIdx, eq.name, eq.id || null));
+}
+
+export function awSharedPickSuggestedMachine(suggestionIdx) {
+    if (!_sharedEquipmentContext) return undefined;
+    return addCatalogAndPick(awMachineSuggestions[suggestionIdx], (eq) => awSharedSelectEquipment(eq.name, eq.id || null));
+}
+
+/** Add a catalog machine, then hand it to `select`. One at a time. */
+async function addCatalogAndPick(machine, select) {
+    if (!machine || _equipAddBusy) return;
+    _equipAddBusy = true;
     try {
-        const eq = await addCatalogMachineDoc(s);
+        haptic('tap');
+        const eq = await addCatalogMachineDoc(machine);
         if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
-        await awSelectEquipment(exerciseIdx, eq.name, eq.id || null);
+        await select(eq);
     } catch (e) {
-        console.error('Suggested machine add failed:', e);
+        console.error('Catalog machine add failed:', e);
         showNotification("Couldn't save — try again", 'error');
+    } finally {
+        _equipAddBusy = false;
     }
 }
 
@@ -2634,7 +2612,6 @@ export async function awOpenEquipmentSheet(exerciseIdx) {
     exerciseMenuOpen = false;
     equipSearchQuery = '';
     equipSheetShowAll = false;
-    equipFreeWeightsOpen = false;
 
     // Open instantly — from the cache, or empty — never on a network read
     // (AP-11). Then refresh (the user may have added a machine via the
@@ -2642,12 +2619,11 @@ export async function awOpenEquipmentSheet(exerciseIdx) {
     // this exercise's picker is still the one open.
     if (!Array.isArray(AppState._cachedEquipment)) AppState._cachedEquipment = [];
     renderEquipmentSheet(exerciseIdx);
-    // Nothing linked to this exercise yet → the next move is typing. Focus in
-    // the tap's own call stack so iOS actually raises the keyboard. With
-    // machines to tap, the keyboard would only hide them.
-    const exName = getExerciseName(AppState.currentWorkout.exercises[exerciseIdx]);
-    const linked = AppState._cachedEquipment.some(eq => (eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase()));
-    if (!linked) document.getElementById('aw-equip-search')?.focus({ preventScroll: true });
+    // Nothing to tap yet → the next move is typing. Focus in the tap's own call
+    // stack so iOS actually raises the keyboard. With machines to tap, the
+    // keyboard would only hide them.
+    const canTap = document.querySelector('#aw-equip-list [data-pick]');
+    if (!canTap) document.getElementById('aw-equip-search')?.focus({ preventScroll: true });
     try {
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
         const mgr = new FirebaseWorkoutManager(AppState);
@@ -2685,18 +2661,28 @@ function awCatalog() {
     return _augmentedCatalog;
 }
 
-/** One-tap "add this and use it" row for a catalog machine. */
-function catalogAddRowHTML(machine, onclick) {
-    const meta = [machine.brandName, machine.type].filter(Boolean).join(' · ');
-    return `
-        <div class="js-row" onclick="${onclick}">
+/** One-tap "add this and use it" rows: "Gymleco Seated Chest Press", how it loads underneath. */
+function catalogAddRowsHTML(machines, onclickFor) {
+    const label = (m) => {
+        const brand = m.brandName && m.brandName !== 'Unknown' ? m.brandName : '';
+        return brand && !m.name.toLowerCase().startsWith(brand.toLowerCase()) ? `${brand} ${m.name}` : m.name;
+    };
+    const key = (m) => `${label(m)}|${m.type}`;
+    const count = {};
+    machines.forEach(m => { count[key(m)] = (count[key(m)] || 0) + 1; });
+    return machines.map((m, i) => `
+        <div class="js-row" data-pick onclick="${onclickFor(i)}">
             <div class="js-row__icon js-row__icon--add"><i class="fas fa-plus"></i></div>
             <div class="js-row__info">
-                <div class="js-row__name">${escapeHtml(machine.name)}</div>
-                <div class="js-row__meta">${escapeHtml(meta)} · Tap to add</div>
+                <div class="js-row__name">${escapeHtml(label(m))}</div>
+                <div class="js-row__meta">${escapeHtml([
+                    // Two that read the same: the product line tells them apart.
+                    count[key(m)] > 1 ? m.lineName : null,
+                    machineTypeLabel(m.type),
+                ].filter(Boolean).join(' · '))}</div>
             </div>
         </div>
-    `;
+    `).join('');
 }
 
 // ── Inline add: one door (AP-11) + in-place details (AP-14) ──────────
@@ -2741,8 +2727,8 @@ function equipSearchHeadHTML(oninput) {
         <div class="aw-equip-head${_equipAddForm ? ' aw-equip-head--form' : ''}" id="aw-equip-head">
             <div class="field-search">
                 <i class="fas fa-search" aria-hidden="true"></i>
-                <input id="aw-equip-search" type="text" placeholder="Search or type a new machine…" autocomplete="off"
-                       aria-label="Search equipment" value="${escapeAttr(equipSearchQuery)}" oninput="${oninput}">
+                <input id="aw-equip-search" type="text" placeholder="Search or type a name" autocomplete="off"
+                       aria-label="Search or type a name" value="${escapeAttr(equipSearchQuery)}" oninput="${oninput}">
             </div>
             <div id="aw-equip-add-slot">${equipAddSlotHTML()}</div>
         </div>
@@ -2795,7 +2781,7 @@ function equipAddSlotHTML() {
     }
     const d = plan.doc;
     const c = equipAddContext();
-    const meta = [d.equipmentType, d.preferredUnit, d.baseWeight ? `base ${d.baseWeight}` : null].filter(Boolean).join(' · ');
+    const meta = [machineTypeLabel(d.equipmentType), d.preferredUnit, d.baseWeight ? `base ${d.baseWeight}` : null].filter(Boolean).join(' · ');
     return `
         <div class="aw-equip-add">
             <div class="js-row aw-equip-add__row" id="aw-equip-add-row" role="button" tabindex="0" onclick="awEquipAddCreate(false)">
@@ -2839,7 +2825,7 @@ function equipAddFormHTML() {
             <div class="field">
                 <div class="field-label">Type</div>
                 <div class="chips" id="aw-equip-add-types">
-                    ${EQUIP_FORM_TYPES.map(t => `<button type="button" class="chip chip--sm${t === f.type ? ' active' : ''}" data-type="${t}" aria-pressed="${t === f.type}" onclick="awEquipAddField('type', '${t}')">${t}</button>`).join('')}
+                    ${EQUIP_FORM_TYPES.map(t => `<button type="button" class="chip chip--sm${t === f.type ? ' active' : ''}" data-type="${t}" aria-pressed="${t === f.type}" onclick="awEquipAddField('type', '${t}')">${machineTypeLabel(t)}</button>`).join('')}
                 </div>
             </div>
             <div class="field">
@@ -2870,7 +2856,7 @@ function browseCatalogRowHTML(onclick, locName) {
                 <div class="js-row__icon js-row__icon--add"><i class="fas fa-list" aria-hidden="true"></i></div>
                 <div class="js-row__info">
                     <div class="js-row__name">Browse by body part</div>
-                    <div class="js-row__meta">${q ? `Catalog for “${escapeHtml(q)}”` : 'The machine catalog'} · adds to ${escapeHtml(locName)}</div>
+                    <div class="js-row__meta">${q ? `Every machine matching “${escapeHtml(q)}”` : 'Every machine we know'} · adds to ${escapeHtml(locName)}</div>
                 </div>
             </div>
         </div>
@@ -3024,51 +3010,50 @@ export async function awEquipAddCommitForm() {
 }
 
 /**
- * Build the scrollable list for the active-workout equipment picker.
+ * The scrollable list of both machine pickers: in a workout (buildEquipListHTML)
+ * and everywhere else (buildSharedEquipListHTML). Opening and searching render
+ * the same markup, so a search never loses a row it needs.
  *
- * Split out of renderEquipmentSheet so SEARCH re-renders the same markup: the
- * old search path had its own stripped-down renderer that dropped the
- * sections, the "None" row and every add affordance, which is exactly what
- * made "search for the machine → No matches → stuck" the default experience.
+ * Order: what you've used for this exercise (or common ones when there's
+ * nothing yet), what else is at this gym, your other machines, catalog matches
+ * for a search, browse, and "Don't track a machine" last. Empty sections are
+ * left out.
+ *
+ * @param {object} o
+ * @param {string} o.exName
+ * @param {object} o.exercise - decides machine, bar or dumbbells
+ * @param {string|null} o.currentEquip
+ * @param {string|null} [o.currentId] - tells two machines with one name apart
+ * @param {boolean} o.showOther - list machines that aren't at this gym
+ * @param {object} o.on - onclick strings: pick(eq), free(type, name), suggested(i), catalog(i), none, browse, showAll
  */
-function buildEquipListHTML(exerciseIdx) {
-    const exercise = AppState.currentWorkout.exercises[exerciseIdx];
-    const exName = getExerciseName(exercise);
-    const currentEquip = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.equipment || exercise.equipment;
+function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null, showOther, on }) {
     const sessionLoc = AppState.savedData?.location;
     const locName = typeof sessionLoc === 'object' ? sessionLoc?.name : sessionLoc;
-
     const allEquipment = AppState._cachedEquipment || [];
-    const searching = !!(equipSearchQuery || '').trim();
+    const query = (equipSearchQuery || '').trim();
+    const free = freeWeightOf(exercise, AppState.exerciseDatabase);
+    const has = (list, value) => (list || []).some(v => (v || '').toLowerCase() === value.toLowerCase());
 
-    // Categorize equipment into sections
-    const forThisExercise = [];
-    const atThisGym = [];
-    const otherEquipment = [];
-
+    const used = [];
+    const here = [];
+    const others = [];
     allEquipment.forEach(eq => {
-        const isAssigned = (eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase());
-        const isAtLocation = locName && (eq.locations || []).some(l => l.toLowerCase() === locName.toLowerCase());
-
-        if (isAssigned) {
-            forThisExercise.push(eq);
-        } else if (isAtLocation) {
-            atThisGym.push(eq);
-        } else {
-            otherEquipment.push(eq);
-        }
+        if (has(eq.exerciseTypes, exName)) used.push(eq);
+        else if (locName && has(eq.locations, locName)) here.push(eq);
+        else others.push(eq);
     });
 
-    // Apply search
-    const applySearch = (list) => {
-        if (!equipSearchQuery) return list;
-        const q = equipSearchQuery.toLowerCase();
-        return list.filter(eq => eq.name?.toLowerCase().includes(q) || (eq.equipmentType || '').toLowerCase().includes(q)
-            || matchesAllTokens(`${eq.name || ''} ${eq.brand || ''} ${eq.equipmentType || ''}`, q));
+    const matches = (eq) => {
+        if (!query) return true;
+        const q = query.toLowerCase();
+        const type = `${eq.equipmentType || ''} ${machineTypeLabel(eq.equipmentType) || ''}`;
+        return eq.name?.toLowerCase().includes(q) || type.toLowerCase().includes(q)
+            || matchesAllTokens(`${eq.name || ''} ${eq.brand || ''} ${type}`, q);
     };
 
-    const renderRow = (eq) => {
-        const isCurrent = eq.name === currentEquip;
+    const row = (eq) => {
+        const isCurrent = currentId && eq.id ? eq.id === currentId : !!currentEquip && eq.name === currentEquip;
         const baseWeight = eq.baseWeight ? ` · ${eq.baseWeight} ${eq.baseWeightUnit || 'lb'}` : '';
         const locStr = equipLocationCue(eq, locName);
         // Saved machine settings for THIS exercise ("Seat 4 · Pin 13") —
@@ -3076,111 +3061,100 @@ function buildEquipListHTML(exerciseIdx) {
         const settingsStr = (eq.exerciseSettings?.[exName] || [])
             .map(p => `${p.label} ${p.value}`).join(' · ');
         return `
-            <div class="js-row ${isCurrent ? 'current' : ''}" onclick="awSelectEquipment(${exerciseIdx}, '${escapeJsArg(eq.name)}', '${escapeJsArg(eq.id || '')}' || null)">
+            <div class="js-row ${isCurrent ? 'current' : ''}" data-pick onclick="${on.pick(eq)}">
                 <div class="js-row__icon js-row__icon--equip"><i class="fas fa-cog"></i></div>
                 <div class="js-row__info">
                     <div class="js-row__name">${escapeHtml(eq.name)}${isCurrent ? ' ✓' : ''}</div>
-                    <div class="js-row__meta">${eq.equipmentType || 'Equipment'}${baseWeight}${locStr ? ` · <i class="fas fa-map-marker-alt js-row__loc-icon"></i> ${escapeHtml(locStr)}` : ''}</div>
+                    <div class="js-row__meta">${escapeHtml(machineTypeLabel(eq.equipmentType) || 'Machine')}${escapeHtml(baseWeight)}${locStr ? ` · <i class="fas fa-map-marker-alt js-row__loc-icon"></i> ${escapeHtml(locStr)}` : ''}</div>
                     ${settingsStr ? `<div class="js-row__meta js-row__meta--settings">${escapeHtml(settingsStr)}</div>` : ''}
                 </div>
             </div>
         `;
     };
+    const section = (title, rowsHTML) => (rowsHTML ? `
+        <div class="aw-equip-section">
+            <div class="aw-equip-section__title">${escapeHtml(title)}</div>
+            ${rowsHTML}
+        </div>` : '');
+    const owned = (title, list) => section(title, list.filter(matches).map(row).join(''));
 
-    // When searching: hide empty sections (keeps results tight).
-    // When not searching: show ALL sections with a placeholder so emptiness is consistent
-    // across all three groups rather than only the primary "For exercise" group.
-    const renderSection = (title, list, emptyMsg) => {
-        const filtered = applySearch(list);
-        if (filtered.length === 0 && equipSearchQuery) return '';
-        return `
-            <div class="aw-equip-section">
-                <div class="aw-equip-section__title">${title}</div>
-                ${filtered.length > 0 ? filtered.map(renderRow).join('') : `<div class="aw-equip-section__empty">${emptyMsg}</div>`}
-            </div>
-        `;
-    };
+    // Bench Press, dumbbell curls: one plain row, until free weights get their
+    // own handling. Not when it's already under "You've used".
+    const freeName = free === 'barbell' ? 'Barbell' : free === 'dumbbell' ? 'Dumbbells' : null;
+    const freeRow = freeName && !query && !used.some(eq => eq.name?.toLowerCase() === freeName.toLowerCase()) ? `
+        <div class="js-row" data-pick onclick="${on.free(free === 'barbell' ? 'Barbell' : 'Dumbbell', freeName)}">
+            <div class="js-row__icon js-row__icon--equip"><i class="fas fa-dumbbell"></i></div>
+            <div class="js-row__info"><div class="js-row__name">${freeName}</div></div>
+        </div>` : '';
+
+    // Nothing used yet: likely machines as one-tap adds.
+    awMachineSuggestions = [];
+    if (!query && !free && used.length === 0) {
+        const have = new Set(allEquipment.map(eq => eq.catalogRef).filter(Boolean));
+        awMachineSuggestions = suggestMachinesForExercise(exName, awCatalog()).filter(m => !have.has(m.catalogRef));
+    }
+    // The query that filters your machines also searches the catalog; a tap
+    // adds the machine, tags the gym, links the exercise and selects it.
+    awCatalogSearchResults = query
+        ? searchCatalogMachines(query, awCatalog(), { owned: ownedEquipmentKeys(allEquipment) }) : [];
+
+    const othersHTML = showOther || query
+        ? owned('Your other machines', others)
+        : others.length > 0
+            ? `<div class="aw-equip-section">
+                    <button class="aw-equip-show-all" onclick="${on.showAll}">
+                        Show your other machines (${others.length})
+                    </button>
+                </div>`
+            : '';
 
     const noneRow = `
-        <div class="js-row js-row--none ${!currentEquip ? 'current' : ''}" onclick="awSelectEquipment(${exerciseIdx}, '')">
+        <div class="js-row js-row--none ${!currentEquip ? 'current' : ''}" onclick="${on.none}">
             <div class="js-row__icon js-row__icon--equip"><i class="fas fa-times"></i></div>
             <div class="js-row__info">
-                <div class="js-row__name">None${!currentEquip ? ' ✓' : ''}</div>
-                <div class="js-row__meta">No equipment for this exercise</div>
+                <div class="js-row__name">${free === 'barbell' ? "Don't track a bar" : free ? "Don't track dumbbells" : "Don't track a machine"}</div>
+                <div class="js-row__meta">Just log weight and reps</div>
             </div>
         </div>
     `;
 
-    // When a gym is detected, hide the "Other equipment" pile by default —
-    // the user just wants to see what's at their current location. They can
-    // expand via a "Show all equipment" button or by searching. This was the
-    // 6/2 complaint "shows all equipment not just what's loaded for this
-    // location".
-    const showOther = !locName || equipSheetShowAll || !!equipSearchQuery;
-    const otherSectionHTML = showOther
-        ? renderSection('Other equipment', otherEquipment, 'No other equipment saved')
-        : (otherEquipment.length > 0
-            ? `<div class="aw-equip-section">
-                    <button class="aw-equip-show-all" onclick="awEquipShowAll(${exerciseIdx})">
-                        Show all equipment (${otherEquipment.length} more)
-                    </button>
-                </div>`
-            : '');
-
-    // Reverse-matcher suggestions (F2): when nothing is mapped to this
-    // exercise yet, suggest likely catalog machines as one-tap adds instead
-    // of shrugging. Machines already in the library are excluded. Suppressed
-    // while searching — the catalog section below answers the query directly.
-    let matchesSection = '';
-    if (!searching && forThisExercise.length === 0) {
-        const have = new Set(allEquipment.map(eq => eq.catalogRef).filter(Boolean));
-        awMachineSuggestions = suggestMachinesForExercise(exName, awCatalog())
-            .filter(s => !have.has(s.catalogRef));
-        if (awMachineSuggestions.length > 0) {
-            matchesSection = `
-                <div class="aw-equip-section">
-                    <div class="aw-equip-section__title">Matches for ${escapeHtml(exName)}</div>
-                    ${awMachineSuggestions.map((s, i) => catalogAddRowHTML(s, `awPickSuggestedMachine(${exerciseIdx}, ${i})`)).join('')}
-                </div>
-            `;
-        }
-    } else {
-        awMachineSuggestions = [];
-    }
-
-    // The point of the whole change: the same query that filters your library
-    // also searches the catalog, and every result is a single tap away from
-    // being created, gym-tagged, linked to this exercise and selected.
-    let catalogSection = '';
-    if (searching) {
-        const owned = ownedEquipmentKeys(allEquipment);
-        awCatalogSearchResults = searchCatalogMachines(equipSearchQuery, awCatalog(), { owned });
-        if (awCatalogSearchResults.length > 0) {
-            catalogSection = `
-                <div class="aw-equip-section">
-                    <div class="aw-equip-section__title">Add from catalog</div>
-                    ${awCatalogSearchResults.map((m, i) => catalogAddRowHTML(m, `awAddCatalogMachine(${exerciseIdx}, ${i})`)).join('')}
-                </div>
-            `;
-        }
-    } else {
-        awCatalogSearchResults = [];
-    }
-
-    // The add / use-existing row is the slot pinned under the search field
-    // (AP-11) — not in this list. Browsing the catalog by body part lives on
-    // as the last row; it needs a gym to tag and carries the query over.
-    const browseRow = locName ? browseCatalogRowHTML(`awOpenCatalogQuickAdd(${exerciseIdx})`, locName) : '';
-
     return `
-        ${renderSection(`For ${escapeHtml(exName)}`, forThisExercise, 'No equipment assigned to this exercise yet')}
-        ${matchesSection}
-        ${locName ? renderSection(`At ${escapeHtml(locName)}`, atThisGym, `No equipment saved at ${escapeHtml(locName)} yet`) : ''}
-        ${otherSectionHTML}
-        ${catalogSection}
-        ${searching ? '' : noneRow}
-        ${browseRow}
+        ${freeRow}
+        ${owned("You've used", used)}
+        ${section('Common ones', catalogAddRowsHTML(awMachineSuggestions, on.suggested))}
+        ${locName ? owned(`Also at ${locName}`, here) : ''}
+        ${othersHTML}
+        ${section('More machines', catalogAddRowsHTML(awCatalogSearchResults, on.catalog))}
+        ${locName ? browseCatalogRowHTML(on.browse, locName) : ''}
+        ${query ? '' : noneRow}
     `;
+}
+
+/** "Which machine?", "Which bar?" or "Which dumbbells?" */
+const equipPickerTitle = (exercise) => machinePrompt(exercise, AppState.exerciseDatabase).line;
+
+function buildEquipListHTML(exerciseIdx) {
+    const exercise = AppState.currentWorkout.exercises[exerciseIdx];
+    const saved = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`];
+    const sessionLoc = AppState.savedData?.location;
+    return equipPickerListHTML({
+        exName: getExerciseName(exercise),
+        exercise,
+        currentEquip: saved?.equipment || exercise.equipment || null,
+        currentId: saved?.equipmentId || exercise.equipmentId || null,
+        // At a known gym the rest stays behind a button (6/2: "shows all
+        // equipment not just what's loaded for this location").
+        showOther: !sessionLoc || equipSheetShowAll,
+        on: {
+            pick: (eq) => `awSelectEquipment(${exerciseIdx}, '${escapeJsArg(eq.name)}', '${escapeJsArg(eq.id || '')}' || null)`,
+            free: (type, name) => `awEquipFastPath(${exerciseIdx}, '${type}', '${name}')`,
+            suggested: (i) => `awPickSuggestedMachine(${exerciseIdx}, ${i})`,
+            catalog: (i) => `awAddCatalogMachine(${exerciseIdx}, ${i})`,
+            none: `awSkipEquipment(${exerciseIdx})`,
+            browse: `awOpenCatalogQuickAdd(${exerciseIdx})`,
+            showAll: `awEquipShowAll(${exerciseIdx})`,
+        },
+    });
 }
 
 function renderEquipmentSheet(exerciseIdx) {
@@ -3190,13 +3164,6 @@ function renderEquipmentSheet(exerciseIdx) {
     _equipSheetScope = { kind: 'aw', idx: exerciseIdx };
 
     const body = `
-        ${renderEquipFastPathsHTML({
-            skip: `awSkipEquipment(${exerciseIdx})`,
-            freeWeights: `awEquipFreeWeights(${exerciseIdx})`,
-            dumbbells: `awEquipFastPath(${exerciseIdx}, 'Dumbbell', 'Dumbbells')`,
-            barbell: `awEquipFastPath(${exerciseIdx}, 'Barbell', 'Barbell')`,
-            cable: `awEquipFastPath(${exerciseIdx}, 'Cable', 'Cable machine')`,
-        })}
         ${equipSearchHeadHTML(`awEquipSearch(${exerciseIdx}, this.value)`)}
         <div id="aw-equip-list" data-exercise-idx="${exerciseIdx}">
             ${buildEquipListHTML(exerciseIdx)}
@@ -3206,7 +3173,7 @@ function renderEquipmentSheet(exerciseIdx) {
     // One door (AP-11): type the machine, tap the row under the field. The
     // footer's old "New machine" form is the slot's expand chevron now.
     openSheet({
-        title: 'Choose equipment',
+        title: equipPickerTitle(exercise),
         subtitle: exName,
         body,
         actions: [
@@ -3249,30 +3216,15 @@ async function addCatalogMachineDoc(machine) {
  * select it — awSelectEquipment gym-tags it and links it to this exercise,
  * so "type three letters, tap, lift" is the whole flow.
  */
-export async function awAddCatalogMachine(exerciseIdx, resultIdx) {
-    const m = awCatalogSearchResults[resultIdx];
-    if (!m || _equipAddBusy) return;
-    _equipAddBusy = true;
-    try {
-        haptic('tap');
-        const eq = await addCatalogMachineDoc(m);
-        if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
-        await awSelectEquipment(exerciseIdx, eq.name, eq.id || null);
-    } catch (e) {
-        console.error('Catalog machine add failed:', e);
-        showNotification("Couldn't save — try again", 'error');
-    } finally {
-        _equipAddBusy = false;
-    }
+export function awAddCatalogMachine(exerciseIdx, resultIdx) {
+    return addCatalogAndPick(awCatalogSearchResults[resultIdx], (eq) => awSelectEquipment(exerciseIdx, eq.name, eq.id || null));
 }
 
 /**
- * "Add from catalog" mid-workout: open the equipment library's quick-add
- * sheet in place, scoped to the session gym. On commit the machine is
- * promoted to an equipment doc (gym-tagged + exercise-mapped); if exactly
- * one was added, select it for this exercise — the user is standing in
- * front of it. Falls back to the navigate-to-library bridge when no gym is
- * set (quick-add needs a gym to tag).
+ * "Browse by body part" mid-workout: the equipment library's quick-add sheet
+ * in place, scoped to the session gym. One tap there picks the machine for this
+ * exercise; closing it without a pick comes back here. It needs a gym to tag, so
+ * without one the row isn't shown.
  */
 export function awOpenCatalogQuickAdd(exerciseIdx) {
     const sessionLoc = AppState.savedData?.location;
@@ -3293,7 +3245,7 @@ export function awOpenCatalogQuickAdd(exerciseIdx) {
             if (added.length === 1) {
                 awSelectEquipment(exerciseIdx, added[0].name, added[0].id || null);
             } else {
-                // Zero or several added — reopen the picker so they choose.
+                // Closed without a pick: back to the picker.
                 awOpenEquipmentSheet(exerciseIdx);
             }
         },
@@ -3319,7 +3271,6 @@ export async function openSharedEquipmentSheet({ exerciseName, currentEquipment,
     }
     awCloseMenus();
     equipSearchQuery = '';
-    equipFreeWeightsOpen = false;
 
     // Lazy-load equipment cache (same pattern as awOpenEquipmentSheet)
     if (!AppState._cachedEquipment || AppState._cachedEquipment.length === 0) {
@@ -3342,111 +3293,23 @@ export async function openSharedEquipmentSheet({ exerciseName, currentEquipment,
     renderSharedEquipmentSheet();
 }
 
-/**
- * Build the scrollable list for the shared (template / edit-history) picker.
- * Mirrors buildEquipListHTML so search re-renders the real markup instead of
- * the old stripped-down "No matches" dead end — same wall, same fix, but kept
- * as a parallel path per the active-workout safety rule.
- */
 function buildSharedEquipListHTML() {
     const ctx = _sharedEquipmentContext;
     if (!ctx) return '';
-
-    const exName = ctx.exerciseName;
-    const currentEquip = ctx.currentEquipment;
-    // Use session location if there happens to be one (e.g., user is editing a
-    // template while detected at a gym), otherwise omit the "At {gym}" section.
-    const sessionLoc = AppState.savedData?.location;
-    const locName = typeof sessionLoc === 'object' ? sessionLoc?.name : sessionLoc;
-
-    const allEquipment = AppState._cachedEquipment || [];
-    const searching = !!(equipSearchQuery || '').trim();
-
-    const forThisExercise = [];
-    const atThisGym = [];
-    const otherEquipment = [];
-
-    allEquipment.forEach(eq => {
-        const isAssigned = (eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase());
-        const isAtLocation = locName && (eq.locations || []).some(l => l.toLowerCase() === locName.toLowerCase());
-        if (isAssigned) forThisExercise.push(eq);
-        else if (isAtLocation) atThisGym.push(eq);
-        else otherEquipment.push(eq);
+    return equipPickerListHTML({
+        exName: ctx.exerciseName,
+        exercise: { name: ctx.exerciseName },
+        currentEquip: ctx.currentEquipment,
+        showOther: true,
+        on: {
+            pick: (eq) => `awSharedSelectEquipment('${escapeJsArg(eq.name)}', '${escapeJsArg(eq.id || '')}')`,
+            free: (type, name) => `awSharedEquipFastPath('${type}', '${name}')`,
+            suggested: (i) => `awSharedPickSuggestedMachine(${i})`,
+            catalog: (i) => `awSharedAddCatalogMachine(${i})`,
+            none: `awSharedSelectEquipment('')`,
+            browse: 'awSharedOpenCatalogQuickAdd()',
+        },
     });
-
-    const applySearch = (list) => {
-        if (!equipSearchQuery) return list;
-        const q = equipSearchQuery.toLowerCase();
-        return list.filter(eq => eq.name?.toLowerCase().includes(q) || (eq.equipmentType || '').toLowerCase().includes(q)
-            || matchesAllTokens(`${eq.name || ''} ${eq.brand || ''} ${eq.equipmentType || ''}`, q));
-    };
-
-    const renderRow = (eq) => {
-        const isCurrent = eq.name === currentEquip;
-        const baseWeight = eq.baseWeight ? ` · ${eq.baseWeight} ${eq.baseWeightUnit || 'lb'}` : '';
-        const locStr = equipLocationCue(eq, locName);
-        return `
-            <div class="js-row ${isCurrent ? 'current' : ''}" onclick="awSharedSelectEquipment('${escapeJsArg(eq.name)}', '${escapeJsArg(eq.id || '')}')">
-                <div class="js-row__icon js-row__icon--equip"><i class="fas fa-cog"></i></div>
-                <div class="js-row__info">
-                    <div class="js-row__name">${escapeHtml(eq.name)}${isCurrent ? ' ✓' : ''}</div>
-                    <div class="js-row__meta">${eq.equipmentType || 'Equipment'}${baseWeight}${locStr ? ` · <i class="fas fa-map-marker-alt js-row__loc-icon"></i> ${escapeHtml(locStr)}` : ''}</div>
-                </div>
-            </div>
-        `;
-    };
-
-    const renderSection = (title, list, emptyMsg) => {
-        const filtered = applySearch(list);
-        if (filtered.length === 0 && equipSearchQuery) return '';
-        return `
-            <div class="aw-equip-section">
-                <div class="aw-equip-section__title">${title}</div>
-                ${filtered.length > 0 ? filtered.map(renderRow).join('') : `<div class="aw-equip-section__empty">${emptyMsg}</div>`}
-            </div>
-        `;
-    };
-
-    const noneRow = `
-        <div class="js-row js-row--none ${!currentEquip ? 'current' : ''}" onclick="awSharedSelectEquipment('')">
-            <div class="js-row__icon js-row__icon--equip"><i class="fas fa-times"></i></div>
-            <div class="js-row__info">
-                <div class="js-row__name">None${!currentEquip ? ' ✓' : ''}</div>
-                <div class="js-row__meta">No equipment for this exercise</div>
-            </div>
-        </div>
-    `;
-
-    // Catalog quick-add needs a gym to tag machines to — only offer the browse
-    // row when a session location is known.
-    const catalogRow = locName ? browseCatalogRowHTML('awSharedOpenCatalogQuickAdd()', locName) : '';
-
-    // Same inline catalog search as the workout picker: a template edit hits
-    // the identical "I don't own this machine yet" wall.
-    let catalogSection = '';
-    if (searching) {
-        const owned = ownedEquipmentKeys(allEquipment);
-        awCatalogSearchResults = searchCatalogMachines(equipSearchQuery, awCatalog(), { owned });
-        if (awCatalogSearchResults.length > 0) {
-            catalogSection = `
-                <div class="aw-equip-section">
-                    <div class="aw-equip-section__title">Add from catalog</div>
-                    ${awCatalogSearchResults.map((m, i) => catalogAddRowHTML(m, `awSharedAddCatalogMachine(${i})`)).join('')}
-                </div>
-            `;
-        }
-    } else {
-        awCatalogSearchResults = [];
-    }
-
-    return `
-        ${renderSection(`For ${escapeHtml(exName)}`, forThisExercise, 'No equipment assigned to this exercise yet')}
-        ${locName ? renderSection(`At ${escapeHtml(locName)}`, atThisGym, `No equipment saved at ${escapeHtml(locName)} yet`) : ''}
-        ${renderSection('Other equipment', otherEquipment, 'No other equipment saved')}
-        ${catalogSection}
-        ${searching ? '' : noneRow}
-        ${catalogRow}
-    `;
 }
 
 function renderSharedEquipmentSheet() {
@@ -3458,14 +3321,6 @@ function renderSharedEquipmentSheet() {
     const exName = ctx.exerciseName;
 
     const body = `
-        ${renderEquipFastPathsHTML({
-            // No Skip here: the shared sheet's None row already clears the
-            // template's equipment field, which IS the skip semantic (D10).
-            freeWeights: `awSharedEquipFreeWeights()`,
-            dumbbells: `awSharedEquipFastPath('Dumbbell', 'Dumbbells')`,
-            barbell: `awSharedEquipFastPath('Barbell', 'Barbell')`,
-            cable: `awSharedEquipFastPath('Cable', 'Cable machine')`,
-        })}
         ${equipSearchHeadHTML('awSharedEquipSearch(this.value)')}
         <div id="aw-equip-list">
             ${buildSharedEquipListHTML()}
@@ -3473,7 +3328,7 @@ function renderSharedEquipmentSheet() {
     `;
 
     openSheet({
-        title: 'Choose equipment',
+        title: equipPickerTitle({ name: exName }),
         subtitle: exName,
         body,
         actions: [
@@ -3498,21 +3353,9 @@ export function awSharedEquipSearch(query) {
  * create the equipment doc, then hand its name back through onSelect exactly
  * as if the row had already been in the list.
  */
-export async function awSharedAddCatalogMachine(resultIdx) {
-    const m = awCatalogSearchResults[resultIdx];
-    if (!_sharedEquipmentContext || !m || _equipAddBusy) return;
-    _equipAddBusy = true;
-    try {
-        haptic('tap');
-        const eq = await addCatalogMachineDoc(m);
-        if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
-        await awSharedSelectEquipment(eq.name, eq.id || null);
-    } catch (e) {
-        console.error('Catalog machine add failed:', e);
-        showNotification("Couldn't save — try again", 'error');
-    } finally {
-        _equipAddBusy = false;
-    }
+export function awSharedAddCatalogMachine(resultIdx) {
+    if (!_sharedEquipmentContext) return undefined;
+    return addCatalogAndPick(awCatalogSearchResults[resultIdx], (eq) => awSharedSelectEquipment(eq.name, eq.id || null));
 }
 
 /**
@@ -3541,7 +3384,7 @@ export function awSharedCancelEquipment() {
 /**
  * Shared-sheet variant of awOpenCatalogQuickAdd: quick-add a catalog machine
  * at the session gym, then deliver it through the caller's onSelect just as
- * if it had been tapped in the list. Zero-or-many adds reopen the sheet.
+ * if it had been tapped in the list. Closing it without a pick comes back here.
  */
 export function awSharedOpenCatalogQuickAdd() {
     const ctx = _sharedEquipmentContext;
@@ -5088,9 +4931,8 @@ export function resumeExerciseIdx(savedData, exercises) {
 window.awOpenCatalogQuickAdd = awOpenCatalogQuickAdd;
 window.awSharedOpenCatalogQuickAdd = awSharedOpenCatalogQuickAdd;
 window.awSkipEquipment = awSkipEquipment;
-window.awEquipFreeWeights = awEquipFreeWeights;
 window.awEquipFastPath = awEquipFastPath;
-window.awSharedEquipFreeWeights = awSharedEquipFreeWeights;
+window.awSharedPickSuggestedMachine = awSharedPickSuggestedMachine;
 window.awSharedEquipFastPath = awSharedEquipFastPath;
 window.awPickSuggestedMachine = awPickSuggestedMachine;
 window.awAddCatalogMachine = awAddCatalogMachine;

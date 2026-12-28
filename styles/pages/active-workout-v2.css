@@ -856,15 +856,6 @@
 /* Early finish lives in the kebab menu and the "All" sheet — the footer
    shortcut button was retired (duplicate of the primary button's flip). */
 
-/* Fast-path chips at the top of the equipment sheets (Tier 3 Phase 2 / F2):
-   Skip equipment · Free weights (→ Dumbbells/Barbell) · Cable machine. */
-.aw-equip-fastpaths {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-    margin-bottom: var(--space-8);
-}
-
 /* === BOTTOM SHEET ===
    Sheet chrome (backdrop, handle, header, body, footer, actions) lives in
    styles/components/sheet.css — SH-3 moved every sheet onto openSheet().
@@ -905,12 +896,6 @@
     padding: 10px 4px 4px;
     border-bottom: 1px solid var(--border-subtle);
     margin-bottom: 2px;
-}
-.aw-equip-section__empty {
-    padding: 8px 4px;
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    font-style: italic;
 }
 .aw-equip-show-all {
     appearance: none;

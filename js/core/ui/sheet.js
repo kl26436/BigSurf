@@ -213,7 +213,7 @@ function wireSwipe(el, entry) {
     };
 }
 
-function closeEntry(entry, { immediate = false, silent = false } = {}) {
+function closeEntry(entry, { immediate = false, silent = false, leaving = false } = {}) {
     if (entry.closed) return;
     entry.closed = true;
     const i = stack.indexOf(entry);
@@ -234,7 +234,7 @@ function closeEntry(entry, { immediate = false, silent = false } = {}) {
     if (prev && document.contains(prev) && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
     announceLayer();
     if (typeof entry.onClose === 'function') {
-        try { entry.onClose(); } catch (e) { console.error('❌ sheet onClose threw:', e); }
+        try { entry.onClose({ leaving }); } catch (e) { console.error('❌ sheet onClose threw:', e); }
     }
 }
 
@@ -258,9 +258,9 @@ export function closeTopSheet({ dismissOnly = false } = {}) {
     return true;
 }
 
-/** Close every sheet now — navigation teardown. */
+/** Close every sheet now — navigation teardown. onClose gets `{ leaving: true }`. */
 export function closeAllSheets({ immediate = true } = {}) {
-    while (stack.length) closeEntry(stack[stack.length - 1], { immediate });
+    while (stack.length) closeEntry(stack[stack.length - 1], { immediate, leaving: true });
 }
 
 export function sheetDepth() {

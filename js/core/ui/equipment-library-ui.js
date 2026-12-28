@@ -21,6 +21,7 @@ import { reverseGeocode } from '../features/geocoding.js';
 import { getExercisePRs, inLbs } from '../features/pr-tracker.js';
 import { findBestMatch } from '../features/fuzzy-match.js';
 import { suggestExercisesForMachine } from '../features/machine-exercise-matcher.js';
+import { machineTypeLabel } from '../features/machine-display.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { catalogPatternFor } from '../data/equipment-catalog-helpers.js';
 import { suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
@@ -1436,8 +1437,8 @@ let quickAddState = null;
  *
  * `onDone(addedEquipment)` — optional callback fired after a successful
  * commit with the promoted equipment docs, instead of re-rendering the
- * library. Lets the active-workout picker open this sheet inline and select
- * the machine the user just added.
+ * library. With it, the sheet is a picker: one tap on a row hands that
+ * machine back, and closing without a pick calls it with [].
  * `initialSearch` — what was typed in the picker, so it isn't typed twice.
  */
 export async function openQuickAddSheet(gymName, { onDone = null, initialSearch = '' } = {}) {
@@ -1462,7 +1463,13 @@ export async function openQuickAddSheet(gymName, { onDone = null, initialSearch 
     // A catalog machine is "already tagged" if an equipment doc at this gym (by
     // stable id OR name) matches it by catalogRef / NORMALIZED name / function —
     // exact-string matching missed wording drift and let a tap create a dupe.
-    const atGym = allEquipment.filter((eq) =>
+    // A picker must hand back the very machine that was tapped, so there only
+    // the same catalog entry or full name counts: owning one brand's Leg Press
+    // doesn't make every Leg Press yours. (It also opens mid-workout, before
+    // this page loaded its list.)
+    const picking = typeof onDone === 'function';
+    const mine = picking ? (AppState._cachedEquipment || allEquipment) : allEquipment;
+    const atGym = mine.filter((eq) =>
         (eq.locations || []).includes(gymName)
         || (gymId && Array.isArray(eq.locationIds) && eq.locationIds.includes(gymId))
     );
@@ -1474,9 +1481,11 @@ export async function openQuickAddSheet(gymName, { onDone = null, initialSearch 
     const alreadyTagged = new Set();
     for (const m of allMachines) {
         const mNorm = normalizeEquipName(m.name || '');
+        const fullNorm = normalizeEquipName(composeEquipmentName({ brand: m.brandName, line: m.lineName, function: m.name }));
         const owned = atGymNorm.some((eq) =>
             eq.catalogRef === m.catalogRef
-            || (mNorm && (eq.nameNorm === mNorm || eq.funcNorm === mNorm))
+            || eq.nameNorm === fullNorm
+            || (!picking && mNorm && (eq.nameNorm === mNorm || eq.funcNorm === mNorm))
         );
         if (owned) alreadyTagged.add(m.catalogRef);
     }
@@ -1492,7 +1501,7 @@ export async function openQuickAddSheet(gymName, { onDone = null, initialSearch 
         customOpen: false,
         customName: '',
         customType: 'Plate-Loaded',
-        onDone: typeof onDone === 'function' ? onDone : null,
+        onDone: picking ? onDone : null,
     };
 
     renderQuickAddSheet();
@@ -1570,8 +1579,8 @@ function renderQuickAddSheet() {
     openSheet({
         id: 'qa-sheet',
         keepFooter: true, // the Add button carries the selection count
-        title: 'Add equipment',
-        subtitle: `at ${quickAddState.gymName}`,
+        title: quickAddState.onDone ? 'Browse by body part' : 'Add equipment',
+        subtitle: quickAddState.onDone ? 'Tap the one you use' : `at ${quickAddState.gymName}`,
         size: 'tall',
         bodyId: 'qa-sheet-body',
         bodyHTML: renderQuickAddBody(),
@@ -1583,14 +1592,20 @@ function renderQuickAddSheet() {
         },
         footerHTML: `
             <button type="button" class="sheet__action" onclick="closeQuickAddSheet()">Close</button>
-            <button type="button" class="sheet__action sheet__action--primary" id="qa-add-btn" onclick="commitQuickAdd()" disabled>
+            ${quickAddState.onDone ? '' : `<button type="button" class="sheet__action sheet__action--primary" id="qa-add-btn" onclick="commitQuickAdd()" disabled>
                 <span class="qa-sheet__action-counter" id="qa-counter">0</span>
                 <span id="qa-add-label">Add to gym</span>
-            </button>
+            </button>`}
         `,
         // Every dismiss (Close, backdrop, Escape, swipe) ends the session.
         // Commit paths read what they need from the state before closing.
-        onClose: () => { quickAddState = null; },
+        onClose: ({ leaving = false } = {}) => {
+            const s = quickAddState;
+            quickAddState = null;
+            // Closed without picking: back to the picker it came from, unless
+            // the whole screen is going away.
+            if (s?.onDone && !s.picked && !leaving) s.onDone([]);
+        },
     });
 }
 
@@ -1677,17 +1692,31 @@ function renderQuickAddBody() {
 function renderQuickAddRow(machine, isChecked, isDisabled) {
     const typeInfo = EQUIPMENT_TYPE_ICONS[machine.type] || EQUIPMENT_TYPE_ICONS.Other;
     const typeColorClass = `equip-row__icon--${slugType(machine.type)}`;
+    const picking = !!quickAddState?.onDone;
     const classes = ['qa-row'];
     if (isChecked && !isDisabled) classes.push('is-checked');
-    if (isDisabled) classes.push('is-disabled');
+    if (isDisabled && !picking) classes.push('is-disabled');
 
-    const clickHandler = isDisabled
+    const clickHandler = isDisabled && !picking
         ? ''
         : `onclick="toggleQuickAddRow('${escapeJsArg(machine.catalogRef)}')"`;
 
     const meta = isDisabled
         ? 'Already at this gym'
         : `${escapeHtml(machine.brandName)} · ${escapeHtml(machine.lineName)}`;
+
+    if (picking) {
+        return `
+        <div class="${classes.join(' ')}" ${clickHandler} role="button" tabindex="0">
+            <span class="qa-row__icon ${typeColorClass}"><i class="fas ${typeInfo.icon}"></i></span>
+            <div class="qa-row__info">
+                <div class="qa-row__name">${escapeHtml(machine.name)}</div>
+                <div class="qa-row__meta">${meta}</div>
+                <div class="qa-row__meta">${escapeHtml(machineTypeLabel(machine.type))}</div>
+            </div>
+        </div>
+    `;
+    }
 
     return `
         <div class="${classes.join(' ')}" ${clickHandler}
@@ -1708,8 +1737,14 @@ function renderQuickAddRow(machine, isChecked, isDisabled) {
  * flips, and updates the counter + Add-button enabled state.
  */
 export function toggleQuickAddRow(catalogRef) {
-    if (!quickAddState) return;
-    if (quickAddState.alreadyTagged.has(catalogRef)) return;
+    if (!quickAddState) return undefined;
+    // Opened from a picker: the tap is the answer.
+    if (quickAddState.onDone) {
+        quickAddState.selected = new Set([catalogRef]);
+        rerenderQuickAddBody(); // marks the row while it saves
+        return commitQuickAdd();
+    }
+    if (quickAddState.alreadyTagged.has(catalogRef)) return undefined;
     if (quickAddState.selected.has(catalogRef)) {
         quickAddState.selected.delete(catalogRef);
     } else {
@@ -1717,6 +1752,7 @@ export function toggleQuickAddRow(catalogRef) {
     }
     rerenderQuickAddBody();
     updateQuickAddActionBar();
+    return undefined;
 }
 
 /**
@@ -1834,9 +1870,14 @@ function updateQuickAddActionBar() {
  * (the single source of truth). Creates the location doc first if needed so
  * derived gyms become first-class (stable id for locationIds).
  */
-export async function commitQuickAdd() {
-    if (!quickAddState) return;
-    const selected = [...quickAddState.selected];
+export function commitQuickAdd() {
+    return once('quick-add', commitQuickAddNow);
+}
+
+async function commitQuickAddNow() {
+    const state = quickAddState;
+    if (!state) return;
+    const selected = [...state.selected];
     if (selected.length === 0) return;
 
     const btn = document.getElementById('qa-add-btn');
@@ -1846,8 +1887,8 @@ export async function commitQuickAdd() {
         // Ensure a location doc exists for this gym so it's a first-class saved
         // gym (stable id, resolvable for locationIds). Equipment is tagged by
         // name/id below, so we don't need the id here beyond creating the doc.
-        if (!quickAddState.gymId) {
-            const newLoc = await getManager().saveLocation({ name: quickAddState.gymName });
+        if (!state.gymId) {
+            const newLoc = await getManager().saveLocation({ name: state.gymName });
             allLocations.push(newLoc);
         }
 
@@ -1855,7 +1896,7 @@ export async function commitQuickAdd() {
         // single source of truth (Phase 8b step 4; no more location.equipment[]).
         // This is what makes quick-added machines show up in the active-workout
         // picker immediately — the whole point of adding equipment at a new gym.
-        const { gymName, onDone } = quickAddState;
+        const { gymName, onDone } = state;
         const promoted = [];
         for (const catalogRef of selected) {
             const eq = await promoteCatalogToEquipment(catalogRef, gymName, { refresh: false });
@@ -1867,8 +1908,13 @@ export async function commitQuickAdd() {
         const refreshed = await getManager().getUserLocations();
         allLocations = refreshed;
 
+        if (onDone && promoted.length === 0) throw new Error('machine write failed');
+        // Went back while it was saving: the machine is in their list now, but
+        // they didn't wait for it, so don't pick it for them.
+        if (onDone && quickAddState !== state) return;
+        state.picked = true;
         closeQuickAddSheet();
-        showNotification(`Added ${promoted.length} machine${promoted.length !== 1 ? 's' : ''} to ${gymName}`, 'success');
+        if (!onDone) showNotification(`Added ${promoted.length} machine${promoted.length !== 1 ? 's' : ''} to ${gymName}`, 'success');
         if (onDone) {
             // Opened from another surface (active workout) — hand the promoted
             // docs back instead of re-rendering the hidden library section.

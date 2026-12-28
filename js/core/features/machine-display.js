@@ -57,3 +57,11 @@ export function startsWithMachinesShown(workouts, { minWorkouts = 5, recent = 20
     if (!rows.length) return null;
     return rows.filter((e) => e.equipment).length / rows.length >= 0.5;
 }
+
+const TYPE_LABELS = { Selectorized: 'Pin and weight stack', 'Plate-Loaded': 'You load plates' };
+
+/**
+ * How a machine loads, in plain words. For showing only: the stored type is what
+ * icons, base weights and catalog matching read.
+ */
+export const machineTypeLabel = (type) => TYPE_LABELS[type] || type || '';
