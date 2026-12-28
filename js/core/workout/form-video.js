@@ -31,9 +31,13 @@ export async function resolveFormVideo(exerciseName, equipmentName) {
     // 1. Try equipment-specific video
     if (equipmentName) {
         try {
-            const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-            const workoutManager = new FirebaseWorkoutManager(AppState);
-            const allEquipment = await workoutManager.getUserEquipment();
+            // The workout already holds the machine list. Asking the server again
+            // made picking a machine wait up to 10 s on gym signal (Dec 2026).
+            let allEquipment = AppState._cachedEquipment;
+            if (!allEquipment?.length) {
+                const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+                allEquipment = await new FirebaseWorkoutManager(AppState).getUserEquipment();
+            }
             const equipment = allEquipment.find(eq => eq.name === equipmentName);
 
             if (equipment) {

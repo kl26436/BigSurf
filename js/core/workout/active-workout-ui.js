@@ -1976,7 +1976,7 @@ export async function awReplaceExercise(idx) {
  * 8/20). Mirrors awCreateAndInsertExercise, then reuses commitReplaceExercise
  * so the swap semantics stay in exactly one place.
  */
-export async function awCreateAndReplaceExercise(idx, rawName) {
+export function awCreateAndReplaceExercise(idx, rawName) {
     const name = (rawName || '').trim();
     if (!name) return;
     if (!AppState.currentUser) {
@@ -1990,33 +1990,12 @@ export async function awCreateAndReplaceExercise(idx, rawName) {
     const current = AppState.currentWorkout?.exercises?.[idx];
     const bodyPart = current?.bodyPart || current?.category || 'Chest';
 
-    try {
-        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-        const mgr = new FirebaseWorkoutManager(AppState);
-        await mgr.saveCustomExercise({
-            name,
-            machine: name,
-            bodyPart,
-            equipmentType: 'Machine',
-            sets: current?.sets || 3,
-            reps: current?.defaultReps || current?.reps || 10,
-            weight: 0,
-            video: '',
-        });
-
-        const refreshed = await mgr.getExerciseLibrary();
-        if (Array.isArray(refreshed)) AppState.exerciseDatabase = refreshed;
-
-        const record = (AppState.exerciseDatabase || [])
-            .find(ex => (ex.name || ex.machine) === name) || { name };
-
-        awCloseSheet();
-        commitReplaceExercise(idx, record);
-        showNotification(`Created "${name}"`, 'success');
-    } catch (err) {
-        console.error('awCreateAndReplaceExercise failed:', err);
-        showNotification("Couldn't create exercise — try again", 'error');
-    }
+    const record = createExerciseLocalFirst({
+        name, bodyPart,
+        sets: current?.sets || 3,
+        reps: current?.defaultReps || current?.reps || 10,
+    });
+    commitReplaceExercise(idx, record);
 }
 
 /** Swap the exercise at `idx` — same semantics as the legacy confirmExerciseReplace. */
@@ -3413,6 +3392,31 @@ export function awEquipSearch(exerciseIdx, query) {
     if (!_equipAddForm) refreshEquipAddSlot();
 }
 
+/** Save the gym + exercise that picking a machine just added to it. */
+async function saveEquipmentLink(eq, equipName, locName) {
+    try {
+        const { doc, db, updateDoc } = await import('../data/firebase-config.js');
+        const eqRef = doc(db, 'users', AppState.currentUser.uid, 'equipment', eq.id);
+        const payload = { locations: eq.locations || [], exerciseTypes: eq.exerciseTypes || [] };
+        // Dual-write locationIds[] (Phase 8b step 4). Session gyms are
+        // resolved/created at workout start, so _cachedLocations is warm;
+        // only override when we resolved ids so a cold cache can't clobber.
+        const { resolveLocationId } = await import('../data/location-id-resolver.js');
+        const locDocs = AppState._cachedLocations || [];
+        const ids = [...new Set((eq.locations || [])
+            .map(n => resolveLocationId(n, locDocs).id).filter(Boolean))];
+        if (ids.length) { payload.locationIds = ids; eq.locationIds = ids; }
+        await updateDoc(eqRef, payload);
+        // Phase C: one-time toast so auto-associate isn't a silent write
+        if (locName) {
+            showNotification(`Added ${equipName} to ${locName}`, 'silent', 2500);
+        }
+    } catch (e) {
+        // Non-critical — equipment association will work next time
+        debugLog('Equipment auto-associate failed:', e);
+    }
+}
+
 export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) {
     const key = `exercise_${exerciseIdx}`;
     if (!AppState.savedData.exercises[key]) {
@@ -3461,29 +3465,9 @@ export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) 
                 eq.exerciseTypes = [...(eq.exerciseTypes || []), exName];
                 needsUpdate = true;
             }
-            if (needsUpdate && eq.id) {
-                try {
-                    const { doc, db, updateDoc } = await import('../data/firebase-config.js');
-                    const eqRef = doc(db, 'users', AppState.currentUser.uid, 'equipment', eq.id);
-                    const payload = { locations: eq.locations, exerciseTypes: eq.exerciseTypes };
-                    // Dual-write locationIds[] (Phase 8b step 4). Session gyms are
-                    // resolved/created at workout start, so _cachedLocations is warm;
-                    // only override when we resolved ids so a cold cache can't clobber.
-                    const { resolveLocationId } = await import('../data/location-id-resolver.js');
-                    const locDocs = AppState._cachedLocations || [];
-                    const ids = [...new Set((eq.locations || [])
-                        .map(n => resolveLocationId(n, locDocs).id).filter(Boolean))];
-                    if (ids.length) { payload.locationIds = ids; eq.locationIds = ids; }
-                    await updateDoc(eqRef, payload);
-                    // Phase C: one-time toast so auto-associate isn't a silent write
-                    if (locName) {
-                        showNotification(`Added ${equipName} to ${locName}`, 'silent', 2500);
-                    }
-                } catch (e) {
-                    // Non-critical — equipment association will work next time
-                    debugLog('Equipment auto-associate failed:', e);
-                }
-            }
+            // Not awaited: on gym signal this write can take 5 s, and the sheet
+            // sat open with nothing happening until it finished.
+            if (needsUpdate && eq.id) saveEquipmentLink(eq, equipName, locName);
         }
     }
 
@@ -3636,13 +3620,13 @@ export function awAddExercise(seedFilter = null) {
  * markup and drift).
  *
  * Sections, in order:
- *   1. "+ Create <typed>" row when the search has no exact match.
- *   2. Freestyle memory — "Recent" (exercises this user actually freestyled
+ *   1. Freestyle memory — "Recent" (exercises this user actually freestyled
  *      recently, deduped, matching the active body-part filter, minus ones
  *      already in this workout). Only for freestyle sessions, only when not
  *      searching. This is what makes leg-day #10 open onto HIS list instead
  *      of the full library.
- *   3. The filtered library (capped at 50).
+ *   2. The filtered library (capped at 50).
+ *   3. "+ Create <typed>" row when the search has no exact match.
  */
 function buildAddExerciseListHTML() {
     const library = withWorkoutOnlyExercises(AppState.exerciseDatabase || []);
@@ -3691,8 +3675,10 @@ function buildAddExerciseListHTML() {
         </div>`;
     }).join('');
 
-    return createRowHTML + recentHTML + rowsHTML
+    return recentHTML + rowsHTML
         + (filtered.length > 50 ? `<div class="aw-add-ex-truncated">Showing 50 of ${filtered.length} — refine your search</div>` : '')
+        // Under the matches: on top, a half-typed "Ex" was the first thing to tap.
+        + createRowHTML
         + (filtered.length === 0 && !createRowHTML && !recentHTML ? '<div class="aw-add-ex-empty">No exercises found</div>' : '');
 }
 
@@ -3781,7 +3767,7 @@ export function awInsertExercise(exerciseName) {
  * use the active category filter when one is selected so the new exercise
  * lands in a sensible bucket.
  */
-export async function awCreateAndInsertExercise(rawName) {
+export function awCreateAndInsertExercise(rawName) {
     const name = (rawName || '').trim();
     if (!name) return;
     if (!AppState.currentUser) {
@@ -3792,34 +3778,41 @@ export async function awCreateAndInsertExercise(rawName) {
     // Default the new exercise's body part to the active filter — falls back to
     // 'Chest' when "All" is selected so it lands in a real bucket.
     const bodyPart = addExerciseFilter && addExerciseFilter !== 'All' ? addExerciseFilter : 'Chest';
+    const record = createExerciseLocalFirst({ name, bodyPart });
+    awInsertExercise(getExerciseName(record));
+}
 
+/**
+ * Put a typed-in exercise in the in-memory library NOW and save it in the
+ * background. Creating used to wait for three rounds of server reads and
+ * writes with the sheet still open and nothing on screen, so on gym signal
+ * every extra tap added the exercise again (Dec 2026).
+ * Returns the library's own record when the name is already there.
+ */
+function createExerciseLocalFirst({ name, bodyPart, sets = 3, reps = 10 }) {
+    const lower = name.toLowerCase();
+    const existing = (AppState.exerciseDatabase || [])
+        .find(ex => (ex.name || ex.machine || '').toLowerCase() === lower);
+    if (existing) return existing;
+
+    const record = {
+        name, machine: name, bodyPart, equipmentType: 'Machine',
+        sets, reps, weight: 0, video: '', isCustom: true, isDefault: false,
+    };
+    AppState.exerciseDatabase = [...(AppState.exerciseDatabase || []), record];
+    saveCreatedExercise(record);
+    return record;
+}
+
+async function saveCreatedExercise(record) {
     try {
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-        const mgr = new FirebaseWorkoutManager(AppState);
-        await mgr.saveCustomExercise({
-            name,
-            machine: name,
-            bodyPart,
-            equipmentType: 'Machine',
-            sets: 3,
-            reps: 10,
-            weight: 0,
-            video: '',
-        });
-
-        // Refresh the in-memory exercise database so future renders + the
-        // jump-to-existing path find this exercise without re-querying.
-        const refreshed = await mgr.getExerciseLibrary();
-        if (Array.isArray(refreshed)) AppState.exerciseDatabase = refreshed;
-
-        // awInsertExercise will hit AppState.exerciseDatabase first and
-        // hydrate from the saved template if found; otherwise it falls back
-        // to a name-only exercise. Either way the workout gets the new entry.
-        awInsertExercise(name);
-        showNotification(`Created "${name}"`, 'success');
+        record.id = await new FirebaseWorkoutManager(AppState).saveCustomExercise({ ...record });
     } catch (err) {
-        console.error('awCreateAndInsertExercise failed:', err);
-        showNotification("Couldn't create exercise — try again", 'error');
+        // The workout keeps the exercise either way; only the library misses it.
+        console.error('Saving the new exercise to the library failed:', err);
+        AppState.exerciseDatabase = (AppState.exerciseDatabase || []).filter(ex => ex !== record);
+        showNotification(`"${record.name}" is in this workout but didn't save to your exercises`, 'warning');
     }
 }
 
