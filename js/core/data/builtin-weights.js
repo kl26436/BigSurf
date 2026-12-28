@@ -17,6 +17,15 @@ export function builtInWeight(lbs, unit) {
 }
 
 /**
+ * Is this row's weight still the app's own number, the same for everybody?
+ * A first-timer isn't offered it (135 lb bench for all); a weight the user
+ * saved is theirs and has no `_builtInLbs`, or no longer matches it.
+ */
+export function isBuiltInWeight(row, unit) {
+    return typeof row?._builtInLbs === 'number' && row.weight === builtInWeight(row._builtInLbs, unit);
+}
+
+/**
  * Remember a built-in row's original pounds, then show it in `unit`.
  * Mutates and returns `row`. `_` fields never reach a saved workout.
  */

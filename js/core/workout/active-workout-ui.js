@@ -25,9 +25,10 @@ import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
 import { augmentStaticCatalog } from '../data/equipment-catalog-helpers.js';
 import { ownedEquipmentKeys, searchCatalogMachines, matchesAllTokens } from '../data/catalog-search.js';
 import {
-    mergeSeededSets, reindexAfterInsert, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
+    fillDownFrom, mergeSeededSets, reindexAfterInsert, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
     plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap, setCountLabel,
 } from './set-seeding.js';
+import { isBuiltInWeight } from '../data/builtin-weights.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
 import { setRowEquipment } from '../data/equipment-row.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
@@ -1128,13 +1129,32 @@ function seedFromTarget(exercise, lastSession) {
     return !!lastSession?.date && skipped.some(x => x.date === lastSession.date);
 }
 
+/** Is this a lift that's meaningless without a weight? Not bodyweight, holds or cardio. */
+function needsWeight(exercise) {
+    if (isBodyweightExercise(exercise)) return false;
+    const name = getExerciseName(exercise);
+    const lib = (AppState.exerciseDatabase || []).find(e => (e.name || e.machine) === name);
+    const type = String(exercise.equipmentType || lib?.equipmentType || '').toLowerCase();
+    return ['machine', 'cable', 'dumbbell', 'barbell', 'kettlebell'].includes(type);
+}
+
 /**
  * The plan changed this exercise and it has never been done: say how to start.
  * Only once the look-up has come back empty, and gone after the first set.
  */
 function newExerciseNote(exercise, idx) {
-    if ((!exercise?.rotatedAt && exercise?._inPlanAs === undefined) || exercise._noHistory !== true) return '';
-    if ((AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || []).some(s => s?.completed)) return '';
+    if (exercise?._noHistory !== true) return '';
+    const rows = AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || [];
+    if (rows.some(s => s?.completed)) return '';
+    if (!exercise.rotatedAt && exercise._inPlanAs === undefined) {
+        // First time ever, and nothing to suggest: say how to choose, once per lift.
+        if (!needsWeight(exercise) || rows.some(s => s?.weight)) return '';
+        return `
+        <div class="aw-last aw-last--new">
+            <i class="fas fa-seedling" aria-hidden="true"></i>
+            <div class="aw-last__info">First time here. Pick a weight you could lift 2 or 3 more times.</div>
+        </div>`;
+    }
     return `
         <div class="aw-last aw-last--new">
             <i class="fas fa-seedling" aria-hidden="true"></i>
@@ -1806,6 +1826,16 @@ export function awToggleSet(exerciseIdx, setIdx) {
         const equipName = savedEx.equipment || exercise.equipment || null; // not exercise.machine — see renderExerciseView
         const equipDoc = getEquipmentDoc(equipName, savedEx.equipmentId || exercise.equipmentId || null);
 
+        // No weight anywhere on a lift that needs one: ask once instead of
+        // logging 0. A second tap means it.
+        const boxes = document.querySelectorAll('.aw-sets .aw-set-row')[setIdx]?.querySelectorAll('input');
+        if (boxes?.[1] && !set.weight && !(parseFloat(boxes[1].value) > 0) && exercise._weightAsked !== setIdx && needsWeight(exercise)) {
+            exercise._weightAsked = setIdx;
+            boxes[1].focus();
+            showNotification('Add the weight you used', 'info');
+            return;
+        }
+
         // Read current input values from DOM — always Reps (0), Weight (1)
         const allRows = document.querySelectorAll('.aw-sets .aw-set-row');
         const row = allRows[setIdx];
@@ -1867,6 +1897,11 @@ export function awToggleSet(exerciseIdx, setIdx) {
         }
 
         haptic('tap');
+
+        // No last session to copy: the rows below follow this one.
+        // With one, only rows it left without a weight (a machine new to you).
+        const hasLast = exercise._lastSessionSets?.length > 0;
+        if (!hasLast || !isBW) fillDownFrom(savedEx.sets, setIdx, { onlyBlank: hasLast });
 
         // B3 — live PR moment (fire-and-forget; never blocks logging).
         maybeCelebratePR(exercise, set, equipName,
@@ -4872,7 +4907,8 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             // starts fresh) and the gear has no base weight (a template
             // number can't say whether it's plates or a total).
             : seedSetsFromTemplate(exercise, intent, {
-                useTemplateWeight: !lastSession && !(getEquipmentDoc(equipName, equipId)?.baseWeight > 0),
+                useTemplateWeight: !lastSession && !(getEquipmentDoc(equipName, equipId)?.baseWeight > 0)
+                    && !isBuiltInWeight(exercise, AppState.globalUnit || 'lbs'),
                 inc: exercise._progressionInc || weightIncrement(progUnit, progUnit === 'kg' ? AppState.settings?.plateKg : AppState.settings?.plateLbs),
                 unit: progUnit,
             });

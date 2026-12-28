@@ -230,6 +230,34 @@ export function setCountLabel(sets, weekDelta) {
     return `${n} ${word} (${n - d} ${d > 0 ? '+' : '−'} ${Math.abs(d)} this week)`;
 }
 
+/**
+ * No history to copy from: the rows below follow the set just logged, so a
+ * first workout is typed once, not once per set. Only rows nobody has touched,
+ * and only from a working set. Copies what was TYPED (the added weight on
+ * bodyweight lifts, the plates on a machine with its own weight), never the
+ * stored total, or ticking the next row would add the base twice.
+ * `onlyBlank` (there IS a last session): only rows it left without a weight.
+ * Mutates `sets`; returns how many rows it filled.
+ */
+export function fillDownFrom(sets, fromIdx, { onlyBlank = false } = {}) {
+    const src = sets?.[fromIdx];
+    if (!src?.completed || (src.type || 'working') !== 'working') return 0;
+    const plates = typeof src._plateWeight === 'number' ? src._plateWeight : null;
+    const weight = src.isBodyweight ? (src.addedWeight || null) : (plates ?? src.weight) || null;
+    let filled = 0;
+    for (let i = fromIdx + 1; i < sets.length; i++) {
+        const row = sets[i];
+        if (isTouchedSet(row) || (row?.type && row.type !== 'working') || (onlyBlank && row?.weight)) continue;
+        sets[i] = {
+            weight, reps: (onlyBlank && row?.reps) || src.reps || null, completed: false,
+            ...(src.originalUnit ? { originalUnit: src.originalUnit } : {}),
+            ...(plates != null && weight != null ? { _plateWeight: weight } : {}),
+        };
+        filled++;
+    }
+    return filled;
+}
+
 /** A row the user has logged or typed into — autofill never overwrites it. */
 export function isTouchedSet(set) {
     return !!set && !!(set.completed || set._userEdited);
