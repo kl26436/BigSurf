@@ -59,14 +59,14 @@ async function readWeek(week) {
     return snap.exists() ? snap.data() : null;
 }
 
-async function readRows(templateId) {
+export async function readRows(templateId) {
     const snap = await getDoc(templateRef(templateId));
     const rows = snap.exists() ? snap.data().exercises : null;
     return Array.isArray(rows) ? rows : null;
 }
 
 /** Save rows and keep the copies in memory the same. */
-async function writeRows(templateId, exercises) {
+export async function writeRows(templateId, exercises) {
     await setDoc(templateRef(templateId), { exercises, lastUpdated: new Date().toISOString() }, { merge: true });
     for (const list of [AppState.workoutPlans, AppState.templates]) {
         const t = (list || []).find(x => x.id === templateId);

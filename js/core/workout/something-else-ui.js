@@ -286,6 +286,14 @@ export async function pickSomethingElse(s, option) {
     } else {
         row._inPlanAs = atStart;
     }
+    // A machine that's taken or isn't here: the finish screen says it was for today (completion-switches.js).
+    if (planRow && !forGood && !option.usual && !option.turns && ['busy', 'missing', null].includes(s.reason)) {
+        const had = loggedMachine(AppState.savedData.exercises?.[`exercise_${idx}`], exercise);
+        if (!exercise.variantOf) row._switch = { planned: atStart, from: exercise._switch?.from ?? had.name, fromId: exercise._switch?.fromId ?? had.id };
+        const done = (AppState.savedData.exercises?.[`exercise_${idx}`]?.sets || []).filter(x => x?.completed && x.type !== 'warmup').length;
+        const left = (Number(exercise.sets) || 3) - done;
+        if (done && left > 0) row.sets = left;
+    }
 
     awSwapClose();
     const slot = swapInSession(idx, row, closed);
@@ -341,7 +349,7 @@ export async function pickSomethingElse(s, option) {
  * A swap the coach suggested and the person applied: today only.
  * @param {number} idx
  * @param {{name: string, equipment?: string|null}} to
- * @returns {Promise<{name: string, kept: number}|null>} kept: sets already done on the one it replaces
+ * @returns {Promise<{name: string, kept: number, asking?: boolean}|null>} kept: sets already done on the one it replaces
  */
 export async function swapForToday(idx, { name, equipment = null }) {
     const exercise = AppState.currentWorkout?.exercises?.[idx];
@@ -350,11 +358,16 @@ export async function swapForToday(idx, { name, equipment = null }) {
     const to = known ? rowName(known) : name;
     const kept = (AppState.savedData.exercises?.[`exercise_${idx}`]?.sets || []).filter(x => x?.completed).length;
     const machine = equipment ? machineCalled(equipment) : null;
-    if (lc(to) === lc(rowName(exercise)) && !kept) {
-        // The same exercise on another machine.
+    if (lc(to) === lc(rowName(exercise))) {
+        // The same exercise on another machine: the same path as picking it by hand.
         if (!equipment) return null;
-        await awSelectEquipment(idx, machine?.name || equipment, machine?.id || null);
-        return { name: `${to} on ${machine?.name || equipment}`, kept };
+        const on = machine?.name || equipment;
+        await awSelectEquipment(idx, on, machine?.id || null);
+        const rows = AppState.currentWorkout?.exercises || [];
+        const at = [idx + 1, idx].find(i => rows[i] && lc(loggedMachine(AppState.savedData.exercises?.[`exercise_${i}`], rows[i]).name) === lc(on));
+        // The machine does several exercises, so they're being asked which.
+        if (at === undefined) return { name: on, kept, asking: true };
+        return { name: `${rowName(rows[at])} on ${on}`, kept: at > idx ? kept : 0 };
     }
     await pickSomethingElse({
         exercise, name: rowName(exercise), planRow: savedRowOf(exercise), saved: savedWorkoutNow(), reason: 'busy', inPlan: false,

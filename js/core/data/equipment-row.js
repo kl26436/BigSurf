@@ -144,7 +144,9 @@ export function completedTemplateRows(workoutData, docs = [], { stored = null } 
         };
         delete row.variantOf;
         if (was && !row.bodyPart) row.bodyPart = was.bodyPart || null;
-        return [setRowEquipment(row, loggedMachine(savedEx, orig), docs)];
+        // This gym's own machine isn't the plan's.
+        const machine = was && orig._atGym ? { name: was.equipment, id: was.equipmentId } : loggedMachine(savedEx, orig);
+        return [setRowEquipment(row, machine, docs)];
     });
 }
 
@@ -159,7 +161,7 @@ function countBy(names) {
 
 /**
  * Machines used today that differ from the saved workout — one day's choice
- * until you say "Use from now on" (PR 4). Matched BY EXERCISE NAME, never by
+ * until you say "From now on". Matched BY EXERCISE NAME, never by
  * position: reordering, or doing Leg Extension in the Leg Press slot, isn't
  * a machine change. Skipped: exercises not in the saved workout, names that
  * appear twice (either side), and machines already listed as that row's

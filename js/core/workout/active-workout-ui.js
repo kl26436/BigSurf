@@ -9,7 +9,7 @@ import { findInLibrary, isLessCommon, nameMatches, namesDone, usualExercises } f
 import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
 import { Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
-import { buildExerciseSessions, computeOverloadNudge, progressionTarget, weightIncrement, deloadNudgeText } from '../features/progression.js';
+import { buildExerciseSessions, computeOverloadNudge, progressionTarget, sameMachine, weightIncrement, deloadNudgeText } from '../features/progression.js';
 import { selectRotation } from '../features/exercise-rotation.js';
 import { getNextInGroup, isLastInGroupRound, groupExercises, ungroupExercise } from '../features/superset-manager.js';
 import { haptic } from '../utils/haptics.js';
@@ -34,7 +34,7 @@ import {
 } from './set-seeding.js';
 import { isBuiltInWeight } from '../data/builtin-weights.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
-import { machineOf, setRowEquipment, surfacedMachineProblem } from '../data/equipment-row.js';
+import { loggedMachine, machineOf, setRowEquipment, surfacedMachineProblem } from '../data/equipment-row.js';
 import { isBarbell, setsForBar, withBar } from '../features/barbell.js';
 import { setWithBase } from '../data/starting-weight.js';
 import { barText, currentBar, openBarSheet } from './bar-sheet.js';
@@ -51,6 +51,8 @@ import { machineLineState, machinePrompt, freeWeightOf, machineTypeLabel, needsN
 import { freestyleFocusOf } from '../features/freestyle-memory.js';
 import { setProblem } from '../features/equipment-fit.js';
 import { askSameExercise } from '../ui/same-exercise-ui.js';
+import { exerciseFor, exercisesOn, isSimilar } from '../features/machine-switch.js';
+import { switchNoteHTML } from './switch-note.js';
 import { sessionsOn } from '../features/log-check.js';
 import { askRightMachine, isMachine, machineQuestion, weightAskHTML } from './right-machine-ui.js';
 
@@ -917,6 +919,7 @@ function renderExerciseView(exercise, idx, savedEx) {
                 <button class="aw-hero__more" onclick="awToggleExerciseMenu(${idx})" aria-label="Edit exercise" title="Edit exercise"><i class="fas fa-cog"></i></button>
             </div>
             <div ${ringAttrs('aw-hero__clip')}>${guide.clip}</div>
+            ${switchNoteHTML(exercise, completedSets > 0)}
             ${contextBanner}
             ${renderHurtQuestion(exercise, idx)}
             ${lastSessionHtml}
@@ -2443,6 +2446,10 @@ export function awCreateAndReplaceExercise(idx, rawName, onPick = null, { sure =
 
 // The swap sheet lives in its own file and loads with the first tap that needs it.
 const swapSheet = () => import('./something-else-ui.js');
+const switchUi = () => import('./machine-switch-ui.js');
+export const awSwitchKeep = () => switchUi().then(m => m.keepExercise());
+export const awSwitchUndo = () => switchUi().then(m => m.undoSwitch());
+export const awSwitchMoveSets = () => switchUi().then(m => m.moveSets());
 /** Exercise menu → Swap exercise. */
 export function awSomethingElse(idx) {
     awCloseMenus();
@@ -2898,7 +2905,7 @@ async function saveSavedWorkout(tpl) {
  * exercise-linked, selected.
  */
 export function awPickSuggestedMachine(exerciseIdx, suggestionIdx) {
-    return addCatalogAndPick(awMachineSuggestions[suggestionIdx], (eq) => awSelectEquipment(exerciseIdx, eq.name, eq.id || null));
+    return addCatalogAndPick(awMachineSuggestions[suggestionIdx], (eq, isNew) => awSelectEquipment(exerciseIdx, eq.name, eq.id || null, { isNew }));
 }
 
 export function awSharedPickSuggestedMachine(suggestionIdx) {
@@ -2912,9 +2919,10 @@ async function addCatalogAndPick(machine, select) {
     _equipAddBusy = true;
     try {
         haptic('tap');
+        const owned = new Set((AppState._cachedEquipment || []).map(e => e.id));
         const eq = await addCatalogMachineDoc(machine);
         if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
-        await select(eq);
+        await select(eq, !owned.has(eq.id));
     } catch (e) {
         console.error('Catalog machine add failed:', e);
         showNotification("Couldn't save — try again", 'error');
@@ -3221,8 +3229,8 @@ function browseCatalogRowHTML(onclick, locName) {
     `;
 }
 
-function selectEquipFromScope(scope, eq) {
-    if (scope?.kind === 'aw') return awSelectEquipment(scope.idx, eq.name, eq.id || null);
+function selectEquipFromScope(scope, eq, isNew = false) {
+    if (scope?.kind === 'aw') return awSelectEquipment(scope.idx, eq.name, eq.id || null, { isNew });
     return awSharedSelectEquipment(eq.name, eq.id || null);
 }
 
@@ -3253,14 +3261,15 @@ async function equipAddCreate({ force = false, draft = null } = {}) {
     if (saveBtn) { saveBtn.disabled = true; saveBtn.setAttribute('aria-busy', 'true'); }
     try {
         haptic('tap');
+        const known = new Set(owned.map(e => e.id)); // before the new one joins the list
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
         const mgr = new FirebaseWorkoutManager(AppState);
-        const eq = await mgr.getOrCreateEquipment(plan.doc.name, { ...plan.doc, knownEquipment: owned });
+        const eq = await mgr.getOrCreateEquipment(plan.doc.name, { ...plan.doc, ...(c.scope.kind === 'aw' ? { exerciseTypes: [] } : {}), knownEquipment: owned });
         if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
-        const created = !owned.some(e => e.id === eq.id);
+        const created = !known.has(eq.id);
         equipSearchQuery = '';
         _equipAddForm = null;
-        await selectEquipFromScope(c.scope, eq);
+        await selectEquipFromScope(c.scope, eq, created);
         if (!created) {
             showNotification(`Using ${eq.name}`, 'success', 2500);
         } else if (c.locName) {
@@ -3401,12 +3410,25 @@ function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null,
         else others.push(eq);
     });
 
+    // Before they've said which gym this is, any of theirs could be here.
+    const similar = (locName ? here : others).filter(eq => isSimilar(exName, eq, AppState.exerciseDatabase || []));
+    if (!locName) similar.forEach(eq => others.splice(others.indexOf(eq), 1));
+
     const matches = (eq) => {
         if (!query) return true;
         const q = query.toLowerCase();
         const type = `${eq.equipmentType || ''} ${machineTypeLabel(eq.equipmentType) || ''}`;
         return eq.name?.toLowerCase().includes(q) || type.toLowerCase().includes(q)
             || matchesAllTokens(`${eq.name || ''} ${eq.brand || ''} ${type}`, q);
+    };
+
+    // What it's for, when that isn't this exercise: picking it changes the exercise.
+    const library = AppState.exerciseDatabase || [];
+    const forWhat = (eq) => {
+        if (used.includes(eq)) return '';
+        const does = exercisesOn(eq, library);
+        if (!does.length) return '';
+        return `<div class="js-row__meta js-row__meta--for">${escapeHtml(does.length === 1 ? does[0] : `${does.length} exercises`)}</div>`;
     };
 
     const row = (eq) => {
@@ -3422,6 +3444,7 @@ function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null,
                 <div class="js-row__icon js-row__icon--equip"><i class="fas fa-cog"></i></div>
                 <div class="js-row__info">
                     <div class="js-row__name">${escapeHtml(eq.name)}${isCurrent ? ' ✓' : ''}</div>
+                    ${forWhat(eq)}
                     <div class="js-row__meta">${escapeHtml(machineTypeLabel(eq.equipmentType) || 'Machine')}${escapeHtml(baseWeight)}${locStr ? ` · <i class="fas fa-map-marker-alt js-row__loc-icon"></i> ${escapeHtml(locStr)}` : ''}</div>
                     ${settingsStr ? `<div class="js-row__meta js-row__meta--settings">${escapeHtml(settingsStr)}</div>` : ''}
                 </div>
@@ -3436,7 +3459,7 @@ function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null,
     const owned = (title, list) => section(title, list.filter(matches).map(row).join(''));
 
     // Bench Press, dumbbell curls: one plain row, until free weights get their
-    // own handling. Not when it's already under "You've used".
+    // own handling. Not when it's already in the first list.
     const freeName = free === 'barbell' ? 'Barbell' : free === 'dumbbell' ? 'Dumbbells' : null;
     const freeRow = freeName && !query && !used.some(eq => eq.name?.toLowerCase() === freeName.toLowerCase()) ? `
         <div class="js-row" data-pick onclick="${on.free(free === 'barbell' ? 'Barbell' : 'Dumbbell', freeName)}">
@@ -3477,9 +3500,10 @@ function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null,
 
     return `
         ${freeRow}
-        ${owned("You've used", used)}
+        ${owned(`Does ${exName}`, used)}
         ${section('Common ones', catalogAddRowsHTML(awMachineSuggestions, on.suggested))}
-        ${locName ? owned(`Also at ${locName}`, here) : ''}
+        ${owned('Similar, but a different exercise', similar)}
+        ${locName ? owned(`Also at ${locName}`, here.filter(eq => !similar.includes(eq))) : ''}
         ${othersHTML}
         ${section('More machines', catalogAddRowsHTML(awCatalogSearchResults, on.catalog))}
         ${locName ? browseCatalogRowHTML(on.browse, locName) : ''}
@@ -3530,7 +3554,7 @@ function renderEquipmentSheet(exerciseIdx) {
     // One door (AP-11): type the machine, tap the row under the field. The
     // footer's old "New machine" form is the slot's expand chevron now.
     openSheet({
-        title: equipPickerTitle(exercise),
+        title: equipPickerTitle(exercise).replace('Which machine?', 'Which machine are you on?'),
         subtitle: exName,
         body,
         actions: [
@@ -3562,7 +3586,8 @@ async function addCatalogMachineDoc(machine) {
         baseWeightUnit: c.unit,
         preferredUnit: c.unit,
         ...(c.locName ? { locations: [c.locName] } : {}),
-        ...(c.exerciseName ? { exerciseTypes: [c.exerciseName] } : {}),
+        // In a workout, what it's for is settled when it's picked (awSelectEquipment).
+        ...(c.exerciseName && c.scope?.kind !== 'aw' ? { exerciseTypes: [c.exerciseName] } : {}),
         createdVia: 'catalog',
         sameCatalogMachineAt: c.locName || null,
         knownEquipment: AppState._cachedEquipment || [],
@@ -3575,7 +3600,7 @@ async function addCatalogMachineDoc(machine) {
  * so "type three letters, tap, lift" is the whole flow.
  */
 export function awAddCatalogMachine(exerciseIdx, resultIdx) {
-    return addCatalogAndPick(awCatalogSearchResults[resultIdx], (eq) => awSelectEquipment(exerciseIdx, eq.name, eq.id || null));
+    return addCatalogAndPick(awCatalogSearchResults[resultIdx], (eq, isNew) => awSelectEquipment(exerciseIdx, eq.name, eq.id || null, { isNew }));
 }
 
 /**
@@ -3600,7 +3625,7 @@ export function awOpenCatalogQuickAdd(exerciseIdx) {
         initialSearch,
         onDone: (added) => {
             if (added.length === 1) {
-                awSelectEquipment(exerciseIdx, added[0].name, added[0].id || null);
+                awSelectEquipment(exerciseIdx, added[0].name, added[0].id || null, { isNew: true });
             } else {
                 // Closed without a pick: back to the picker.
                 awOpenEquipmentSheet(exerciseIdx);
@@ -3818,7 +3843,48 @@ async function saveEquipmentLink(eq, equipName, locName) {
     }
 }
 
-export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) {
+/**
+ * They're on this machine now. The exercise follows it when it's for another
+ * one, and sets already done stay on the machine they were done on
+ * (machine-switch-ui.js). Otherwise only the machine changes.
+ * @param {{isNew?: boolean}} [opts] - isNew: added to the app a moment ago
+ */
+export async function awSelectEquipment(exerciseIdx, equipName, equipId = null, { isNew = false } = {}) {
+    const exercise = AppState.currentWorkout?.exercises?.[exerciseIdx];
+    const doc = equipName ? getEquipmentDoc(equipName, equipId) : null;
+    if (exercise && doc) {
+        const saved = AppState.savedData.exercises?.[`exercise_${exerciseIdx}`];
+        const had = loggedMachine(saved, exercise);
+        const changed = !had.name || !sameMachine(doc.name, doc.id || null, { equipment: had.name, equipmentId: had.id });
+        const next = changed ? exerciseFor({ exercise: getExerciseName(exercise), doc, library: AppState.exerciseDatabase || [], isNew }) : { do: 'stay' };
+        const split = changed && !!had.name && (saved?.sets || []).some(s => s?.completed);
+        if (next.do !== 'stay' || split) return (await switchUi()).onMachine(exerciseIdx, doc, next);
+    }
+    return putMachine(exerciseIdx, equipName, equipId);
+}
+
+/** This gym on the machine, and the exercise when it's right for it. Saves in the background. */
+export function tagMachine(eq, exName, equipName = eq.name) {
+    const sessionLoc = AppState.savedData?.location;
+    const locName = typeof sessionLoc === 'object' ? sessionLoc?.name : sessionLoc;
+    let needsUpdate = false;
+    const looksWrong = exName && machineQuestion({ exercise: exName, doc: eq, library: AppState.exerciseDatabase || [] });
+    if (locName && !(eq.locations || []).some(l => l.toLowerCase() === locName.toLowerCase())) {
+        eq.locations = [...(eq.locations || []), locName];
+        needsUpdate = true;
+    }
+    // A pair that looks wrong is linked only once it's confirmed.
+    if (exName && !looksWrong && !(eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase())) {
+        eq.exerciseTypes = [...(eq.exerciseTypes || []), exName];
+        needsUpdate = true;
+    }
+    // Not awaited: on gym signal this write can take 5 s, and the sheet
+    // sat open with nothing happening until it finished.
+    if (needsUpdate && eq.id) saveEquipmentLink(eq, equipName, locName);
+}
+
+/** The machine on this exercise as it stands, with every set on it. */
+export async function putMachine(exerciseIdx, equipName, equipId = null) {
     const key = `exercise_${exerciseIdx}`;
     if (!AppState.savedData.exercises[key]) {
         AppState.savedData.exercises[key] = { sets: [] };
@@ -3845,31 +3911,9 @@ export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) 
         AppState.currentWorkout.exercises[exerciseIdx].equipmentId = resolvedId;
     }
 
-    // Auto-associate: add current location + exercise to equipment if not already there
     if (equipName) {
         const eq = getEquipmentDoc(equipName, resolvedId);
-        const exName = getExerciseName(AppState.currentWorkout.exercises[exerciseIdx]);
-        const sessionLoc = AppState.savedData?.location;
-        const locName = typeof sessionLoc === 'object' ? sessionLoc?.name : sessionLoc;
-
-        if (eq) {
-            let needsUpdate = false;
-            const looksWrong = machineQuestion({ exercise: exName, doc: eq, library: AppState.exerciseDatabase || [] });
-            // Add current location if not present
-            if (locName && !(eq.locations || []).some(l => l.toLowerCase() === locName.toLowerCase())) {
-                eq.locations = [...(eq.locations || []), locName];
-                needsUpdate = true;
-            }
-            // Add exercise type if not present. A pair that looks wrong is linked
-            // only once it's confirmed.
-            if (exName && !looksWrong && !(eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase())) {
-                eq.exerciseTypes = [...(eq.exerciseTypes || []), exName];
-                needsUpdate = true;
-            }
-            // Not awaited: on gym signal this write can take 5 s, and the sheet
-            // sat open with nothing happening until it finished.
-            if (needsUpdate && eq.id) saveEquipmentLink(eq, equipName, locName);
-        }
+        if (eq) tagMachine(eq, getExerciseName(AppState.currentWorkout.exercises[exerciseIdx]), equipName);
     }
 
     // AP-12 — the machine's own unit (kg plates at an lbs gym) wins: switch

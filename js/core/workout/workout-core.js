@@ -65,6 +65,7 @@ export {
     awConfirmSupersetLink,
     awOpenEquipmentSheet,
     awSelectEquipment, awFixWeight, awWeightIsRight,
+    awSwitchKeep, awSwitchUndo, awSwitchMoveSets,
     awShowFormVideo,
     awCloseFormVideo,
     awAddExercise,

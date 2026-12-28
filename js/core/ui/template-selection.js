@@ -27,6 +27,7 @@ import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
 import { applyChange, holdChange } from '../features/exercise-clock.js';
 import { fullName, minutesOf, setsByMuscle } from '../features/ready-workouts.js';
 import { findInLibrary } from '../features/exercise-taxonomy.js';
+import { gymLines, withGymEntry } from '../features/machine-switch.js';
 
 // ===================================================================
 // TEMPLATE SELECTION STATE
@@ -1129,6 +1130,7 @@ function renderTemplateExerciseRow(ex, idx, templateId) {
                 <span class="te-row__name">${escapeHtml(exName)}</span>
                 <span class="te-row__meta">${sets} set${Number(sets) === 1 ? '' : 's'}${amount}<span class="te-row__last" ${lastTimeAttrs(ex)}>${weight}</span></span>
                 ${history ? `<span class="te-row__history">${escapeHtml(history)}</span>` : ''}
+                ${gymLines(ex).map(g => `<span class="te-row__history">At ${escapeHtml(g.gym)}: ${escapeHtml(g.what)}</span>`).join('')}
             </span>
             <i class="fas fa-chevron-right te-row__chev" aria-hidden="true"></i>
         </button>`;
@@ -1245,6 +1247,11 @@ function exerciseSheetHTML(ex, { templateId, index }) {
                 <span>${escapeHtml(history)}</span>
                 <button type="button" class="btn-text-small" data-action="${takesTurns ? 'removeTemplateAlternate' : 'putBackExercise'}" ${at}>${takesTurns ? 'Stop alternating' : 'Put it back'}</button>
             </div>` : ''}
+            ${gymLines(ex).map(g => `
+            <div class="te-sheet__history">
+                <span>At ${escapeHtml(g.gym)}: ${escapeHtml(g.what)}</span>
+                <button type="button" class="btn-text-small" data-action="removeGymPick" ${at} data-gym="${escapeAttr(g.gym)}" aria-label="Remove ${escapeAttr(g.what)} at ${escapeAttr(g.gym)}">Remove</button>
+            </div>`).join('')}
             ${machineRow}
             <div class="te-row__notes-field">
                 <textarea rows="1" placeholder="Notes (optional)" aria-label="Notes" data-action="updateExerciseField" ${at} data-field="notes">${escapeHtml(ex.notes || '')}</textarea>
@@ -1653,6 +1660,20 @@ export async function removeTemplateAlternateInline(templateId, index) {
     drawExerciseSheet();
 }
 
+/** "From now on" at one gym, taken back: that gym does what the workout says again. */
+export async function removeGymPickInline(templateId, index, gym) {
+    const template = templateOf(templateId);
+    const exercises = normalizeExercisesToArray(template?.exercises);
+    const row = exercises[index];
+    if (!row?.atGyms) return;
+    exercises[index] = withGymEntry(row, { gym }, null);
+    template.exercises = exercises;
+    await saveTemplateInline(template, exercises);
+    showNotification(`${getExerciseName(row)} at ${gym} too`, 'success', 1500);
+    refreshEditorOrList();
+    drawExerciseSheet();
+}
+
 /** The plan changed this exercise: offer the one it replaced, with why. */
 export async function putBackExerciseInline(templateId, index) {
     const template = templateOf(templateId);
@@ -1715,6 +1736,8 @@ function runEditorAction(actionEl) {
         removeTemplateExerciseInline(templateId, index);
     } else if (action === 'putBackExercise') {
         putBackExerciseInline(templateId, index);
+    } else if (action === 'removeGymPick') {
+        removeGymPickInline(templateId, index, actionEl.dataset.gym);
     } else if (action === 'removeTemplateAlternate') {
         removeTemplateAlternateInline(templateId, index);
     } else if (action === 'addTemplateExercise') {

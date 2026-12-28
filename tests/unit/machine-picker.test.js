@@ -65,8 +65,8 @@ beforeEach(() => {
 describe('the list', () => {
     it('is titled by what you pick, in plain words, with no empty sections', () => {
         aw.awOpenEquipmentSheet(0);
-        expect(topTitle()).toBe('Which machine?');
-        expect(titles()).toEqual(["You've used", 'Also at Gym A']);
+        expect(topTitle()).toBe('Which machine are you on?');
+        expect(titles()).toEqual(['Does Leg Press', 'Also at Gym A']);
         const text = document.getElementById('aw-sheet').textContent;
         expect(text).toContain('You load plates');
         expect(text).toContain('Pin and weight stack');
@@ -77,7 +77,7 @@ describe('the list', () => {
     it('reads the same outside a workout', async () => {
         await aw.openSharedEquipmentSheet({ exerciseName: 'Leg Press', onSelect: () => {} });
         expect(topTitle()).toBe('Which machine?');
-        expect(titles()).toEqual(["You've used", 'Also at Gym A', 'Your other machines']);
+        expect(titles()).toEqual(['Does Leg Press', 'Also at Gym A', 'Your other machines']);
         expect(document.getElementById('aw-sheet').textContent).not.toMatch(/Skip equipment|Selectorized|Plate-Loaded|assigned to this exercise yet/);
     });
 
@@ -138,6 +138,7 @@ describe('a picked machine reaches the logged workout', () => {
     });
 
     it('from a catalog search', async () => {
+        row().sets[0].completed = false;
         aw.awOpenEquipmentSheet(0);
         aw.awEquipSearch(0, 'hammer strength leg press');
         await aw.awAddCatalogMachine(0, 0);
@@ -182,6 +183,7 @@ describe("Don't track a machine", () => {
     });
 
     it('a machine switched to just for today leaves the saved workout alone', async () => {
+        row().sets[0].completed = false; // a set done on the first machine would stay there
         await aw.awSelectEquipment(0, HACK.name, HACK.id);
         await aw.awSkipEquipment(0);
         expect(row().equipmentId).toBeNull();
@@ -218,6 +220,7 @@ describe('Browse by body part', () => {
     });
 
     it('in a workout the pick lands on the exercise with its id', async () => {
+        row().sets[0].completed = false;
         aw.awOpenEquipmentSheet(0);
         aw.awOpenCatalogQuickAdd(0);
         await soon(() => expect(document.querySelector('#qa-sheet .qa-row')).not.toBeNull());

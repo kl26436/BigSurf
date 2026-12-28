@@ -3,8 +3,9 @@
 // workout. The old post-workout sync matched rows BY POSITION: reordering
 // swapped two rows' machines, and Leg Extension done in the Leg Press slot
 // put Leg Press on the leg extension machine (Kevin's Nov 10 Leg Day).
-// Now the summary lists real changes, matched by exercise name, with
-// "Use from now on". Real modules over the in-memory Firestore.
+// Now only real changes count, matched by exercise name. What the finish
+// screen does with them: machine-switch.test.js. Real modules over the
+// in-memory Firestore.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
@@ -120,68 +121,6 @@ describe('finishing no longer rewrites the saved workout', () => {
     it('the position-matched sync is gone from completion', () => {
         const src = fs.readFileSync('js/core/workout/workout-session.js', 'utf8');
         expect(src).not.toMatch(/syncEquipmentToTemplate\s*\(/);
-    });
-});
-
-describe('Workout complete: "Use from now on"', () => {
-    const UID = 'pr4-user';
-    const pull = {
-        id: 'pull', name: 'Pull day',
-        exercises: [
-            { name: 'Lat Pulldown', machine: 'Lat Pulldown', equipment: PANATTA.name, equipmentId: PANATTA.id, sets: 3, reps: 10 },
-            { name: 'Seated Row', machine: 'Seated Row', equipment: HIGH_ROW.name, equipmentId: HIGH_ROW.id, sets: 3, reps: 10 },
-        ],
-    };
-    const finished = () => {
-        const w = done([['Seated Row', HIGH_ROW], ['Lat Pulldown', HIGH_ROW]]); // reordered + one real switch
-        return { ...w, templateId: 'pull', workoutType: 'Pull day' };
-    };
-
-    beforeEach(() => {
-        store.clear();
-        document.body.innerHTML = '<div id="workout-completion-modal" class="modal"><div id="workout-completion-content"></div></div>';
-        AppState.currentUser = { uid: UID };
-        AppState._cachedEquipment = [PANATTA, HIGH_ROW, PRESS, EXT];
-        AppState.workoutPlans = [JSON.parse(JSON.stringify(pull))];
-        store.set(`users/${UID}/workoutTemplates/pull`, JSON.parse(JSON.stringify(pull)));
-    });
-
-    it('shows one line for the real change, none for the reorder', () => {
-        session.showWorkoutSummary(finished(), []);
-        const lines = [...document.querySelectorAll('.completion-machine-change__text')].map(e => e.textContent.trim());
-        expect(lines).toEqual(['Lat Pulldown: used Newtech High Row today.']);
-    });
-
-    it('doing nothing leaves the saved workout on the usual machine', () => {
-        session.showWorkoutSummary(finished(), []);
-        expect(store.get(`users/${UID}/workoutTemplates/pull`).exercises[0]).toMatchObject({ equipment: PANATTA.name, equipmentId: PANATTA.id });
-    });
-
-    it('the button moves that one row — name and id — and nothing else', async () => {
-        session.showWorkoutSummary(finished(), []);
-        document.querySelector('[data-use-machine="0"]').click();
-        await vi.waitFor(() => {
-            expect(document.querySelector('.completion-machine-change').textContent).toContain('now uses Newtech High Row');
-        });
-        const saved = store.get(`users/${UID}/workoutTemplates/pull`).exercises;
-        expect(saved[0]).toMatchObject({ name: 'Lat Pulldown', equipment: HIGH_ROW.name, equipmentId: HIGH_ROW.id, sets: 3 });
-        expect(saved[1]).toMatchObject({ name: 'Seated Row', equipment: HIGH_ROW.name, equipmentId: HIGH_ROW.id });
-        expect(AppState.workoutPlans[0].exercises[0].equipmentId).toBe(HIGH_ROW.id);
-    });
-
-    it('finds the row by name again, even if the saved workout was reordered since', async () => {
-        const moved = { ...pull, exercises: [pull.exercises[1], pull.exercises[0]] };
-        store.set(`users/${UID}/workoutTemplates/pull`, JSON.parse(JSON.stringify(moved)));
-        const ok = await session.useMachineFromNowOn('pull', { exercise: 'Lat Pulldown', to: { name: HIGH_ROW.name, id: HIGH_ROW.id } });
-        expect(ok).toBe(true);
-        const saved = store.get(`users/${UID}/workoutTemplates/pull`).exercises;
-        expect(saved.map(r => r.name)).toEqual(['Seated Row', 'Lat Pulldown']);
-        expect(saved[1].equipmentId).toBe(HIGH_ROW.id);
-    });
-
-    it('built-in starters get no lines', () => {
-        session.showWorkoutSummary({ ...finished(), templateIsDefault: true }, []);
-        expect(document.querySelector('.completion-machine-changes')).toBeNull();
     });
 });
 

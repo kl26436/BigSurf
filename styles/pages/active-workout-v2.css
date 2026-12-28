@@ -529,6 +529,18 @@
 }
 .aw-weight-ask__text { font-size: var(--font-sm); color: var(--text-strong); }
 .aw-weight-ask__actions { display: flex; gap: var(--space-8); margin-top: var(--space-8); }
+.aw-switch-note {
+    margin: 0 0 var(--space-8);
+    padding: var(--space-12);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    text-align: left;
+}
+.aw-switch-note__title { font-size: var(--font-sm); font-weight: 600; color: var(--text-strong); }
+.aw-switch-note__text { margin-top: var(--space-4); font-size: var(--font-sm); color: var(--text-secondary); }
+.aw-switch-note__actions { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+.aw-switch-note__actions .btn { border: 1px solid var(--border-subtle); }
 .right-machine { display: flex; flex-direction: column; gap: var(--space-8); }
 .right-machine__why { margin: 0 0 var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
 

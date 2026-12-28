@@ -106,14 +106,15 @@
 .completion-compare--down { color: var(--text-muted); }
 /* PR 4 — "Lat Pulldown: used Newtech High Row today." + Use from now on.
    Doing nothing keeps the saved workout's machine. */
-.completion-machine-changes {
+.completion-switches {
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
     margin-bottom: var(--space-16);
     text-align: left;
 }
-.completion-machine-change {
+.completion-switches:empty { display: none; }
+.completion-switch {
     display: flex;
     align-items: center;
     gap: var(--space-8);
@@ -122,15 +123,25 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
 }
-.completion-machine-change__text {
+.completion-switch--ask {
+    flex-direction: column;
+    align-items: stretch;
+    border-color: var(--primary);
+}
+.completion-switch__title {
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.completion-switch__text {
     flex: 1;
     min-width: 0;
     font-size: var(--font-xs);
     color: var(--text-main);
 }
-.completion-machine-change .btn {
-    flex-shrink: 0;
-}
+.completion-switch .btn { flex-shrink: 0; }
+.completion-switch__actions { display: flex; gap: var(--space-8); }
+.completion-switch__actions .btn { flex: 1; }
 .completion-notes-section {
     margin-bottom: var(--space-20);
     text-align: left;

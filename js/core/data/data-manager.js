@@ -147,6 +147,9 @@ async function writeWorkoutData(state) {
                 // a stand-in for today, or a pair's other half (session-swap.js).
                 ...(ex._inPlanAs !== undefined ? { _inPlanAs: ex._inPlanAs } : {}),
                 ...(ex._addOn ? { _addOn: true } : {}),
+                // Came in when they changed machines, and for which exercise; or what they do at this gym (machine-switch.js).
+                ...(ex._switch ? { _switch: ex._switch } : {}),
+                ...(ex._atGym ? { _atGym: true } : {}),
                 ...(ex.variantOf ? { variantOf: ex.variantOf } : {}),
                 // This week's set change, so a write-back after a resume can
                 // still take it off (templateSetCount).

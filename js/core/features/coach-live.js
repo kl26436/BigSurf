@@ -488,6 +488,7 @@ async function applySwap(p) {
     const { swapForToday } = await import('../workout/something-else-ui.js');
     const done = await swapForToday(idx, { name: p.toExercise, equipment: p.equipment || null });
     if (!done) return null;
+    if (done.asking) return `Pick what you’re doing on ${done.name}.`;
     return done.kept ? `${done.name} is in. The sets you did on ${p.fromExercise} stay.` : `Swapped to ${done.name}.`;
 }
 
