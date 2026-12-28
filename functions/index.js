@@ -32,7 +32,7 @@ const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { rollPlanForUser, loadPlanData } = require('./plan-roll');
-const { planTalk, TALK_ROUNDS } = require('./plan-talk');
+const { planTalk, asItIs, TALK_ROUNDS } = require('./plan-talk');
 const { weeklyPlanUpkeep } = require('./plan-freshen');
 
 // ── Model routing ────────────────────────────────────────────────────
@@ -1414,7 +1414,7 @@ exports.coachChatStream = onRequest({
         await writeCoachTrace({ ...traceState, usage, responseText: fullText });
         if (isLive || talk) {
             console.log(`✅ ${talk ? 'Plan talk' : 'Live coach'} for ${userId} (${usage.inputTokens} in, ${usage.outputTokens} out)`);
-            send({ type: 'done', fullText, usage });
+            send({ type: 'done', fullText: talk ? asItIs(fullText, traceState.toolCalls || [], actionCards) : fullText, usage });
             res.end();
             return;
         }

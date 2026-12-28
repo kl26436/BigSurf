@@ -6,7 +6,7 @@ import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
 import { seedDocs, UID, GYM } from '../fixtures/coach-scenarios/build.js';
 import { talker, planFor, twoSquats, abWheel, onScreen, ANSWERS, TALK_DAY } from '../fixtures/coach-scenarios/talk-people.js';
 import { loadPlanData } from '../../functions/plan-roll.js';
-import { planTalk } from '../../functions/plan-talk.js';
+import { planTalk, asItIs } from '../../functions/plan-talk.js';
 import { COACH_MODEL } from '../../functions/coach-prompts.js';
 
 async function talkTo({ user = talker(), edit = twoSquats, memoryBlock = '', ...screen } = {}) {
@@ -196,5 +196,76 @@ describe('gear nobody was sure about', () => {
         const chest = plan.days[0].exercises.map(e => ({ name: e.name, sets: 3, repRange: e.repRange }));
         const two = await change({ days: [{ key: 'chest', exercises: [...chest.slice(0, 3), { name: 'Chest Dip', sets: 3 }, { name: 'Ab Wheel Rollout', sets: 3 }] }] });
         expect(two.error.problems.join(' ')).toMatch(/one .*at a time/);
+    });
+});
+
+// The first paid test: five changes in a row were turned down with "that's the
+// plan as it already is", and the trainer took that for done.
+describe('a change is read the way it was meant', () => {
+    const SPLIT = 'Bulgarian Split Squat';
+    const PENDULUM = 'Pendulum Squat Machine';
+    const legsAfter = (out) => out.actionCard?.days[0].exercises.map(e => e.name);
+    const forms = {
+        'days as text': (d) => ({ days: JSON.stringify([d]) }),
+        'exercises as text': (d) => ({ days: [{ ...d, exercises: JSON.stringify(d.exercises) }] }),
+        'one day, not in a list': (d) => ({ days: d }),
+        'all of it as text': (d) => JSON.stringify({ days: [d] }),
+        'only names': (d) => ({ days: [{ ...d, exercises: d.exercises.map(e => e.name) }] }),
+        'the day by its name': (d) => ({ days: [{ ...d, key: 'Legs' }] }),
+        'the day by its number': (d) => ({ days: [{ ...d, key: 'Day 3' }] }),
+        'a machine it doesn’t go with': (d) => ({ days: [{ ...d, exercises: d.exercises.map(e => (e.name === SPLIT ? { ...e, equipment: 'Dumbbells' } : e)) }] }),
+        'reps as text': (d) => ({ days: [{ ...d, exercises: d.exercises.map(e => (e.name === SPLIT ? { ...e, repRange: '8-12' } : e)) }] }),
+    };
+    it.each(Object.keys(forms))('%s', async (form) => {
+        const { plan, change } = await talkTo();
+        const out = change(forms[form](swapped(plan, 'legs', PENDULUM, SPLIT)));
+        expect(out.error).toBeUndefined();
+        expect(legsAfter(out)).toEqual(plan.days[2].exercises.map(e => (e.name === PENDULUM ? SPLIT : e.name)));
+    });
+    it('a trade takes only the two names', async () => {
+        const { plan, change } = await talkTo();
+        const out = change({ swaps: [{ day: 'legs', out: PENDULUM, in: SPLIT }] });
+        expect(legsAfter(out)).toEqual(plan.days[2].exercises.map(e => (e.name === PENDULUM ? SPLIT : e.name)));
+        expect(out.actionCard.days).toHaveLength(1);
+        expect(out.result.changed[0]).toMatch(/Pendulum Squat Machine is out, Bulgarian Split Squat is in/);
+    });
+    it('one can go out or come in by itself', async () => {
+        const { change } = await talkTo();
+        expect(legsAfter(change({ swaps: [{ day: 'legs', out: PENDULUM }] }))).not.toContain(PENDULUM);
+        const { change: again } = await talkTo();
+        expect(legsAfter(again({ swaps: JSON.stringify([{ day: 'legs', in: 'Leg Extension', sets: 2 }]) })).at(-1)).toBe('Leg Extension');
+    });
+    it('a trade for something that isn’t in the day says what is', async () => {
+        const { change } = await talkTo();
+        const { error } = change({ swaps: [{ day: 'legs', out: 'Hack Squat Machine', in: SPLIT }] });
+        expect(error.problems[0]).toMatch(/Hack Squat Machine isn’t in "Legs"/);
+        expect(error.problems[0]).toContain(PENDULUM);
+    });
+    it('a name that’s nearly right comes back with the right one', async () => {
+        const { change } = await talkTo();
+        const { error } = change({ swaps: [{ day: 'legs', out: PENDULUM, in: 'Dumbbell Bulgarian Split Squats' }] });
+        expect(error.problems[0]).toContain(SPLIT);
+        expect(JSON.stringify(error)).not.toMatch(/list_exercises/);
+    });
+    it('nothing changed is said so nobody can take it for done', async () => {
+        const { plan, change } = await talkTo();
+        for (const input of [{ days: [swapped(plan, 'legs', 'nothing', 'x')] }, { days: 'swap the squat' }, {}]) {
+            const { error, actionCard } = change(input);
+            expect(actionCard).toBeUndefined();
+            expect(error.message).toMatch(/^NOT DONE/);
+            expect(error.message).not.toMatch(/already is/);
+        }
+    });
+});
+
+describe('an answer after changes that didn’t go through', () => {
+    const no = { name: 'change_plan', isError: true };
+    it('says the plan is as it was', () => {
+        expect(asItIs('Done. I swapped it.', [no, no], [])).toMatch(/^Done\. I swapped it\.\n\nThat change didn’t go through, so your plan is still the way it was\./);
+        expect(asItIs('', [no], [])).toMatch(/^That change didn’t go through/);
+    });
+    it('is left alone when something did change, or nothing was tried', () => {
+        expect(asItIs('Done.', [no, { name: 'change_plan', isError: false }], [{}])).toBe('Done.');
+        expect(asItIs('Because it’s the biggest.', [], [])).toBe('Because it’s the biggest.');
     });
 });
