@@ -12,6 +12,7 @@ import { db, doc, updateDoc, arrayUnion, arrayRemove, deleteField, writeBatch } 
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { pastWorkoutsChanged } from '../data/data-manager.js';
 import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
+import { findMachines } from '../data/catalog-search.js';
 import {
     loadEquipmentCatalog,
     resolveCatalogRef,
@@ -1511,18 +1512,8 @@ function flattenCatalogMachines() {
 function filterQuickAddCatalog() {
     if (!quickAddState) return new Map();
     const { allMachines, search, bpFilter } = quickAddState;
-    const term = search.trim().toLowerCase();
-
-    const filtered = allMachines.filter((m) => {
-        if (bpFilter !== 'All' && m.bodyPart !== bpFilter) return false;
-        if (!term) return true;
-        return (
-            m.name.toLowerCase().includes(term) ||
-            m.brandName.toLowerCase().includes(term) ||
-            m.lineName.toLowerCase().includes(term) ||
-            m.type.toLowerCase().includes(term)
-        );
-    });
+    const shown = bpFilter === 'All' ? allMachines : allMachines.filter((m) => m.bodyPart === bpFilter);
+    const filtered = findMachines(shown, search, (m) => `${m.brandName} ${m.lineName} ${m.name} ${m.type}`);
 
     const grouped = new Map();
     for (const m of filtered) {
@@ -2632,23 +2623,13 @@ function renderCatalogTab() {
  * lists scannable.
  */
 function renderCatalogSearchResults(catalog, term) {
-    const t = term.toLowerCase();
-    const matches = [];
-    for (const brand of catalog) {
-        for (const line of brand.lines || []) {
-            for (const machine of line.machines || []) {
-                const hay = `${machine.name} ${brand.name} ${line.name} ${machine.bodyPart || ''} ${machine.type || line.type || ''}`.toLowerCase();
-                if (hay.includes(t)) {
-                    matches.push({
-                        brand,
-                        line,
-                        machine,
-                        type: machine.type || line.type || 'Other',
-                    });
-                }
-            }
-        }
-    }
+    const all = catalog.flatMap((brand) => (brand.lines || []).flatMap((line) => (line.machines || []).map((machine) => ({
+        brand,
+        line,
+        machine,
+        type: machine.type || line.type || 'Other',
+    }))));
+    const matches = findMachines(all, term, (m) => `${m.brand.name} ${m.line.name} ${m.machine.name} ${m.machine.bodyPart || ''} ${m.type}`);
 
     if (matches.length === 0) {
         return `<div class="empty-state-compact catalog-search__empty">

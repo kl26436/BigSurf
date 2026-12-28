@@ -3,6 +3,8 @@
 //
 // Pure: the page passes in how to tell an exercise's muscle.
 
+import { findMachines } from '../data/catalog-search.js';
+
 const words = (s) => String(s || '').toLowerCase().trim().replace(/\s+/g, ' ');
 
 /** The last group: machines no exercise is linked to. */
@@ -30,10 +32,8 @@ export function machinesAtGym(equipment, { name, id = null }) {
 
 /** A search finds a machine by its name, maker, line, type, or an exercise it's for. */
 export function searchMachines(equipment, term) {
-    const t = words(term);
-    if (!t) return equipment || [];
-    return (equipment || []).filter((m) => [m.name, m.brand, m.line, m.function, m.equipmentType, ...(m.exerciseTypes || [])]
-        .some((v) => words(v).includes(t)));
+    return findMachines(equipment || [], term, (m) => [m.name, m.brand, m.line, m.function, m.equipmentType, ...(m.exerciseTypes || [])]
+        .filter(Boolean).join(' | '));
 }
 
 /** Every muscle a machine is used for, the main one first. */

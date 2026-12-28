@@ -27,7 +27,7 @@ import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
 import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
 import { augmentStaticCatalog } from '../data/equipment-catalog-helpers.js';
-import { ownedEquipmentKeys, searchCatalogMachines, matchesAllTokens } from '../data/catalog-search.js';
+import { ownedEquipmentKeys, searchCatalogMachines, matchesAllTokens, matchesWithTypos } from '../data/catalog-search.js';
 import {
     fillDownFrom, loggedTotal, mergeSeededSets, reindexAfterInsert, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
     plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap, setCountLabel,
@@ -3459,13 +3459,12 @@ function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null,
     const similar = (locName ? here : others).filter(eq => isSimilar(exName, eq, AppState.exerciseDatabase || []));
     if (!locName) similar.forEach(eq => others.splice(others.indexOf(eq), 1));
 
-    const matches = (eq) => {
-        if (!query) return true;
-        const q = query.toLowerCase();
-        const type = `${eq.equipmentType || ''} ${machineTypeLabel(eq.equipmentType) || ''}`;
-        return eq.name?.toLowerCase().includes(q) || type.toLowerCase().includes(q)
-            || matchesAllTokens(`${eq.name || ''} ${eq.brand || ''} ${type}`, q);
-    };
+    const textOf = (eq) => `${eq.name || ''} ${eq.brand || ''} ${eq.equipmentType || ''} ${machineTypeLabel(eq.equipmentType) || ''}`;
+    const asTyped = (eq) => textOf(eq).toLowerCase().includes(query.toLowerCase()) || matchesAllTokens(textOf(eq), query);
+    const ownFound = !!query && allEquipment.some(asTyped);
+    // Typos count only when nothing, yours or the catalog's, matches as typed.
+    const withTypos = !!query && !ownFound && !searchCatalogMachines(query, awCatalog(), { max: 1, typos: false }).length;
+    const matches = (eq) => !query || asTyped(eq) || (withTypos && matchesWithTypos(textOf(eq), query));
 
     // What it's for, when that isn't this exercise: picking it changes the exercise.
     const library = AppState.exerciseDatabase || [];
@@ -3521,7 +3520,7 @@ function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null,
     // The query that filters your machines also searches the catalog; a tap
     // adds the machine, tags the gym, links the exercise and selects it.
     awCatalogSearchResults = query
-        ? searchCatalogMachines(query, awCatalog(), { owned: ownedEquipmentKeys(allEquipment) }) : [];
+        ? searchCatalogMachines(query, awCatalog(), { owned: ownedEquipmentKeys(allEquipment), typos: withTypos }) : [];
 
     const othersHTML = showOther || query
         ? owned('Your other machines', others)

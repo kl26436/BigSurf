@@ -119,6 +119,28 @@ describe('the list', () => {
     });
 });
 
+describe('searching while lifting', () => {
+    const makers = () => [...list().querySelectorAll('.js-row__info')].map(n => n.textContent.replace(/\s+/g, ' ').trim());
+
+    it("a typo in the maker's name still finds your machine", () => {
+        aw.awOpenEquipmentSheet(0);
+        aw.awEquipSearch(0, 'aresenal leg press');
+        expect(names()).toContain('Arsenal Leg Press');
+        expect(names()).not.toContain('Cybex Leg Press');
+    });
+
+    it("your Panatta Chest Press doesn't hide the other makers'", () => {
+        AppState._cachedEquipment = [];
+        aw.awOpenEquipmentSheet(0);
+        aw.awEquipSearch(0, 'hoist chest press');
+        const before = makers();
+        expect(names().some(n => /Hoist.*Chest Press/.test(n))).toBe(true);
+        AppState._cachedEquipment = [{ id: 'p', name: 'Panatta — Chest Press', brand: 'Panatta', function: 'Chest Press', equipmentType: 'Machine', locations: [], exerciseTypes: [] }];
+        aw.awEquipSearch(0, 'hoist chest press');
+        expect(makers()).toEqual(before);
+    });
+});
+
 describe('a picked machine reaches the logged workout', () => {
     const stored = () => [...store.entries()].find(([k]) => k.startsWith('users/u1/workouts/'))?.[1];
     const bothMatch = (eq) => {

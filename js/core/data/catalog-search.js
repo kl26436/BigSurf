@@ -26,10 +26,70 @@ export function matchesAllTokens(hay, query) {
     return tokens.every((t) => h.includes(t));
 }
 
+/** Letters to add, drop, change or swap to turn one word into the other. */
+function lettersOff(a, b) {
+    let before = [];
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+        const row = [i];
+        for (let j = 1; j <= b.length; j++) {
+            row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], before[j - 2] + 1);
+        }
+        before = prev;
+        prev = row;
+    }
+    return prev[b.length];
+}
+
+/**
+ * A typed word that is `word` with a slip in it, finished or half typed:
+ * "aresenal" and "aresena" are both Arsenal. Short words and numbers have to
+ * be right ("row" is not "low"), and so does the first letter ("incline" is
+ * not "decline").
+ */
+function isTypoOf(typed, word) {
+    if (typed.length < 4 || /\d/.test(typed) || typed[0] !== word[0]) return false;
+    if (lettersOff(typed, word) <= (typed.length >= 8 ? 2 : 1)) return true;
+    return typed.length >= 5 && [-1, 0, 1].some((d) => {
+        const start = word.slice(0, typed.length + d);
+        return start.length < word.length && lettersOff(typed, start) <= 1;
+    });
+}
+
+/** matchesAllTokens, but a word may be a letter or two off. */
+export function matchesWithTypos(hay, query) {
+    const tokens = equipNameKey(query).split(' ').filter(Boolean);
+    if (tokens.length === 0) return false;
+    const h = equipNameKey(hay);
+    const words = h.split(' ');
+    return tokens.every((t) => h.includes(t) || words.some((w) => isTypoOf(t, w)));
+}
+
+/**
+ * The machines a search finds. The words as typed come first; only when they
+ * find nothing, the same words in any order ("arsenal incline"), and only when
+ * that finds nothing either, with typos. So a search that works never gets
+ * extra rows.
+ * @param {Array} machines
+ * @param {string} query
+ * @param {(machine: object) => string} textOf - everything to search in
+ */
+export function findMachines(machines, query, textOf) {
+    const typed = equipNameKey(query);
+    if (!typed) return machines;
+    for (const found of [(text) => equipNameKey(text).includes(typed), (text) => matchesAllTokens(text, query), (text) => matchesWithTypos(text, query)]) {
+        const hits = machines.filter((m) => found(textOf(m)));
+        if (hits.length) return hits;
+    }
+    return [];
+}
+
 /**
  * Keys for equipment the user already owns — catalogRefs plus normalized
- * name/function strings — so a machine already in the library never renders
- * again as an "add" row underneath itself.
+ * names, always with the maker when it's known — so a machine already in the
+ * library never renders again as an "add" row underneath itself. Never what a
+ * machine does on its own: one maker's Chest Press isn't every maker's.
  *
  * @param {Array} allEquipment - user equipment docs
  * @returns {{refs: Set<string>, names: Set<string>}}
@@ -40,9 +100,15 @@ export function ownedEquipmentKeys(allEquipment) {
     (allEquipment || []).forEach((eq) => {
         if (eq.catalogRef) refs.add(eq.catalogRef);
         const n = equipNameKey(eq.name);
-        if (n) names.add(n);
-        const f = equipNameKey(eq.function);
-        if (f) names.add(f);
+        const maker = eq.brand === 'Unknown' ? '' : equipNameKey(eq.brand);
+        if (!maker) {
+            // A linked machine is already found by its catalogRef.
+            if (n && !eq.catalogRef) names.add(n);
+            return;
+        }
+        for (const what of [n, equipNameKey(eq.function)]) {
+            if (what) names.add(what === maker || what.startsWith(`${maker} `) ? what : `${maker} ${what}`);
+        }
     });
     return { refs, names };
 }
@@ -60,19 +126,29 @@ export function ownedEquipmentKeys(allEquipment) {
  *   AppState.equipmentCatalog): [{name, lines: [{name, type, machines: [{id, name, type, bodyPart}]}]}].
  *   The raw EQUIPMENT_CATALOG export uses `brand:` and has no machine ids — passing
  *   it here yields undefined catalogRefs and brand names.
- * @param {{owned?: {refs: Set, names: Set}, max?: number}} [opts]
+ * @param {{owned?: {refs: Set, names: Set}, max?: number, typos?: boolean}} [opts] -
+ *   typos: when nothing matches as typed, allow for typos
  * @returns {Array<{catalogRef, name, brandName, lineName, type, bodyPart}>}
  */
-export function searchCatalogMachines(query, catalog, { owned = null, max = 6 } = {}) {
+export function searchCatalogMachines(query, catalog, { owned = null, max = 6, typos = true } = {}) {
     const q = (query || '').toLowerCase().trim();
     if (q.length < 2) return [];
     const refs = owned?.refs || new Set();
     const names = owned?.names || new Set();
     const hits = [];
+    const near = [];
+    let foundAsTyped = false; // also when it's a machine they own, which isn't listed
     for (const brand of catalog || []) {
+        const maker = equipNameKey(brand.name);
+        const timesNamed = new Map(); // the same name in two lines is two machines
         for (const line of brand.lines || []) {
             for (const m of line.machines || []) {
-                if (refs.has(m.id) || names.has(equipNameKey(m.name))) continue;
+                const key = equipNameKey(m.name);
+                timesNamed.set(key, (timesNamed.get(key) || 0) + 1);
+            }
+        }
+        for (const line of brand.lines || []) {
+            for (const m of line.machines || []) {
                 const mName = (m.name || '').toLowerCase();
                 const ctx = `${brand.name || ''} ${line.name || ''} ${m.type || line.type || ''}`.toLowerCase();
                 let rank;
@@ -80,8 +156,13 @@ export function searchCatalogMachines(query, catalog, { owned = null, max = 6 } 
                 else if (mName.includes(q)) rank = 1;
                 else if (ctx.includes(q)) rank = 2;
                 else if (matchesAllTokens(`${ctx} ${mName}`, q)) rank = 3;
+                else if (typos && !foundAsTyped && matchesWithTypos(`${ctx} ${mName}`, q)) rank = 4;
                 else continue;
-                hits.push({
+                if (rank < 4) foundAsTyped = true;
+                const key = equipNameKey(m.name);
+                if (refs.has(m.id) || names.has(key)
+                    || (timesNamed.get(key) === 1 && names.has(`${maker} ${key}`))) continue;
+                (rank < 4 ? hits : near).push({
                     rank,
                     catalogRef: m.id,
                     name: m.name,
@@ -93,6 +174,7 @@ export function searchCatalogMachines(query, catalog, { owned = null, max = 6 } 
             }
         }
     }
+    if (!foundAsTyped) hits.push(...near);
     hits.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
     return hits.slice(0, max).map((h) => ({
         catalogRef: h.catalogRef,
@@ -146,7 +228,7 @@ export function catalogLinkCandidate(equipment, catalog) {
     }
     q = q.toLowerCase();
     if (q.length < 2) return null;
-    const hits = searchCatalogMachines(q, catalog, { max: 100 })
+    const hits = searchCatalogMachines(q, catalog, { max: 100, typos: false })
         .filter(h => (h.brandName || '').toLowerCase() === brand.toLowerCase()
             && (h.name || '').toLowerCase().startsWith(q));
     return hits.length === 1 ? hits[0] : null;

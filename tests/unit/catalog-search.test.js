@@ -14,6 +14,8 @@ import {
     searchCatalogMachines,
     inferEquipmentType,
     matchesAllTokens,
+    matchesWithTypos,
+    findMachines,
     catalogLinkCandidate,
 } from '../../js/core/data/catalog-search.js';
 import { EQUIPMENT_CATALOG } from '../../js/core/data/equipment-catalog.js';
@@ -61,14 +63,15 @@ describe('equipNameKey', () => {
 });
 
 describe('ownedEquipmentKeys', () => {
-    it('collects catalogRefs plus normalized name and function strings', () => {
+    it('collects catalogRefs plus names, with the maker when it is known', () => {
         const owned = ownedEquipmentKeys([
-            { catalogRef: 'hs-iso-bench', name: 'Hammer Strength — Iso-Lateral Bench Press', function: 'Iso-Lateral Bench Press' },
+            { catalogRef: 'hs-iso-bench', name: 'Hammer Strength — Iso-Lateral Bench Press', brand: 'Hammer Strength', function: 'Iso-Lateral Bench Press' },
             { name: 'Hack Squat' },
         ]);
         expect(owned.refs.has('hs-iso-bench')).toBe(true);
         expect(owned.names.has('hammer strength iso lateral bench press')).toBe(true);
-        expect(owned.names.has('iso lateral bench press')).toBe(true);
+        // What it does isn't its name: every maker has a bench press.
+        expect(owned.names.has('iso lateral bench press')).toBe(false);
         expect(owned.names.has('hack squat')).toBe(true);
     });
 
@@ -206,5 +209,67 @@ describe('catalogLinkCandidate (AP-14)', () => {
         expect(catalogLinkCandidate(doc({ brand: 'Hammer Strength', name: 'Hammer Strength Leg Press' }), CATALOG)).toBeNull();
         // Two Hammer Strength machines start with "Iso-Lateral" → don't guess.
         expect(catalogLinkCandidate({ name: 'Hammer Strength Iso-Lateral', brand: 'Hammer Strength', createdVia: 'picker' }, CATALOG)).toBeNull();
+    });
+});
+
+describe('the same machine from another maker', () => {
+    const press = (maker, ...lines) => ({
+        name: maker,
+        lines: lines.map((line) => ({ name: line, type: 'Machine', machines: [{ id: `${maker}/${line}`, name: 'Chest Press' }] })),
+    });
+    const MAKERS = [press('Panatta', 'Fit Evo'), press('Hoist', 'Club', 'Roc-It'), press('Life Fitness', 'Axiom')];
+    const left = (eq) => searchCatalogMachines('chest press', MAKERS, { owned: ownedEquipmentKeys([eq]) }).map((h) => h.catalogRef).sort();
+
+    it('stays in the search when you own one maker\'s', () => {
+        const others = ['Hoist/Club', 'Hoist/Roc-It', 'Life Fitness/Axiom'];
+        expect(left({ catalogRef: 'Panatta/Fit Evo', name: 'Panatta — Chest Press', brand: 'Panatta', function: 'Chest Press' })).toEqual(others);
+        // Linked, but saved with only what it does as its name.
+        expect(left({ catalogRef: 'Panatta/Fit Evo', name: 'Chest Press' })).toEqual(others);
+        // Not linked: maker plus name still says which one it is.
+        expect(left({ name: 'Panatta — Chest Press', brand: 'Panatta', function: 'Chest Press' })).toEqual(others);
+        expect(left({ name: 'Chest Press', brand: 'Panatta' })).toEqual(others);
+    });
+
+    it('and so does the same maker\'s in another line', () => {
+        expect(left({ catalogRef: 'Hoist/Club', name: 'Hoist — Chest Press', brand: 'Hoist', function: 'Chest Press' }))
+            .toEqual(['Hoist/Roc-It', 'Life Fitness/Axiom', 'Panatta/Fit Evo']);
+    });
+});
+
+describe('typos', () => {
+    const real = augmentStaticCatalog(EQUIPMENT_CATALOG);
+    const refs = (q, opts) => searchCatalogMachines(q, real, { max: 50, ...opts }).map((h) => h.catalogRef);
+
+    it('a slip in the maker finds what the right spelling finds', () => {
+        const right = refs('Arsenal Strength incline press');
+        expect(right.length).toBeGreaterThan(0);
+        for (const q of ['Aresenal Strength incline press', 'Aresenal Strength - incline press', 'Arsnal Strenght incline press', 'aresena incline press']) {
+            expect(refs(q)).toEqual(right);
+        }
+        expect(refs('Panata chest press')).toEqual(refs('Panatta chest press'));
+    });
+
+    it('never adds rows to a search that works, nor when you own what it found', () => {
+        expect(refs('chest press')).toEqual(refs('chest press', { typos: false }));
+        const owned = ownedEquipmentKeys([{ catalogRef: 'lf-hack', name: 'Life Fitness — Hack Squat', brand: 'Life Fitness' }]);
+        expect(searchCatalogMachines('hack squat', CATALOG, { owned })).toEqual([]);
+    });
+
+    it('short words, numbers and first letters have to be right', () => {
+        expect(matchesWithTypos('Panatta Super Low Row', 'panatta super high row')).toBe(false);
+        expect(matchesWithTypos('Hoist Decline Press', 'hoist incline press')).toBe(false);
+        expect(matchesWithTypos('Leg Press 45', 'leg press 46')).toBe(false);
+        expect(matchesWithTypos('Hammer Strength Row', 'hamer strenth row')).toBe(true);
+        expect(matchesWithTypos('Anything', ' ')).toBe(false);
+    });
+
+    it('findMachines: as typed, then any order, then typos', () => {
+        const list = ['Arsenal Reloaded Incline Fly', 'Arsenal Alpha Incline Bench', 'Hoist Incline Fly'];
+        const find = (q) => findMachines(list, q, (x) => x);
+        expect(find('incline fly')).toEqual([list[0], list[2]]);
+        expect(find('arsenal incline')).toEqual([list[0], list[1]]);
+        expect(find('aresenal fly')).toEqual([list[0]]);
+        expect(find('treadmill')).toEqual([]);
+        expect(find('')).toBe(list);
     });
 });
