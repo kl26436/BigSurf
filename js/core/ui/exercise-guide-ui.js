@@ -269,16 +269,22 @@ export function closeExerciseGuide() {
     sheetById(SHEET_ID)?.close();
 }
 
-/** The guide on the exercise's own page. Leaves `el` empty when there is none. */
-export async function hydrateGuideSection(el, exerciseName) {
-    if (!el) return;
-    await loadGuideIndex();
+/**
+ * The guide on the exercise's own page: the clip goes in `clipEl`, always large
+ * there, and the steps in `textEl`.
+ */
+export async function hydrateGuideSection(clipEl, textEl, exerciseName) {
+    if (!clipEl || !textEl) return;
+    // Already loaded when it's opened from a list: draw at once, so nothing jumps.
+    if (!guidesLoaded()) await loadGuideIndex();
+    if (!clipEl.isConnected) return;
     const guide = guideFor(exerciseName);
-    if (!guide || !el.isConnected) return;
-    el.innerHTML = `
-        <div class="sec-head sec-head--inset"><h3>How to do it</h3></div>
-        <div class="guide-section">${clipHtml(guide)}<div data-guide-text></div></div>`;
-    await hydrateText(el.querySelector('[data-guide-text]'), exerciseName);
+    if (!guide) {
+        textEl.innerHTML = '<p class="guide-note">No animation or steps for this one yet.</p>';
+        return;
+    }
+    clipEl.innerHTML = clipHtml(guide);
+    await hydrateText(textEl, exerciseName);
 }
 
 window.showExerciseGuide = showExerciseGuide;

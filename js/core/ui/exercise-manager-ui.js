@@ -438,7 +438,7 @@ function renderExercises(searchTerm = '') {
 /** A tap on a picture opens that exercise's page. Editing has its own button there. */
 export function handleExerciseCardClick(exerciseId) {
     const exercise = allExercises.find(ex => ex.id === exerciseId);
-    if (exercise) showExerciseDetail(exercise.name);
+    if (exercise) showExerciseDetail(exercise.name, 'how');
 }
 
 // Typing in the search box.

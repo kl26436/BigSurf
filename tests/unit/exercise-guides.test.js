@@ -285,12 +285,15 @@ describe('the sheet', () => {
 });
 
 describe('the exercise page', () => {
-    it('fills the section when there is a guide and leaves it empty when there is not', async () => {
-        document.body.innerHTML = '<div id="a"></div><div id="b"></div>';
-        await hydrateGuideSection(document.getElementById('a'), 'Toe Lift');
-        await hydrateGuideSection(document.getElementById('b'), 'My own exercise');
-        expect(document.getElementById('a').textContent).toContain('How to do it');
-        expect(document.getElementById('b').innerHTML).toBe('');
+    it('shows the clip and the steps, and says so when there are none', async () => {
+        const at = (id) => document.getElementById(id);
+        document.body.innerHTML = '<div id="clip"></div><div id="steps"></div><div id="clip2"></div><div id="steps2"></div>';
+        await hydrateGuideSection(at('clip'), at('steps'), 'Toe Lift');
+        await hydrateGuideSection(at('clip2'), at('steps2'), 'My own exercise');
+        expect(at('clip').querySelector('.guide-clip video')).toBeTruthy();
+        expect(at('steps').querySelector('.guide-steps')).toBeTruthy();
+        expect(at('clip2').innerHTML).toBe('');
+        expect(at('steps2').textContent).toBe('No animation or steps for this one yet.');
     });
 
     it('draws nothing for empty lists', () => {

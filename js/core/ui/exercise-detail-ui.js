@@ -1,27 +1,20 @@
-// Exercise Detail — Level 3 drill-down from muscle group exercise list
+// One exercise's page. Three tabs: how to do it (the clip, last time, steps and
+// similar exercises), its progress, and the equipment and gyms it's done with.
 
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
 import { formatDateShort } from '../utils/date-helpers.js';
 import {
-    aggregateExerciseStats, exerciseEquipmentCounts, classifyBodyPart, capitalize, formatVolume,
+    aggregateExerciseStats, exerciseEquipmentCounts, classifyBodyPart, formatVolume,
 } from '../features/metrics/aggregators.js';
 import { chartTrend } from '../features/charts/chart-trend.js';
 import { renderRangeFilter, DEFAULT_RANGE, persistRange, rangeLabel } from '../features/metrics/range-filter.js';
 import { detectPlateaus } from '../features/training-insights.js';
-import { findInLibrary } from '../features/exercise-taxonomy.js';
-import { hydrateGuideSection } from './exercise-guide-ui.js';
-
-const BP_ICONS = {
-    chest: 'fa-hand-paper', back: 'fa-fist-raised', legs: 'fa-walking',
-    shoulders: 'fa-arrows-alt-v', arms: 'fa-hand-rock', core: 'fa-bullseye',
-    other: 'fa-dumbbell',
-};
-const BP_TINTS = {
-    chest: 'ic-chest', back: 'ic-back', legs: 'ic-legs',
-    shoulders: 'ic-shoulders', arms: 'ic-arms', core: 'ic-core',
-    other: '',
-};
+import { findInLibrary, namesDone } from '../features/exercise-taxonomy.js';
+import { loggedExercises } from '../features/used-exercises.js';
+import { similarExercises } from '../features/similar-exercises.js';
+import { hydrateGuideSection, muscleLabel } from './exercise-guide-ui.js';
+import { exerciseGridHtml, exerciseTileHtml } from './exercise-grid.js';
 
 function bodyPartColor(bp) {
     const map = { chest: 'var(--cat-push)', back: 'var(--cat-pull)', legs: 'var(--cat-legs)', shoulders: 'var(--cat-shoulders)', arms: 'var(--cat-arms)', core: 'var(--cat-core)' };
@@ -38,10 +31,74 @@ let _expandedSessionsFor = null;
 let _equipmentFilterFor = null;   // the exercise name the filter belongs to
 let _equipmentFilter = null;      // null | '' | machine name
 
+const TABS = [['how', 'How to do it'], ['progress', 'Progress'], ['gear', 'Equipment']];
+
 export function renderExerciseDetail(exerciseName) {
     const container = document.getElementById('exercise-detail-content');
     if (!container || !exerciseName) return;
+    const tab = TABS.some(([key]) => key === AppState.activeExerciseTab) ? AppState.activeExerciseTab : 'progress';
+    const inLibrary = findInLibrary(exerciseName, AppState.exerciseDatabase);
 
+    container.innerHTML = `
+        <div class="page-header page-header--detail">
+            <button class="page-header__back" onclick="navigateBack()" aria-label="Back"><i class="fas fa-chevron-left"></i></button>
+            <div class="d-header-info">
+                <div>
+                    <div class="d-title">${escapeHtml(exerciseName)}</div>
+                    <div class="d-subtitle">${escapeHtml(muscleLabel(exerciseName, inLibrary?.bodyPart))}</div>
+                </div>
+            </div>
+            ${inLibrary ? `<button type="button" class="btn btn-secondary btn-sm" onclick="editExerciseNamed('${escapeJsArg(exerciseName)}')">Edit</button>` : ''}
+        </div>
+        <div class="d-content">
+            <div class="segmented exd-tabs">
+                ${TABS.map(([key, label]) => `<button type="button" class="${key === tab ? 'active' : ''}" aria-pressed="${key === tab}" onclick="setExerciseTab('${key}')">${label}</button>`).join('')}
+            </div>
+            ${tab === 'how' ? howHtml(exerciseName) : tab === 'progress' ? progressHtml(exerciseName) : '<div id="exd-places"></div>'}
+        </div>
+    `;
+    if (tab === 'how') hydrateGuideSection(document.getElementById('exd-clip'), document.getElementById('exd-steps'), exerciseName);
+    if (tab === 'gear') hydratePlaces(exerciseName);
+}
+
+export function setExerciseTab(tab) {
+    AppState.activeExerciseTab = tab;
+    renderExerciseDetail(AppState.activeExercise);
+}
+if (typeof window !== 'undefined') window.setExerciseTab = setExerciseTab;
+
+function howHtml(exerciseName) {
+    const library = AppState.exerciseDatabase || [];
+    const log = loggedExercises(library, AppState.workouts);
+    const unit = AppState.globalUnit || 'lbs';
+    const last = log.get(exerciseName.trim().toLowerCase());
+    const similar = similarExercises(exerciseName, library, { done: namesDone(AppState.workouts) });
+    return `
+        <div class="guide-section">
+            <div id="exd-clip"></div>
+            ${last?.sets.length ? `
+            <button type="button" class="exd-last" onclick="setExerciseTab('progress')">
+                <span class="exd-last__text">
+                    <span class="exd-last__when">Last time, ${formatDateShort(last.date)}</span>
+                    <span class="d-session-row__chips">${last.sets.map(s => `<span class="set-chip">${formatSet(s, unit, { effort: false })}</span>`).join(' ')}</span>
+                </span>
+                <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>` : ''}
+            <div id="exd-steps"></div>
+            ${similar.length ? `
+            <div class="sec-head"><h3>Similar exercises</h3></div>
+            ${exerciseGridHtml(similar.map(ex => {
+        const name = ex.name || ex.machine;
+        const top = log.get(name.trim().toLowerCase())?.top;
+        return exerciseTileHtml(name, {
+            line: top ? formatSet(top, unit, { effort: false }) : muscleLabel(name, ex.bodyPart),
+            attrs: `onclick="showExerciseDetail('${escapeJsArg(name)}', 'how')"`,
+        });
+    }))}` : ''}
+        </div>`;
+}
+
+function progressHtml(exerciseName) {
     // Reset per-exercise state when we switch to a different exercise.
     if (_expandedSessionsFor && _expandedSessionsFor !== exerciseName) {
         _expandedSessionsFor = null;
@@ -60,15 +117,9 @@ export function renderExerciseDetail(exerciseName) {
         _equipmentFilter = null;
     }
     const s = aggregateExerciseStats(workouts, exerciseName, range, _equipmentFilter);
-    const bodyPart = classifyBodyPart(exerciseName);
-    const color = bodyPartColor(bodyPart);
-
-    // Subtitle names the selected machine when filtered.
+    const color = bodyPartColor(classifyBodyPart(exerciseName));
     const activeMachine = _equipmentFilter === null ? null
         : _equipmentFilter === '' ? 'No machine' : _equipmentFilter;
-    const subtitleParts = [capitalize(bodyPart)];
-    if (activeMachine) subtitleParts.push(escapeHtml(activeMachine));
-    subtitleParts.push(`${s.sessions.length} sessions`);
 
     // Estimated-1RM trend over the range (Epley), so the headline number reads
     // as "climbing" not just a static peak. Date-sorted so it's correct
@@ -106,19 +157,7 @@ export function renderExerciseDetail(exerciseName) {
         }
     } catch { /* chip is best-effort — the page renders without it */ }
 
-    container.innerHTML = `
-        <div class="page-header page-header--detail">
-            <button class="page-header__back" onclick="navigateBack()" aria-label="Back"><i class="fas fa-chevron-left"></i></button>
-            <div class="d-header-info">
-                <div class="d-header-icon ${BP_TINTS[bodyPart] || ''}"><i class="fas ${BP_ICONS[bodyPart] || 'fa-dumbbell'}"></i></div>
-                <div>
-                    <div class="d-title">${escapeHtml(exerciseName)}</div>
-                    <div class="d-subtitle">${subtitleParts.join(' · ')}</div>
-                </div>
-            </div>
-            ${findInLibrary(exerciseName, AppState.exerciseDatabase) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="editExerciseNamed('${escapeJsArg(exerciseName)}')">Edit</button>` : ''}
-        </div>
-        <div class="d-content">
+    return `
             ${renderMachinePills(equipCounts)}
             <div class="d-range">${renderRangeFilter(range, 'setExerciseRange')}</div>
 
@@ -184,12 +223,7 @@ export function renderExerciseDetail(exerciseName) {
                 `;
             })() : ''}
             `}
-            <div id="exd-guide"></div>
-            <div id="exd-places"></div>
-        </div>
     `;
-    hydrateGuideSection(document.getElementById('exd-guide'), exerciseName);
-    hydratePlaces(exerciseName);
 }
 
 // Pocket Inventory parity with Machine Detail: where you've done this lift
@@ -242,6 +276,10 @@ async function hydratePlaces(exerciseName) {
         </div>`;
     }).join('');
 
+    if (!gymRows && !machineRows) {
+        el.innerHTML = '<p class="guide-section guide-note">Nothing here yet. Pick a machine while you lift and it shows up here, with the gym.</p>';
+        return;
+    }
     el.innerHTML = `
         ${gymRows ? `<div class="sec-head sec-head--inset"><h3>Done at</h3></div><div class="exd-places">${gymRows}</div>` : ''}
         ${machineRows ? `<div class="sec-head sec-head--inset"><h3>Machines that do this <span class="sec-head__meta">${machines.length}</span></h3></div><div class="exd-places">${machineRows}</div>` : ''}

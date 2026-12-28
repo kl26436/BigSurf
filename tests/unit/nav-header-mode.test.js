@@ -116,3 +116,25 @@ describe('Home header layout (logo left, avatar right)', () => {
         expect(body).toMatch(/classList\.add\('header--home'\)/);
     });
 });
+
+describe('an exercise opened from another exercise’s page', () => {
+    it('Back goes to the first one, on the tab it was on, then to where that came from', () => {
+        window.AppState = {};
+        window.scrollTo = vi.fn();
+        const at = () => [window.AppState.activeExercise, window.AppState.activeExerciseTab];
+        const back = () => { nav.navigateBack(); vi.runAllTimers(); };
+        go('settings');
+        nav.showExerciseDetail('Bench Press', 'how'); vi.runAllTimers();
+        // The page shows itself after its module loads; stand in for that here.
+        document.getElementById('exercise-detail-section').classList.remove('hidden');
+        nav.showExerciseDetail('Chest Dip', 'how');
+        expect(at()).toEqual(['Chest Dip', 'how']);
+        document.getElementById('exercise-detail-section').classList.remove('hidden');
+        back();
+        expect(at()).toEqual(['Bench Press', 'how']);
+        document.getElementById('exercise-detail-section').classList.remove('hidden');
+        back();
+        expect(document.getElementById('settings-section').classList.contains('hidden')).toBe(false);
+        delete window.AppState;
+    });
+});

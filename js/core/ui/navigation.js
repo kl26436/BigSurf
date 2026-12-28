@@ -206,6 +206,12 @@ export function navStackSnapshot() {
 }
 
 export function navigateBack() {
+    if (exerciseTrail.length && onExercisePage() && window.AppState) {
+        [window.AppState.activeExercise, window.AppState.activeExerciseTab] = exerciseTrail.pop();
+        window.scrollTo(0, 0);
+        navigateTo('exercise-detail');
+        return;
+    }
     const previous = navStack.pop();
     if (previous) {
         skipStackPush = true;
@@ -790,11 +796,26 @@ export function showCompositionDetail() {
     navigateTo('composition-detail');
 }
 
-export function showExerciseDetail(exerciseName) {
+// One exercise opened from another's page: Back returns to that one first.
+let exerciseTrail = [];
+const onExercisePage = () => getCurrentView() === 'exercise-detail-section';
+
+/**
+ * An exercise's own page.
+ * @param {'how'|'progress'|'gear'} [tab] - numbers link here from everywhere, so Progress unless told otherwise
+ */
+export function showExerciseDetail(exerciseName, tab = 'progress') {
     const { AppState } = window;
-    if (AppState) AppState.activeExercise = exerciseName;
+    if (AppState) {
+        if (!onExercisePage()) exerciseTrail = [];
+        else if (AppState.activeExercise !== exerciseName) exerciseTrail.push([AppState.activeExercise, AppState.activeExerciseTab]);
+        AppState.activeExercise = exerciseName;
+        AppState.activeExerciseTab = tab;
+        if (onExercisePage()) window.scrollTo(0, 0);
+    }
     navigateTo('exercise-detail');
 }
+
 // ===================================================================
 // BACK GESTURE (SH-6) — system back (Android, iOS edge swipe) does an
 // in-app back instead of leaving the app. See back-guard.js.

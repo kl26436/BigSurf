@@ -623,3 +623,30 @@
     text-transform: uppercase;
     vertical-align: 1px;
 }
+
+/* ===== ONE EXERCISE ===== */
+.exd-tabs { margin: var(--space-12) var(--space-16) var(--space-16); }
+.exd-tabs button { min-height: 38px; }
+.exd-last {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    width: 100%;
+    margin-top: var(--space-12);
+    padding: var(--space-12);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.exd-last__text { flex: 1; min-width: 0; }
+.exd-last__when {
+    display: block;
+    margin-bottom: var(--space-6);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+}

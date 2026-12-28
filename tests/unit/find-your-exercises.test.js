@@ -76,7 +76,7 @@ describe('exercises that are only in your workouts', () => {
             search('smith bench press');
             expect(cards()).toEqual(['Smith Machine Bench Press']);
             document.querySelector('.ex-tile__open').click();
-            expect(h.showExerciseDetail).toHaveBeenCalledWith('Smith Machine Bench Press');
+            expect(h.showExerciseDetail).toHaveBeenCalledWith('Smith Machine Bench Press', 'how');
         });
 
         it('a search finds one that’s only in the log; browsing leaves it out', () => {

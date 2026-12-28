@@ -45,9 +45,9 @@ const topSet = (row) => (row?.sets || []).filter(s => Number(s?.reps) > 0)
 
 /**
  * What the log says about each exercise: how many workouts it's been in with a
- * set logged, when it was last done, and the top set of that day. An old name
+ * set logged, when it was last done, and that day's sets with the top one. An old name
  * counts for the exercise it belongs to now.
- * @returns {Map<string, {times: number, date: string, top: object|null}>} by lowercase name
+ * @returns {Map<string, {times: number, date: string, top: object|null, sets: object[]}>} by lowercase name
  */
 export function loggedExercises(library = [], workouts = []) {
     const nowCalled = new Map((library || []).flatMap(e => (e?.aka || []).map(a => [keyOf(a), keyOf(e.name || e.machine)])));
@@ -64,7 +64,7 @@ export function loggedExercises(library = [], workouts = []) {
         for (const [key, r] of inThis) {
             const had = out.get(key);
             const latest = !had || date >= had.date;
-            out.set(key, { times: (had?.times || 0) + 1, date: latest ? date : had.date, top: latest ? topSet(r) : had.top });
+            out.set(key, { times: (had?.times || 0) + 1, date: latest ? date : had.date, top: latest ? topSet(r) : had.top, sets: latest ? (r.sets || []).filter(s => Number(s?.reps) > 0) : had.sets });
         }
     }
     return out;
