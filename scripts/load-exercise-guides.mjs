@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { planGuideLoad } from './lib/guide-load-plan.mjs';
 
 const PROJECT_ID = 'workout-tracker-b94b6';
-const BUCKET = `${PROJECT_ID}.appspot.com`;
+const BUCKET = `${PROJECT_ID}.firebasestorage.app`;
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const remove = args.includes('--remove');

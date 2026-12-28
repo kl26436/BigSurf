@@ -47,7 +47,7 @@ const firebaseConfig = {
     apiKey: 'AIzaSyAbzL4bGY026Z-oWiWcYLfDgkmmgAfUY3k',
     authDomain: 'workout-tracker-b94b6.firebaseapp.com',
     projectId: 'workout-tracker-b94b6',
-    storageBucket: 'workout-tracker-b94b6.appspot.com',
+    storageBucket: 'workout-tracker-b94b6.firebasestorage.app',
     messagingSenderId: '111958991290',
     appId: '1:111958991290:web:23e1014ab2ba27df6ebd83',
 };
