@@ -17,9 +17,9 @@ import {
 import { renderActiveWorkout, renderAll, loadAutofillForAllExercises } from './active-workout-ui.js';
 import { decideGym } from '../features/gym-ask.js';
 import { haptic } from '../utils/haptics.js';
-import { formatDuration } from '../utils/date-helpers.js';
+import { formatDuration, getDayName } from '../utils/date-helpers.js';
 import { cancelRestNotification } from '../utils/push-notification-manager.js';
-import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
+import { confirmSheet, promptSheet, saveWorkoutSheet } from '../ui/confirm-sheet.js';
 import { once } from '../ui/busy.js';
 import { closeAllSheets } from '../ui/sheet.js';
 import { getSessionIntent, weekOverrideOf } from '../features/session-intent.js';
@@ -519,6 +519,24 @@ function pruneUnloggedSets(savedData) {
         if (!ex || !ex.sets || ex.sets.length === 0) {
             delete exMap[key];
         }
+    }
+}
+
+/**
+ * The session just saved becomes that workout's first one. It stayed
+ * "Freestyle", so the new workout read "Not done yet" minutes after doing it
+ * and Home couldn't tell what comes next. Never blocks the save.
+ */
+async function nameSessionAfterSave(workoutData, name, templateId) {
+    if (!workoutData.workoutId) return;
+    try {
+        const { doc, db, updateDoc } = await import('../data/firebase-config.js');
+        const change = { workoutType: name, templateId, isFreestyle: false, lastUpdated: new Date().toISOString() };
+        await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'workouts', workoutData.workoutId), change);
+        Object.assign(workoutData, change);
+        await historyChanged(AppState);
+    } catch (err) {
+        console.error('Naming the session after saving failed:', err);
     }
 }
 
@@ -1060,13 +1078,18 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
         const suggested = workoutData.workoutType && workoutData.workoutType !== 'Freestyle'
             ? workoutData.workoutType.replace(/^Freestyle — /, '')
             : '';
-        const newName = await promptSheet({
-            title: 'Name this workout',
-            initialValue: suggested,
-            placeholder: 'e.g. Leg day',
-            confirmLabel: 'Save workout',
-        });
-        if (!newName || !newName.trim()) return;
+        const picked = await saveWorkoutSheet({ initialValue: suggested, today: getDayName().toLowerCase() });
+        if (!picked) return;
+        const newName = picked.name;
+        // The saved id comes from the name, so the same name replaces the old one.
+        const same = (AppState.workoutPlans || []).find(t => !t.isDefault && (t.name || '').toLowerCase() === newName.toLowerCase());
+        if (same && !(await confirmSheet({
+            title: `Replace your "${same.name}" workout?`,
+            message: 'You already have a workout with this name.',
+            confirmLabel: 'Replace it',
+            cancelLabel: 'Keep it',
+            destructive: true,
+        }))) return;
 
         try {
             const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
@@ -1074,10 +1097,13 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
 
             const exercises = completedTemplateRows(workoutData, AppState._cachedEquipment);
 
-            await workoutManager.saveWorkoutTemplate({
-                name: newName.trim(),
+            const templateId = await workoutManager.saveWorkoutTemplate({
+                ...(same ? { id: same.id } : {}),
+                name: newName,
                 exercises,
+                suggestedDays: picked.days,
             });
+            await nameSessionAfterSave(workoutData, newName, templateId);
             // Keep the selector in sync so the new workout is startable immediately.
             AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
 

@@ -161,3 +161,49 @@ export function promptSheet({ title, message = '', placeholder = '', initialValu
         },
     });
 }
+
+const SAVE_DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/**
+ * "Save this workout": a name, and the days they usually do it (today is
+ * already picked; none is fine). Resolves { name, days } or null.
+ * @param {object} o
+ * @param {string} [o.initialValue]
+ * @param {string} o.today - full lowercase day name, as suggestedDays stores it
+ */
+export function saveWorkoutSheet({ initialValue = '', today }) {
+    return openSheet({
+        title: 'Save this workout',
+        bodyHTML: `
+            <div class="confirm-sheet__input-wrap">
+                <input type="text" class="field-input confirm-sheet__input" value="${escapeHtml(initialValue)}"
+                       placeholder="Name, like Push or Leg day" aria-label="Workout name" enterkeyhint="done">
+            </div>
+            <div class="confirm-sheet__days" role="group" aria-label="Usually on">
+                <div class="group-label">Usually on</div>
+                <div class="te-details__day-chips">
+                    ${SAVE_DAYS.map(d => `<button type="button" class="day-chip${d === today ? ' active' : ''}" data-day="${d}" aria-pressed="${d === today}" aria-label="${d[0].toUpperCase()}${d.slice(1)}">${d[0].toUpperCase()}</button>`).join('')}
+                </div>
+            </div>
+        `,
+        actionsHTML: `
+            <button type="button" class="sheet__action" data-confirm-sheet="cancel">Not now</button>
+            <button type="button" class="sheet__action sheet__action--primary" data-confirm-sheet="confirm">Save workout</button>
+        `,
+        onWire(dlg, finish) {
+            const input = dlg.querySelector('.confirm-sheet__input');
+            const save = () => {
+                const name = input.value.trim();
+                if (!name) { input.focus(); return; }
+                finish({ name, days: [...dlg.querySelectorAll('.day-chip.active')].map(b => b.dataset.day) });
+            };
+            dlg.querySelectorAll('.day-chip').forEach(b => b.addEventListener('click', () => {
+                b.setAttribute('aria-pressed', String(b.classList.toggle('active')));
+            }));
+            dlg.querySelector('[data-confirm-sheet="confirm"]').addEventListener('click', save);
+            dlg.querySelector('[data-confirm-sheet="cancel"]').addEventListener('click', () => finish(null));
+            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+            return { cancelValue: null, focusEl: input };
+        },
+    });
+}

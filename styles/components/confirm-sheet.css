@@ -70,3 +70,6 @@ dialog.confirm-sheet::backdrop {
 .confirm-sheet__input-wrap {
     padding: 0 16px 12px;
 }
+
+/* Days under the name, on "Save this workout" */
+.confirm-sheet__days { padding: 0 var(--space-16) var(--space-16); }
