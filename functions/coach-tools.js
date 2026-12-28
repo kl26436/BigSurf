@@ -60,7 +60,7 @@ const WEEK_TARGET_ITEM = {
 
 // Shared schema for the CP-1 prescription fields on a template exercise.
 const PRESCRIPTION_PROPS = {
-    repRange: { type: 'array', items: { type: 'number' }, description: 'Optional [low, high] rep band the block waves within, e.g. [8, 12]' },
+    repRange: { type: 'array', items: { type: 'number' }, description: 'Optional [low, high] rep band the weeks move within, e.g. [8, 12]' },
     rpeTarget: { type: 'number', description: 'Optional effort target on the 6–10 RPE scale (RIR = 10 − RPE)' },
     role: { type: 'string', enum: ROLES, description: "primary = the lift progress is measured on (never rotated) · secondary = other compound · accessory = isolation (rotates freely) · core" },
     pattern: { type: 'string', enum: PATTERNS, description: 'What the movement does mechanically' },
@@ -263,7 +263,7 @@ const TOOL_DEFINITIONS = [
                 split: SPLIT_SCHEMA,
                 rationale: {
                     type: 'object',
-                    description: "REQUIRED for 4+ weeks — the planning talk-through, saved on the program and shown on the Block page: block = the block in one line; weeks = what each week is FOR; fixed = the primaries kept and why; changed = each swap and why; watch = the scoreboard numbers to check at week 4.",
+                    description: "REQUIRED for 4+ weeks — the planning talk-through, saved on the program and shown on the Plan page: block = these weeks in one line; weeks = what each week is FOR; fixed = the primaries kept and why; changed = each swap and why; watch = the scoreboard numbers to check at week 4.",
                     properties: {
                         block: { type: 'string' },
                         weeks: { type: 'array', items: { type: 'object', properties: { week: { type: 'integer' }, why: { type: 'string' } }, required: ['week', 'why'] } },
@@ -357,7 +357,7 @@ const TOOL_DEFINITIONS = [
     },
     {
         name: 'get_verdicts',
-        description: "The app's rules-engine verdicts, computed fresh with the SAME rules as the set rows and the dashboard: today's session intent (deload / peak / build), a progression target per exercise for today's and this week's planned workouts (action bump / consolidate / chase-rep / back-off / rotate / deload, weight × reps in the user's unit, stall rung), whether a deload is due, this week's sets per muscle vs MRV, and the progress scoreboard (best estimated 1RM per 4-week window per main lift, rep PRs, movement-pattern coverage). Authoritative: explain these, don't override them. The first message's Rules verdicts block is this same data — call this when that block is missing, from an earlier day, or the user just logged a session.",
+        description: "The app's rules-engine verdicts, computed fresh with the SAME rules as the set rows and the dashboard: today's session intent (deload / peak / build), a progression target per exercise for today's and this week's planned workouts (action bump / consolidate / chase-rep / back-off / rotate / deload, weight × reps in the user's unit, stall rung), whether a deload is due, this week's sets per muscle vs MRV, and the progress scoreboard (best estimated 1RM per 4-week window per main lift, rep PRs, movement-pattern coverage). Authoritative: explain these, don't override them. The first message's Rules verdicts section is this same data — call this when that section is missing, from an earlier day, or the user just logged a session.",
         input_schema: {
             type: 'object',
             properties: {
@@ -460,7 +460,7 @@ const TOOL_DEFINITIONS = [
     },
     {
         name: 'get_workouts',
-        description: "Whole logged sessions by date: one day ({date}) or a range ({from, to}), newest first, max 14 — exercises with every set (weights in the user's unit, RPE), session label, gym, readiness and notes. Use for 'what did I do last Tuesday?' or comparing to the same week last block; the context only carries the last 12 sessions.",
+        description: "Whole logged sessions by date: one day ({date}) or a range ({from, to}), newest first, max 14 — exercises with every set (weights in the user's unit, RPE), session label, gym, readiness and notes. Use for 'what did I do last Tuesday?' or comparing to the same week last time round; the context only carries the last 12 sessions.",
         input_schema: {
             type: 'object',
             properties: {

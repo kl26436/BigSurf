@@ -84,13 +84,13 @@ export async function runScenario(scenario, { callRound, model = null } = {}) {
         try {
             result = await runCoachToolLoop({
                 callRound, modeRequest, messages: withPromptCaching(sent), executors,
-                send: (ev) => events.push(ev), trace,
+                send: (ev) => events.push(ev), said, trace,
             });
         } catch (e) {
             error = e.message || String(e);
         }
         const turn = {
-            said, text: result.fullText, route, model: modeRequest.model, toolCalls: trace.toolCalls || [], cards: result.actionCards || [],
+            said, text: result.fullText, swapped: result.swapped || [], route, model: modeRequest.model, toolCalls: trace.toolCalls || [], cards: result.actionCards || [],
             proposals: result.proposals || [], rounds: trace.rounds || 0, stopReason: trace.stopReason || null, usage: result.usage || {}, ms: Date.now() - t0,
         };
         turns.push(turn);
@@ -112,7 +112,7 @@ export async function runScenario(scenario, { callRound, model = null } = {}) {
         id: scenario.id, mode, route: turns[0].route, model: turns[0].model,
         messages, contextChars: messages[0].content.length, turns,
         text: turns.map(t => t.text).filter(Boolean).join('\n\n'), toolCalls: all('toolCalls'), proposals: all('proposals'),
-        actionCards: all('cards'), writes: db.writes, events, plan,
+        actionCards: all('cards'), writes: db.writes, events, plan, swapped: all('swapped'),
         rounds: sum(t => t.rounds), stopReason: turns.at(-1).stopReason,
         usage: { inputTokens: sum(t => t.usage.inputTokens), outputTokens: sum(t => t.usage.outputTokens) }, ms: sum(t => t.ms), error,
     };

@@ -22,6 +22,7 @@ const webpush = require('web-push');
 const https = require('https');
 const { makeToolExecutors, deriveTemplateUsage } = require('./coach-tools');
 const { routeCoachTurn, buildTraceDoc } = require('./coach-routing');
+const { plainStream } = require('./coach-words');
 const { mightBeLasting, buildMemoryRequest, readMemoryReply, nextFacts } = require('./coach-memory');
 const {
     COACH_MODEL, TRAINING_SCIENCE_PROMPT, NO_ACTIONS_NOTE, memoryBlockFor, buildModeRequest,
@@ -1362,14 +1363,18 @@ exports.coachChatStream = onRequest({
         // streaming text deltas the whole way. Capped at 12 rounds (a program
         // build chains list_templates + several creates + set_week_plan +
         // create_program + log_advice); the whole loop is ONE 'coach' unit.
+        // The stream says what the saved answer says: plain words (coach-words.js).
+        const say = plainStream(send, { said: question });
         const { fullText, usage, actionCards } = await runCoachToolLoop({
-            callRound: (body, emittedBefore) => anthropicStreamRound(apiKey, { ...body, stream: true }, send, emittedBefore),
+            callRound: (body, emittedBefore) => anthropicStreamRound(apiKey, { ...body, stream: true }, say, emittedBefore),
             modeRequest,
             messages: withPromptCaching(apiMessages),
             executors,
-            send,
+            send: say,
+            said: question,
             trace: traceState,
         });
+        say.flush();
 
         // TP-6 j — a coach write happened through the Admin SDK, so the app's
         // cached workouts / plan don't know. The app listens to this doc and

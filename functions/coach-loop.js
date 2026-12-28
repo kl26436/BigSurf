@@ -9,6 +9,7 @@
 // eval).
 
 const { validateProposal, TOOL_STATUS } = require('./coach-tools');
+const { plainWords } = require('./coach-words');
 
 const MAX_TOOL_ROUNDS = 12;
 
@@ -39,11 +40,12 @@ function withPromptCaching(messages) {
  * @param {Array} args.messages - API messages (caching already applied)
  * @param {object} args.executors - makeToolExecutors(...) (incl. checkProposal)
  * @param {(ev: object) => void} [args.send] - client events: status / proposal / action_card / delta
+ * @param {string} [args.said] - what the user wrote; a term they used themselves isn't swapped (coach-words.js)
  * @param {object} [args.trace] - mutated as the turn runs (rounds, stopReason, toolCalls) so a
  *   failure mid-turn still leaves a partial trace (AP-20a)
  * @returns {Promise<{fullText, usage, actionCards, proposals, rounds, stopReason, toolCalls}>}
  */
-async function runCoachToolLoop({ callRound, modeRequest, messages, executors, send = () => {}, trace = {}, maxRounds = MAX_TOOL_ROUNDS }) {
+async function runCoachToolLoop({ callRound, modeRequest, messages, executors, send = () => {}, said = '', trace = {}, maxRounds = MAX_TOOL_ROUNDS }) {
     trace.toolCalls = trace.toolCalls || [];
     let msgs = messages;
     let fullText = '';
@@ -134,7 +136,10 @@ async function runCoachToolLoop({ callRound, modeRequest, messages, executors, s
         msgs = [...msgs, { role: 'assistant', content: blocks }, { role: 'user', content: resultBlocks }];
     }
 
-    return { fullText, usage, actionCards, proposals, rounds: trace.rounds || 0, stopReason: trace.stopReason || null, toolCalls: trace.toolCalls };
+    // What's saved and resent is what they read: plain words, like the stream.
+    const { text, swapped } = plainWords(fullText, { said });
+    if (swapped.length) { trace.swapped = swapped; console.log(`coach words swapped: ${swapped.join(', ')}`); }
+    return { fullText: text, swapped, usage, actionCards, proposals, rounds: trace.rounds || 0, stopReason: trace.stopReason || null, toolCalls: trace.toolCalls };
 }
 
 module.exports = { withPromptCaching, runCoachToolLoop, MAX_TOOL_ROUNDS };

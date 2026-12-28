@@ -18,6 +18,7 @@ const { findInLibrary } = require('./exercise-taxonomy');
 const { planWrites } = require('./plan-apply');
 const { answersFrom, GOALS, EXPERIENCE, GEAR, MINUTES_PER_SET, PROGRAMS } = require('./program-catalog');
 const { nextPrograms, roadAhead, stillToAsk } = require('./program-path');
+const { plainWords } = require('./coach-words');
 const { GYM_SIZES, JOINTS, toldLevel, levelOf, gymQuestion, rulesFrom, threeChoices, draftOf, problemsOf, answersToSave, goalFor, trainedOn, PROFILE_LEVEL } = require('./plan-start');
 
 const VARIETY = ['steady', 'some', 'lots'];
@@ -107,7 +108,7 @@ function draftFromInput(input, { pool, library }) {
     const days = (Array.isArray(input.days) ? input.days : []).slice(0, 10).map(d => ({
         key: clean(d?.key, 24), name: clean(d?.name, 40), exercises: (Array.isArray(d?.exercises) ? d.exercises : []).slice(0, 14).map(row),
     }));
-    return { name: clean(input.name, 60), order: (Array.isArray(input.order) ? input.order : []).map(k => clean(k, 24)), days, why: clean(input.why, 300) };
+    return { name: plainWords(clean(input.name, 60)).text, order: (Array.isArray(input.order) ? input.order : []).map(k => clean(k, 24)), days, why: plainWords(clean(input.why, 300)).text };
 }
 
 /** How many workouts a week they've really done lately, or null with no log. */
@@ -257,7 +258,7 @@ function offerPrograms(input, data, { today }) {
     const { choices, closest } = threeChoices(answers, rulesNow(data, person, answers, today), { current, lead });
     const idea = input.ownIdea;
     const own = clean(idea?.name, 40) && Array.isArray(idea.days) && idea.days.length
-        ? { id: null, name: clean(idea.name, 40), about: clean(idea.about, 160), why: clean(idea.why, 200), catch: clean(idea.catch, 160), stay: null, pick: false, days: idea.days.slice(0, MAX_ORDER).map(d => (/^(rest|day off|off)$/i.test(clean(d, 30)) ? 'Rest' : clean(d, 30))) } : null;
+        ? { id: null, name: clean(idea.name, 40), about: plainWords(clean(idea.about, 160)).text, why: plainWords(clean(idea.why, 200)).text, catch: plainWords(clean(idea.catch, 160)).text, stay: null, pick: false, days: idea.days.slice(0, MAX_ORDER).map(d => (/^(rest|day off|off)$/i.test(clean(d, 30)) ? 'Rest' : clean(d, 30))) } : null;
     const cards = [...(own ? [own] : []), ...choices.map(({ id, name, about, why, catch: c, stay, pick, round }) => ({ id, name, about, why, catch: c, stay, pick, days: round.names }))].slice(0, 3);
     if (!cards.length) {
         return { error: { code: 'nothing_fits', message: `No type of plan passes the check with these answers.${closest ? ` ${closest.name} comes closest, but: ${problemsOf(closest.check).slice(0, 4).join(' ')}` : ''}`, hint: 'Tell them what’s in the way in plain words, and ask for the one thing that would fix it: another day, more time, or a piece of equipment.' } };

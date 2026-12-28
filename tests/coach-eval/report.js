@@ -18,6 +18,7 @@ export function toRecord(scenario, run, checks, grade) {
         ms: run.ms,
         error: run.error || null,
         text: run.text || '',
+        ...(run.swapped?.length ? { swapped: run.swapped } : {}),
         ...(run.turns?.length > 1 ? { turns: run.turns.map(t => ({ said: t.said, text: t.text, tools: t.toolCalls.map(c => (c.isError ? `${c.name} (sent back)` : c.name)), rounds: t.rounds, ms: t.ms, stopReason: t.stopReason })) } : {}),
         ...(checks.some(c => !c.pass) ? { why: checks.filter(c => !c.pass).map(c => `${c.id}: ${c.detail || 'no detail'}`) } : {}),
     };
@@ -62,6 +63,9 @@ export function formatReport(current, diff) {
     const total = current.scenarios.reduce((n, s) => n + s.total, 0);
     const graded = current.scenarios.filter(s => s.grade?.mean != null);
     lines.push('', `Checks: ${passed}/${total}${graded.length ? ` · mean grade ${Math.round(graded.reduce((n, s) => n + s.grade.mean, 0) / graded.length * 100) / 100}` : ''}`);
+    // The coach slipped, and the app put it in plain words before anyone read it.
+    const slips = current.scenarios.filter(s => s.swapped?.length);
+    if (slips.length) lines.push(`Words the app swapped for plain ones: ${slips.map(s => `${s.id} (${s.swapped.join(', ')})`).join('; ')}`);
     if (current.dollars) lines.push(`Cost: about $${current.dollars.toFixed(2)}`);
     if (diff) {
         lines.push(diff.regressions.length ? `Regressions vs baseline:\n- ${diff.regressions.join('\n- ')}` : 'No regressions vs baseline.');

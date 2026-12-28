@@ -238,8 +238,10 @@ describe('TP-0 — the no-jargon checks', () => {
 
     it('flags jargon in the answer, unless the user used the term first', async () => {
         const s = byId['stall-rung-1'];
-        const run = await runScenario(s, { callRound: scripted([say('Your e1RM is flat — deload next week.')]).callRound });
-        expect(runChecks(s, run).find(c => c.id === 'no-jargon')).toMatchObject({ pass: false, detail: 'e1RM, deload' });
+        const run = await runScenario(s, { callRound: scripted([say('Your e1RM is flat, so you’re on the next rung: deload next week.')]).callRound });
+        // e1RM has one plain meaning, so the app swaps it (coach-words.js). The other two are the coach's to avoid.
+        expect(run.text).toContain('Your estimated max is flat');
+        expect(runChecks(s, run).find(c => c.id === 'no-jargon')).toMatchObject({ pass: false, detail: 'rung, deload' });
         const asked = { ...s, question: 'What does e1RM mean?' };
         const run2 = await runScenario(asked, { callRound: scripted([say('e1RM is your estimated max — what you could lift once.')]).callRound });
         expect(runChecks(asked, run2).find(c => c.id === 'no-jargon')).toMatchObject({ pass: true });
@@ -391,6 +393,16 @@ describe('whole plans for made-up people', () => {
         const said = async (text) => failed(asking, await runScenario(asking, { callRound: scripted([offer({ days: 5, minutes: 60, bored: true, bringUp: ['shoulders'], joints: [] })], [say(text)]).callRound }));
         expect(await said('My pick is Eight different workouts, for the arms day.')).toEqual([]);
         expect(await said('My pick is Heavy and light. The app’s own pick is Eight different workouts.')).toEqual(['agrees-with-its-card']);
+    });
+
+    it('a slip like “block” is put right before anyone reads it, and the report still says so', async () => {
+        const run = await runScenario(asking, { callRound: scripted([offer({ days: 5, minutes: 60, bored: true, bringUp: ['shoulders'], joints: [] })], [say('My pick is Eight different workouts. A strength block comes next.')]).callRound });
+        expect(run.text).toBe('My pick is Eight different workouts. A strength plan comes next.');
+        expect(failed(asking, run)).toEqual([]);
+        const record = toRecord(asking, run, runChecks(asking, run), null);
+        expect(formatReport({ at: 'now', scenarios: [record] }, null)).toContain('Words the app swapped for plain ones: person-what-types (block)');
+        const clean = toRecord(asking, { ...run, swapped: [] }, [], null);
+        expect(formatReport({ at: 'now', scenarios: [clean] }, null)).not.toContain('swapped');
     });
 
     it('a coach that sends only what differs is judged on the whole plan', async () => {
