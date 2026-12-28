@@ -346,9 +346,16 @@ export function resolveSwaps({ templates = [], swaps = [], lookup, equipment = [
         if (lc(nameOf(hit.row)) === lc(sw.to)) continue;
         const entry = byTemplate.get(hit.t.id) || { templateId: hit.t.id, name: hit.t.name || hit.t.id, swaps: [] };
         if (entry.swaps.some(x => x.index === hit.index)) continue;
-        const machine = sw.equipment
+        let machine = sw.equipment
             || rankRotationCandidates({ exercise: nameOf(hit.row), equipment, location, lookup, limit: 50 }).candidates.find(c => lc(c.name) === lc(sw.to))?.equipment
             || null;
+        // The old exercise's machine, carried onto the new one, is only right
+        // if it's linked to the new exercise too: Leg Extension → Leg Press
+        // mustn't stay on the leg extension machine. Leave it to the gym.
+        if (machine && lc(machine) === lc(hit.row.equipment)) {
+            const doc = (equipment || []).find(e => lc(e?.name) === lc(machine));
+            if (!(doc?.exerciseTypes || []).some(n => lc(n) === lc(sw.to))) machine = null;
+        }
         entry.swaps.push({ index: hit.index, from: nameOf(hit.row), to: String(sw.to).trim(), equipment: machine, reason: sw.reason || sw.why || 'agreed in the plan' });
         byTemplate.set(hit.t.id, entry);
     }

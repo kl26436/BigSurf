@@ -806,7 +806,11 @@ function replaceTemplateExercises(template, input) {
         const same = old.sets === e.sets && oldReps === e.reps
             && (e.weight == null || old.weight === e.weight)
             && (!e.equipment || old.equipment === e.equipment);
+        const newMachine = e.equipment && String(e.equipment).trim().toLowerCase() !== String(old.equipment || '').trim().toLowerCase();
         Object.assign(e, { ...old, ...e });
+        // A different machine: the old one's id would point history, bar
+        // weight and records at the machine that's no longer used.
+        if (newMachine) delete e.equipmentId;
         if ('defaultReps' in old) e.defaultReps = e.reps;
         if (same) diff.kept.push(exName(e));
         else diff.changed.push(`${exName(e)} ${old.sets ?? '—'}×${oldReps ?? '—'} → ${e.sets}×${e.reps}`);

@@ -158,6 +158,23 @@ export function describeAction(action) {
     return ACTION_WORDS[action] || String(action || '');
 }
 
+/**
+ * settings.coachGoal in words, for what the coach is told. The saved value is
+ * a key ('both' is "Muscle and strength"), so it's never sent as it is.
+ */
+export const COACH_GOAL_WORDS = {
+    cut: 'cut (lose fat, keep muscle)',
+    bulk: 'bulk (build muscle)',
+    recomp: 'recomposition (build muscle + lose fat)',
+    both: 'muscle and strength together',
+    strength: 'strength (top-line lift numbers)',
+    general: 'general fitness',
+};
+
+export function coachGoalWords(goal) {
+    return COACH_GOAL_WORDS[goal] || '';
+}
+
 /** 'under' | 'enough' | 'over' for a muscle's weekly sets against the app's landmarks. */
 export function volumeStatus(sets, { mev, mrv }) {
     if (sets > mrv) return 'over';

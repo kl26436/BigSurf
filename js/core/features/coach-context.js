@@ -4,7 +4,7 @@
 // unit-testable without mocking the UI import graph.
 
 import { describeWeekTarget, isDeloadTarget, deriveProgramWeek } from './week-targets.js';
-import { weekKindLabel } from './plain-language.js';
+import { weekKindLabel, coachGoalWords } from './plain-language.js';
 import { DAY_KEYS, DAY_LABELS, satisfiedDays, todayCard } from './week-plan.js';
 
 // deriveProgramWeek moved to week-targets.js (mirrored to functions/) —
@@ -37,17 +37,10 @@ export function shouldAskExperience(settings = {}, workouts = []) {
  */
 export function buildProfileContext(settings = {}) {
     const lines = [];
-    const goalLabels = {
-        cut: 'cut (lose fat, keep muscle)',
-        bulk: 'bulk (build muscle)',
-        recomp: 'recomposition (build muscle + lose fat)',
-        both: 'muscle and strength together',
-        strength: 'strength (top-line lift numbers)',
-        general: 'general fitness',
-    };
-    if (settings.coachGoal && goalLabels[settings.coachGoal]) {
-        // TP-1 — the direction; measurable goals are the `Goals:` lines.
-        lines.push(`Training for: ${goalLabels[settings.coachGoal]}`);
+    // TP-1 — the direction; measurable goals are the `Goals:` lines. The words
+    // are shared with the weekly review (plain-language.js).
+    if (coachGoalWords(settings.coachGoal)) {
+        lines.push(`Training for: ${coachGoalWords(settings.coachGoal)}`);
     }
     if (settings.profileExperience) {
         lines.push(`Experience: ${settings.profileExperience}`);

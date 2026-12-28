@@ -10,7 +10,7 @@ const { computeUserVerdicts } = require('./coach-tools');
 const { buildOutcomesContext, convertToUnit } = require('./coach-outcomes');
 const { formatVerdictsContext } = require('./coach-rules');
 const { describeWeekTarget, isDeloadTarget } = require('./week-targets');
-const { effortTag, weekKindLabel } = require('./plain-language');
+const { effortTag, weekKindLabel, coachGoalWords } = require('./plain-language');
 const { DIGEST_MODEL, WEEKLY_REVIEW_SYSTEM } = require('./coach-prompts');
 
 /**
@@ -42,7 +42,8 @@ async function buildWeeklyReviewRequest(userRef, { db, force = false, now = new 
     if (!force && settings.reportCard === true) return { status: 'report_card_user' };
     const unit = settings.weightUnit === 'kg' ? 'kg' : 'lbs';
     const profileParts = [];
-    if (settings.coachGoal) profileParts.push(`goal: ${settings.coachGoal}`);
+    // The words, not the saved key: 'both' is "Muscle and strength".
+    if (coachGoalWords(settings.coachGoal)) profileParts.push(`goal: ${coachGoalWords(settings.coachGoal)}`);
     if (settings.profileExperience) profileParts.push(`experience: ${settings.profileExperience}`);
     if (settings.coachInjuries) profileParts.push(`injuries / limitations: ${settings.coachInjuries}`);
     if (settings.coachNotes) profileParts.push(`notes: ${settings.coachNotes}`);
