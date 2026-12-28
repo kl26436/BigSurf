@@ -227,11 +227,14 @@ describe("Don't track a machine", () => {
 });
 
 describe('Browse by body part', () => {
+    // The whole catalog takes over half a second to draw here, so where only the
+    // picking matters the list is searched down to a few machines.
+    const few = { initialSearch: 'leg press' };
     const rowRef = () => document.querySelector('#qa-sheet .qa-row[onclick]').getAttribute('onclick').match(/'([^']+)'/)[1];
 
     it('one tap picks; a double tap adds one machine', async () => {
         const onDone = vi.fn();
-        await lib.openQuickAddSheet('Gym A', { onDone });
+        await lib.openQuickAddSheet('Gym A', { onDone, ...few });
         expect(document.getElementById('qa-add-btn')).toBeNull();
         const ref = rowRef();
         await Promise.all([lib.toggleQuickAddRow(ref), lib.toggleQuickAddRow(ref)]);
@@ -255,11 +258,11 @@ describe('Browse by body part', () => {
 
     it('closing it goes back to the picker; leaving the screen does not', async () => {
         const onDone = vi.fn();
-        await lib.openQuickAddSheet('Gym A', { onDone });
+        await lib.openQuickAddSheet('Gym A', { onDone, ...few });
         lib.closeQuickAddSheet();
         expect(onDone).toHaveBeenCalledWith([]);
         onDone.mockClear();
-        await lib.openQuickAddSheet('Gym A', { onDone });
+        await lib.openQuickAddSheet('Gym A', { onDone, ...few });
         closeAllSheets();
         expect(onDone).not.toHaveBeenCalled();
         expect(sheetDepth()).toBe(0);
@@ -267,7 +270,7 @@ describe('Browse by body part', () => {
 
     it('going back while it saves does not pick it', async () => {
         const onDone = vi.fn();
-        await lib.openQuickAddSheet('Gym A', { onDone });
+        await lib.openQuickAddSheet('Gym A', { onDone, ...few });
         const saving = lib.toggleQuickAddRow(rowRef());
         lib.closeQuickAddSheet();
         await saving;
@@ -275,7 +278,7 @@ describe('Browse by body part', () => {
     });
 
     it('a machine you renamed is picked, not added again', async () => {
-        await lib.openQuickAddSheet('Gym A', { onDone: () => {} });
+        await lib.openQuickAddSheet('Gym A', { onDone: () => {}, ...few });
         const ref = rowRef();
         closeAllSheets({ immediate: true });
         const mine = (id, name, gym) => ({ id, name, catalogRef: ref, equipmentType: 'Machine', locations: [gym], exerciseTypes: [] });
@@ -284,12 +287,12 @@ describe('Browse by body part', () => {
         AppState._cachedEquipment = docs;
         const count = () => [...store.values()].filter(d => d.catalogRef === ref).length;
         const onDone = vi.fn();
-        await lib.openQuickAddSheet('Gym A', { onDone });
+        await lib.openQuickAddSheet('Gym A', { onDone, ...few });
         await lib.toggleQuickAddRow(ref);
         expect(onDone.mock.calls[0][0][0]).toMatchObject({ id: 'eq_mine', name: 'The red one' });
         expect(count()).toBe(2);
         // At a gym that has none, it's yours from elsewhere, now tagged here too.
-        await lib.openQuickAddSheet('Gym C', { onDone });
+        await lib.openQuickAddSheet('Gym C', { onDone, ...few });
         await lib.toggleQuickAddRow(ref);
         expect(count()).toBe(2);
     });

@@ -11,6 +11,7 @@ vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), 
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const aw = await import('../../js/core/workout/active-workout-ui.js');
+const PRTracker = await import('../../js/core/features/pr-tracker.js');
 Element.prototype.scrollIntoView = () => {};
 
 const sets = () => AppState.savedData.exercises.exercise_0.sets;
@@ -63,9 +64,12 @@ describe('a mistyped weight', () => {
     });
 
     it('an extra 0 is no record; "It\'s right" is not asked again', async () => {
+        // Without a record to beat there is no celebration to hold back.
+        await PRTracker.loadPRData({ force: true });
+        await PRTracker.recordPR('Seated Chest Press', 10, 80, 'Acme Press', null, '2026-12-01', null, 'lbs', 'm');
         start({ id: 'm', name: 'Acme Press', equipmentType: 'Selectorized' });
         tick(0, 85);
-        await vi.waitFor(() => expect(toasts.join()).toContain('PR'), { timeout: 4000 }).catch(() => {});
+        await vi.waitFor(() => expect(toasts.join()).toContain('PR'), { timeout: 4000 });
         toasts.length = 0;
         tick(1, 850);
         await asked();
@@ -74,5 +78,6 @@ describe('a mistyped weight', () => {
         aw.awWeightIsRight(0, 1);
         expect(ask()).toBeNull();
         expect(sets()[1]).toMatchObject({ weight: 850, weightOk: true });
+        await vi.waitFor(() => expect(toasts.join()).toContain('PR'), { timeout: 4000 }); // it waited for the answer
     });
 });
