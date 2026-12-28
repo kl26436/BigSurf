@@ -17,8 +17,8 @@ import { LEVEL_LABELS } from '../features/gym-profile.js';
 import { VARIETY_CHOICES, fromOldPlan } from '../features/change-words.js';
 import { inDoubt, worthLooking } from '../features/worth-finding.js';
 import { gearNoteHTML, goesIn, gotIt, rememberFind, unsureLine } from './gear-note.js';
-import { putTalk, stopTalk, newTalk, talkIsBusy, askAbout } from './plan-talk-ui.js';
-import { talkScreen, withChange, tryAsking } from '../features/plan-talk.js';
+import { putTalk, stopTalk, newTalk, talkIsBusy, askAbout, tapped } from './plan-talk-ui.js';
+import { talkScreen, withChange, tryAsking, quickChange } from '../features/plan-talk.js';
 import { colorOf } from '../features/order-view.js';
 import { typeCard, daysStrip, roundLine, count } from './plan-type-card.js';
 import { planTemplateIds } from '../features/plan-days.js';
@@ -664,6 +664,8 @@ export function planStartRest(i) {
     redrawPreview();
 }
 
+const atHome = () => _s.rules.level === 'home';
+
 export function planStartSwap(dayKey, index) {
     const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
     if (!row || _s.saved?.usedAt || waiting()) return;
@@ -671,11 +673,15 @@ export function planStartSwap(dayKey, index) {
     _s.swap = { dayKey, index, options };
     const last = (o) => (o.last ? `Last done ${new Date(`${o.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'New for you');
     openSheet({
-        id: SWAP, title: `Change ${row.name}`, subtitle: 'These train the same thing',
-        bodyHTML: options.length ? `<div class="order-list">${options.map((o, i) => `
+        id: SWAP, title: `Change ${row.name}`,
+        bodyHTML: `
+            <div class="plan-ask"><div class="plan-ask__chips" role="group" aria-label="What’s wrong with it">
+                <button type="button" class="chip" onclick="planStartTap('same')">Too similar</button>
+                ${row.equipment ? '' : `<button type="button" class="chip" onclick="planStartTap('gone')">${atHome() ? 'I don’t have this' : 'Not at my gym'}</button>`}
+            </div></div>${options.length ? `<div class="field-label">Or pick one that trains the same thing</div><div class="order-list">${options.map((o, i) => `
             <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwapTo(${i})">
                 <span class="row-card__content"><span class="row-card__title">${escapeHtml(o.name)}</span><span class="row-card__detail">${escapeHtml([o.equipment, last(o), unsureLine(o)].filter(Boolean).join(' · '))}</span></span>
-            </button>`).join('')}</div>` : '<div class="empty-state-compact"><p>Nothing else here does this</p></div>',
+            </button>`).join('')}</div>` : '<div class="empty-state-compact"><p>Nothing else here does this</p></div>'}`,
         actions: [{ label: 'Ask your trainer', onClick: 'planStartAskAbout()' }, { label: 'Keep it', onClick: 'closePlanStartSwap()' }],
     });
 }
@@ -686,6 +692,24 @@ export function planStartAskAbout() {
     const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
     closeSheet(SWAP, { immediate: true });
     if (row) askAbout({ day: dayKey, name: row.name });
+}
+
+/** What's wrong with it in one tap: the app picks something else, and it shows in the talk with an Undo. */
+export function planStartTap(kind) {
+    const { dayKey, index } = _s?.swap || {};
+    const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
+    closeSheet(SWAP, { immediate: true });
+    if (!row || waiting()) return;
+    const { days, finds, left } = quickChange(kind, _s.draft, dayKey, index, _s.draftAnswers, _s.rules);
+    const { locationId, location } = _s.gym;
+    const said = [
+        ...(finds && locationId ? [`Got it. I’ll remember that for ${location || 'your gym'}.`] : []),
+        ...(left.length ? [`Nothing else here ${kind === 'same' ? 'feels different enough' : `does the same job as ${listed(left)}`}, so tell me what you’d rather do.`] : []),
+    ];
+    tapped(kind === 'same' ? `${row.name} is too similar` : `${atHome() ? 'I don’t' : 'My gym doesn’t'} have this: ${row.name}`, {
+        text: said.join(' '),
+        change: () => (days.length || (finds && locationId) ? talkingAbout(_s).change({ days, finds, locationId }) : null),
+    });
 }
 
 export function closePlanStartSwap() {
@@ -921,6 +945,7 @@ if (typeof window !== 'undefined') {
     window.closePlanStartSwap = closePlanStartSwap;
     window.planStartSwapTo = planStartSwapTo;
     window.planStartAskAbout = planStartAskAbout;
+    window.planStartTap = planStartTap;
     window.planStartUse = planStartUse;
     window.planGoBack = planGoBack;
     window.planStartAsk = planStartAsk;

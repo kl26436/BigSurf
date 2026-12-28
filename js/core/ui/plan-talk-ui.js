@@ -23,8 +23,8 @@ let _box = null;
 /** How far a finger goes before it's a swipe. */
 const SWIPE_PX = 40;
 
-/** @returns {object} an empty talk about one plan. msgs: { who, text, status, lines, undo, undone, failed, remembered } · news: answered while it was folded */
-export const newTalk = () => ({ msgs: [], picked: null, seen: null, words: '', stop: null, folded: false, news: false });
+/** @returns {object} an empty talk about one plan. msgs: { who, text, status, lines, undo, undone, failed, remembered } · news: what happened while it was folded */
+export const newTalk = () => ({ msgs: [], picked: null, seen: null, words: '', stop: null, folded: false, news: '' });
 
 export const talkIsBusy = () => Boolean(_talk?.stop);
 
@@ -61,7 +61,7 @@ export function askAbout(picked) {
 
 /** Down to one line, or open again. The talk and any words not sent yet stay. */
 function fold(folded) {
-    Object.assign(_talk, { folded, news: false });
+    Object.assign(_talk, { folded, news: '' });
     if (folded) _box.querySelector('textarea').blur(); // the keyboard goes too
     draw();
 }
@@ -85,6 +85,31 @@ function swipes(box) {
         from = null;
         if (_talk && Math.abs(down) >= SWIPE_PX && Math.abs(down) > across && _talk.folded !== down > 0) fold(down > 0);
     });
+}
+
+/** What a change did, in a line or more. One that leaves the plan alone was about their gym. */
+function linesSince(page, start) {
+    const lines = page.since(start);
+    return lines.length ? lines : ['Your gym’s gear is up to date.'];
+}
+
+/**
+ * They tapped an answer instead of writing one, and the app did it. It goes in
+ * the talk, so it can be undone there and the trainer knows about it.
+ * @param {string} words - what the tap says
+ * @param {{text: string, change: () => {after: object, undo: () => void}|null}} did - change: null when there was nothing to do
+ */
+export function tapped(words, { text, change }) {
+    const talk = _talk;
+    if (!talk || talk.stop) return;
+    const start = _page.plan();
+    const upToDate = !talk.seen || !_page.since(talk.seen).length;
+    const made = change();
+    talk.msgs.push({ who: 'me', text: words }, { who: 'it', tap: true, text, ...(made ? { after: made.after, undo: made.undo, lines: linesSince(_page, start) } : {}) });
+    talk.picked = null;
+    if (upToDate) talk.seen = _page.plan(); // the talk says what changed, so it isn't news later
+    if (talk.folded) talk.news = made ? 'Changed. See it or undo' : 'Nothing changed. See why';
+    draw();
 }
 
 function makeBox() {
@@ -154,7 +179,7 @@ function messageHTML(m, canUndo) {
 function barText({ folded, news, stop }) {
     if (!folded) return 'Your trainer';
     if (stop) return 'Your trainer is answering…';
-    return news ? 'Your trainer answered' : 'Talk to your trainer';
+    return news || 'Talk to your trainer';
 }
 
 function draw() {
@@ -216,8 +241,7 @@ async function send(raw, { typed = true } = {}) {
             const made = page.change(card);
             if (!made) { debugLog('plan talk: a change that can’t be used', card); return; }
             const first = answer.undo;
-            Object.assign(answer, { after: made.after, lines: page.since(start), undo: first ? () => { made.undo(); first(); } : made.undo });
-            if (!answer.lines.length) answer.lines = ['Your gym’s gear is up to date.'];
+            Object.assign(answer, { after: made.after, lines: linesSince(page, start), undo: first ? () => { made.undo(); first(); } : made.undo });
         },
     };
     let problem = '';
@@ -240,7 +264,7 @@ async function send(raw, { typed = true } = {}) {
         }
     }
     talk.seen = page.plan();
-    talk.news = talk.folded;
+    if (talk.folded) talk.news = 'Your trainer answered';
     show();
 }
 

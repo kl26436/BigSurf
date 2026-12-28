@@ -1,7 +1,9 @@
 // The app's side of talking about a plan: what goes along with a message, and
 // what a change from the trainer does to the plan that's open.
 import { describe, it, expect } from 'vitest';
-import { talkScreen, withChange, turnsFor, tryAsking } from '../../js/core/features/plan-talk.js';
+import { talkScreen, withChange, turnsFor, tryAsking, quickChange } from '../../js/core/features/plan-talk.js';
+import { kindOf } from '../../js/core/features/look-alikes.js';
+import { thingFor } from '../../js/core/features/gym-finds.js';
 import { talker, planFor, ANSWERS } from '../fixtures/coach-scenarios/talk-people.js';
 
 const row = (name, sets = 3, more = {}) => ({ name, machine: name, sets, reps: 12, repRange: [8, 12], ...more });
@@ -65,5 +67,63 @@ describe('something to ask', () => {
         const asks = tryAsking(plan, { push: { kind: 'ask', thing: 'ab wheel' } });
         expect(asks).toEqual(['Is there an ab wheel at my gym?', 'Make Legs shorter']);
         expect(tryAsking(plan, {})).toEqual(['Make Legs shorter']);
+    });
+});
+
+describe('one tap on an exercise', () => {
+    const real = () => { const p = planFor(talker()); return { ...p, rules: { ...p.rules, distinct: true } }; };
+    const changed = (before, card, theirs) => withChange(before, card, ANSWERS, theirs);
+    /** Each exercise in a plan that isn't on a machine of theirs. */
+    const loose = (p) => p.days.flatMap(d => d.exercises.flatMap((r, index) => (r.equipment ? [] : [{ day: d.key, index, name: r.name }])));
+
+    it('too similar: something that feels different goes in, and the rest stays', () => {
+        const { plan: was, rules: theirs } = real();
+        const { day, index, name } = loose(was).find(x => quickChange('same', was, x.day, x.index, ANSWERS, theirs).days.length);
+        const card = quickChange('same', was, day, index, ANSWERS, theirs);
+        expect(card.finds).toBeUndefined();
+        const now = changed(was, card, theirs).days.find(d => d.key === day).exercises;
+        const old = was.days.find(d => d.key === day).exercises;
+        expect(now[index].name).not.toBe(name);
+        expect(kindOf(now[index])).not.toBe(kindOf(old[index]));
+        expect(now.filter((_, i) => i !== index)).toEqual(old.filter((_, i) => i !== index));
+    });
+    it('too similar: another way to do the same movement isn’t an answer', () => {
+        const { plan: was, rules: theirs } = real();
+        const move = (r) => kindOf(r).split(', ')[0];
+        for (const { day, index } of loose(was).concat(was.days.map(d => ({ day: d.key, index: 0 })))) {
+            const old = was.days.find(d => d.key === day).exercises[index];
+            const [now] = quickChange('same', was, day, index, ANSWERS, theirs).days;
+            if (now) expect(`${old.name}: ${move(now.exercises[index])}`).not.toBe(`${old.name}: ${move(old)}`);
+        }
+    });
+    it('too similar: nothing changes when everything else is the same kind', () => {
+        const { plan: was, rules: theirs } = real();
+        expect(quickChange('same', was, was.days[0].key, 0, ANSWERS, { ...theirs, pool: [] })).toEqual({ days: [], left: [was.days[0].exercises[0].name] });
+    });
+    it('not at the gym: it goes everywhere in the plan, and so does what needs the same thing', () => {
+        const { plan: was, rules: theirs } = real();
+        const bar = { name: 'Trap Bar Deadlift', machine: 'Trap Bar Deadlift', sets: 3, reps: 8, repRange: [6, 8], pattern: 'hip-dominant' };
+        const carry = { ...bar, name: 'Trap Bar Shrug', machine: 'Trap Bar Shrug', pattern: 'traps' };
+        const [a, b] = was.days;
+        const withBars = { ...was, days: [{ ...a, exercises: [bar, ...a.exercises.slice(1)] }, { ...b, exercises: [...b.exercises.slice(0, -1), carry] }, ...was.days.slice(2)] };
+        const card = quickChange('gone', withBars, a.key, 0, ANSWERS, theirs);
+        expect(card.finds).toEqual({ 'trap bar': 'no' });
+        const names = changed(withBars, card, theirs)?.days.flatMap(d => d.exercises.map(r => r.name)) || [];
+        expect(names.filter(n => thingFor(n) === 'trap bar')).toEqual(card.left);
+        expect(names).not.toContain('Trap Bar Deadlift');
+    });
+    it('not at the gym: any other exercise is remembered by its own name', () => {
+        const { plan: was, rules: theirs } = real();
+        const { day, index, name } = loose(was).find(x => !thingFor(x.name));
+        expect(quickChange('gone', was, day, index, ANSWERS, theirs).finds).toEqual({ [name.toLowerCase()]: 'no' });
+    });
+    it('never puts in something the gym may not have', () => {
+        const { plan: was, rules: theirs } = real();
+        const unsure = { ...theirs, pool: theirs.pool.map(o => ({ ...o, unsure: 'trap bar' })) };
+        for (const kind of ['same', 'gone']) expect(quickChange(kind, was, was.days[0].key, 0, ANSWERS, unsure).days).toEqual([]);
+    });
+    it('the trainer reads what a tap changed', () => {
+        expect(turnsFor([{ who: 'me', text: 'Fly is too similar' }, { who: 'it', text: '', tap: true, lines: ['Day 1, Push: Fly is out.'] }], 'Better?')[1])
+            .toEqual({ role: 'assistant', content: 'Day 1, Push: Fly is out.' });
     });
 });

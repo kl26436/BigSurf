@@ -221,6 +221,81 @@ describe('out of the way when they’re done with it', () => {
     });
 });
 
+describe('one tap', () => {
+    /** Open the sheet for the first exercise that has something else to do instead. */
+    const change = (n = 0) => { const row = sheet().querySelectorAll('.plan-day .row-card')[n]; row.click(); return row.querySelector('.row-card__title').textContent; };
+    it('"Not at my gym" swaps it, remembers it, and says so in the talk, with Undo', async () => {
+        const before = names();
+        const name = change();
+        tap('Not at my gym');
+        await until(() => expect(log()).toContain(`My gym doesn’t have this: ${name}`));
+        expect(document.getElementById('plan-start-swap')).toBeNull();
+        expect(names()).not.toContain(name);
+        expect(names().length).toBe(before.length);
+        await until(() => expect(h.finds).toEqual([['l1', expect.any(String), 'no']]));
+        expect(log()).toContain(`${name} is out`);
+        tap('Undo', talk());
+        expect(names()).toEqual(before);
+        await until(() => expect(h.finds.at(-1)[2]).toBeNull());
+    });
+    it('"Too similar" puts in a different kind, without asking anyone', async () => {
+        const before = names();
+        const name = change();
+        tap('Too similar');
+        expect(names()).not.toContain(name);
+        expect(names().slice(1)).toEqual(before.slice(1));
+        expect(log()).toContain(`${name} is too similar`);
+        expect(h.sent).toEqual([]);
+        expect(h.finds).toEqual([]);
+    });
+    it('while the talk is folded it stays folded, and its line says there’s something to undo', async () => {
+        say('Why is this first?');
+        await until(() => expect(log()).toContain('Sure.'));
+        const before = names();
+        const line = () => talk().querySelector('.plan-talk__bar').textContent.trim();
+        const name = change();
+        tap('Too similar');
+        expect(names()).not.toContain(name);
+        expect(talk().classList.contains('plan-talk--folded')).toBe(true);
+        expect(line()).toBe('Changed. See it or undo');
+        talk().querySelector('.plan-talk__bar').click();
+        tap('Undo', talk());
+        expect(names()).toEqual(before);
+    });
+    it('when nothing takes its place, what was remembered can still be undone', async () => {
+        const { tapped } = await import('../../js/core/ui/plan-talk-ui.js');
+        const before = names();
+        let undone = 0;
+        tapped('My gym doesn’t have this: Plank', { text: 'Got it.', change: () => ({ after: null, undo: () => { undone += 1; } }) });
+        expect(log()).toContain('Your gym’s gear is up to date.');
+        expect(names()).toEqual(before);
+        expect(undone).toBe(0);
+    });
+    it('at home it doesn’t talk about a gym', async () => {
+        h.AppState._cachedLocations[0].equipmentLevel = 'home';
+        ui.closePlanStart();
+        ui.forgetShownPlans();
+        ui.openPlanStart('setup');
+        await until(() => { if (!document.querySelector('#plan-start .plan-ask')) throw new Error('loading'); });
+        tap('Show my plan');
+        sheet().querySelector('#plan-cards .btn-primary').click();
+        const name = change();
+        expect(button('Not at my gym')).toBeUndefined();
+        tap('I don’t have this');
+        expect(log()).toContain(`I don’t have this: ${name}`);
+    });
+    it('the trainer hears about it with the next message', async () => {
+        const name = change();
+        tap('Too similar');
+        say('Better?');
+        await until(() => expect(log()).toContain('Sure.'));
+        const [me, it2, now] = h.sent[0].messages;
+        expect(me).toEqual({ role: 'user', content: `${name} is too similar` });
+        expect(it2.role).toBe('assistant');
+        expect(now.content).toBe('Better?');
+    });
+});
+
 describe('when no answer comes', () => {
     it('their words go back in the box, so they can send them again', async () => {
         h.reply = () => { throw new TypeError('offline'); };
