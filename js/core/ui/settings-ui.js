@@ -255,6 +255,11 @@ export function toggleManualDeload(btn) {
 /**
  * Helper: build a toggle button HTML string.
  */
+/** iPhones don't let web apps vibrate, so the vibration switch would do nothing there. */
+function canVibrate() {
+    return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+}
+
 function toggleBtn(settingKey, isOn, label) {
     // A switch needs a name and a state for screen readers (C-10).
     return `<button class="toggle ${isOn ? 'on' : ''}" aria-label="${escapeAttr(label)}" aria-pressed="${!!isOn}" onclick="this.classList.toggle('on'); this.setAttribute('aria-pressed', this.classList.contains('on')); updateSetting('${settingKey}', this.classList.contains('on'));"></button>`;
@@ -391,6 +396,7 @@ export function renderSettings() {
                     </div>
                     ${toggleBtn('restTimerAutoStart', s.restTimerAutoStart, 'Auto-start timer')}
                 </div>
+                ${canVibrate() ? `
                 <div class="srow">
                     <div class="srow-icon ic-warning"><i class="fas fa-mobile-alt"></i></div>
                     <div class="srow-info">
@@ -398,7 +404,7 @@ export function renderSettings() {
                         <div class="srow-desc">Vibrate when rest timer expires</div>
                     </div>
                     ${toggleBtn('restTimerVibration', s.restTimerVibration, 'Timer vibration')}
-                </div>
+                </div>` : ''}
                 <div class="srow">
                     <div class="srow-icon ic-primary"><i class="fas fa-gauge-high"></i></div>
                     <div class="srow-info">

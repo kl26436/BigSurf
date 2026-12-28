@@ -57,6 +57,9 @@ let restTimerActive = false;
 // vanishing — from across the rack the old 600ms flash-then-hide was easy to
 // miss. It clears when the next set is logged (startRestTimer) or dismissed.
 let restTimerDone = false;
+// Auto-start off: a ticked set offers the rest with a Start button instead.
+let restTimerOffered = false;
+let restOfferSeconds = 0;
 
 // When the app comes back from the lock screen / another app, setInterval
 // will resume but the next tick may not fire for up to a second. Force an
@@ -366,6 +369,20 @@ function shortName(name) {
 // ===================================================================
 
 function renderRestTimerBanner() {
+    if (restTimerOffered) {
+        return `
+        <div class="aw-rest-timer aw-rest-timer--offer" id="aw-rest-banner">
+            <div class="aw-rest-timer__icon"><i class="fas fa-clock"></i></div>
+            <div class="aw-rest-timer__info">
+                <span class="aw-rest-timer__label">Rest</span>
+                <span class="aw-rest-timer__time">${formatTimer(restOfferSeconds)}</span>
+            </div>
+            <div class="aw-rest-timer__controls">
+                <button class="aw-rest-timer__btn" onclick="event.stopPropagation(); awRestStart()">Start rest</button>
+                <button class="aw-rest-timer__btn" onclick="event.stopPropagation(); awRestSkip()" aria-label="Skip rest">Skip</button>
+            </div>
+        </div>`;
+    }
     if (restTimerDone) {
         return `<div class="aw-rest-timer aw-rest-timer--done" id="aw-rest-banner">${restBannerDoneInner()}</div>`;
     }
@@ -401,8 +418,69 @@ function restBannerDoneInner() {
             </div>`;
 }
 
+// The three rest switches in Settings. They were never read: the timer always
+// started and always buzzed, and never chimed (Dec 2026).
+const REST_DEFAULTS = { restTimerAutoStart: true, restTimerSound: false, restTimerVibration: true };
+function restPref(key) {
+    const v = AppState.settings?.[key];
+    return typeof v === 'boolean' ? v : REST_DEFAULTS[key];
+}
+
+/** After a set: start the rest, or with auto-start off, offer it. */
+function beginRest(duration) {
+    if (restPref('restTimerAutoStart')) { startRestTimer(duration); return; }
+    clearRestTimer();
+    restTimerActive = false;
+    restTimerDone = false;
+    restTimerOffered = true;
+    restOfferSeconds = AppState._nextRestOverride || duration || Config.DEFAULT_REST_TIMER_SECONDS;
+}
+
+/** The offered rest's Start button. */
+export function awRestStart() {
+    if (!restTimerOffered) return;
+    restTimerOffered = false;
+    startRestTimer(restOfferSeconds);
+    const banner = document.getElementById('aw-rest-banner');
+    if (banner) banner.outerHTML = renderRestTimerBanner();
+    updateRestTimerDisplay();
+}
+
+// A short two-note chime, made in the browser: no sound file to load. The
+// audio is set up when the rest starts, from the tap, because phones only
+// allow sound that a tap started.
+let _chimeCtx = null;
+function chimeContext() {
+    try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!_chimeCtx) _chimeCtx = new Ctx();
+        if (_chimeCtx.state === 'suspended') _chimeCtx.resume?.().catch(() => {});
+        return _chimeCtx;
+    } catch { return null; }
+}
+function playRestChime() {
+    const ctx = chimeContext();
+    if (!ctx) return;
+    try {
+        for (const [at, freq] of [[0, 880], [0.22, 1175]]) {
+            const tone = ctx.createOscillator();
+            const gain = ctx.createGain();
+            tone.frequency.value = freq;
+            gain.gain.setValueAtTime(0.25, ctx.currentTime + at);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + at + 0.2);
+            tone.connect(gain);
+            gain.connect(ctx.destination);
+            tone.start(ctx.currentTime + at);
+            tone.stop(ctx.currentTime + at + 0.2);
+        }
+    } catch { /* sound is a bonus */ }
+}
+
 function startRestTimer(duration) {
     clearRestTimer();
+    restTimerOffered = false;
+    if (restPref('restTimerSound')) chimeContext();
     // One-shot override from an applied live-coach rest proposal (Phase 6).
     if (AppState._nextRestOverride) {
         duration = AppState._nextRestOverride;
@@ -454,7 +532,8 @@ function onRestTimerComplete() {
     clearRestTimer();
     restTimerActive = false;
     restTimerDone = true;
-    haptic('complete');
+    if (restPref('restTimerVibration')) haptic('complete');
+    if (restPref('restTimerSound')) playRestChime();
 
     // Swap the banner into its persistent "Ready" state in place. This fires
     // from a timer tick (no renderAll around it), so we update the DOM directly;
@@ -514,6 +593,7 @@ export function awRestAdd30() {
 
 export function awRestSkip() {
     clearRestTimer();
+    restTimerOffered = false;
     restTimerActive = false;
     restTimerDone = false;
     restTimerRemaining = 0;
@@ -528,6 +608,7 @@ export function awRestSkip() {
 // Dismiss the "Ready" banner once the user has seen it (or is moving on without
 // logging another set). Replaces the old awEditRestDuration no-op.
 export function awRestDismiss() {
+    restTimerOffered = false;
     restTimerDone = false;
     restTimerActive = false;
     const banner = document.getElementById('aw-rest-banner');
@@ -606,6 +687,7 @@ export async function awShowGuide(idx) {
 }
 window.awShowGuide = awShowGuide;
 window.awSetUnit = awSetUnit;
+window.awRestStart = awRestStart;
 
 /** First lift of a session: the pictures may land after the screen was drawn. */
 async function hydrateHeroPic(exName, idx) {
@@ -1695,10 +1777,10 @@ export function awToggleSet(exerciseIdx, setIdx) {
             }
 
             if (isLastInRound) {
-                startRestTimer(Config.DEFAULT_REST_TIMER_SECONDS);
+                beginRest(Config.DEFAULT_REST_TIMER_SECONDS);
             }
         } else {
-            startRestTimer(Config.DEFAULT_REST_TIMER_SECONDS);
+            beginRest(Config.DEFAULT_REST_TIMER_SECONDS);
         }
     }
 
