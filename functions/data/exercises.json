@@ -3361,6 +3361,28 @@
     "like": "Dumbbell Lateral Raise"
   },
   {
+    "name": "Standing Lateral Raise Machine",
+    "machine": "Standing Lateral Raise Machine",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Machine",
+    "tags": [
+      "shoulders",
+      "isolation",
+      "lateral delts"
+    ],
+    "pattern": "lateral-delt",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "extra": true,
+    "like": "Lateral Raise Machine",
+    "aka": [
+      "Standing Lateral Raise"
+    ]
+  },
+  {
     "name": "Side-Lying Lateral Raise",
     "machine": "Side-Lying Lateral Raise",
     "bodyPart": "Shoulders",

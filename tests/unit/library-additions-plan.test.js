@@ -30,7 +30,7 @@ describe('adding exercises to the live library', () => {
         const live = seed.map(e => ({ id: libraryId(e.name), ...e, isDefault: true }));
         const own = { id: 'mine', name: 'Zottman Curl', extra: true, isDefault: true };
         const gone = planExtrasRemoval({ clientLib: seed, live: [...live, own] });
-        expect(gone).toHaveLength(92);
+        expect(gone).toHaveLength(93);
         expect(gone.map(g => g.id)).not.toContain('mine');
         expect(gone.map(g => g.name)).not.toContain('Leg Press');
         const left = live.filter(d => !gone.some(g => g.id === d.id));
