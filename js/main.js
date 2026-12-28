@@ -22,7 +22,7 @@ import {
     assignExerciseToEquipment, filterAssignList, confirmAssignExercise, unassignExercise,
     saveEquipmentExerciseVideoFromLib, deleteEquipmentFromLibrary,
     saveEquipmentNotes, showAddEquipmentFlow, confirmAddEquipment,
-    saveEquipmentBaseWeight, setEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation, addEquipmentLocation,
+    draftEquipmentBaseWeight, draftEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation, addEquipmentLocation,
     setEquipmentTab, openGymsAndMachines, openGymDetail, openBrandCatalog,
     closeGymDetail, setGymBpFilter, openCatalogMachine, openQuickAddSheet,
     toggleQuickAddRow, setQuickAddSearch, setQuickAddBp, commitQuickAdd, closeQuickAddSheet,
@@ -796,9 +796,9 @@ window.saveBodyWeightEntry = saveBodyWeightEntry;
 // Bodyweight Exercises + Equipment Base Weight
 window.ensureFreshBodyWeight = ensureFreshBodyWeight;
 window.editBodyWeight = editBodyWeight;
-window.saveEquipmentBaseWeight = saveEquipmentBaseWeight;
+window.draftEquipmentBaseWeight = draftEquipmentBaseWeight;
 window.saveEquipmentField = saveEquipmentField;
-window.setEquipmentBaseWeightUnit = setEquipmentBaseWeightUnit;
+window.draftEquipmentBaseWeightUnit = draftEquipmentBaseWeightUnit;
 
 // Data Export/Import (Phase 13)
 window.exportWorkoutDataAsCSV = exportWorkoutDataAsCSV;

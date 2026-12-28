@@ -3240,7 +3240,7 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     }
 
     container.innerHTML = `
-        <div class="equipment-detail">
+        <div class="equipment-detail" data-equipment-id="${escapeAttr(equipmentId)}">
             <div class="equip-detail-body">
                 <!-- 1. HERO — text-first (V3 crisp pass): the name is the hero, not a
                      type glyph. Identity editing lives behind ONE explicit button. -->
@@ -3253,8 +3253,8 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                             ${BASE_WEIGHT_TYPES.includes(currentType) ? `
                             <button class="equip-detail-hero__bw-chip"
                                     onclick="openEquipmentBaseWeightSheet('${escapeJsArg(equipmentId)}')"
-                                    aria-haspopup="dialog" aria-label="Edit base weight">
-                                Base ${equipment.baseWeight || 0} ${equipment.baseWeightUnit || 'lbs'}
+                                    aria-haspopup="dialog" aria-label="Edit starting weight">
+                                Starting weight ${equipment.baseWeight || 0} ${equipment.baseWeightUnit || 'lbs'}
                             </button>` : ''}
                         </div>
                     </div>
@@ -3452,35 +3452,45 @@ export function closeEquipmentIdentitySheet(refresh, equipmentId) {
 
 // ── Base-weight sheet ──
 
+// What's in the open sheet. Nothing is saved until it closes: a number and its
+// unit are one change, and the logged sets follow it (starting-weight.js).
+let baseWeightDraft = null;
+
 export function openEquipmentBaseWeightSheet(equipmentId) {
     const equipment = allEquipment.find(e => e.id === equipmentId);
     if (!equipment) return;
-    const unit = equipment.baseWeightUnit || 'lbs';
+    const unit = equipment.baseWeightUnit === 'kg' ? 'kg' : 'lbs';
+    baseWeightDraft = { equipmentId, weight: Number(equipment.baseWeight) || 0, unit };
     mountEquipSheet('equip-bw', {
-        title: 'Base weight',
-        subtitle: 'Empty machine or bar — added to plate weight when logging sets',
+        title: 'Starting weight',
+        subtitle: 'What it weighs with no plates on',
         body: `
             <div class="equip-base-weight-row">
-                <input type="number" inputmode="decimal" step="0.5"
-                       class="equip-base-weight-input" id="equip-bw-input"
-                       value="${equipment.baseWeight || 0}"
-                       onchange="saveEquipmentBaseWeight('${escapeJsArg(equipmentId)}', this.value)">
+                <input type="number" inputmode="decimal" step="0.5" min="0"
+                       class="equip-base-weight-input" id="equip-bw-input" aria-label="Starting weight"
+                       value="${baseWeightDraft.weight}"
+                       oninput="draftEquipmentBaseWeight(this.value)">
                 <div class="equip-base-weight-unit-toggle">
                     <button class="chip chip--sm unit-chip ${unit === 'lbs' ? 'active' : ''}"
-                            onclick="setEquipmentBaseWeightUnit('${escapeJsArg(equipmentId)}', 'lbs', this)">lb</button>
+                            onclick="draftEquipmentBaseWeightUnit('lbs', this)">lb</button>
                     <button class="chip chip--sm unit-chip ${unit === 'kg' ? 'active' : ''}"
-                            onclick="setEquipmentBaseWeightUnit('${escapeJsArg(equipmentId)}', 'kg', this)">kg</button>
+                            onclick="draftEquipmentBaseWeightUnit('kg', this)">kg</button>
                 </div>
             </div>
-            <div class="equip-base-weight-hint">Shown in the plate calculator and added on top of plate weight.</div>
+            <div class="equip-base-weight-hint">Added to the plates you type. Sets you've already logged here are updated to match.</div>
         `,
         actions: [{ label: 'Done', onClick: `closeEquipmentBaseWeightSheet('${escapeJsArg(equipmentId)}')`, primary: true }],
-        onDismiss: () => openEquipmentDetail(equipmentId),
+        onDismiss: () => {
+            const draft = baseWeightDraft;
+            baseWeightDraft = null;
+            openEquipmentDetail(equipmentId);
+            if (draft) saveEquipmentBaseWeight(draft);
+        },
     });
 }
 
 export function closeEquipmentBaseWeightSheet(equipmentId) {
-    // The sheet's onDismiss re-renders the detail page.
+    // The sheet's onDismiss saves and re-renders the detail page.
     const closed = dismissEquipSheet('equip-bw');
     if (!closed && equipmentId) openEquipmentDetail(equipmentId);
 }
@@ -4650,42 +4660,53 @@ export async function saveEquipmentField(equipmentId, field, value) {
     }, 600));
 }
 
-let baseWeightSaveTimeout = null;
-
-export async function saveEquipmentBaseWeight(equipmentId, value) {
-    const numValue = parseFloat(value);
-    const baseWeight = (!isNaN(numValue) && numValue >= 0) ? numValue : 0;
-
-    if (baseWeightSaveTimeout) clearTimeout(baseWeightSaveTimeout);
-    baseWeightSaveTimeout = setTimeout(async () => {
-        try {
-            const userId = AppState.currentUser.uid;
-            await updateDoc(doc(db, 'users', userId, 'equipment', equipmentId), { baseWeight });
-            const eq = allEquipment.find(e => e.id === equipmentId);
-            if (eq) eq.baseWeight = baseWeight;
-            showNotification('Saved', 'success', 900);
-        } catch (error) {
-            console.error('Error saving base weight:', error);
-            showNotification("Couldn't save base weight", 'error');
-        }
-    }, 600);
+export function draftEquipmentBaseWeight(value) {
+    if (baseWeightDraft) baseWeightDraft.weight = Math.max(0, parseFloat(value) || 0);
 }
 
-export async function setEquipmentBaseWeightUnit(equipmentId, unit, btn) {
-    try {
-        const userId = AppState.currentUser.uid;
-        await updateDoc(doc(db, 'users', userId, 'equipment', equipmentId), { baseWeightUnit: unit });
-        const eq = allEquipment.find(e => e.id === equipmentId);
-        if (eq) eq.baseWeightUnit = unit;
+export function draftEquipmentBaseWeightUnit(unit, btn) {
+    if (!baseWeightDraft) return;
+    baseWeightDraft.unit = unit;
+    btn.parentElement.querySelectorAll('.unit-chip').forEach(b => b.classList.toggle('active', b === btn));
+}
 
-        // Update toggle UI
-        const parent = btn.parentElement;
-        parent.querySelectorAll('.unit-chip').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        showNotification('Saved', 'success', 900);
-    } catch (error) {
-        console.error('Error saving base weight unit:', error);
+/** Save a starting weight and the sets logged on that machine. Undo puts both back. */
+async function saveEquipmentBaseWeight({ equipmentId, weight, unit }) {
+    const eq = allEquipment.find(e => e.id === equipmentId);
+    if (!eq) return;
+    const sameUnit = (eq.baseWeightUnit === 'kg' ? 'kg' : 'lbs') === unit;
+    if ((Number(eq.baseWeight) || 0) === weight && (sameUnit || !weight)) return;
+    const { sets, unread, undo } = await runStartingWeight(equipmentId, async () => {
+        const { saveStartingWeight } = await import('../data/starting-weight-save.js');
+        return saveStartingWeight(eq, { weight, unit }, allEquipment);
+    }) || {};
+    if (!undo) return;
+    const count = (n) => `${n} logged ${n === 1 ? 'set' : 'sets'}`;
+    showNotification(
+        [sets ? `${count(sets)} updated` : 'Saved', unread ? `${count(unread)} left as they were` : ''].filter(Boolean).join(', '),
+        'success', 8000,
+        { label: 'Undo', onClick: () => runStartingWeight(equipmentId, async () => { await undo(); showNotification('Put back', 'success'); }) },
+    );
+}
+
+/** One at a time: a second save would read sets the first is still writing. */
+function runStartingWeight(equipmentId, fn) {
+    if (navigator.onLine === false) {
+        showNotification('Go online to change the starting weight', 'warning');
+        return Promise.resolve();
     }
+    return once('starting-weight', async () => {
+        try {
+            const result = await fn();
+            const shown = document.querySelector('.equipment-detail[data-equipment-id]');
+            if (shown?.dataset.equipmentId === equipmentId) openEquipmentDetail(equipmentId);
+            return result;
+        } catch (error) {
+            console.error('Error saving starting weight:', error);
+            showNotification("Couldn't save the starting weight. Try again.", 'error');
+            return undefined;
+        }
+    });
 }
 
 // Cleanup: autoParseEquipmentName was deleted — it referenced a
