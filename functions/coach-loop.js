@@ -33,6 +33,29 @@ function sayWhatsWritten(resultBlocks, fullText) {
 }
 
 /**
+ * On Opus 5.6 a longer note before a look-up isn't sent as text, so it never
+ * reaches the screen, while the model may take it for read. Then it's told.
+ */
+function sayWhatsMissing(resultBlocks, blocks) {
+    const last = resultBlocks.at(-1);
+    if (!last || !blocks.some(b => b.type === 'thinking' && b.thinking?.trim())) return;
+    const payload = JSON.parse(last.content);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+    last.content = JSON.stringify({ ...payload, notOnTheirScreen: 'What you wrote just before this call was not shown to the user. Put whatever they need from it in your answer.' });
+}
+
+/**
+ * The model's turn as it has to go back: unchanged. Only when another model took
+ * over halfway do the first one's thinking and calls stay out (the marker stays).
+ */
+function asSentBack(blocks) {
+    const at = blocks.findLastIndex(b => b.type === 'fallback');
+    return at < 1 ? blocks : blocks.filter((b, i) => i >= at || b.type === 'text' || b.type === 'fallback');
+}
+
+const STOPPED = 'I can’t help with that one. Ask me something else about your training.';
+
+/**
  * Prompt caching for chat threads: the FIRST user turn carries the big
  * training-context block and is resent verbatim every turn — mark it as a
  * cache breakpoint so the API caches everything up to and including it.
@@ -75,7 +98,8 @@ async function runCoachToolLoop({ callRound, modeRequest, messages, executors, s
     for (let round = 0; round < maxRounds; round++) {
         const roundResult = await callRound({ ...modeRequest, messages: msgs }, fullText.length > 0);
 
-        const { blocks, stopReason } = roundResult;
+        const { stopReason } = roundResult;
+        const blocks = asSentBack(roundResult.blocks);
         trace.rounds = round + 1;
         trace.stopReason = stopReason;
         usage.inputTokens += roundResult.usage?.inputTokens || 0;
@@ -83,6 +107,11 @@ async function runCoachToolLoop({ callRound, modeRequest, messages, executors, s
         const roundText = blocks.filter(b => b.type === 'text').map(b => b.text).join('');
         if (roundText) fullText += (fullText ? '\n\n' : '') + roundText;
 
+        // A safety check stopped it, and so did the model that stood in. Never an empty answer.
+        if (stopReason === 'refusal' && !fullText) {
+            send({ type: 'delta', text: STOPPED });
+            fullText = STOPPED;
+        }
         if (stopReason !== 'tool_use') break;
 
         // Cap exhausted mid-task: say so instead of truncating silently
@@ -158,8 +187,10 @@ async function runCoachToolLoop({ callRound, modeRequest, messages, executors, s
             break;
         }
         sayWhatsWritten(resultBlocks, fullText);
+        sayWhatsMissing(resultBlocks, blocks);
         // Pass the assistant turn back VERBATIM (incl. thinking blocks with
-        // signatures — required when extended thinking is enabled).
+        // signatures, empty ones too): on Opus 5.6 any edit to what came before
+        // one is refused, so messages are only ever added.
         msgs = [...msgs, { role: 'assistant', content: blocks }, { role: 'user', content: resultBlocks }];
     }
 

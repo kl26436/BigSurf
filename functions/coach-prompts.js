@@ -7,10 +7,41 @@
 const { TOOL_DEFINITIONS, liveToolDefinitions } = require('./coach-tools');
 
 // ── Model routing (coach chat) ────────────────────────────────────────
-const COACH_MODEL = 'claude-opus-4-8';
+const COACH_MODEL = 'claude-opus-5-6';
+const ONE_SHOT_MODEL = 'claude-opus-4-8'; // body scan PDFs and the old workout maker: no conversation, not in the paid test
 const LIVE_COACH_MODEL = 'claude-sonnet-5'; // mid-workout: speed IS the feature
 const QUICK_COACH_MODEL = 'claude-sonnet-5'; // AP-19: chat fact lookups ("what's my bench PR")
 const DIGEST_MODEL = 'claude-sonnet-5'; // scheduled digests (weekly review)
+
+/**
+ * What the coach's model needs beside the words: how much it thinks, what comes
+ * back, and who answers when a safety check stops it. To go back to Opus 4.8,
+ * change COACH_MODEL: this follows (4.8 takes neither of the two new settings).
+ * On Opus 5.6 thinking is always on, and a longer note before a tool call comes
+ * back as a thinking block. "updates" makes those readable, so coach-loop.js
+ * can tell that something was written there.
+ */
+function coachSettings(effort, model = COACH_MODEL) {
+    const newer = /^claude-opus-5-[56]/.test(model);
+    return {
+        model,
+        thinking: { type: 'adaptive', ...(newer ? { display: 'updates' } : {}) },
+        output_config: { effort },
+        ...(newer ? { fallbacks: 'default' } : {}),
+    };
+}
+
+/** The headers a request needs, from what's in it. */
+function requestHeaders(apiKey, body) {
+    const betas = [
+        ...(body.fallbacks ? ['server-side-fallback-2026-07-01'] : []),
+        ...(body.thinking?.display === 'updates' ? ['thinking-display-updates-2026-08-18'] : []),
+    ];
+    return {
+        'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01',
+        ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}),
+    };
+}
 
 // TP-0 / A7 — one vocabulary everywhere the model writes. The context lines
 // already speak these words (plain-language.js); this keeps the answers in them.
@@ -187,7 +218,7 @@ function memoryBlockFor(facts = []) {
 /**
  * The request knobs for one coach turn — model, token budget, thinking,
  * system prompt, tools — by mode and AP-19 route tier. Live trades depth for
- * time-to-first-token; a quick fact lookup skips the flagship at xhigh.
+ * time-to-first-token; a quick fact lookup skips the flagship.
  * @param {{isLive: boolean, route?: {tier: string}, memoryBlock?: string}} args
  */
 function buildModeRequest({ isLive, route = null, memoryBlock = '' }) {
@@ -204,18 +235,16 @@ function buildModeRequest({ isLive, route = null, memoryBlock = '' }) {
         return { model: QUICK_COACH_MODEL, max_tokens: 4000, system, tools: TOOL_DEFINITIONS };
     }
     return {
-        model: COACH_MODEL,
+        ...coachSettings('medium'), // Opus 5.6 at medium is where its guide says to start; 4.8 ran at xhigh
         // Its thinking counts too, and a whole plan is long. Cut off, there is no plan at all.
         max_tokens: 32000,
-        thinking: { type: 'adaptive' },
-        output_config: { effort: 'xhigh' },
         system,
         tools: TOOL_DEFINITIONS,
     };
 }
 
 module.exports = {
-    PLAIN_WORDS_RULE, REPORT_CARD_SYSTEM, COACH_MODEL, LIVE_COACH_MODEL, QUICK_COACH_MODEL, DIGEST_MODEL, WEEKLY_REVIEW_SYSTEM,
+    PLAIN_WORDS_RULE, REPORT_CARD_SYSTEM, COACH_MODEL, ONE_SHOT_MODEL, LIVE_COACH_MODEL, QUICK_COACH_MODEL, DIGEST_MODEL, WEEKLY_REVIEW_SYSTEM,
     TRAINING_SCIENCE_PROMPT, NO_ACTIONS_NOTE, COACH_TOOLS_PROMPT, LIVE_SYSTEM_PROMPT,
-    memoryBlockFor, buildModeRequest,
+    memoryBlockFor, buildModeRequest, coachSettings, requestHeaders,
 };

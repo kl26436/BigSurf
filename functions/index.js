@@ -26,7 +26,7 @@ const { routeCoachTurn, buildTraceDoc } = require('./coach-routing');
 const { plainStream } = require('./coach-words');
 const { mightBeLasting, buildMemoryRequest, readMemoryReply, nextFacts } = require('./coach-memory');
 const {
-    COACH_MODEL, TRAINING_SCIENCE_PROMPT, NO_ACTIONS_NOTE, memoryBlockFor, buildModeRequest,
+    TRAINING_SCIENCE_PROMPT, NO_ACTIONS_NOTE, memoryBlockFor, buildModeRequest, coachSettings, ONE_SHOT_MODEL, requestHeaders,
 } = require('./coach-prompts');
 const { withPromptCaching, runCoachToolLoop } = require('./coach-loop');
 const { buildWeeklyReviewRequest } = require('./weekly-review');
@@ -1022,11 +1022,7 @@ RESPOND WITH ONLY VALID JSON matching this schema — no markdown, no explanatio
 async function anthropicStreamRound(apiKey, requestBody, send, emittedTextBefore) {
     const upstream = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-        },
+        headers: requestHeaders(apiKey, requestBody),
         body: JSON.stringify(requestBody),
     });
     if (!upstream.ok) {
@@ -1057,10 +1053,10 @@ async function anthropicStreamRound(apiKey, requestBody, send, emittedTextBefore
                 usage.inputTokens = ev.message?.usage?.input_tokens || 0;
             } else if (ev.type === 'content_block_start') {
                 const cb = ev.content_block || {};
-                if (cb.type === 'text') open[ev.index] = { type: 'text', text: '' };
-                else if (cb.type === 'thinking') { open[ev.index] = { type: 'thinking', thinking: '', signature: '' }; send({ type: 'status', text: 'Thinking…' }); }
+                if (cb.type === 'text') open[ev.index] = { ...cb, text: '' };
+                else if (cb.type === 'thinking') { open[ev.index] = { ...cb, thinking: '', signature: '' }; send({ type: 'status', text: 'Thinking…' }); }
                 else if (cb.type === 'redacted_thinking') open[ev.index] = { ...cb };
-                else if (cb.type === 'tool_use') open[ev.index] = { type: 'tool_use', id: cb.id, name: cb.name, _json: '' };
+                else if (cb.type === 'tool_use') open[ev.index] = { ...cb, _json: '' };
                 else open[ev.index] = { ...cb };
             } else if (ev.type === 'content_block_delta') {
                 const blk = open[ev.index];
@@ -1103,7 +1099,7 @@ async function anthropicStreamRound(apiKey, requestBody, send, emittedTextBefore
 
 exports.getTrainingRecommendation = functions.runWith({
     secrets: [anthropicApiKey],
-    // 120s (up from 60): Opus 4.8 at 'xhigh' effort reasons longer; the
+    // 120s (up from 60): the coach thinks before it answers and the
     // callable buffers the full response, so give it room before the timeout.
     timeoutSeconds: 120,
     memory: '256MB',
@@ -1140,11 +1136,6 @@ exports.getTrainingRecommendation = functions.runWith({
         }
 
         // Call Claude API via HTTPS (no SDK dependency needed).
-        // Opus 4.7 + extended thinking: coaching benefits from deeper reasoning
-        // when interpreting plateaus, volume patterns, and tradeoffs. The
-        // explicit budget_tokens form is the canonical Anthropic schema —
-        // earlier code used `type: 'adaptive'`, which the API silently
-        // ignored, producing thin "doesn't read my data" responses.
         // Build the message thread. When the client sends a multi-turn
         // conversation we forward it verbatim — Claude needs the prior
         // turns so it doesn't switch topics between sends. Otherwise we
@@ -1159,17 +1150,11 @@ exports.getTrainingRecommendation = functions.runWith({
             }];
 
         const requestBody = JSON.stringify({
-            model: COACH_MODEL,
+            ...coachSettings('medium'),
             // 16k (up from 12k): thinking tokens count against max_tokens, and
-            // at 'xhigh' effort the reasoning can eat into the budget — give the
+            // the reasoning can eat into the budget — give the
             // visible answer room so deep analyses don't truncate.
             max_tokens: 16000,
-            // Opus 4.8 uses adaptive thinking + output_config.effort for the
-            // depth knob (not budget_tokens). 'xhigh' (between 'high' and 'max')
-            // gives the deepest practical reasoning for coaching across
-            // plateaus / volume / recomp without the overthinking risk of 'max'.
-            thinking: { type: 'adaptive' },
-            output_config: { effort: 'xhigh' },
             // Prompt caching: the system prompt + the first user turn (which
             // carries the big training-context block) are identical across the
             // turns of a conversation — cache them so multi-turn chats get
@@ -1187,9 +1172,7 @@ exports.getTrainingRecommendation = functions.runWith({
                 path: '/v1/messages',
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'x-api-key': apiKey,
-                    'anthropic-version': '2023-06-01',
+                    ...requestHeaders(apiKey, coachSettings('medium')),
                     'Content-Length': Buffer.byteLength(requestBody),
                 },
             }, (res) => {
@@ -1986,7 +1969,7 @@ Weight unit: ${unit || 'lbs'}
 Build the workout now. Return ONLY the JSON object.`;
 
         const requestBody = JSON.stringify({
-            model: COACH_MODEL,
+            model: ONE_SHOT_MODEL,
             // Bumped from 4k: 4k was occasionally truncating mid-JSON when
             // the template had alternatives + weights, producing parse
             // errors that surfaced as "didn't build me a template".
@@ -2184,7 +2167,7 @@ exports.extractDexaData = functions.runWith({
 
         // Call Claude API with PDF document
         const requestBody = JSON.stringify({
-            model: COACH_MODEL,
+            model: ONE_SHOT_MODEL,
             max_tokens: 4000,
             system: DEXA_EXTRACTION_PROMPT,
             messages: [{

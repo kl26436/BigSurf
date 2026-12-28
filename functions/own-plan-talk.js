@@ -7,7 +7,7 @@
 // the offer in the plan, and nothing changes until they tap "Just today" or
 // "From now on". Nothing is saved from here.
 
-const { COACH_MODEL, PLAIN_WORDS_RULE } = require('./coach-prompts');
+const { coachSettings, PLAIN_WORDS_RULE } = require('./coach-prompts');
 const { personOf, toldNow, draftFromInput } = require('./plan-design');
 const { checkAgain, setsLine } = require('./plan-start');
 const { whatChanged, listWords, paceOf } = require('./plan-diff');
@@ -232,7 +232,7 @@ function ownPlanTalk(data, onScreen, { today, memoryBlock = '' }) {
     }
 
     return {
-        request: { model: COACH_MODEL, max_tokens: 8000, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' }, system, tools: [OFFER_TOOL] },
+        request: { ...coachSettings('medium'), max_tokens: 16000, system, tools: [OFFER_TOOL] },
         messagesFor,
         executors: { offer_change: offerChange },
     };

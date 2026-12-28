@@ -10,7 +10,7 @@
 // The coach tab is another conversation, with its own instructions
 // (coach-prompts.js). This one is short on purpose.
 
-const { COACH_MODEL, PLAIN_WORDS_RULE } = require('./coach-prompts');
+const { coachSettings, PLAIN_WORDS_RULE } = require('./coach-prompts');
 const { personOf, toldNow, rulesNow, reallyTrains, draftFromInput } = require('./plan-design');
 const { checkAgain, setsLine } = require('./plan-start');
 const { minutesOf, minutesPerSet, whatChanged, listWords } = require('./plan-diff');
@@ -579,7 +579,7 @@ function planTalk(data, onScreen, { today, memoryBlock = '' }) {
     }
 
     return {
-        request: { model: COACH_MODEL, max_tokens: 8000, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' }, system, tools: [CHANGE_TOOL] },
+        request: { ...coachSettings('medium'), max_tokens: 16000, system, tools: [CHANGE_TOOL] },
         messagesFor,
         executors: { change_plan: changePlan },
     };

@@ -1,7 +1,7 @@
 /**
  * Coach turn routing (AP-19) and per-turn traces (AP-20a) — pure, server-only.
  *
- * Routing: every chat turn ran the flagship model at xhigh effort, including
+ * Routing: every chat turn ran the flagship model, including
  * "what's my bench PR". A lookup is a tool call and one sentence; it goes to
  * the fast model. Anything that asks for judgment, a plan or a change stays
  * on the flagship. When unsure → flagship (a slow good answer beats a fast
