@@ -12,7 +12,7 @@ const TIPS = {
     // B16 — targeted a v1 class (.workout-option) that no longer exists, so it never showed.
     'workout-selector': {
         target: '.tpl-start',
-        text: 'Tap ▶ to start a workout. Tap the row to change it.',
+        text: "Tap ▶ to start. Tap the name to see what's in it.",
         position: 'below',
     },
     'more-menu': {

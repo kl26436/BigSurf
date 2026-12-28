@@ -175,6 +175,8 @@
         <link rel="modulepreload" href="js/core/features/equipment-discovery.js">
         <link rel="modulepreload" href="js/core/ui/equipment-library-ui.js">
         <link rel="modulepreload" href="js/core/ui/pending-edit.js">
+        <link rel="modulepreload" href="js/core/features/next-workout.js">
+        <link rel="modulepreload" href="js/core/features/workouts-list.js">
         <link rel="modulepreload" href="js/core/ui/template-selection.js">
         <link rel="modulepreload" href="js/core/ui/workout-history-ui.js">
         <link rel="modulepreload" href="js/core/workout/edit-history-inline.js">
@@ -205,7 +207,6 @@
         <link rel="modulepreload" href="js/core/features/order-actions.js">
         <link rel="modulepreload" href="js/core/ui/order-ui.js">
         <link rel="modulepreload" href="js/core/features/home-model.js">
-        <link rel="modulepreload" href="js/core/features/next-workout.js">
         <link rel="modulepreload" href="js/core/features/change-words.js">
         <link rel="modulepreload" href="js/core/features/metrics/range-filter.js">
         <link rel="modulepreload" href="js/core/features/charts/chart-sparkline.js">
@@ -374,31 +375,35 @@
                         <div class="page-header__left">
                             <div class="page-header__title-group">
                                 <div class="page-header__title">Workouts</div>
-                                <div class="page-header__subtitle">Tap a row to edit, play to start</div>
                             </div>
                         </div>
-                        <button class="page-header__save" onclick="createNewTemplate()">
-                            <i class="fas fa-plus"></i> New workout
-                        </button>
+                        <div class="page-header__actions">
+                            <button class="page-header__icon-btn" id="workout-search-toggle" onclick="toggleWorkoutSearch()" aria-label="Search workouts" aria-expanded="false" aria-controls="workout-search-bar">
+                                <i class="fas fa-search"></i>
+                            </button>
+                            <button class="page-header__icon-btn" onclick="createNewTemplate()" aria-label="New workout">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="content-section-body">
-                    <!-- Search bar -->
-                    <div class="field-search">
-                        <i class="fas fa-search"></i>
-                        <input type="text" id="template-search-input"
-                            placeholder="Search workouts & exercises"
-                            oninput="searchWorkoutTemplates(this.value)">
+                    <!-- Search and type chips, opened from the header -->
+                    <div id="workout-search-bar" class="hidden">
+                        <div class="field-search">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="template-search-input" aria-label="Search workouts and exercises"
+                                placeholder="Search workouts & exercises"
+                                oninput="searchWorkoutTemplates(this.value)">
+                        </div>
+                        <div id="category-pills" class="category-pill-row">
+                            <!-- Populated by template-selection.js -->
+                        </div>
                     </div>
 
-                    <!-- Category filter pills -->
-                    <div id="category-pills" class="category-pill-row">
-                        <!-- Populated by renderWorkoutSelectorUI() -->
-                    </div>
-
-                    <!-- Flat template list -->
+                    <!-- Today, coming up, the rest -->
                     <div id="template-list" class="template-list">
-                        <!-- Populated by renderWorkoutSelectorUI() -->
+                        <!-- Populated by drawWorkoutSelector() -->
                     </div>
                     </div><!-- /.content-section-body -->
                 </section>

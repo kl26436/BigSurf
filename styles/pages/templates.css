@@ -151,43 +151,22 @@
     box-shadow: none;
 }
 
-/* Category color dot */
-.template-row__dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    background: var(--dot-color, var(--text-muted));
-}
 
-/* Row-level start button — one-tap start for the primary intent of this
-   page. Replaces the Phase 1 chevron+play collision: no chevron, just the
-   play button on the right edge. The expanded `.template-row.expanded`
-   border + the editor panel are the affordances that signal "expanded". */
-/* Bordered start zone: row tap = open editor, play = start NOW. A missed
-   edit-tap starting a workout is the worst mis-tap on this page, so the
-   button gets its own visually separated column at the row's right edge. */
-.template-row__start {
-    align-self: stretch;
-    display: flex;
-    align-items: center;
-    margin-left: var(--space-4);
-    padding-left: var(--space-12);
-    border-left: 1px solid var(--border-subtle);
-}
+/* Starting by accident is the worst slip on this page, so the button is a full
+   tap target of its own at the row's right edge. */
 .tpl-start {
-    width: 40px;
-    height: 40px;
+    width: var(--tap);
+    height: var(--tap);
     border-radius: var(--radius-pill);
-    background: var(--primary);
-    color: var(--bg-app);
+    background: transparent;
+    color: var(--primary);
     border: none;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     cursor: pointer;
-    font-size: var(--font-sm);
+    font-size: var(--font-lg);
     transition: transform 0.15s, opacity 0.15s;
 }
 .tpl-start:active {
@@ -686,44 +665,6 @@
     gap: var(--space-8);
 }
 
-/* ── Quick start CTA (Phase 7 — the improviser's door, top of the list) ── */
-.quick-start-cta {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    width: 100%;
-    padding: var(--space-12) var(--space-16);
-    margin-bottom: var(--space-8);
-    background: var(--primary-bg);
-    border: 1px solid var(--primary-border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    text-align: left;
-}
-.quick-start-cta:active { transform: scale(0.99); }
-.quick-start-cta__icon {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--primary);
-    color: var(--bg-app);
-    flex-shrink: 0;
-}
-.quick-start-cta__text { flex: 1; min-width: 0; }
-.quick-start-cta__title {
-    font-size: var(--font-base);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-.quick-start-cta__sub {
-    font-size: var(--font-xs);
-    color: var(--primary);
-    margin-top: 1px;
-}
-.quick-start-cta__chev { color: var(--primary); font-size: var(--font-xs); }
 
 /* Focus chips inside the Quick start sheet. */
 .qs-focus-chips {
@@ -777,26 +718,8 @@
 }
 .qs-memory__go:active { opacity: 0.7; }
 
-/* ── Archived group (Phase 7 — collapsed, bottom of the list) ── */
-.archived-group {
-    margin-top: var(--space-16);
-}
-.archived-group__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    min-height: var(--tap-sm);
-    padding: var(--space-8) var(--space-12);
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    cursor: pointer;
-}
-.archived-row {
-    opacity: 0.7;
+.template-row.archived-row .row-card__title {
+    color: var(--text-secondary);
 }
 .archived-row__restore {
     flex-shrink: 0;
@@ -898,24 +821,7 @@
     color: var(--text-on-accent);
 }
 
-/* Collapsed-row expand cue (UX-3): separates "open the editor" from the
-   adjacent play button. Rotates when the row is expanded. */
-.template-row__chev {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    margin-right: var(--space-4);
-    flex-shrink: 0;
-    transition: transform var(--anim-fast);
-}
-.template-row__chev--open {
-    transform: rotate(180deg);
-}
 
-/* Read-first row meta (Phase 3b): line 1 carries the category chip + schedule
-   + count + ~duration; line 2 is last-done. */
-.template-row__last {
-    color: var(--text-muted);
-}
 
 /* ═══════════════════════════════════════════════════════════════════
    PHASE 3b — workout editor on its own page (#workout-editor-section)
@@ -1001,43 +907,6 @@
     transform: scale(0.98);
 }
 
-/* "Suggested for [day]" banner above the selector list (UX-3) — ranked by
-   how often each workout is done on today's weekday. Tap starts it. */
-.tpl-suggested {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: var(--space-12);
-    margin-bottom: var(--space-12);
-    cursor: pointer;
-}
-.tpl-suggested:active {
-    background: var(--bg-card-hi);
-}
-.tpl-suggested__icon {
-    color: var(--primary);
-}
-.tpl-suggested__text {
-    flex: 1;
-    font-size: var(--font-sm);
-    color: var(--text-main);
-    min-width: 0;
-}
-.tpl-suggested__go {
-    width: var(--tap-sm);
-    height: var(--tap-sm);
-    border-radius: 50%;
-    background: var(--primary);
-    color: var(--text-on-accent);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    font-size: var(--font-xs);
-}
 
 /* Phase 9 cleanup: deleted .superset-badge, .ex-row / .ex-info / .ex-name /
    .ex-meta / .ex-meta-chip / .ex-equip / .ex-menu, .template-ex-overflow* and
@@ -1086,21 +955,9 @@
     padding: var(--space-10) var(--space-16);
     font-size: var(--font-sm);
 }
-/* 5.6.0 — variation rows nest under their parent core workout. */
-.template-row--variation {
-    margin-left: var(--space-20);
-    position: relative;
-}
-.template-row--variation::before {
-    content: '';
-    position: absolute;
-    left: calc(-1 * var(--space-12));
-    top: 0;
-    bottom: 50%;
-    width: 10px;
-    border-left: 2px solid var(--border-subtle);
-    border-bottom: 2px solid var(--border-subtle);
-    border-bottom-left-radius: var(--radius-xs);
+/* 5.6.0 — a variation sits indented under its parent. */
+.template-row.template-row--variation {
+    padding-left: var(--space-32);
 }
 
 /* Template-kind sheet (5.6.0) — fires right after a workout, still breathing
@@ -1110,22 +967,37 @@
     align-items: center;
 }
 
-/* AP-24 — "This block" row atop the Workouts list (opens the Block page). */
-.ws-block-link {
-    width: 100%;
-    margin-bottom: var(--space-12);
-    font: inherit;
-    text-align: left;
-    color: inherit;
-    cursor: pointer;
+
+/* Today's workout and the two other ways to begin */
+.ws-today {
+    border-color: var(--primary-border);
+}
+.ws-today__when {
+    font-size: var(--font-xs);
+    font-weight: 600;
+    color: var(--primary);
+}
+.template-row.ws-today .row-card__title {
+    font-size: var(--font-xl);
+}
+.ws-doors {
+    display: flex;
+    gap: var(--space-12);
+}
+.ws-doors .btn {
+    flex: 1;
 }
 
-/* TP-6 n — workouts not used in 90 days, collapsed under the list */
+/* Workouts not used in 90 days and archived ones, folded under the lists */
+.ws-older {
+    margin-top: var(--space-12);
+}
 .ws-older > summary {
     cursor: pointer;
     min-height: var(--tap-sm);
     display: flex;
     align-items: center;
+    gap: var(--space-8);
     font-size: var(--font-sm);
     font-weight: 600;
     color: var(--primary);
@@ -1133,40 +1005,7 @@
 .ws-older[open] > summary {
     margin-bottom: var(--space-8);
 }
+.ws-older[open] > summary i {
+    transform: rotate(180deg);
+}
 
-/* TP-4 — "Your plan" group atop the Workouts list: this week's plan sessions. */
-.ws-plan-group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-    margin-bottom: var(--space-12);
-}
-.ws-plan-group .ws-block-link {
-    margin-bottom: 0;
-}
-/* Spans, because a button can't hold divs: stack them like the other rows. */
-.ws-block-link .row-card__title,
-.ws-block-link .row-card__subtitle {
-    display: block;
-}
-.ws-plan-group__rows {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-}
-.ws-plan-row--today {
-    border-color: var(--primary-border);
-}
-.ws-plan-row__save {
-    flex-shrink: 0;
-    width: var(--tap);
-    height: var(--tap);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: var(--font-md);
-    cursor: pointer;
-}

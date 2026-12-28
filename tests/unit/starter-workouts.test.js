@@ -36,6 +36,8 @@ beforeEach(() => {
     }));
 });
 
+const { workoutsList } = await import('../../js/core/features/workouts-list.js');
+
 describe('starter workouts on day two', () => {
     it('a new user sees all six', async () => {
         expect(await load()).toEqual(STARTERS);
@@ -79,9 +81,10 @@ describe('starting a starter writes nothing to your own workouts', () => {
 
 describe('the Workouts page files starters under their own heading', () => {
     it('never folds starters under "Older"', () => {
-        const src = fs.readFileSync('js/core/ui/template-selection.js', 'utf8');
-        expect(src).toMatch(/starters = filtered\.filter\(t => t\._isDefault\)/);
-        expect(src).toMatch(/<h3>Starter workouts<\/h3>/);
+        const list = workoutsList({ templates: STARTER_WORKOUTS.map(t => ({ ...t, isDefault: true })), workouts: [], weekPlan: null, today: '2026-12-28' });
+        expect(list.starters).toHaveLength(STARTER_WORKOUTS.length);
+        expect(list.older).toEqual([]);
+        expect(fs.readFileSync('js/core/ui/template-selection.js', 'utf8')).toMatch(/groupHTML\('Starter workouts', starters/);
     });
 });
 

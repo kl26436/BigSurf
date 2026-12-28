@@ -52,13 +52,14 @@ describe('no gym labels', () => {
         expect(hits).toEqual([]);
     });
 
-    it('someone with machines sees a plain list: name, details, last done', async () => {
+    it('someone with machines sees a plain list: a name and one line', async () => {
         store.set('users/u1/equipment/e1', { name: 'Leg Press', locations: ['Gym A'], exerciseTypes: ['Leg Press'] });
         await open();
         const page = document.getElementById('workout-selector');
         expect(page.querySelector('.compat-badge, .gym-context-chip, .gym-new-banner')).toBeNull();
         expect([...page.querySelectorAll('.category-pill')].map(p => p.textContent.trim())).toEqual(['All', 'Legs']);
-        expect(page.querySelector('.row-card__content').children).toHaveLength(3);
+        expect(page.querySelector('.row-card__title').textContent).toBe('Legs');
+        expect(page.querySelector('.row-card__subtitle').textContent).toBe('2 exercises, about 15 min');
     });
 });
 

@@ -2,7 +2,7 @@
 // Handles template browsing, selection, and immediate usage
 
 import { AppState } from '../utils/app-state.js';
-import { getCategoryIcon, CATEGORY_COLORS, debugLog } from '../utils/config.js';
+import { getCategoryIcon, debugLog } from '../utils/config.js';
 import { showNotification, escapeHtml, escapeAttr, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
@@ -13,12 +13,9 @@ import { setRowEquipment } from '../data/equipment-row.js';
 import { normalizeExercisesToArray } from '../utils/template-helpers.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
-import { getTemplatesForDayOfWeek } from '../features/metrics/aggregators.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { machinePrompt } from '../features/machine-display.js';
-import { deriveProgramWeek } from '../features/week-targets.js';
-import { weekKindLabel } from '../features/plain-language.js';
-import { splitTemplatesForList, planWeekSessions, groupMyWorkouts } from '../features/plan-sessions.js';
+import { workoutsList, lastSessionOf } from '../features/workouts-list.js';
 import { currentWeekPlan } from '../features/week-plan.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
@@ -111,6 +108,9 @@ export function showWorkoutSelector() {
 /** Active category filter for the workout selector (null = "All") */
 let activeSelectorCategory = null;
 
+/** What's typed in the page's search, lowercase. With this or a category the page shows matches. */
+let selectorSearchTerm = '';
+
 /**
  * Canonical Title-Case form for a category string. The details-accordion
  * chips save lowercase tokens (push/pull/legs/core/cardio/other), while
@@ -184,10 +184,6 @@ async function getLastSessionForExercise(exerciseName, equipment = null) {
 /** All loaded templates (cached for inline editor access) */
 let loadedTemplates = [];
 
-/**
- * Main render function for the workout selector page.
- * Loads all templates (default + custom), renders filter pills and flat rows.
- */
 /**
  * Two things other screens count on having once the workouts list has opened:
  * the machine list (saves check a row's machine against it) and which gym you're
@@ -267,121 +263,98 @@ async function ensureSelectorContext() {
     return allTemplates;
 }
 
+/** Load what the page needs, then draw it. */
 async function renderWorkoutSelectorUI() {
-    const pillsContainer = document.getElementById('category-pills');
-    const listContainer = document.getElementById('template-list');
-    if (!pillsContainer || !listContainer) return;
-
-    const allTemplates = await ensureSelectorContext();
-
-    // Phase 7 — archived workouts drop out of the main browsing surface (and
-    // For Today ranking + dashboard); they live in a collapsed group at the
-    // bottom of the list, restorable any time.
-    // TP-4 — the list is the user's own workouts; plan sessions show in the
-    // "Your plan" group on top (this week's, with Start), not in the list.
-    const { mine: activeTemplates, archived: archivedTemplates } = splitTemplatesForList(allTemplates);
-
-    // Collect unique categories (from active workouts only)
-    const categories = [...new Set(activeTemplates.map(effectiveTemplateCategory))];
-
-    // Render filter pills
-    renderCategoryPills(pillsContainer, categories);
-
-    // Filter by active category
-    let filtered = activeTemplates;
-    if (activeSelectorCategory) {
-        filtered = activeTemplates.filter(t => effectiveTemplateCategory(t) === activeSelectorCategory);
-    }
-
-    // Sort: most recently used first, then alphabetical
-    filtered = sortTemplatesByRecency(filtered);
-
-    // TP-6 n — this list is the user's own workouts, ALL of them, whether or
-    // not the plan schedules them (10/27: hiding the ones on the split buried
-    // the workouts he actually uses under plan sessions). Workouts built FOR
-    // the plan stay on the Plan page (splitTemplatesForList). Unfiltered, the
-    // ones not done in 90 days fold under "Older".
-    let older = [];
-    let starters = [];
-    if (activeSelectorCategory === null) {
-        // Built-in starters are never "Older": never done reads as "not done
-        // in 90 days", so a new user saw only "Older (6)" (Dec 2026). They
-        // get their own heading instead.
-        starters = filtered.filter(t => t._isDefault).sort((a, b) => (a.starterRank ?? 99) - (b.starterRank ?? 99));
-        filtered = filtered.filter(t => !t._isDefault);
-        const g = groupMyWorkouts(filtered, {
-            lastUsed: t => getLastWorkoutDate(t._name, t._id) || (String(t.createdAt || t.lastUpdated || '').slice(0, 10) || null),
-            today: AppState.getTodayDateString(),
-        });
-        filtered = g.recent;
-        older = g.older;
-    }
-
-    // Render template rows (older + archived groups appended when not category-filtered)
-    renderTemplateRows(listContainer, filtered, activeSelectorCategory !== null, archivedTemplates, older, starters);
-    renderPlanGroup(listContainer, allTemplates);
-
-    // Set up delegation for clicks
-    setupSelectorDelegation(listContainer);
-
-    // Phase 7: kick off async last-session hydration for any rendered exercise
-    // rows. Fire-and-forget — hydrateLastSession only fills in `data-pending`
-    // placeholders it finds in the DOM.
-    hydrateLastSession();
+    if (!document.getElementById('template-list')) return;
+    await ensureSelectorContext();
+    drawWorkoutSelector();
 }
 
-/**
- * TP-4 — the "Your plan" group atop the Workouts list: a row that opens the
- * Plan page, then this week's plan sessions (from the week plan) with Start,
- * so today's session stays one tap away. Sessions built for the plan get a
- * "save to my workouts" button. Shown with an active program, a plan, or
- * plan-owned sessions.
- */
-function renderPlanGroup(container, allTemplates) {
-    const program = AppState._activeProgram;
-    const hasPlanOwned = (allTemplates || []).some(t => t.planOwned && !t.archived);
-    if (!program && !hasPlanOwned) return;
-    const today = AppState.getTodayDateString();
-    let when = 'See every week and day';
-    if (program) {
-        const { week, target } = deriveProgramWeek(program, today);
-        const weeks = program.weeks || 0;
-        // TP-3 — the week's kind, never "week 2 of 4" (the waves are scaffolding).
-        when = week > weeks ? 'These weeks are done' : week >= 1 ? `${weekKindLabel(target)} · see every week and day` : 'Starts soon';
-    }
-    // 10/27 — the plan stays off this page: one row to the Plan page, plus
-    // today's session (one tap to start) when the plan has one and it isn't done.
-    const sessions = planWeekSessions({ weekPlan: currentWeekPlan({ workouts: cachedWorkoutHistory, templates: allTemplates, today }), templates: allTemplates, workouts: cachedWorkoutHistory || AppState.workouts || [], today })
-        .filter(x => x.isToday && !x.done);
-    const rows = sessions.map((x) => {
-        const name = x.template.name || x.template.id;
-        const status = x.done ? 'Done' : x.isToday ? 'Today' : x.date < today ? 'Missed' : '';
+/** Draw the page from what's loaded. Search and the category chips come here too, so clearing them gives back the same list. */
+function drawWorkoutSelector() {
+    const container = document.getElementById('template-list');
+    if (!container) return;
+    const active = loadedTemplates.filter(t => !t.archived);
+    renderCategoryPills(document.getElementById('category-pills'), [...new Set(active.map(effectiveTemplateCategory))]);
+
+    const list = workoutsList({
+        templates: loadedTemplates,
+        workouts: cachedWorkoutHistory || [],
+        weekPlan: currentWeekPlan({ workouts: cachedWorkoutHistory, templates: loadedTemplates }),
+        today: AppState.getTodayDateString(),
+    });
+    // "Archived" and "Older" fold away together, and stay open while you restore one.
+    const foldOpen = !!container.querySelector('.ws-older')?.open;
+    container.innerHTML = selectorSearchTerm || activeSelectorCategory
+        ? searchResultsHTML(list)
+        : workoutsPageHTML(list, foldOpen);
+    setupSelectorDelegation(container);
+}
+
+/** The whole page: today's workout, the two ways to start something else, then the lists. */
+function workoutsPageHTML({ today, comingUp, others, starters, older, archived }, foldOpen) {
+    if (!loadedTemplates.length) return noWorkoutsHTML();
+    const hasPlan = AppState._activeProgram || comingUp.length > 0
+        || planTemplateIds(AppState._weekPlan).length > 0 || loadedTemplates.some(t => t.planOwned && !t.archived);
+    const othersTitle = comingUp.length ? 'Your other workouts' : 'Your workouts';
+    const foldTitle = [older.length && 'Older', archived.length && (older.length ? 'archived' : 'Archived')].filter(Boolean).join(' and ');
+    return `
+        ${today ? todayCardHTML(today) : ''}
+        <div class="ws-doors">
+            <button type="button" class="btn btn-secondary" onclick="openQuickStartSheet()"><i class="fas fa-bolt" aria-hidden="true"></i> Quick start</button>
+            ${hasPlan ? '<button type="button" class="btn btn-secondary" onclick="openBlockPage()"><i class="fas fa-calendar-week" aria-hidden="true"></i> Your plan</button>' : ''}
+        </div>
+        ${groupHTML('Coming up', comingUp.map(x => workoutRowHTML(x.template, { when: x.label })))}
+        ${groupHTML(othersTitle, variationsUnderParents(others).map(x => workoutRowHTML(x.template, { nested: x.nested })))}
+        ${groupHTML('Starter workouts', starters.map(t => workoutRowHTML(t)))}
+        ${foldTitle ? `
+            <details class="ws-older"${foldOpen ? ' open' : ''}>
+                <summary>${foldTitle} (${older.length + archived.length}) <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+                ${groupHTML('', [...older.map(t => workoutRowHTML(t)), ...archived.map(archivedRowHTML)])}
+            </details>` : ''}
+    `;
+}
+
+function groupHTML(title, rows) {
+    if (!rows.length) return '';
+    return `${title ? `<div class="sec-head"><h3>${title}</h3></div>` : ''}<div class="group">${rows.join('')}</div>`;
+}
+
+/** Matches in one list. A plan's workout still says when it's next. */
+function searchResultsHTML({ comingUp }) {
+    const matches = (t) => (!activeSelectorCategory || effectiveTemplateCategory(t) === activeSelectorCategory)
+        && (!selectorSearchTerm || t._name.toLowerCase().includes(selectorSearchTerm)
+            || normalizeExercisesToArray(t.exercises).some(ex => getExerciseName(ex).toLowerCase().includes(selectorSearchTerm)));
+    const found = sortTemplatesByRecency(loadedTemplates.filter(matches));
+    if (!found.length) {
         return `
-            <div class="row-card template-row ws-plan-row${x.isToday ? ' ws-plan-row--today' : ''}" data-template-id="${escapeAttr(x.template.id)}" data-action="openWorkoutEditor">
-                <div class="row-card__content">
-                    <div class="row-card__title">${escapeHtml(x.dayLabel)} · ${escapeHtml(name)}</div>
-                    ${status ? `<div class="row-card__subtitle">${escapeHtml(status)}</div>` : ''}
-                </div>
-                ${x.template.planOwned ? `<button class="ws-plan-row__save" data-action="savePlanSession" data-template-id="${escapeAttr(x.template.id)}" aria-label="${escapeAttr(`Save ${name} to my workouts`)}"><i class="fas fa-bookmark" aria-hidden="true"></i></button>` : ''}
-                <div class="template-row__start">
-                    <button class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(name)}" data-template-id="${escapeAttr(x.template.id)}" aria-label="${escapeAttr(`Start ${name}`)}">
-                        <i class="fas fa-play"></i>
-                    </button>
-                </div>
+            <div class="template-empty-state">
+                <div class="template-empty-state__icon"><i class="fas fa-search"></i></div>
+                <div class="template-empty-state__text">No workouts match</div>
             </div>`;
-    }).join('');
-    container.insertAdjacentHTML('afterbegin', `
-        <div class="ws-plan-group">
-            <button type="button" class="row-card ws-block-link" onclick="openBlockPage()">
-                <span class="row-card__icon"><i class="fas fa-calendar-week"></i></span>
-                <span class="row-card__content">
-                    <span class="row-card__title">Your plan</span>
-                    <span class="row-card__subtitle">${escapeHtml(when)}</span>
-                </span>
-                <i class="fas fa-chevron-right row-card__action"></i>
-            </button>
-            ${rows ? `<div class="ws-plan-group__rows">${rows}</div>` : ''}
-        </div>`);
+    }
+    const when = new Map(comingUp.map(x => [x.template, x.label]));
+    return groupHTML('', [
+        ...found.filter(t => !t.archived).map(t => workoutRowHTML(t, { when: when.get(t) })),
+        ...found.filter(t => t.archived).map(archivedRowHTML),
+    ]);
+}
+
+/** The header's magnifier. Closing it clears the search, so nothing stays filtered out of sight. */
+export function toggleWorkoutSearch() {
+    const bar = document.getElementById('workout-search-bar');
+    if (!bar) return;
+    const open = !bar.classList.toggle('hidden');
+    document.getElementById('workout-search-toggle')?.setAttribute('aria-expanded', String(open));
+    const input = document.getElementById('template-search-input');
+    if (open) {
+        input?.focus();
+        return;
+    }
+    if (input) input.value = '';
+    selectorSearchTerm = '';
+    activeSelectorCategory = null;
+    drawWorkoutSelector();
 }
 
 /**
@@ -407,6 +380,7 @@ function hydrateLastSession() {
 }
 
 function renderCategoryPills(container, categories) {
+    if (!container) return;
     const pills = categories.map(cat => {
         const isActive = activeSelectorCategory === cat;
         return `
@@ -430,7 +404,7 @@ function renderCategoryPills(container, categories) {
             if (!pill) return;
             const cat = pill.dataset.category;
             activeSelectorCategory = cat === 'all' ? null : cat;
-            renderWorkoutSelectorUI();
+            drawWorkoutSelector();
         });
     }
 }
@@ -447,13 +421,7 @@ function sortTemplatesByRecency(templates) {
 }
 
 function getLastWorkoutForTemplate(templateName, templateId = null) {
-    if (!cachedWorkoutHistory) return null;
-    // By the saved id first (survives renames), else the name, ignoring case.
-    const key = String(templateName || '').trim().toLowerCase();
-    return cachedWorkoutHistory.find(w => w.completedAt && !w.cancelledAt && (
-        (templateId && w.templateId === templateId)
-        || String(w.workoutType || '').trim().toLowerCase() === key
-    )) || null;
+    return lastSessionOf({ id: templateId, name: templateName }, cachedWorkoutHistory || []);
 }
 
 function getLastWorkoutDate(templateName, templateId = null) {
@@ -461,92 +429,38 @@ function getLastWorkoutDate(templateName, templateId = null) {
     return last?.date || null;
 }
 
-function renderTemplateRows(container, templates, isFiltered, archivedTemplates = [], olderTemplates = [], starterTemplates = []) {
-    // Category filter with no matches — simple message (archived group not shown
-    // while a filter is active).
-    if (templates.length === 0 && isFiltered) {
-        container.innerHTML = `
-            <div class="template-empty-state">
-                <div class="template-empty-state__icon"><i class="fas fa-filter"></i></div>
-                <div class="template-empty-state__text">No workouts in this category</div>
+/** Nothing at all, not even an archived one: two ways to begin. */
+function noWorkoutsHTML() {
+    return `
+        <div class="template-empty-state">
+            <div class="template-empty-state__icon"><i class="fas fa-dumbbell"></i></div>
+            <div class="template-empty-state__text">No workouts yet</div>
+            <div class="template-empty-state__sub">Jump in now, or plan a reusable workout you can start with one tap.</div>
+            <div class="template-empty-state__doors">
+                <button class="btn btn-primary" onclick="openQuickStartSheet()">
+                    <i class="fas fa-bolt"></i> Quick start
+                </button>
+                <button class="btn btn-secondary" onclick="createNewTemplate()">
+                    <i class="fas fa-plus"></i> Plan a workout
+                </button>
             </div>
-        `;
-        return;
-    }
+        </div>
+    `;
+}
 
-    // Truly empty — no active AND no archived workouts. New-user two-door state.
-    if (templates.length === 0 && archivedTemplates.length === 0 && olderTemplates.length === 0 && starterTemplates.length === 0) {
-        container.innerHTML = `
-            <div class="template-empty-state">
-                <div class="template-empty-state__icon"><i class="fas fa-dumbbell"></i></div>
-                <div class="template-empty-state__text">No workouts yet</div>
-                <div class="template-empty-state__sub">Jump in now, or plan a reusable workout you can start with one tap.</div>
-                <div class="template-empty-state__doors">
-                    <button class="btn btn-primary" onclick="openQuickStartSheet()">
-                        <i class="fas fa-bolt"></i> Quick start
-                    </button>
-                    <button class="btn btn-secondary" onclick="createNewTemplate()">
-                        <i class="fas fa-plus"></i> Plan a workout
-                    </button>
-                </div>
-            </div>
-        `;
-        return;
-    }
-
-    // 5.6.0 — variations nest under their parent so four push riffs read as
-    // one family, not four rows. Orphaned variations (parent deleted/archived)
-    // render at top level like cores.
-    const parentIds = new Set(templates.map(t => t.id || t._id));
-    const isNestedVariation = (t) => t.kind === 'variation' && t.parentTemplateId
-        && parentIds.has(t.parentTemplateId) && (t.id || t._id) !== t.parentTemplateId;
-    const byParent = new Map();
-    for (const t of templates) {
-        if (isNestedVariation(t)) {
-            const list = byParent.get(t.parentTemplateId) || [];
-            list.push(t);
-            byParent.set(t.parentTemplateId, list);
-        }
-    }
-    const ordered = templates.filter(t => !isNestedVariation(t)).flatMap(t => [
-        t, ...(byParent.get(t.id || t._id) || []),
+/** 5.6.0 — a variation sits under its parent, so four push riffs read as one family. Without its parent here it's a row like any other. */
+function variationsUnderParents(templates) {
+    const ids = new Set(templates.map(t => t._id));
+    const nested = (t) => t.kind === 'variation' && t.parentTemplateId !== t._id && ids.has(t.parentTemplateId);
+    return templates.filter(t => !nested(t)).flatMap(t => [
+        { template: t, nested: false },
+        ...templates.filter(v => nested(v) && v.parentTemplateId === t._id).map(v => ({ template: v, nested: true })),
     ]);
-
-    container.innerHTML = renderQuickStartCta()
-        + renderSuggestedForToday(templates, isFiltered)
-        + ordered.map(t => isNestedVariation(t)
-            ? `<div class="template-row--variation">${renderSingleTemplateRow(t)}</div>`
-            : renderSingleTemplateRow(t)).join('')
-        + (starterTemplates.length
-            ? `<div class="sec-head"><h3>Starter workouts</h3></div>${starterTemplates.map(t => renderSingleTemplateRow(t)).join('')}`
-            : '')
-        + (olderTemplates.length ? `<details class="ws-older"><summary>Older (${olderTemplates.length})</summary>${olderTemplates.map(t => renderSingleTemplateRow(t)).join('')}</details>` : '')
-        + (isFiltered ? '' : renderArchivedGroup(archivedTemplates));
-
-    // Pre-filled notes textareas start at their content height, not one row.
-    if (typeof window.awAutoGrowNotes === 'function') {
-        container.querySelectorAll('.te-row__notes-field textarea')
-            .forEach((t) => window.awAutoGrowNotes(t));
-    }
 }
 
 // ===================================================================
 // PHASE 7 — Quick start (freestyle: start now, add exercises as you go)
 // ===================================================================
-
-/** Prominent CTA at the top of the list — the improviser's door. */
-function renderQuickStartCta() {
-    return `
-        <button class="quick-start-cta" onclick="openQuickStartSheet()">
-            <div class="quick-start-cta__icon"><i class="fas fa-bolt"></i></div>
-            <div class="quick-start-cta__text">
-                <div class="quick-start-cta__title">Quick start</div>
-                <div class="quick-start-cta__sub">Start now, add exercises as you go</div>
-            </div>
-            <i class="fas fa-chevron-right quick-start-cta__chev"></i>
-        </button>
-    `;
-}
 
 // Focus is optional — the workoutType label becomes "Freestyle — Legs" etc.
 // Options are the template/workout categories (a programming focus), styled with
@@ -684,37 +598,17 @@ export function qsStart() {
 // PHASE 7 — Archive (keep the list tight as workouts accumulate)
 // ===================================================================
 
-let _archivedGroupOpen = false;
 
-/** Collapsed "Archived (N)" group at the bottom of the list. Reuses .row-card
- *  markup for restore rows (no new collapsed-group component — Phase 7 gate). */
-function renderArchivedGroup(archived) {
-    if (!archived || archived.length === 0) return '';
-    const rows = _archivedGroupOpen
-        ? archived.map(t => `
-            <div class="row-card archived-row" data-template-id="${escapeAttr(t._id)}" data-action="openWorkoutEditor">
-                <div class="row-card__content">
-                    <div class="row-card__title">${escapeHtml(t._name)}</div>
-                    <div class="row-card__subtitle">${normalizeExercisesToArray(t.exercises).length} exercises</div>
-                </div>
-                <button class="archived-row__restore" data-stop-propagation
-                        onclick="unarchiveTemplate('${escapeJsArg(t._id)}')">Restore</button>
-            </div>`).join('')
-        : '';
+/** Archived workouts only offer a way back. */
+function archivedRowHTML(t) {
     return `
-        <div class="archived-group">
-            <button class="archived-group__header" onclick="toggleArchivedGroup()" aria-expanded="${_archivedGroupOpen}">
-                <span>Archived (${archived.length})</span>
-                <i class="fas fa-chevron-${_archivedGroupOpen ? 'up' : 'down'}"></i>
-            </button>
-            ${rows}
-        </div>
-    `;
-}
-
-export function toggleArchivedGroup() {
-    _archivedGroupOpen = !_archivedGroupOpen;
-    renderWorkoutSelectorUI();
+        <div class="row-card row-card--flat template-row archived-row">
+            <div class="row-card__content">
+                <div class="row-card__title">${escapeHtml(t._name)}</div>
+                <div class="row-card__subtitle">Archived</div>
+            </div>
+            <button type="button" class="archived-row__restore" onclick="unarchiveTemplate('${escapeJsArg(t._id)}')" aria-label="${escapeAttr(`Restore ${t._name}`)}">Restore</button>
+        </div>`;
 }
 
 async function setTemplateArchived(templateId, archived) {
@@ -755,71 +649,50 @@ export async function unarchiveTemplate(templateId) {
     renderWorkoutSelectorUI();
 }
 
-/**
- * "Suggested for [day]" banner — ranks templates by how often they're done on
- * today's weekday (getTemplatesForDayOfWeek, same source as the dashboard).
- * Renders nothing when filtering, when history is thin, or when the top pick
- * was already done today.
- */
-function renderSuggestedForToday(templates, isFiltered) {
-    if (isFiltered || !cachedWorkoutHistory || cachedWorkoutHistory.length === 0) return '';
-    // TP-6 n — with a plan, today's session leads the plan group already.
-    const todayKey = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()];
-    const planToday = currentWeekPlan({ workouts: cachedWorkoutHistory })?.days?.[todayKey];
-    if (planToday && planToday !== 'rest' && AppState._activeProgram) return '';
-    const dow = new Date().getDay();
-    const ranked = getTemplatesForDayOfWeek(
-        templates.map(t => ({ ...t, name: t._name })),
-        cachedWorkoutHistory,
-        dow
-    );
-    const top = ranked[0];
-    if (!top || top.count < 2) return '';
-    const name = top.template._name;
-    const doneToday = getLastWorkoutDate(name) === AppState.getTodayDateString?.();
-    if (doneToday) return '';
-    const dayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow];
-    return `
-        <div class="tpl-suggested" data-stop-propagation
-             data-action="startTemplateRow" data-workout="${escapeAttr(name)}" data-template-id="${escapeAttr(top.template._id || '')}" role="button">
-            <i class="fas fa-calendar-check tpl-suggested__icon"></i>
-            <div class="tpl-suggested__text">Suggested for ${dayName}: <strong>${escapeHtml(name)}</strong></div>
-            <span class="tpl-suggested__go"><i class="fas fa-play"></i></span>
-        </div>
-    `;
+/** "55 min": how long it took last time, as Home says, or a guess from its sets. '' when it's empty. */
+function durationText(template) {
+    const last = lastSessionOf(template, cachedWorkoutHistory || [])?.totalDuration;
+    const seconds = last > 0 ? last : estimateDurationMinutes(template) * 60;
+    return seconds > 0 ? formatDuration(seconds) : '';
 }
 
-function renderSingleTemplateRow(template) {
-    const category = effectiveTemplateCategory(template);
-    const color = CATEGORY_COLORS[category] || CATEGORY_COLORS.Other;
-    const templateId = template._id;
-    const templateName = template._name;
-
-    // Read-first row (Phase 3b): all the scent the editor used to hide in the
-    // accordion — category chip + "Usually [day]" + exercise count + ~duration
-    // (line 1, via renderTemplateSummary) and last-done (line 2). Tapping the
-    // row opens the editor page; the play button starts now.
-    const lastWorkout = getLastWorkoutForTemplate(templateName, templateId);
-    const lastDone = lastWorkout?.date
-        ? `Last done ${formatRelative(lastWorkout.date)}`
-        : template.note || 'Not done yet';
-
+function todayCardHTML({ template, next }) {
+    const count = normalizeExercisesToArray(template.exercises).length;
+    const length = durationText(template);
     return `
-        <div class="row-card template-row" data-template-id="${escapeAttr(templateId)}" data-is-default="${template._isDefault}" data-action="openWorkoutEditor">
-            <div class="template-row__dot" style="--dot-color: ${color};"></div>
+        <div class="row-card template-row ws-today" data-template-id="${escapeAttr(template._id)}" data-action="openWorkoutEditor">
             <div class="row-card__content">
-                <div class="row-card__title">${escapeHtml(templateName)}${template.kind === 'oneOff' ? ' <span class="chip chip--sm">One-off</span>' : ''}${template.savedFromPlan ? ' <span class="chip chip--sm">From your plan</span>' : ''}</div>
-                <div class="row-card__subtitle template-row__summary">${renderTemplateSummary(template)}</div>
-                <div class="row-card__subtitle template-row__last">${escapeHtml(lastDone)}</div>
+                <div class="ws-today__when">${next ? 'Next up' : 'Today'}</div>
+                <div class="row-card__title">${escapeHtml(template._name)}</div>
+                <div class="row-card__subtitle">${count} exercise${count === 1 ? '' : 's'}${length ? `, about ${length}` : ''}</div>
             </div>
-            <i class="fas fa-chevron-right template-row__chev" aria-hidden="true"></i>
-            <div class="template-row__start">
-                <button class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(templateName)}" data-template-id="${escapeAttr(templateId)}" aria-label="Start ${escapeAttr(templateName)}">
-                    <i class="fas fa-play"></i>
-                </button>
+            <button type="button" class="btn btn-primary" data-action="startTemplateRow" data-workout="${escapeAttr(template._name)}" data-template-id="${escapeAttr(template._id)}" aria-label="${escapeAttr(`Start ${template._name}`)}"><i class="fas fa-play" aria-hidden="true"></i> Start</button>
+        </div>`;
+}
+
+/**
+ * A workout in a list: its name and one line. Tapping the row opens it, the
+ * play button starts it.
+ * @param {{when?: string, nested?: boolean}} [opts] - when: the plan's next day for it
+ */
+function workoutRowHTML(template, { when = '', nested = false } = {}) {
+    const last = getLastWorkoutDate(template._name, template._id);
+    const history = last ? `last done ${formatRelative(last)}` : template.note || 'not done yet';
+    const line = [
+        when,
+        template.kind === 'oneOff' ? 'one-off' : '',
+        !when && template.savedFromPlan ? 'saved from your plan' : '',
+        !last && template.note ? '' : durationText(template),
+        when ? '' : history,
+    ].filter(Boolean).join(', ');
+    return `
+        <div class="row-card row-card--flat template-row${nested ? ' template-row--variation' : ''}" data-template-id="${escapeAttr(template._id)}" data-action="openWorkoutEditor">
+            <div class="row-card__content">
+                <div class="row-card__title">${escapeHtml(template._name)}</div>
+                <div class="row-card__subtitle">${escapeHtml(line.charAt(0).toUpperCase() + line.slice(1))}</div>
             </div>
-        </div>
-    `;
+            <button type="button" class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(template._name)}" data-template-id="${escapeAttr(template._id)}" aria-label="${escapeAttr(`Start ${template._name}`)}"><i class="fas fa-play" aria-hidden="true"></i></button>
+        </div>`;
 }
 
 // ===================================================================
@@ -959,6 +832,9 @@ function renderWorkoutEditorPage(template) {
             </button>
             ${archiveSuggestion}
             <div class="template-editor__actions">
+                ${template.planOwned ? `<button class="template-editor__action" data-action="savePlanSession" data-template-id="${escapeAttr(templateId)}">
+                    <i class="fas fa-bookmark"></i> Save to my workouts
+                </button>` : ''}
                 <button class="template-editor__action" data-action="duplicateTemplate" data-template-id="${escapeAttr(templateId)}" data-is-default="${template._isDefault}">
                     <i class="fas fa-copy"></i> Duplicate
                 </button>
@@ -1589,6 +1465,8 @@ function setupSelectorDelegation(container) {
                 removeTemplateAlternateInline(templateId, index);
             } else if (action === 'addTemplateExercise') {
                 openAddExerciseSheetForTemplate(templateId);
+            } else if (action === 'savePlanSession') {
+                window.saveSessionToMyWorkouts(templateId);
             } else if (action === 'duplicateTemplate') {
                 window.copyTemplateToCustom(templateId);
             } else if (action === 'archiveTemplate') {
@@ -1646,14 +1524,6 @@ function setupSelectorDelegation(container) {
                 expandedExerciseInTemplate = (expandedExerciseInTemplate === rowKey) ? null : rowKey;
                 refreshEditorOrList();
             }
-            return;
-        }
-
-        // TP-4 — save a plan session to the user's own list.
-        const saveBtn = e.target.closest('[data-action="savePlanSession"]');
-        if (saveBtn) {
-            e.stopPropagation();
-            if (typeof window.saveSessionToMyWorkouts === 'function') window.saveSessionToMyWorkouts(saveBtn.dataset.templateId);
             return;
         }
 
@@ -1753,30 +1623,8 @@ function setupSelectorDelegation(container) {
 
 /** Search templates by name or exercise name */
 export function searchWorkoutTemplates(query) {
-    const listContainer = document.getElementById('template-list');
-    if (!listContainer) return;
-
-    if (!query || !query.trim()) {
-        // Re-render full list
-        let filtered = loadedTemplates;
-        if (activeSelectorCategory) {
-            filtered = loadedTemplates.filter(t => effectiveTemplateCategory(t) === activeSelectorCategory);
-        }
-        filtered = sortTemplatesByRecency(filtered);
-        renderTemplateRows(listContainer, filtered, false);
-        return;
-    }
-
-    const term = query.toLowerCase().trim();
-    const matched = loadedTemplates.filter(t => {
-        // Match template name
-        if (t._name.toLowerCase().includes(term)) return true;
-        // Match exercise names
-        const exercises = normalizeExercisesToArray(t.exercises);
-        return exercises.some(ex => getExerciseName(ex).toLowerCase().includes(term));
-    });
-
-    renderTemplateRows(listContainer, sortTemplatesByRecency(matched), false);
+    selectorSearchTerm = String(query || '').toLowerCase().trim();
+    drawWorkoutSelector();
 }
 
 /** Clear cached workout history. Runs on every history change (listener below). */
@@ -1999,7 +1847,7 @@ window.closeQuickStartSheet = closeQuickStartSheet;
 window.qsStart = qsStart;
 window.qsStartFromLast = qsStartFromLast;
 // Phase 7 — archive: group toggle + restore render in this module's strings.
-window.toggleArchivedGroup = toggleArchivedGroup;
+window.toggleWorkoutSearch = toggleWorkoutSearch;
 window.unarchiveTemplate = unarchiveTemplate;
 window.archiveTemplate = archiveTemplate;
 
