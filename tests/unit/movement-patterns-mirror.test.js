@@ -40,6 +40,8 @@ const MIRRORS = [
     ['js/core/features/plan-sessions.js', 'functions/plan-sessions.js'],
     // TP-7 — gym levels and generic movements: the coach's candidates and the Plan page's.
     ['js/core/features/gym-profile.js', 'functions/gym-profile.js'],
+    // Right machine — the coach refuses the pairs the app asks about.
+    ['js/core/features/equipment-fit.js', 'functions/equipment-fit.js'],
     // Fresh workouts — the pool, the clocks, the order of days, types of plan and the checker.
     ['js/core/features/exercise-pool.js', 'functions/exercise-pool.js'],
     ['js/core/features/plan-days.js', 'functions/plan-days.js'],

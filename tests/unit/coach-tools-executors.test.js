@@ -267,6 +267,15 @@ describe('write guards in the executors (AP-17 / AP-18)', () => {
         expect(bad.error.hint).toMatch(/^Nearest: /);
     });
 
+    it("an exercise on gear that can't do it is refused, unless the user said it's right", async () => {
+        const legs = (extra) => exec(base({
+            [`${U}/equipment/e4`]: { name: 'Test Leg Extension', equipmentType: 'Plate-Loaded', uses: [{ exercise: 'Leg Extension', pattern: 'knee-dominant' }], ...extra },
+        })).create_workout_template({ name: 'Legs', exercises: [{ name: 'Leg Press', equipment: 'Test Leg Extension' }] });
+        const bad = await legs();
+        expect(bad.error).toMatchObject({ code: 'invalid_input', message: "Leg Press doesn't go on Test Leg Extension: that machine is for Leg Extension." });
+        expect((await legs({ confirmedFor: ['Leg Press'] })).error).toBeUndefined();
+    });
+
     it('create_workout_template refuses a near-duplicate unless it is a variation', async () => {
         const exercises = ['Bench Press', 'Incline Press', 'Cable Fly', 'Dips', 'Pushdown'].map(name => ({ name }));
         const dup = await exec(base()).create_workout_template({ name: 'Chest', exercises });

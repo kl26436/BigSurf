@@ -1,0 +1,85 @@
+// Right machine for the exercise? Weight in the usual range? Both ask only
+// when both sides are known.
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { kindOf, kindWanted, fitProblem, weightProblem } from '../../js/core/features/equipment-fit.js';
+
+const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
+const doc = (name, equipmentType, extra = {}) => ({ id: name, name, equipmentType, ...extra });
+const uses = (...list) => ({ uses: list.map(([exercise, pattern]) => ({ exercise, pattern })) });
+const fit = (exercise, d) => fitProblem({ exercise, doc: d, library });
+
+const barbell = doc('Barbell', 'Barbell');
+const legExt = doc('Test — Leg Extension', 'Plate-Loaded', uses(['Leg Extension', 'knee-dominant']));
+const legPress = doc('Test — Leg Press', 'Plate-Loaded', uses(['Leg Press', 'knee-dominant'], ['Leg Press Calf Raise', 'calf']));
+
+describe('kind', () => {
+    it('reads the gear', () => {
+        expect(kindOf(barbell)).toBe('Barbell');
+        expect(kindOf(doc('Dumbell', 'Other'))).toBe('Dumbbell');
+        expect(kindOf(doc('Racks — Smith Machine (Vertical)', 'Plate-Loaded'))).toBe('Smith');
+        expect(kindOf(doc('Row', 'Selectorized'))).toBe('Machine');
+        expect(kindOf(doc('Olympic Military Bench', 'Rack'))).toBeNull();
+        expect(kindOf({ ...barbell, kind: 'Smith' })).toBe('Smith');
+    });
+    it('reads what an exercise needs from its name', () => {
+        expect(kindWanted('Upright Row (EZ Bar)', library)).toBe('Barbell');
+        expect(kindWanted('Smith Machine Squat', library)).toBe('Smith');
+        expect(kindWanted('Seated Chest Press', library)).toBe('Machine');
+        expect(kindWanted('Bicep Curls', [{ name: 'Bicep Curls', equipmentType: 'Barbell' }])).toBeNull();
+    });
+});
+
+describe('fitProblem', () => {
+    it('asks about the wrong gear', () => {
+        expect(fit('Incline Dumbbell Press', barbell)).toEqual({ why: 'kind', wants: 'Dumbbell', does: ['Barbell'] });
+        expect(fit('Seated Chest Press', barbell)?.why).toBe('kind');
+        expect(fit('Smith Machine Bench Press', doc('Test — Chest Press', 'Plate-Loaded'))?.wants).toBe('Smith');
+    });
+    it('asks about the wrong machine, leg extension and leg press included', () => {
+        expect(fit('Leg Press', legExt)).toEqual({ why: 'movement', wants: null, does: ['Leg Extension'] });
+        expect(fit('Leg Extension', legPress)?.why).toBe('movement');
+        expect(fit('Seated Chest Press', doc('Test — Row', 'Selectorized', uses(['Seated Row Machine', 'horizontal-pull'])))?.why).toBe('movement');
+    });
+    it('stays quiet when it fits', () => {
+        expect(fit('Leg Press Calf Raise', legPress)).toBeNull();
+        expect(fit('Hack Squat Machine', legPress)).toBeNull();
+        expect(fit('Barbell Back Squat', barbell)).toBeNull();
+        expect(fit('Cable Rows', doc('Test — Seated Row', 'Selectorized', uses(['Seated Row Machine', 'horizontal-pull'])))).toBeNull();
+        expect(fit('Standing Multi Flight', doc('Test — Standing Multi Flight', 'Selectorized', uses(['Pec Deck', 'horizontal-push'])))).toBeNull();
+    });
+    it('stays quiet when either side is unknown', () => {
+        expect(fit('My Thing', legPress)).toBeNull();
+        expect(fit('Leg Press', doc('Gymleco', 'Selectorized'))).toBeNull();
+        expect(fit('Leg Press', null)).toBeNull();
+    });
+    it("a link made by picking it is no proof; saying it's right is", () => {
+        expect(fit('Leg Press', { ...legExt, exerciseTypes: ['Leg Press'] })).not.toBeNull();
+        expect(fit('Leg Press', { ...legExt, confirmedFor: ['leg press'] })).toBeNull();
+    });
+});
+
+describe('weightProblem', () => {
+    const s = (weight, extra = {}) => ({ weight, reps: 8, originalUnit: 'lbs', ...extra });
+    const sessions = Array.from({ length: 6 }, () => ({ sets: [s(90, { type: 'warmup' }), s(200)] }));
+    const check = (set, today = [], h = sessions) => weightProblem({ set, sessions: h, today });
+    it('asks about far more than your best', () => {
+        expect(check(s(285))).toEqual({ why: 'heavy', weight: 285, usual: 200, unit: 'lbs' });
+        expect(check(s(280))).toBeNull();
+    });
+    it('compares in the unit of the set', () => {
+        expect(check(s(200, { originalUnit: 'kg' }))).toMatchObject({ why: 'heavy', usual: 90.7, unit: 'kg' });
+        expect(check(s(90, { originalUnit: 'kg' }))).toBeNull();
+    });
+    it('low only counts after something much heavier today', () => {
+        expect(check(s(20))).toBeNull();
+        expect(check(s(20), [s(200)])).toMatchObject({ why: 'light', usual: 200 });
+        expect(check(s(20, { type: 'dropset' }), [s(200)])).toBeNull();
+        expect(check(s(100), [s(200)])).toBeNull();
+    });
+    it('small numbers may jump, and a new machine gets no question', () => {
+        expect(check(s(33), [], sessions.map(() => ({ sets: [s(22)] })))).toBeNull();
+        expect(check(s(500), [], sessions.slice(0, 4))).toBeNull();
+        expect(check(s(500, { isBodyweight: true }))).toBeNull();
+    });
+});

@@ -41,6 +41,7 @@ const {
     resolveEquipment, findNearDuplicate, programShapeIssues,
     TEMPLATE_CATEGORIES, TEMPLATE_KINDS, PROGRAM_GOALS, ADVICE_TYPES,
 } = require('./coach-guards');
+const { fitProblem } = require('./equipment-fit');
 
 // Shared schema for a program week target (CP-3). A week can move load,
 // set counts, rep bands and effort — not just a percentage.
@@ -1347,6 +1348,15 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     r.nearest.length ? `Nearest: ${r.nearest.join(', ')} — use one of these, omit equipment, or call list_equipment.` : 'Call list_equipment, or omit equipment.');
             }
             e.equipment = r.name;
+            // Two machines can share a name; one that fits is enough.
+            const named = ctx.equipment.filter(x => x.name === r.name);
+            const problems = named.map(doc => fitProblem({ exercise: e.machine, doc }));
+            if (problems.length && problems.every(Boolean)) {
+                const p = problems[0];
+                return toolError('invalid_input',
+                    `${e.machine} doesn't go on ${r.name}: ${p.why === 'kind' ? `it needs a ${p.wants.toLowerCase()}, and that's a ${p.does[0].toLowerCase()}` : `that machine is for ${p.does.join(', ')}`}.`,
+                    'Pick gear that does this exercise (list_equipment says what each piece is for), or omit equipment and let the user choose.');
+            }
         }
         for (const e of withWeight) {
             const args = { workouts: ctx.workouts, exercise: e.machine, weight: e.weight, unit, plates: ctx.plates };
