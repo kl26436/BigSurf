@@ -1216,6 +1216,15 @@
     font-weight: 600;
     color: var(--text-strong);
 }
+.aw-add-ex-row__like {
+    display: block;
+    margin-top: var(--space-2);
+    font-size: var(--font-xs);
+    font-weight: 400;
+    color: var(--text-muted);
+}
+.aw-add-ex-more { margin: var(--space-12) 0; }
+.aw-something-extra { margin: var(--space-12) 14px 0; }
 .aw-add-ex-row__cat {
     font-size: var(--font-2xs);
     color: var(--text-muted);

@@ -235,8 +235,20 @@ function namesDone(workouts) {
  * @param {{search?:string, done?:Set<string>|null, all?:boolean}} o
  */
 function usualExercises(list, { search = '', done = null, all = false } = {}) {
-    if (all || plain(search)) return list || [];
-    return (list || []).filter(e => !e?.extra || !!done?.has(String(e.name || e.machine || '').trim().toLowerCase()));
+    if (all) return list || [];
+    const usual = (list || []).filter(e => !isLessCommon(e, done));
+    // Searching finds them all, the ones people know first.
+    return plain(search) ? [...usual, ...(list || []).filter(e => isLessCommon(e, done))] : usual;
+}
+
+/** An `extra` this person hasn't done. Once they have, it's one of theirs. */
+function isLessCommon(exercise, done = null) {
+    return !!exercise?.extra && !done?.has(String(exercise.name || exercise.machine || '').trim().toLowerCase());
+}
+
+/** "Like Dumbbell Lateral Raise": the plainest way to say what an unfamiliar exercise is. */
+function likeLine(exercise) {
+    return exercise?.extra && exercise.like ? `Like ${exercise.like}` : '';
 }
 
 function asExercise(exerciseOrName) {
@@ -356,4 +368,4 @@ function movementChoices(bodyPart, current = null, { all = false } = {}) {
     return base;
 }
 
-module.exports = { BODY_PARTS, FOCUS_TAGS, BODY_PART_FOCUS, BODY_PART_ALIASES, PATTERN_BODY_PART, MOVEMENT_LABELS, BODY_PART_PATTERNS, movementLabel, normalizeBodyPart, focusTagForBodyPart, bodyPartFromName, findInLibrary, nameMatches, namesDone, usualExercises, canonicalBodyPart, volumeGroup, DASHBOARD_BODY_PARTS, dashboardBodyPart, labelsFor, labelLine, mergeExerciseOverride, movementChoices };
+module.exports = { BODY_PARTS, FOCUS_TAGS, BODY_PART_FOCUS, BODY_PART_ALIASES, PATTERN_BODY_PART, MOVEMENT_LABELS, BODY_PART_PATTERNS, movementLabel, normalizeBodyPart, focusTagForBodyPart, bodyPartFromName, findInLibrary, nameMatches, namesDone, usualExercises, isLessCommon, likeLine, canonicalBodyPart, volumeGroup, DASHBOARD_BODY_PARTS, dashboardBodyPart, labelsFor, labelLine, mergeExerciseOverride, movementChoices };

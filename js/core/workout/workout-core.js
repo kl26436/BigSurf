@@ -68,6 +68,7 @@ export {
     awShowFormVideo,
     awCloseFormVideo,
     awAddExercise,
+    addExtraToday,
     awSetAddFilter,
     awSetAddSearch,
     awInsertExercise,

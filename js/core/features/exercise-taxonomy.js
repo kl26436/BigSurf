@@ -232,8 +232,20 @@ export function namesDone(workouts) {
  * @param {{search?:string, done?:Set<string>|null, all?:boolean}} o
  */
 export function usualExercises(list, { search = '', done = null, all = false } = {}) {
-    if (all || plain(search)) return list || [];
-    return (list || []).filter(e => !e?.extra || !!done?.has(String(e.name || e.machine || '').trim().toLowerCase()));
+    if (all) return list || [];
+    const usual = (list || []).filter(e => !isLessCommon(e, done));
+    // Searching finds them all, the ones people know first.
+    return plain(search) ? [...usual, ...(list || []).filter(e => isLessCommon(e, done))] : usual;
+}
+
+/** An `extra` this person hasn't done. Once they have, it's one of theirs. */
+export function isLessCommon(exercise, done = null) {
+    return !!exercise?.extra && !done?.has(String(exercise.name || exercise.machine || '').trim().toLowerCase());
+}
+
+/** "Like Dumbbell Lateral Raise": the plainest way to say what an unfamiliar exercise is. */
+export function likeLine(exercise) {
+    return exercise?.extra && exercise.like ? `Like ${exercise.like}` : '';
 }
 
 function asExercise(exerciseOrName) {

@@ -19,9 +19,11 @@ import { findBestMatch } from './fuzzy-match.js';
 import { debouncedSaveWorkoutData } from '../data/data-manager.js';
 import {
     renderActiveWorkout,
+    addExtraToday,
     awInsertExercise,
     removeExerciseAt,
 } from '../workout/workout-core.js';
+import { planDone } from '../workout/something-extra.js';
 import { micButtonHtml, ttsToggleHtml, speakCoachAnswer, stopSpeaking } from './coach-voice.js';
 import { buildLiveSessionLine, buildLiveWorkoutContext } from './coach-live-context.js';
 import { openSheet, closeSheet } from '../ui/sheet.js';
@@ -490,7 +492,9 @@ async function applySwap(p) {
 }
 
 function applyAddExercise(p) {
-    awInsertExercise(p.exercise);
+    // Everything planned is done: this one's for today, and the saved workout stays as it is.
+    if (planDone()) addExtraToday({ name: p.exercise, sets: p.sets || 2, reps: p.reps || 12 });
+    else awInsertExercise(p.exercise);
     const idx = AppState.currentWorkout.exercises.length - 1;
     const ex = AppState.currentWorkout.exercises[idx];
     if (p.sets) ex.sets = p.sets;

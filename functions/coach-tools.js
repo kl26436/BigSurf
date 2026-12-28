@@ -18,6 +18,9 @@ const { convertToUnit } = require('./coach-outcomes');
 const { computeVerdicts, buildBlockRetrospective } = require('./coach-rules');
 const { getSessionIntent, weekOverrideOf } = require('./session-intent');
 const { rankRotationCandidates } = require('./exercise-rotation');
+const { swapOptions, addOnOptions, okFor } = require('./exercise-finder');
+const { MUSCLES } = require('./exercise-pool');
+const { SMALL_AREAS } = require('./add-ons');
 const { gymLevel, LEVEL_LABELS } = require('./gym-profile');
 const { applyPrimaryChoice, pickPrimaries } = require('./progress-scoreboard');
 // TP-3 — the plan: timeline, roller, the same data load the Sunday roll uses.
@@ -271,7 +274,7 @@ const TOOL_DEFINITIONS = [
     },
     {
         name: 'get_rotation_candidates',
-        description: "Ranked replacements for ONE exercise (or a movement pattern), nothing written: tier 1 = machines mapped at the gym (never-used first, then longest idle); tier 2 = machines the user has used at another gym (the movement travels — they pick the machine here); tier 3 = the movement on a generic implement the gym's size has (dumbbells, cable…), unmapped:true. Each with its reason; plus the primaries held fixed and anything left out (just swapped off). Call this for ANY swap or rotation question and present its top choice with its reason; an unmapped machine is never a reason to refuse.",
+        description: "Ranked replacements for ONE exercise (or a movement pattern), best first, nothing written. For an exercise it's the same list the weekly changes pick from: same movement, not done lately, right for their joints and experience. tier 1 = on a machine saved at the gym; tier 2 = a machine they've used at another gym (they pick the machine here); tier 3 = no saved machine needed, unmapped:true. lessCommon:true = a variation most people don't know; closeTo names the familiar exercise it's like. Plus the primaries held fixed and anything left out (just swapped off). Call this for ANY swap or rotation question and present its top choice with its reason; an unmapped machine is never a reason to refuse.",
         input_schema: {
             type: 'object',
             properties: {
@@ -279,6 +282,18 @@ const TOOL_DEFINITIONS = [
                 pattern: { type: 'string', enum: PATTERNS, description: 'Or a movement pattern to fill' },
                 location: { type: 'string', description: "Gym name (default: where they're training / last trained)" },
                 limit: { type: 'integer', minimum: 1, maximum: 10 },
+            },
+        },
+    },
+    {
+        name: 'get_add_ons',
+        description: "Up to three short exercises (two sets each) that would round off TODAY's workout, nothing written: for a muscle they want to bring up, one that's had little work in the last two weeks, or something most plans skip (grip, shins, rotator cuff, inner thighs, traps). Leaves out what's sore and what today already covers, and returns none on a lighter day or once two were added. Call it for \"what else can I do\", \"I've got ten minutes left\", \"finish my arms off\". Never call it for a swap.",
+        input_schema: {
+            type: 'object',
+            properties: {
+                area: { type: 'string', enum: [...MUSCLES, ...SMALL_AREAS], description: 'Only when they named one' },
+                added: { type: 'integer', minimum: 0, maximum: 10, description: 'How many extras were added today already' },
+                location: { type: 'string', description: "Gym name (default: where they're training / last trained)" },
             },
         },
     },
@@ -514,12 +529,13 @@ const TOOL_DEFINITIONS = [
     },
     {
         name: 'list_exercises',
-        description: "The user's full exercise library (built-in + custom, minus hidden), each with body part (Chest, Back, Shoulders, Arms, Legs, Glutes, Core, Cardio), movement pattern, equipment type, tags and lastUsed (null = never logged). Call before suggesting or swapping exercises — the first-message summary only shows what is already in their templates. Filter by bodyPart, or unusedOnly for variety material.",
+        description: "The user's full exercise library (built-in + custom, minus hidden), each with body part (Chest, Back, Shoulders, Arms, Legs, Glutes, Core, Cardio), movement pattern, equipment type, tags and lastUsed (null = never logged). Call before suggesting or swapping exercises — the first-message summary only shows what is already in their templates. Filter by bodyPart, or unusedOnly for variety material. Less common variations they've never done are only counted, unless you pass lessCommon:true. For one swap, get_rotation_candidates already includes them.",
         input_schema: {
             type: 'object',
             properties: {
                 bodyPart: { type: 'string', description: 'Optional body-part filter (substring, case-insensitive)' },
                 unusedOnly: { type: 'boolean', description: 'Only exercises never logged in a workout' },
+                lessCommon: { type: 'boolean', description: 'Also list the less common variations. Pass bodyPart with it' },
             },
         },
     },
@@ -1403,6 +1419,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const unusedOnly = !!input?.unusedOnly;
             const byPart = {};
             let total = 0;
+            let lessCommon = 0;
             for (const e of merged) {
                 const labels = labelsFor(e);
                 const part = labels.bodyPart || 'Other';
@@ -1412,6 +1429,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     && !tags.some(t => String(t).toLowerCase() === partFilter)) continue;
                 const used = lastUsed.get(e.name.toLowerCase()) || null;
                 if (unusedOnly && used) continue;
+                if (e.extra && !used && !input?.lessCommon) { lessCommon += 1; continue; }
                 if (!byPart[part]) byPart[part] = [];
                 byPart[part].push({
                     name: e.name,
@@ -1420,6 +1438,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     tags,
                     lastUsed: used,
                     ...(e.isCustom ? { custom: true } : {}),
+                    ...(e.extra && !used ? { lessCommon: true, ...(e.like ? { closeTo: e.like } : {}) } : {}),
                 });
                 total += 1;
             }
@@ -1427,7 +1446,10 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 // Never-used first, then stalest — the order a rotation wants.
                 byPart[part].sort((a, b) => (a.lastUsed || '').localeCompare(b.lastUsed || '') || a.name.localeCompare(b.name));
             }
-            return { total, unused: merged.filter(e => !lastUsed.has(e.name.toLowerCase())).length, byBodyPart: byPart };
+            return {
+                total, unused: merged.filter(e => !lastUsed.has(e.name.toLowerCase())).length, byBodyPart: byPart,
+                ...(lessCommon ? { lessCommonLeftOut: lessCommon } : {}),
+            };
         },
 
         async replace_day(input) {
@@ -2096,6 +2118,13 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 slot, history: rotationHistory(progSnap.docs.map(d => d.data())), today: date,
                 widen: true, level,
             });
+            // What the weekly changes would pick, first. Then whatever else trains the movement.
+            const left = new Set((ranked.excluded || []).map(x => x.name.toLowerCase()));
+            const plan = await loadPlanCtx();
+            const ok = okFor(plan);
+            const picks = input.exercise
+                ? swapOptions(plan, { exercise: input.exercise, row: slot, location, exclude, today: date, limit: intIn(input.limit, 1, 10, 5) }).filter(c => !left.has(c.name.toLowerCase())) : [];
+            const candidates = [...picks, ...ranked.candidates.filter(c => ok(c.name) && !picks.some(p => p.name.toLowerCase() === c.name.toLowerCase()))].slice(0, intIn(input.limit, 1, 10, 5));
             const held = [];
             const seen = new Set();
             for (const t of active) {
@@ -2113,16 +2142,28 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 ...(locDoc?.equipmentNote ? { gymNote: locDoc.equipmentNote } : {}),
                 pattern: ranked.pattern,
                 ...(ranked.role === 'primary' && input.exercise ? { warning: `${input.exercise} reads as a primary — rotating it resets its scoreboard trend.` } : {}),
-                candidates: ranked.candidates,
+                candidates,
                 ...(ranked.excluded?.length ? { excluded: ranked.excluded } : {}),
                 heldPrimaries: held.slice(0, 8),
                 // TP-7 — nothing mapped here isn't nothing to offer: say which is which.
-                ...(ranked.candidates.some(c => (c.tier || 1) === 1) ? {} : {
+                ...(candidates.some(c => (c.tier || 1) === 1) ? {} : {
                     note: location
-                        ? `No other ${ranked.pattern || 'same-pattern'} machine mapped at ${location}${ranked.candidates.length ? ' — the candidates are the movement from another gym or on gear a gym that size has; the user picks the machine there' : ''}.`
+                        ? `No other ${ranked.pattern || 'same-pattern'} machine mapped at ${location}${candidates.length ? ' — the candidates are the movement from another gym or on gear a gym that size has; the user picks the machine there' : ''}.`
                         : 'No same-pattern alternative in the library.',
                 }),
             };
+        },
+
+        async get_add_ons(input = {}) {
+            const area = input.area ? String(input.area).toLowerCase() : null;
+            if (area && ![...MUSCLES, ...SMALL_AREAS].includes(area)) return toolError('invalid_input', `area must be one of ${[...MUSCLES, ...SMALL_AREAS].join(', ')}`);
+            const ctx = await loadCtx();
+            const planned = !ctx.live && ctx.weekPlan?.days ? ctx.templates.find(t => t.id === ctx.weekPlan.days[todayInfo(date).day]) : null;
+            const inWorkout = ctx.live ? Object.values(ctx.live.exerciseNames || {}).filter(Boolean) : (planned?.exercises || []);
+            return addOnOptions(await loadPlanCtx(), {
+                area, location: clip(input.location, 80) || ctx.gym || null, inWorkout, today: date,
+                light: ['deload', 'peak'].includes(ctx.intent?.mode), added: intIn(input.added, 0, 10, 0),
+            });
         },
 
         async set_primary_lifts(input) {
@@ -2755,7 +2796,7 @@ function validateProposal(toolName, input) {
 // NO template writes and no memory writes — those belong to the coach tab.
 // remember_fact (AP-23h): an injury reported between sets is the most
 // important thing to remember, and it's reported here.
-const LIVE_TOOL_NAMES = ['get_exercise_history', 'get_exercise_guide', 'get_prs', 'log_advice', 'remember_fact'];
+const LIVE_TOOL_NAMES = ['get_exercise_history', 'get_exercise_guide', 'get_prs', 'get_rotation_candidates', 'get_add_ons', 'log_advice', 'remember_fact'];
 function liveToolDefinitions() {
     return [
         ...TOOL_DEFINITIONS.filter(t => LIVE_TOOL_NAMES.includes(t.name)),
@@ -2779,6 +2820,7 @@ const TOOL_STATUS = {
     get_week_plan: 'Checking your week…',
     get_verdicts: 'Checking your numbers…',
     get_rotation_candidates: 'Finding alternatives…',
+    get_add_ons: 'Finding something to finish with…',
     set_primary_lifts: 'Setting your main lifts…',
     get_workouts: 'Reading those sessions…',
     set_week_plan: 'Updating your week…',

@@ -12,7 +12,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
 vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), showNotification: () => {} }));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
-const { machineLineState, machinePrompt, startsWithMachinesShown } = await import('../../js/core/features/machine-display.js');
+const { machineLineState, machinePrompt, needsNoMachine, startsWithMachinesShown } = await import('../../js/core/features/machine-display.js');
 const { decideShowMachines, loadUserSettings } = await import('../../js/core/ui/settings-ui.js');
 const aw = await import('../../js/core/workout/active-workout-ui.js');
 
@@ -92,6 +92,11 @@ describe('the ⚙ menu', () => {
         expect(menu().join()).not.toMatch(/Track|Choose/);
         show({ name: 'Seated Chest Press', equipment: 'Chest Press', equipmentId: 'e1' });
         expect(menu().join()).not.toMatch(/Track|Choose/);
+    });
+    it('does not ask which machine for bodyweight and band exercises', () => {
+        const lib = [{ name: 'Bird Dog', equipmentType: 'Bodyweight' }, { name: 'Band Row', equipmentType: 'Band' }, { name: 'Leg Press', equipmentType: 'Machine' }];
+        expect(lib.map(e => needsNoMachine({ name: e.name }, lib))).toEqual([true, true, false]);
+        expect(needsNoMachine({ name: 'My thing' }, lib)).toBe(false);
     });
     it('offers it for an exercise that is not in the library', () => {
         expect(machinePrompt({ name: 'My thing' }, []).link).toBe('Track which machine I use');

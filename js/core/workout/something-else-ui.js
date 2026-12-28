@@ -70,7 +70,8 @@ export async function openSomethingElse(idx, { hurt = null } = {}) {
 /** Bored of it or it hurts goes in the plan too, unless this is only standing in for today. */
 const byDefault = (s) => !!s.planRow && !s.standingIn && changesPlan(s.reason);
 
-async function loadRules(s) {
+/** What fits this person at the gym they're in now. */
+export async function rulesHere() {
     const [{ rulesFor }, { loadPlan }, { loadAllWorkouts }] = await Promise.all([
         import('../ui/plan-changes-ui.js'), import('../features/plan.js'), import('../data/data-manager.js'),
     ]);
@@ -78,7 +79,12 @@ async function loadRules(s) {
     const today = AppState.getTodayDateString();
     const workouts = (all || []).filter(w => w?.completedAt && !w.cancelledAt);
     const rules = await rulesFor({ plan, weekPlan: AppState._weekPlan || null, templates: AppState.workoutPlans || [], workouts, today }, { location: gymNow() });
-    return { ...rules, extras: extrasFor(rules.variety, rules.maxLearn), justOut: recentlyOut(s.planRow || {}, { log: rules.log, today }) };
+    return { ...rules, plan };
+}
+
+async function loadRules(s) {
+    const rules = await rulesHere();
+    return { ...rules, extras: extrasFor(rules.variety, rules.maxLearn), justOut: recentlyOut(s.planRow || {}, { log: rules.log, today: rules.today }) };
 }
 
 function pickOptions() {
@@ -102,7 +108,7 @@ function optionRow(s, o, i) {
     const unit = AppState.globalUnit || 'lbs';
     const here = lastBestSet(s.rules.workouts, o.name, o.equipment);
     const last = here ? `Last time ${formatSet(here, unit, { effort: false })}`
-        : lastBestSet(s.rules.workouts, o.name) ? 'New machine for you. Start light' : 'New for you. Start light';
+        : lastBestSet(s.rules.workouts, o.name) ? 'New machine for you. Start light' : `New for you${o.extra && o.like ? `, like ${o.like}` : ''}. Start light`;
     const why = o.usual ? 'What your plan has' : o.turns ? `Takes turns with ${s.name}` : null;
     return `
         <button type="button" class="aw-swap-pick" onclick="awSwapPick(${i})">
