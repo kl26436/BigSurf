@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('More menu model', () => {
     it('has a door to every newer page (plan, goals, report card, log weight, gyms)', () => {
         const all = ids(more.moreMenuGroups());
-        for (const id of ['plan', 'goals', 'reportcard', 'progress', 'log-weight', 'body', 'exercises', 'equipment', 'gyms', 'plate-calculator', 'settings']) {
+        for (const id of ['plan', 'goals', 'reportcard', 'progress', 'log-weight', 'body', 'exercises', 'gyms', 'plate-calculator', 'settings']) {
             expect(all, id).toContain(id);
         }
     });
@@ -35,11 +35,13 @@ describe('More menu model', () => {
         for (const id of ['ai-coach', 'templates', 'workouts', 'sign-out', 'error-log']) expect(all).not.toContain(id);
     });
 
-    it('shows Gyms with zero gyms and says how to start (B15)', () => {
-        const gyms = more.moreMenuGroups({ gymCount: 0 }).flatMap((g) => g.rows).find((r) => r.id === 'gyms');
-        expect(gyms.status).toBe('Add your first');
-        const two = more.moreMenuGroups({ gymCount: 2 }).flatMap((g) => g.rows).find((r) => r.id === 'gyms');
-        expect(two.status).toBe('2 gyms');
+    it('has one row for gyms and machines, marked optional until there is a gym', () => {
+        const rows = (facts) => more.moreMenuGroups(facts).flatMap((g) => g.rows).filter((r) => /gym|machine|equipment/i.test(r.title));
+        expect(rows({ gymCount: 0 })).toMatchObject([{ id: 'gyms', title: 'Gyms & machines', status: 'Optional' }]);
+        expect(rows()).toMatchObject([{ status: 'Optional' }]);
+        expect(rows({ gymCount: 1 })).toMatchObject([{ status: '1 gym' }]);
+        expect(rows({ gymCount: 2 })).toMatchObject([{ status: '2 gyms' }]);
+        expect(more.moreMenuGroups().map((g) => g.label)).toContain('Exercises & gyms');
     });
 
     it('carries the last weigh-in as a quiet status', () => {

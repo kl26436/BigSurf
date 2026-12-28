@@ -921,7 +921,7 @@ async function saveNewLocationFromModalNow() {
  */
 /**
  * Show a single-location detail/edit view (mockup-style).
- * Replaces the list view with name field, map, radius chips, equipment list.
+ * Replaces the list view with name field, map, gym size, equipment list.
  */
 export function showLocationDetail(locationId) {
     const location = cachedLocations.find(loc => loc.id === locationId);
@@ -948,7 +948,6 @@ export function showLocationDetail(locationId) {
 
     const hasGPS = location.latitude && location.longitude;
     const address = location.cityState || (hasGPS ? `${location.latitude.toFixed(4)}° N, ${location.longitude.toFixed(4)}° W` : 'No GPS data');
-    const radius = location.radius || 500;
 
     // Find equipment at this location
     const allEquip = AppState._cachedEquipment || [];
@@ -974,18 +973,8 @@ export function showLocationDetail(locationId) {
                     ${hasGPS ? `<div class="loc-map-card__coords">${location.latitude.toFixed(4)}° N, ${location.longitude.toFixed(4)}° W</div>` : ''}
                 </div>
                 <button class="loc-map-card__use-current" onclick="repinGymHere('${escapeJsArg(locationId)}')">
-                    <i class="fas fa-crosshairs"></i> Pin it here
+                    <i class="fas fa-crosshairs"></i> Set to where I am now
                 </button>
-            </div>
-        </div>
-
-        <!-- Match radius -->
-        <div class="field">
-            <div class="field-label">Match radius</div>
-            <div class="loc-radius-chips">
-                <div class="chip ${radius <= 200 ? 'active' : ''}" onclick="updateLocationRadius('${escapeJsArg(locationId)}', 100)">100m</div>
-                <div class="chip ${radius > 200 && radius <= 700 ? 'active' : ''}" onclick="updateLocationRadius('${escapeJsArg(locationId)}', 500)">500m</div>
-                <div class="chip ${radius > 700 ? 'active' : ''}" onclick="updateLocationRadius('${escapeJsArg(locationId)}', 1000)">1 km</div>
             </div>
         </div>
 
@@ -1066,7 +1055,7 @@ export function showLocationDetail(locationId) {
 }
 
 /**
- * "Pin it here" on a gym's page: move THIS gym's pin to where the phone is
+ * "Set to where I am now" on a gym's page: move THIS gym's pin to where the phone is
  * now (a fresh fix — a cached one may be from another gym), then repaint the
  * page. Matching uses the default radius again.
  */
@@ -1087,7 +1076,7 @@ export async function repinGymHere(locationId) {
         });
         Object.assign(location, { latitude: coords.latitude, longitude: coords.longitude, radius: null });
         window.currentGPSCoords = coords;
-        showNotification(`${location.name} pinned here`, 'success');
+        showNotification(`${location.name} is set to where you are`, 'success');
         showLocationDetail(locationId);
     } catch (error) {
         console.error('❌ Re-pin failed:', error);
@@ -1141,21 +1130,6 @@ export async function updateLocationLevel(locationId, level) {
     }
 }
 if (typeof window !== 'undefined') window.updateLocationLevel = updateLocationLevel;
-
-/**
- * Update a location's match radius.
- */
-export async function updateLocationRadius(locationId, radius) {
-    try {
-        const manager = getWorkoutManager();
-        await manager.updateLocation(locationId, { radius });
-        const loc = cachedLocations.find(l => l.id === locationId);
-        if (loc) loc.radius = radius;
-        showLocationDetail(locationId); // Re-render
-    } catch (error) {
-        console.error('Error updating radius:', error);
-    }
-}
 
 export async function editLocationName(locationId) {
     const location = cachedLocations.find((loc) => loc.id === locationId);

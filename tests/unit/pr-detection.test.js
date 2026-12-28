@@ -247,14 +247,14 @@ describe('equipment id-aware PR keying', () => {
         AppState._cachedEquipment = null;
     });
 
-    it('getAllPRs never surfaces a raw equipment_ id — deleted/unknown gear shows "Unknown equipment"', async () => {
+    it('getAllPRs never surfaces a raw equipment_ id — deleted/unknown gear is left blank', async () => {
         await seedPRData({
             exercisePRs: { 'Row': { bodyPart: 'Back', equipment_deleted_999: { maxWeight: { weight: 100, reps: 8 } } } },
             locations: {}, currentLocation: null,
         });
         AppState._cachedEquipment = [];
         const row = getAllPRs().find((p) => p.exercise === 'Row');
-        expect(row.equipment).toBe('Unknown equipment');
+        expect(row.equipment).toBe('');
         expect(row.equipment).not.toContain('equipment_');
         AppState._cachedEquipment = null;
     });

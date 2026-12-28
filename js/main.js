@@ -23,7 +23,7 @@ import {
     saveEquipmentExerciseVideoFromLib, deleteEquipmentFromLibrary,
     saveEquipmentNotes, showAddEquipmentFlow, confirmAddEquipment,
     saveEquipmentBaseWeight, setEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation, addEquipmentLocation,
-    setEquipmentTab, openGymDetail, openBrandCatalog,
+    setEquipmentTab, openGymsAndMachines, openGymDetail, openBrandCatalog,
     closeGymDetail, setGymBpFilter, openCatalogMachine, openQuickAddSheet,
     toggleQuickAddRow, setQuickAddSearch, setQuickAddBp, commitQuickAdd, closeQuickAddSheet,
     toggleQuickAddCustom, setQuickAddCustomName, setQuickAddCustomType, commitQuickAddCustom,
@@ -269,7 +269,6 @@ import {
     deleteLocation,
     showLocationOnMapById,
     showLocationDetail,
-    updateLocationRadius,
     switchLocationMethod,
     searchLocationAddress,
     selectAddressResult,
@@ -640,7 +639,6 @@ window.saveNewLocationFromModal = saveNewLocationFromModal;
 window.editLocationName = editLocationName;
 window.deleteLocation = deleteLocation;
 window.showLocationDetail = showLocationDetail;
-window.updateLocationRadius = updateLocationRadius;
 window.switchLocationMethod = switchLocationMethod;
 window.searchLocationAddress = searchLocationAddress;
 window.selectAddressResult = selectAddressResult;
@@ -940,6 +938,7 @@ window.addEquipmentLocation = addEquipmentLocation;
 
 // Equipment library — Pocket Inventory 3-tab IA (My gyms / Library / Catalog)
 window.setEquipmentTab = setEquipmentTab;
+window.openGymsAndMachines = openGymsAndMachines;
 window.openGymDetail = openGymDetail;
 window.openBrandCatalog = openBrandCatalog;
 window.closeGymDetail = closeGymDetail;

@@ -1,8 +1,7 @@
-// CP-7 — discovery surfaces: unmapped docs, line gaps, branch scouting.
+// CP-7 — discovery surfaces: unmapped docs, line gaps.
 
 import { describe, it, expect } from 'vitest';
-import { unmappedEquipment, lineGaps, branchScouting } from '../../js/core/features/equipment-discovery.js';
-import { patternsForEquipment } from '../../js/core/features/movement-patterns.js';
+import { unmappedEquipment, lineGaps } from '../../js/core/features/equipment-discovery.js';
 
 describe('unmappedEquipment', () => {
     it('lists nameless docs first, then docs with no exercise mapping', () => {
@@ -57,30 +56,5 @@ describe('lineGaps', () => {
         const all = ['Chest Press', 'Super Horizontal Row', 'Leg Extension', 'Pullover'].map(f => owned(f));
         expect(lineGaps(all, catalog)).toEqual([]);
         expect(lineGaps([owned('X'), owned('Y')].map(d => ({ ...d, brand: 'Nobody' })), catalog)).toEqual([]);
-    });
-});
-
-describe('branchScouting', () => {
-    const eq = (name, exerciseTypes, gym) => ({ name, exerciseTypes, locations: [gym] });
-    const patternsFor = (doc) => patternsForEquipment(doc);
-
-    it('names patterns the home gym serves poorly that another gym covers', () => {
-        const floor = [
-            eq('Hammer Chest Press', ['Seated Chest Press'], 'Absolute Recomp'),
-            eq('Pec Deck', ['Pec Deck'], 'Absolute Recomp'),
-            eq('Lat Pulldown', ['Lat Pulldown'], 'Absolute Recomp'),
-            eq('Hip Thrust Machine', ['Hip Thrust Machine'], 'Hurst'),
-            eq('Rogers Hip Press', ['Hip Thrust Machine'], 'Hurst'),
-            eq('Glute Drive', ['Hip Thrust Machine'], 'Hurst'),
-        ];
-        const out = branchScouting(floor, null, { patternsFor });
-        expect(out.homeGym).toBe('Absolute Recomp');
-        expect(out.gaps).toEqual([{ pattern: 'hip-dominant', home: 0, gym: 'Hurst', count: 3 }]);
-    });
-
-    it('stays silent with a single mapped gym (D6: positive evidence only)', () => {
-        const out = branchScouting([eq('A', ['Hip Thrust Machine'], 'Only Gym')], null, { patternsFor });
-        expect(out.gaps).toEqual([]);
-        expect(branchScouting([], null, {}).gaps).toEqual([]);
     });
 });

@@ -23,8 +23,7 @@ const ROW_ACTIONS = {
     'log-weight': () => window.showWeightEntryModal?.(),
     body: () => window.showCompositionDetail?.(),
     exercises: () => window.navigateTo?.('exercises'),
-    equipment: () => window.navigateTo?.('equipment'),
-    gyms: () => window.navigateTo?.('location'),
+    gyms: () => window.openGymsAndMachines?.(),
     'plate-calculator': () => window.navigateTo?.('plate-calculator'),
     settings: () => window.navigateTo?.('settings'),
 };
@@ -35,8 +34,8 @@ const ROW_ACTIONS = {
  * @param {{gymCount?: number|null, lastWeight?: {weight:number, unit:string}|null, email?: string}} facts
  */
 export function moreMenuGroups({ gymCount = null, lastWeight = null, email = '' } = {}) {
-    const gymsStatus = gymCount === 0 ? 'Add your first'
-        : gymCount > 0 ? `${gymCount} gym${gymCount === 1 ? '' : 's'}` : '';
+    // Nothing here has to be set up to log a workout, so it says so.
+    const gymsStatus = gymCount > 0 ? `${gymCount} gym${gymCount === 1 ? '' : 's'}` : 'Optional';
     const weightStatus = lastWeight?.weight != null
         ? `Last: ${lastWeight.weight} ${lastWeight.unit === 'kg' ? 'kg' : 'lb'}`
         : '';
@@ -58,11 +57,10 @@ export function moreMenuGroups({ gymCount = null, lastWeight = null, email = '' 
             ],
         },
         {
-            label: 'Your gym',
+            label: 'Exercises & gyms',
             rows: [
                 { id: 'exercises', icon: 'fa-list', tint: 'ic-muted', title: 'Exercises' },
-                { id: 'equipment', icon: 'fa-wrench', tint: 'ic-muted', title: 'Equipment' },
-                { id: 'gyms', icon: 'fa-location-dot', tint: 'ic-muted', title: 'Gyms', status: gymsStatus },
+                { id: 'gyms', icon: 'fa-location-dot', tint: 'ic-muted', title: 'Gyms & machines', status: gymsStatus },
                 { id: 'plate-calculator', icon: 'fa-calculator', tint: 'ic-muted', title: 'Plate calculator' },
             ],
         },

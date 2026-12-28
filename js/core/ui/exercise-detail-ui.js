@@ -301,7 +301,7 @@ function renderMachinePills(equipCounts) {
 }
 
 /**
- * Trend card: labeled chart + "Mixed equipment" / "Same machine" badge.
+ * Trend card: labeled chart + "2 machines" / "Same machine" badge.
  * Mixed badge shows when viewing All machines and the range spans >1 machine
  * (a machine swap can masquerade as a PR/regression); Same-machine badge when
  * filtered. Chart points are sorted chronologically for a left→right trend.
@@ -309,17 +309,18 @@ function renderMachinePills(equipCounts) {
 function renderTrendCard(s, color, activeMachine, equipCounts) {
     if (s.trend.length <= 1) return '';
     const chrono = [...s.trend].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    const multiMachine = equipCounts.byEquipment.length > 1;
+    // Sets logged with no machine aren't another machine.
+    const machineCount = equipCounts.byEquipment.filter(e => e.equipment).length;
 
     let badge = '';
     if (activeMachine) {
         badge = `<span class="cc-badge cc-badge--clean"><i class="fas fa-check"></i> Same machine</span>`;
-    } else if (multiMachine) {
-        badge = `<span class="cc-badge cc-badge--mixed"><i class="fas fa-exclamation-triangle"></i> Mixed equipment</span>`;
+    } else if (machineCount > 1) {
+        badge = `<span class="cc-badge cc-badge--mixed">${machineCount} machines</span>`;
     }
 
-    const footer = !activeMachine && multiMachine
-        ? `<div class="cc-foot">Warm dots mark a different machine than the session before. Machines start at different resistance — pick one above for a true trend.</div>`
+    const footer = !activeMachine && machineCount > 1
+        ? `<div class="cc-foot">An orange dot means you used a different machine from the time before. Tap a machine above to see it on its own.</div>`
         : '';
 
     return `
@@ -328,7 +329,7 @@ function renderTrendCard(s, color, activeMachine, equipCounts) {
                 <span class="cc-title">Heaviest per session</span>
                 ${badge}
             </div>
-            ${chartTrend({ points: chrono, width: 300, height: 120, color, unit: unitLabel(s.displayUnit), markChanges: !activeMachine })}
+            ${chartTrend({ points: chrono, width: 300, height: 120, color, unit: unitLabel(s.displayUnit), markChanges: !activeMachine && machineCount > 1 })}
             ${footer}
         </div>
     `;

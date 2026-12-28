@@ -23,13 +23,11 @@ import { findBestMatch } from '../features/fuzzy-match.js';
 import { suggestExercisesForMachine } from '../features/machine-exercise-matcher.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
-import { catalogPatternFor } from '../data/equipment-catalog-helpers.js';
 import { suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
 import { resolveLocationId } from '../data/location-id-resolver.js';
 import { normalizeEquipName } from '../data/equipment-id-resolver.js';
-import { unmappedEquipment, lineGaps, branchScouting } from '../features/equipment-discovery.js';
-import { BODY_PARTS, canonicalBodyPart, movementLabel, labelLine } from '../features/exercise-taxonomy.js';
-import { patternsForEquipment } from '../features/movement-patterns.js';
+import { unmappedEquipment, lineGaps } from '../features/equipment-discovery.js';
+import { BODY_PARTS, canonicalBodyPart, labelLine } from '../features/exercise-taxonomy.js';
 import { once } from './busy.js';
 import { getSessionGym } from '../features/gym-session-context.js';
 import { librarySwitcherHTML } from './library-switcher.js';
@@ -1289,6 +1287,17 @@ function applyGymMixBarFlex(root) {
 }
 
 /**
+ * More → Gyms & machines: the page's Gyms tab, whatever tab, gym or brand it
+ * was left on last time.
+ */
+export function openGymsAndMachines() {
+    currentTab = 'gyms';
+    currentGymDetail = null;
+    currentBrandCatalog = null;
+    window.navigateTo('equipment');
+}
+
+/**
  * Switch the active library tab. No-op if the tab is already active.
  */
 export function setEquipmentTab(tab) {
@@ -2331,7 +2340,7 @@ function renderMyGymsTab() {
     const current = stats.find((g) => g.isCurrent) || null;
     const others = current ? stats.filter((g) => g !== current) : stats;
     const label = current && others.length ? '<div class="group-label gym-card-list__label eq-rise">Other gyms</div>' : '';
-    return scanBannerHTML + renderBranchScoutingCard() + `
+    return scanBannerHTML + `
         <div class="gym-card-list">
             ${current ? renderGymHero(current) : ''}
             ${label}
@@ -2632,9 +2641,9 @@ function renderLibraryTab() {
 }
 
 // ===================================================================
-// CP-7 — DISCOVERY SURFACES (finish the map · line gaps · branch scouting)
+// CP-7 — DISCOVERY SURFACES (finish the map · line gaps)
 // Pure finders live in features/equipment-discovery.js; this is render +
-// three handlers. Mockup: mockups/equipment-discovery.html.
+// their handlers. Mockup: mockups/equipment-discovery.html.
 // ===================================================================
 
 const DISCOVERY_MAX_UNMAPPED = 3;
@@ -2699,27 +2708,6 @@ function renderDiscoveryBlock() {
     return unmappedHTML + gapsHTML;
 }
 
-/**
- * My gyms tab — one line when another mapped gym covers a movement pattern
- * the home gym barely has. Silent with a single gym (D6).
- */
-function renderBranchScoutingCard() {
-    // LB-5 — a machine linked to the catalog before LB-5 gets the catalog's movement now, not on its next link.
-    const catalogPattern = (ref) => catalogPatternFor(ref, getCatalogSync(), augmentStaticCatalog(EQUIPMENT_CATALOG));
-    const { homeGym, gaps } = branchScouting(allEquipment, null, { patternsFor: (doc) => patternsForEquipment(doc, undefined, { catalogPattern }) });
-    if (!gaps.length || !homeGym) return '';
-    const g = gaps[0];
-    const label = movementLabel(g.pattern).toLowerCase() || g.pattern;
-    const homeTxt = g.home === 0 ? `${escapeHtml(homeGym)} has none` : `${escapeHtml(homeGym)} has ${g.home}`;
-    return `
-        <div class="eq-discover eq-discover--scout" onclick="discoveryScoutGym('${escapeJsArg(g.gym)}')" role="button" tabindex="0">
-            <div class="eq-discover__icon"><i class="fas fa-route"></i></div>
-            <div class="eq-discover__scout-txt"><b>${escapeHtml(g.gym)}</b> has ${g.count} machine${g.count === 1 ? '' : 's'} for ${escapeHtml(label)} — ${homeTxt}. Worth a visit.</div>
-            <i class="fas fa-chevron-right eq-discover__chev"></i>
-        </div>
-    `;
-}
-
 export function discoveryOpenUnmapped(id) {
     if (id) openEquipmentDetail(id);
 }
@@ -2744,11 +2732,6 @@ export async function discoveryAnswerLineGap(key, answer, gym, catalogRef) {
         }
     }
     renderEquipmentLibrary();
-}
-
-export function discoveryScoutGym(gym) {
-    setEquipmentTab('library');
-    filterEquipmentByLocation(gym);
 }
 
 /**
@@ -4786,4 +4769,3 @@ window.addGymPrompt = addGymPrompt;
 // CP-7 discovery handlers — referenced only from this module's templates.
 window.discoveryOpenUnmapped = discoveryOpenUnmapped;
 window.discoveryAnswerLineGap = discoveryAnswerLineGap;
-window.discoveryScoutGym = discoveryScoutGym;

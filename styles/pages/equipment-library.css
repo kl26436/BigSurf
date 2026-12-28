@@ -375,7 +375,7 @@
 }
 .add-gym-btn:active { transform: scale(0.99); }
 
-/* CP-7 — discovery cards (finish the map · line gaps · branch scouting).
+/* CP-7 — discovery cards (finish the map · line gaps).
    Mockup: mockups/equipment-discovery.html */
 .eq-discover {
     margin: var(--space-8) var(--pad-page);
@@ -387,12 +387,6 @@
 .eq-discover--warn {
     background: var(--warning-bg);
     border-color: var(--warning-border);
-}
-.eq-discover--scout {
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-    cursor: pointer;
 }
 .eq-discover__head {
     display: flex;
@@ -464,16 +458,6 @@
 .eq-discover__chips .chip {
     cursor: pointer;
 }
-.eq-discover__scout-txt {
-    flex: 1;
-    min-width: 0;
-    font-size: var(--font-xs);
-    color: var(--text-main);
-}
-.eq-discover__scout-txt b {
-    color: var(--text-strong);
-}
-
 .scan-review {
     padding: var(--space-16) var(--pad-page) var(--nav-clearance);
     display: flex;

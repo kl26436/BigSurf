@@ -620,11 +620,11 @@ function prEquipLabel(key, prs) {
     if (prs && prs.equipmentName) return prs.equipmentName;
     if (typeof key === 'string' && key.startsWith('equipment_')) {
         const eq = (AppState._cachedEquipment || []).find(e => e.id === key);
-        if (eq) return eq.function || eq.name || 'Unknown equipment';
+        if (eq) return eq.function || eq.name || '';
         // No cache hit (deleted gear, or cache not warmed yet — the dashboard
         // can render before any equipment screen loads it). A raw
-        // `equipment_1776…` string is never an acceptable label.
-        return 'Unknown equipment';
+        // `equipment_1776…` string is never an acceptable label: leave it blank.
+        return '';
     }
     return key;
 }
