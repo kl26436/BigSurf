@@ -38,6 +38,8 @@ import { dayNames, daysOf, listed, nameFor } from '../features/own-week.js';
 import { namesAsPlanned } from '../features/session-swap.js';
 import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
+import { copyOf, dropCopy } from '../data/workout-copies.js';
+import { isOnline, serverLooksReachable, WRITE_ACK_WAIT_MS } from '../data/offline.js';
 
 // ===================================================================
 // TEMPLATE CHANGE DETECTION
@@ -72,6 +74,8 @@ function detectTemplateChanges(currentExercises, originalWorkout) {
     }
     return null;
 }
+
+window.addEventListener('bigsurf:workout-sent', () => document.getElementById('completion-on-phone')?.remove());
 
 // Listen for exercise rename events to refresh active workout UI
 window.addEventListener('exerciseRenamed', (event) => {
@@ -957,6 +961,7 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
                 <i class="fas fa-check-circle completion-header__icon"></i>
                 <h2>Workout complete</h2>
                 <p class="completion-workout-name">${escapeHtml(workoutData.workoutType || 'Workout')}</p>
+                <p class="completion-workout-name hidden" id="completion-on-phone">Saved on this phone. It uploads when you have signal.</p>
                 ${workoutData.sessionLabel ? `<span class="chip chip--sm completion-session-chip"><i class="fas fa-flag-checkered"></i> ${escapeHtml(workoutData.sessionLabel)}${workoutData.basedOn ? ' · from your plan' : ''}</span>` : ''}
             </div>
 
@@ -1047,6 +1052,12 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
     }, { once: true });
 
     // Async-hydrate a "vs. last {type}" volume delta once prior history loads.
+    // Still not on the server: say where it is. At once when we know there's no signal.
+    const sayWhereItIs = () => document.getElementById('completion-on-phone')?.classList
+        .toggle('hidden', copyOf(AppState.currentUser?.uid, workoutData.workoutId)?.sent !== false);
+    if (isOnline() && serverLooksReachable()) setTimeout(sayWhereItIs, WRITE_ACK_WAIT_MS);
+    else sayWhereItIs();
+
     // Best-effort progressive enhancement — the modal is already usable without it.
     hydratePriorComparison(workoutData, totalVolume);
     import('./completion-switches.js').then(m => m.showSwitches(document.getElementById('completion-switches'), workoutData))
@@ -1552,6 +1563,20 @@ export async function cancelWorkout(skipConfirmation = false) {
     return true;
 }
 
+/** Finished or cancelled on another device; its sets and this one's are together already. */
+export function closeWorkoutEndedElsewhere({ cancelled = false } = {}) {
+    AppState.reset();
+    resetLocationState();
+    setWorkoutActiveState(false);
+    document.getElementById('active-workout-pill')?.remove();
+    stopActiveWorkoutRestTimer();
+    window.inProgressWorkout = null;
+    closeAllSheets();
+    historyChanged(AppState);
+    navigateTo('dashboard');
+    showNotification(`This workout was ${cancelled ? 'cancelled' : 'finished'} on another device. All your sets are kept.`, 'info', 6000);
+}
+
 export function cancelCurrentWorkout() {
     cancelWorkout();
 }
@@ -1912,6 +1937,7 @@ export async function discardInProgressWorkout() {
 
         // DELETE from Firebase in background
         if (workoutToDelete.userId && workoutToDelete.workoutId) {
+            dropCopy(workoutToDelete.userId, workoutToDelete.workoutId);
             import('../data/firebase-config.js').then(({ deleteDoc, doc, db }) => {
                 const workoutRef = doc(db, 'users', workoutToDelete.userId, 'workouts', workoutToDelete.workoutId);
                 deleteDoc(workoutRef).catch(err => console.error('Error deleting workout from Firebase:', err));

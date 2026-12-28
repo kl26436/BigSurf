@@ -19,6 +19,9 @@ import { getExerciseLibrary } from './data/exercise-library.js';
 import { getWorkoutHistory } from './workout/workout-history.js';
 import { initializeWorkoutManagement } from './workout/workout-management-ui.js';
 import { initializeErrorHandler, startConnectionMonitoring } from './utils/error-handler.js';
+import { checkSignal } from './data/offline.js';
+import { openFromPhone } from './data/no-signal-launch.js';
+import { putBackLostSets, followCopies } from './data/workout-sync.js';
 
 // ===================================================================
 // LOADING SCREEN MANAGEMENT
@@ -47,6 +50,7 @@ export function updateLoadingMessage(message) {
 }
 
 export function showSignInPrompt() {
+    window.__appOpened = true;
     const loadingScreen = document.getElementById('loading-screen');
     const signInPrompt = document.getElementById('loading-signin-prompt');
     const loadingSpinner = document.querySelector('.loading-spinner');
@@ -85,6 +89,7 @@ export function showSignInPrompt() {
 }
 
 export function hideLoadingScreen() {
+    window.__appOpened = true; // index.html stops watching for a stuck launch
     const loadingScreen = document.getElementById('loading-screen');
     const signInPrompt = document.getElementById('loading-signin-prompt');
     const header = document.querySelector('.header');
@@ -389,6 +394,7 @@ export function initializeWorkoutApp() {
 // AUTHENTICATION
 // ===================================================================
 
+let signalAtLaunch = Promise.resolve(true); // offline.js#checkSignal
 let signingIn = false; // Prevent multiple simultaneous sign-in attempts
 let manualSignOut = false; // Track manual sign-out to prevent auth listener interference
 
@@ -634,6 +640,9 @@ export function setupAuthenticationListener() {
                 import('./features/pr-tracker.js'),
                 import('./data/data-manager.js'),
             ]);
+            const homeIsUp = openFromPhone(user.uid, signalAtLaunch);
+            // Before anything reads workouts: sets the phone closed the app on.
+            await putBackLostSets(user.uid);
             // The dashboard's history read joins the batch (not awaited): it
             // fills the 5-minute cache, so renderDashboard finds it warm.
             dm.loadAllWorkouts(AppState).then(() => perfMark('auth:workouts')).catch(() => {});
@@ -670,6 +679,7 @@ export function setupAuthenticationListener() {
                 try {
                     const { showDashboard } = await import('./ui/dashboard-ui.js');
                     await showDashboard();
+                    homeIsUp().catch((e) => console.error('❌ Reconnecting after launch failed:', e));
 
                     // PF-1 — after the paint, in the background: login
                     // maintenance (flag-gated, so a whole-collection scan runs
@@ -677,6 +687,7 @@ export function setupAuthenticationListener() {
                     // push (the callable's cold start no longer blocks launch).
                     runLoginMaintenance(user.uid).catch((err) => console.error('❌ Login maintenance failed (non-fatal):', err));
                     startNotificationsInBackground();
+                    followCopies(user.uid);
                     // TP-6 j — coach / Sunday-roll writes reach this phone.
                     import('./data/server-sync.js').then(({ watchServerWrites }) => watchServerWrites(user.uid)).catch(() => {});
 
@@ -736,6 +747,8 @@ export function setupAuthenticationListener() {
                     if (window.navigateTo) {
                         window.navigateTo('dashboard');
                     }
+                } finally {
+                    homeIsUp().catch((e) => console.error('❌ Reconnecting after launch failed:', e));
                 }
             }
         } else {
@@ -1034,6 +1047,7 @@ export function initializeModules() {
 
 export function startApplication() {
     registerServiceWorker();
+    signalAtLaunch = checkSignal();
     // New deploys reach a page that was left open (app-update.js).
     import('./utils/app-update.js').then((m) => m.watchForUpdates()).catch(() => {});
     setupGlobalVariables();
@@ -1063,6 +1077,9 @@ function registerServiceWorker() {
         window.addEventListener('load', () => {
             navigator.serviceWorker
                 .register('./service-worker.js')
+                // Once this version is running, the whole of it goes on the phone.
+                .then(() => navigator.serviceWorker.ready)
+                .then((reg) => reg.active?.postMessage({ type: 'KEEP_THIS_VERSION' }))
                 .catch((error) => {
                     console.error('Service Worker registration failed:', error);
                 });

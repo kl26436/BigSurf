@@ -24,7 +24,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { Config, debugLog } from '../utils/config.js';
-import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
+import { checkSignal, isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 import { formatCoachResponse } from '../features/coach-markdown.js';
 import { micButtonHtml, stopSpeaking, ttsToggleHtml } from '../features/coach-voice.js';
 import { needsWholeCoach } from '../features/coach-pick.js';
@@ -840,6 +840,14 @@ async function askPlan(page, said, { typed, input, picked, note }) {
 /** Send it, and pass on each event as it comes in. Throws unless the answer is whole. */
 async function ask(body, quit, onEvent) {
     let timer;
+    let heard = false;
+    let dead = false;
+    // Connected to something that goes nowhere: say so in seconds, not after QUIET_MS.
+    (async () => {
+        if (await checkSignal() || await checkSignal() || heard) return;
+        dead = true;
+        quit.abort();
+    })().catch(() => {});
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => quit.abort(), QUIET_MS); };
     alive();
     try {
@@ -849,6 +857,7 @@ async function ask(body, quit, onEvent) {
             method: 'POST', signal: quit.signal, body: JSON.stringify(body),
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         });
+        heard = true;
         if (resp.status === 429) throw Object.assign(new Error('daily limit'), { said: TOO_MANY });
         if (!resp.ok || !resp.body) throw new Error(`coach stream: ${resp.status}`);
         const reader = resp.body.getReader();
@@ -870,7 +879,10 @@ async function ask(body, quit, onEvent) {
                 if (ev.type === 'done') return;
             }
         }
+    } catch (e) {
+        throw dead ? Object.assign(new Error('no signal'), { said: NEEDS_CONNECTION_COPY }) : e;
     } finally {
+        heard = true;
         clearTimeout(timer);
     }
 }

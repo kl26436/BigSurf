@@ -8,6 +8,7 @@
 // Firestore cache (it still holds the deleted account's data), and reload to
 // the signed-out screen.
 
+import { dropAllCopies } from '../data/workout-copies.js';
 import { db, functions, httpsCallable } from '../data/firebase-config.js';
 import { AppState } from '../utils/app-state.js';
 import { showNotification } from './ui-helpers.js';
@@ -135,6 +136,7 @@ export async function confirmDeleteAccount({ clearCache = clearDeviceCache, relo
     }
 
     inFlight = true;
+    const uid = AppState.currentUser?.uid;
     await showProgress();
     const unfreeze = await freeze();
     try {
@@ -148,6 +150,7 @@ export async function confirmDeleteAccount({ clearCache = clearDeviceCache, relo
         return false;
     }
     await hideProgress();
+    dropAllCopies(uid);
 
     showNotification('Account deleted', 'success', 3000);
     try {

@@ -15,10 +15,13 @@
 // error handler and the coach UI without pulling the SDK.
 
 /** How long an online write waits for the server's ack before it counts as queued. */
-export const WRITE_ACK_WAIT_MS = 5000;
+export const WRITE_ACK_WAIT_MS = 3000;
 
 /** How long an online read waits for the server before falling back to the cache. */
 export const READ_WAIT_MS = 10000;
+
+/** The same, when someone tapped and is waiting for it. */
+export const QUICK_READ_MS = 3000;
 
 /** navigator.onLine, defaulting to online where there's no navigator (node, tests). */
 export function isOnline(nav = globalThis.navigator) {
@@ -74,8 +77,39 @@ function deadline(ms) {
 export const UNREACHABLE_GRACE_MS = 60000;
 let unreachableSince = 0;
 
+// Reads that are waiting for the server; they hear it at once when it's gone.
+const waitingReads = new Set();
+let unreachableHandler = null;
+
+/** Who hears that the server stopped answering (error-handler.js tells the user). */
+export function onServerUnreachable(handler) {
+    unreachableHandler = handler;
+}
+
 export function markServerUnreachable(now = Date.now()) {
+    const isNews = serverLooksReachable(now);
     unreachableSince = now;
+    [...waitingReads].forEach((tell) => tell());
+    if (isNews) unreachableHandler?.();
+}
+
+/**
+ * At launch: does anything answer? With a connection that goes nowhere, the
+ * phone still says it's online and every first read waits out its 10 seconds.
+ */
+export async function checkSignal({ timeoutMs = QUICK_READ_MS, ask = (signal) => fetch('/version.json?check', { cache: 'no-store', signal }) } = {}) {
+    const stop = new AbortController();
+    const timeout = deadline(timeoutMs);
+    try {
+        await Promise.race([ask(stop.signal), timeout.promise]);
+        return true;
+    } catch {
+        stop.abort();
+        markServerUnreachable();
+        return false;
+    } finally {
+        timeout.cancel();
+    }
 }
 export function markServerReachable() {
     unreachableSince = 0;
@@ -87,6 +121,30 @@ export function serverLooksReachable(now = Date.now()) {
 /** Worth asking the server: the device is online and the server answered recently. */
 function shouldTryServer() {
     return isOnline() && serverLooksReachable();
+}
+
+/**
+ * Until the returned function is called, requests whose address matches fail
+ * after `timeoutMs`, as if there were no connection.
+ *
+ * For signing back in at launch: Firebase Auth checks the saved sign-in with
+ * its server first, up to 30 seconds per request, and Firestore reads nothing,
+ * not even the device's cache, until it's done. On a connection that goes
+ * nowhere the app sat on its loading screen for a minute (Dec 2026). With no
+ * connection Auth keeps the saved sign-in, which is what's wanted here too.
+ */
+export function failSlowRequests(address, timeoutMs = QUICK_READ_MS, scope = globalThis) {
+    const real = scope.fetch;
+    if (typeof real !== 'function') return () => {};
+    const quick = (input, init) => {
+        const request = real.call(scope, input, init);
+        if (!address.test(String(input?.url || input))) return request;
+        let timer;
+        const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new TypeError('Failed to fetch')), timeoutMs); });
+        return Promise.race([request, late]).finally(() => clearTimeout(timer));
+    };
+    scope.fetch = quick;
+    return () => { if (scope.fetch === quick) scope.fetch = real; };
 }
 
 let lateWriteHandler = (err) => console.error('❌ Queued write was rejected by the server:', err);
@@ -170,11 +228,20 @@ export function commitWrite(write, { timeoutMs = WRITE_ACK_WAIT_MS, online = sho
  * @param {{timeoutMs?: number, online?: boolean}} [opts]
  * @returns {Promise<T>}
  */
-export async function readWithCacheFallback(read, readCache, { timeoutMs = READ_WAIT_MS, online = shouldTryServer() } = {}) {
-    if (!online) return readCache();
+export async function readWithCacheFallback(read, readCache, { timeoutMs = READ_WAIT_MS, online } = {}) {
+    // A caller that says `online` itself has its reasons to wait for the server.
+    const giveUpEarly = online === undefined;
+    if (!(online ?? shouldTryServer())) return readCache();
     const timeout = deadline(timeoutMs);
+    let tell = null;
+    // Something else found out the server is gone: use what's on the device,
+    // if there is anything. Nothing there → keep waiting for the server.
+    const early = !giveUpEarly ? [] : [new Promise((resolve) => {
+        tell = () => readCache().then((v) => { if (v && !v.empty) resolve(v); }).catch(() => {});
+        waitingReads.add(tell);
+    })];
     try {
-        return await Promise.race([read(), timeout.promise]);
+        return await Promise.race([read(), timeout.promise, ...early]);
     } catch (err) {
         if (!isOfflineError(err)) throw err;
         markServerUnreachable();
@@ -185,6 +252,7 @@ export async function readWithCacheFallback(read, readCache, { timeoutMs = READ_
         }
     } finally {
         timeout.cancel();
+        waitingReads.delete(tell);
     }
 }
 

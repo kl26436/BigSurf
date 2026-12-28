@@ -40,7 +40,7 @@ import {
 // Firebase Messaging SDK removed - using Web Push API directly instead
 // See push-notification-manager.js for Web Push implementation
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js';
-import { commitWrite } from './offline.js';
+import { commitWrite, failSlowRequests } from './offline.js';
 
 // Firebase configuration
 const firebaseConfig = {
@@ -96,7 +96,10 @@ const firestoreInit = initDb(app);
 export const db = firestoreInit.db;
 /** 'persistent' | 'memory' | 'default' — what was requested at startup (debug aid). */
 export const firestoreCacheMode = firestoreInit.cacheMode;
+// Signed in before: don't wait a minute for a server that isn't answering.
+const signedInOrNot = failSlowRequests(/(identitytoolkit|securetoken)\.googleapis\.com/);
 export const auth = getAuth(app);
+onAuthStateChanged(auth, signedInOrNot);
 export const functions = getFunctions(app);
 
 // Firebase Messaging is no longer used - we use Web Push API directly

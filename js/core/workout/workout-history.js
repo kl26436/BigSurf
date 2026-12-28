@@ -505,6 +505,7 @@ window.deleteWorkoutById = async function (docId) {
 
             debugLog(`🗑️ Calling deleteDoc for users/${AppState.currentUser.uid}/workouts/${docId}`);
             const docRef = doc(db, 'users', AppState.currentUser.uid, 'workouts', docId);
+            (await import('../data/workout-copies.js')).dropCopy(AppState.currentUser.uid, docId);
             await deleteDoc(docRef);
             debugLog('✅ Firebase delete successful');
             const { pastWorkoutsChanged } = await import('../data/data-manager.js');

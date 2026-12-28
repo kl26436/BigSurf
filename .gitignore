@@ -39,6 +39,7 @@ backups/
 
 # Build outputs
 version.json
+app-files.json
 dist/
 build/
 *.min.js

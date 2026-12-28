@@ -19,7 +19,8 @@ import {
     getDocsFromCache,
     getDocFromCache,
 } from './firebase-config.js';
-import { readWithCacheFallback } from './offline.js';
+import { readWithCacheFallback, QUICK_READ_MS } from './offline.js';
+import { countSave, dropCopy, keepCopy, markSent } from './workout-copies.js';
 import { showNotification, convertWeight, escapeHtml, formatSet } from '../ui/ui-helpers.js';
 import { validateWorkoutData } from '../utils/validation.js';
 import { plateRelativeWeight } from '../utils/weight-calculations.js';
@@ -44,8 +45,8 @@ function withTimeout(promise, ms = Config.FIREBASE_TIMEOUT_MS) {
  * Read from the server, or from the local Firestore cache when offline or the
  * server doesn't answer in time (offline.js#readWithCacheFallback).
  */
-function readDocs(q) {
-    return readWithCacheFallback(() => getDocs(q), () => getDocsFromCache(q));
+function readDocs(q, opts) {
+    return readWithCacheFallback(() => getDocs(q), () => getDocsFromCache(q), opts);
 }
 function readDoc(ref) {
     return readWithCacheFallback(() => getDoc(ref), () => getDocFromCache(ref));
@@ -71,6 +72,39 @@ export function generateWorkoutId(date) {
 // here first instead of reading history the write hasn't reached yet.
 const _inflightSaves = new Set();
 
+// Debounced save — a change goes out at once, and the ones right behind it
+// (typing a weight) go together in one more Firestore write.
+// The change itself is on the phone before this returns, twice over soon after:
+// the phone may close the app at any moment, and a set still waiting for its
+// save used to be lost (Dec 2026).
+let _saveTimeout = null;
+let _saveNow = null; // what's waiting; null when nothing changed since the last save
+export function debouncedSaveWorkoutData(state, delay = 400) {
+    if (state.currentUser) keepCopy(state.currentUser.uid, workoutToSave(state));
+    _saveNow = () => saveWorkoutData(state);
+    if (_saveTimeout) return;
+    const waitForMore = () => {
+        _saveTimeout = setTimeout(() => {
+            _saveTimeout = null;
+            if (!_saveNow) return;
+            saveWaitingWorkout();
+            waitForMore();
+        }, delay);
+    };
+    waitForMore();
+    // Behind the caller, which may have more to change on the same tap.
+    Promise.resolve().then(saveWaitingWorkout);
+}
+
+/** Leaving the app or locking the phone: a save that's waiting goes now. */
+export function saveWaitingWorkout() {
+    _saveNow?.();
+}
+if (typeof document !== 'undefined') {
+    document.addEventListener?.('visibilitychange', () => { if (document.hidden) saveWaitingWorkout(); });
+    globalThis.window?.addEventListener?.('pagehide', saveWaitingWorkout);
+}
+
 export async function saveWorkoutData(state) {
     const p = writeWorkoutData(state);
     _inflightSaves.add(p);
@@ -95,8 +129,12 @@ export async function settleWorkoutSaves(timeoutMs = 6000) {
     clearTimeout(timer);
 }
 
-async function writeWorkoutData(state) {
-    if (!state.currentUser) return;
+/**
+ * The running workout as it's stored: names, machines and units filled in, one
+ * more save counted. No waiting in here, so a tap can put it on the phone
+ * before anything else happens (workout-copies.js).
+ */
+function workoutToSave(state) {
 
     // Ensure proper date handling to prevent timezone issues
     let saveDate = state.savedData.date || state.getTodayDateString();
@@ -209,32 +247,37 @@ async function writeWorkoutData(state) {
         });
     }
 
+    // Schema v3.0: a unique id per workout, not its date.
+    if (!state.savedData.workoutId) state.savedData.workoutId = generateWorkoutId(saveDate);
+    state.savedData.savesBy = countSave(state.savedData.savesBy);
+    return {
+        ...(validateWorkoutData(normalizedData) || normalizedData),
+        workoutId: state.savedData.workoutId, // Store ID in document for reference
+        savesBy: state.savedData.savesBy,
+        lastUpdated: new Date().toISOString(),
+        version: '3.0', // New schema version
+    };
+}
+
+async function writeWorkoutData(state) {
+    if (!state.currentUser) return;
+    _saveNow = null; // this save has everything a waiting one would have had
+
     try {
-        // Schema v3.0: Use unique IDs for documents instead of date
-        // Check if we're updating an existing workout (has workoutId) or creating new
-        let workoutId = state.savedData.workoutId;
-
-        if (!workoutId) {
-            // New workout - generate unique ID
-            workoutId = generateWorkoutId(saveDate);
-            state.savedData.workoutId = workoutId;
-        }
-
-        const docRef = doc(db, 'users', state.currentUser.uid, 'workouts', workoutId);
-        const validatedData = validateWorkoutData(normalizedData) || normalizedData;
-        const savedDoc = {
-            ...validatedData,
-            workoutId: workoutId, // Store ID in document for reference
-            lastUpdated: new Date().toISOString(),
-            version: '3.0', // New schema version
-        };
+        const savedDoc = workoutToSave(state);
+        const uid = state.currentUser.uid;
+        keepCopy(uid, savedDoc);
+        const docRef = doc(db, 'users', uid, 'workouts', savedDoc.workoutId);
         // setDoc is firebase-config's local-first wrapper: it resolves once the
         // write is on the device ('synced', or 'queued' offline / after a few
         // seconds without an ack), so a gym with no signal saves quietly and
         // syncs later. No retry loop — the SDK retries queued writes itself,
         // and re-issuing the set just stacked duplicate writes behind a
         // 30-second wait that ended in a false "Couldn't save" toast.
-        await setDoc(docRef, savedDoc);
+        const saving = setDoc(docRef, savedDoc);
+        // Tells us when the server has it, and brings in another device's sets.
+        import('./workout-sync.js').then((m) => m.followWorkout(uid, savedDoc.workoutId)).catch(() => {});
+        if (await saving === 'synced') markSent(uid, savedDoc);
 
         // A completed session (a finish, or an edit to history) changes what
         // every cached reader — dashboard, last-session prefill — should see.
@@ -259,12 +302,6 @@ async function writeWorkoutData(state) {
     }
 }
 
-// Debounced save — collapses rapid set updates into a single Firestore write
-let _saveTimeout = null;
-export function debouncedSaveWorkoutData(state, delay = 400) {
-    clearTimeout(_saveTimeout);
-    _saveTimeout = setTimeout(() => saveWorkoutData(state), delay);
-}
 
 // Session-level cache for last session defaults
 const _lastSessionCache = {};
@@ -438,7 +475,8 @@ export async function loadTodaysWorkout(state) {
         // This finds incomplete workouts for today
         const workoutsRef = collection(db, 'users', state.currentUser.uid, 'workouts');
         const q = query(workoutsRef, where('date', '==', today));
-        const snapshot = await readDocs(q);
+        // Someone is standing there having tapped Start: not 10 seconds.
+        const snapshot = await readDocs(q, { timeoutMs: QUICK_READ_MS });
 
         let incompleteWorkout = null;
 
@@ -568,6 +606,7 @@ export async function deleteWorkoutById(state, workoutId) {
 
     try {
         const docRef = doc(db, 'users', state.currentUser.uid, 'workouts', workoutId);
+        dropCopy(state.currentUser.uid, workoutId);
         await withTimeout(deleteDoc(docRef));
         await pastWorkoutsChanged(state);
         return true;

@@ -5,6 +5,27 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
         <meta name="theme-color" content="#050F1C" />
 
+        <!-- A launch that gets stuck on bad signal: say so, and open the version saved
+             on this phone when there is one (service-worker.js). Inline, because the
+             modules are what may not be arriving, and first: a script waits for every
+             stylesheet above it, which put this off by half a minute (Dec 2026). -->
+        <script>
+            setTimeout(function () {
+                if (window.__appOpened) return;
+                var said = document.getElementById('loading-message');
+                if (said) said.textContent = 'Slow connection. Still trying…';
+                var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+                var tried = true;
+                try { tried = sessionStorage.getItem('bigsurf-open-saved'); sessionStorage.setItem('bigsurf-open-saved', '1'); } catch (e) { /* no storage: don't risk a loop */ }
+                if (!worker || tried) return;
+                navigator.serviceWorker.addEventListener('message', function (e) {
+                    if (e.data && e.data.type === 'SAVED_VERSION_READY' && !window.__appOpened) location.reload();
+                });
+                navigator.serviceWorker.startMessages(); // else the answer waits until the page has loaded
+                worker.postMessage({ type: 'OPEN_SAVED_VERSION' });
+            }, 8000);
+        </script>
+
         <!-- Title and Description -->
         <title>Big Surf Fit — Workout tracker</title>
         <meta
@@ -84,6 +105,7 @@
         <link rel="modulepreload" href="js/core/utils/rest-display-manager.js">
         <link rel="modulepreload" href="js/core/ui/page-lock.js">
         <link rel="modulepreload" href="js/core/ui/ui-helpers.js">
+        <link rel="modulepreload" href="js/core/data/workout-copies.js">
         <link rel="modulepreload" href="js/core/utils/template-helpers.js">
         <link rel="modulepreload" href="js/core/utils/validation.js">
         <link rel="modulepreload" href="js/core/utils/weight-calculations.js">
@@ -156,6 +178,8 @@
         <link rel="modulepreload" href="js/core/features/location-service.js">
         <link rel="modulepreload" href="js/core/features/equipment-planner.js">
         <link rel="modulepreload" href="js/core/workout/workout-management-ui.js">
+        <link rel="modulepreload" href="js/core/data/no-signal-launch.js">
+        <link rel="modulepreload" href="js/core/data/workout-sync.js">
         <link rel="modulepreload" href="js/core/app-initialization.js">
         <link rel="modulepreload" href="js/core/features/first-use-tips.js">
         <link rel="modulepreload" href="js/core/features/gym-session-context.js">

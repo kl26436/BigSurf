@@ -87,6 +87,13 @@ describe('talking about the plan that’s open', () => {
         expect(log()).toContain('Put back the way it was');
         expect(button('Undo', talk())).toBeUndefined();
     });
+    it('connected, but nothing answers: says so in seconds, with their words back in the box', async () => {
+        vi.stubGlobal('fetch', (url, opts) => (String(url).startsWith('/version.json') ? Promise.reject(new TypeError('Failed to fetch'))
+            : new Promise((_, no) => { opts.signal.addEventListener('abort', () => no(new DOMException('Aborted', 'AbortError'))); })));
+        say('Why is this first?');
+        await until(() => expect(log()).toContain('the coach needs a connection'));
+        expect(input().value).toBe('Why is this first?');
+    });
     it('nothing is saved by talking', async () => {
         const kept = () => JSON.stringify([...h.store.entries()].filter(([k]) => !k.includes('coachHistory')));
         const had = kept();

@@ -3,7 +3,7 @@
 
 import { showNotification } from '../ui/ui-helpers.js';
 import { AppState } from './app-state.js';
-import { isOfflineError, isOnline as deviceOnline, onQueuedWriteRejected, markServerReachable } from '../data/offline.js';
+import { isOfflineError, isOnline as deviceOnline, onQueuedWriteRejected, markServerReachable, onServerUnreachable } from '../data/offline.js';
 
 // ===================================================================
 // IN-MEMORY ERROR LOG (ring buffer)
@@ -364,8 +364,11 @@ export function initializeErrorHandler() {
 
 // The dismiss action keeps the toast up long enough to read (a plain info
 // toast is gone in 1.5 s).
+let lastOfflineNotice = 0;
+const OFFLINE_NOTICE_EVERY_MS = 10 * 60 * 1000;
 function showOfflineNotice() {
-    showNotification("You're offline — changes will sync when you're back", 'warning', undefined,
+    lastOfflineNotice = Date.now();
+    showNotification("No signal. Your sets are saved on this phone and upload when it's back.", 'warning', undefined,
         { label: 'Got it', onClick: () => {} });
 }
 
@@ -393,6 +396,12 @@ function initializeConnectivityNotices() {
         // PF-2 — the other session caches the dashboard reads, same reason.
         import('../features/body-measurements.js').then((m) => m.clearBodyWeightCache()).catch(() => {});
         import('../features/dexa-scan.js').then((m) => m.clearDexaCache()).catch(() => {});
+    });
+
+    // Connected, but nothing answers: the browser never says 'offline'. Not on
+    // every hiccup — signal at a gym comes and goes.
+    onServerUnreachable(() => {
+        if (deviceOnline() && Date.now() - lastOfflineNotice > OFFLINE_NOTICE_EVERY_MS) showOfflineNotice();
     });
 
     // Opened at the gym with no signal: no 'offline' event fires, so say it once.

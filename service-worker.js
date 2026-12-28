@@ -1,7 +1,7 @@
 // Big Surf Workout Tracker - Service Worker
 // Provides basic offline functionality and faster loading
 
-const CACHE_NAME = 'big-surf-v8.27-offline';
+const CACHE_NAME = 'big-surf-v8.28-offline';
 // Precache list (offline first launch) — its CSS mirrors styles/index.css @import
 // order exactly; service-worker.test.js fails when they drift or a path is gone.
 const STATIC_ASSETS = [
@@ -110,7 +110,7 @@ self.addEventListener('activate', (event) => {
       .then((cacheNames) => {
         return Promise.all(
           cacheNames
-            .filter((name) => name !== CACHE_NAME)
+            .filter((name) => name !== CACHE_NAME && !name.startsWith(SAVED) && name !== OPEN_NOW)
             .map((name) => caches.delete(name))
         );
       })
@@ -129,12 +129,12 @@ self.addEventListener('activate', (event) => {
 //     Leaflet) never change at a given URL → cache first. The old handler sent
 //     the gstatic SDK modules down the "network first, fake JSON offline"
 //     path, so the app couldn't boot without a connection.
-//   • Our own JS and the page itself → network first; the cached copy only
-//     when the network actually FAILS (offline). Deliberately no timeout: on
-//     slow-but-live signal right after a deploy, a timeout would serve some
-//     modules fresh and others from the old cache — version skew, the exact
-//     breakage of the old 1-year cache (see CLAUDE.md "Deployment"). Slow
-//     beats broken.
+//   • Our own JS and the page itself → the version saved on the phone when it
+//     is the live one, or when the server doesn't answer (see "The whole
+//     version" below); otherwise network first. Never a timeout per file: it
+//     would serve some modules fresh and others from an old cache — version
+//     skew, the exact breakage of the old 1-year cache (see CLAUDE.md
+//     "Deployment"). The choice is made once per launch, for every file.
 //   • Our CSS → network first too. It used to be cache first, so the first
 //     launch after a deploy ran new JS against old CSS: a class renamed in
 //     both (DS-4's .vol-chip → .vol-badge) rendered unstyled (10/26 log).
@@ -195,6 +195,125 @@ async function networkFirst(request, cacheKey = request, expectType = null) {
   }
 }
 
+// ---- The whole version on the phone ---------------------------------------
+// The app is about 280 files. Taking each from the network first meant that a
+// connection that goes nowhere (gym Wi-Fi, one bar) left the app on its
+// loading screen for good, and that no signal worked only from the second
+// visit (Dec 2026). So once a version is running, all of its files go into a
+// cache of their own, named after the build. A launch asks one small question
+// — which build is live? — and opens the saved one if that's it, or if there
+// is no answer in time. A different answer loads the new version as before.
+const SAVED = 'big-surf-build-';
+const OPEN_NOW = 'big-surf-open-now';
+const ANSWER_WAIT_MS = 3000;
+const COMPLETE = '/__complete';
+
+function within(ms, promise) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('No answer in time')), ms);
+    promise.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+  });
+}
+
+/** The live build's stamp; throws offline, or on a login page answering for us. */
+async function liveBuild() {
+  const { builtAt } = await (await fetch('/version.json?open', { cache: 'no-store' })).json();
+  if (!builtAt) throw new Error('No build stamp');
+  return builtAt;
+}
+
+/** The newest build that is completely on the phone, as a cache name. */
+async function savedBuild() {
+  const names = (await caches.keys()).filter((n) => n.startsWith(SAVED)).sort().reverse();
+  for (const name of names) {
+    if (await (await caches.open(name)).match(COMPLETE)) return name;
+  }
+  return null;
+}
+
+// Which saved build the open app runs on (null: the network). Kept in a cache
+// too, because the browser stops this worker whenever it's idle.
+let openNow;
+async function getOpenNow() {
+  if (openNow === undefined) {
+    const kept = await (await caches.open(OPEN_NOW)).match('/__open');
+    const name = kept ? (await kept.json()).name : null;
+    if (openNow === undefined) openNow = name;
+  }
+  return openNow;
+}
+async function setOpenNow(name) {
+  openNow = name;
+  await (await caches.open(OPEN_NOW)).put('/__open', new Response(JSON.stringify({ name })));
+}
+
+let openSavedUntil = 0; // a launch got stuck half way: don't ask again
+
+async function openApp(request) {
+  const saved = await savedBuild().catch(() => null);
+  const fromPhone = async () => {
+    await setOpenNow(saved);
+    return (await caches.open(saved)).match('/index.html');
+  };
+  if (!saved) return networkFirst(request, '/index.html', 'text/html');
+  if (Date.now() < openSavedUntil) return fromPhone();
+  let live = null;
+  try { live = await within(ANSWER_WAIT_MS, liveBuild()); } catch { /* no signal */ }
+  if (!live || saved === SAVED + live) return fromPhone();
+  try {
+    const page = await within(ANSWER_WAIT_MS, fetch(request));
+    if (!page.ok) return fromPhone();
+    await setOpenNow(null);
+    putInCache('/index.html', page);
+    return page;
+  } catch {
+    return fromPhone();
+  }
+}
+
+/** A file of the build that's open, or null when that build isn't on the phone. */
+async function fromOpenBuild(request) {
+  try {
+    const name = await getOpenNow();
+    if (!name || !(await caches.has(name))) return null;
+    return (await (await caches.open(name)).match(request, { ignoreVary: true })) || null;
+  } catch {
+    return null;
+  }
+}
+
+let keeping = null;
+/** Put every file of the live build on the phone. Carries on where it stopped. */
+function keepThisVersion() {
+  keeping = keeping || keepNow().catch(() => false).finally(() => { keeping = null; });
+  return keeping;
+}
+async function keepNow() {
+  const live = await liveBuild();
+  const name = SAVED + live;
+  const cache = await caches.open(name);
+  if (await cache.match(COMPLETE)) return true;
+  const list = await (await fetch('/app-files.json', { cache: 'no-store' })).json();
+  if (list.builtAt !== live) return false; // a deploy is under way
+  const todo = [...list.files, '/version.json'];
+  const one = async (url) => {
+    if (await cache.match(url)) return;
+    const local = url.startsWith('/');
+    const response = await fetch(url, local ? { cache: 'no-cache' } : { mode: 'cors' });
+    const type = response.headers.get('content-type') || '';
+    // A missing file answers with index.html, and so does a login page.
+    if (!response.ok || (url !== '/index.html' && type.includes('text/html'))) throw new Error(`Not a file: ${url}`);
+    await cache.put(url, response);
+  };
+  await Promise.all(Array.from({ length: 6 }, async () => { while (todo.length) await one(todo.shift()); }));
+  if ((await liveBuild()) !== live) { await caches.delete(name); return false; }
+  await cache.put(COMPLETE, new Response('1'));
+  const inUse = await getOpenNow();
+  const old = (await caches.keys()).filter((n) => n.startsWith(SAVED) && n !== name && n !== inUse);
+  await Promise.all(old.map((n) => caches.delete(n)));
+  return true;
+}
+
 // Fetch event - serve from cache when offline
 self.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -208,31 +327,33 @@ self.addEventListener('fetch', (event) => {
   if (sameOrigin && url.pathname.startsWith('/__/')) return;
 
   if (!sameOrigin) {
-    if (hostMatches(url.hostname, IMMUTABLE_CDN_HOSTS)) event.respondWith(cacheFirst(request));
+    if (hostMatches(url.hostname, IMMUTABLE_CDN_HOSTS)) {
+      event.respondWith(fromOpenBuild(request).then((hit) => hit || cacheFirst(request)));
+    }
     return; // anything else cross-origin: browser default
   }
 
   // The app shell: any navigation is the single-page app's index.html.
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, '/index.html', 'text/html'));
+    event.respondWith(openApp(request));
     return;
   }
 
   // Which build is live (app-update.js). The check must never be answered from
   // the cache; the copy read at launch may be, offline, beside the cached code.
   if (url.pathname === '/version.json') {
-    if (!url.search) event.respondWith(networkFirst(request, request, 'json'));
+    if (!url.search) event.respondWith(fromOpenBuild(request).then((hit) => hit || networkFirst(request, request, 'json')));
     return;
   }
 
   // Our modules and styles: network first (fresh code), cache when offline.
   // Same strategy for both so JS and CSS from different deploys never meet.
   if (url.pathname.endsWith('.js')) {
-    event.respondWith(networkFirst(request, request, 'javascript'));
+    event.respondWith(fromOpenBuild(request).then((hit) => hit || networkFirst(request, request, 'javascript')));
     return;
   }
   if (url.pathname.endsWith('.css')) {
-    event.respondWith(networkFirst(request, request, 'text/css'));
+    event.respondWith(fromOpenBuild(request).then((hit) => hit || networkFirst(request, request, 'text/css')));
     return;
   }
 
@@ -256,6 +377,16 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  }
+
+  if (event.data && event.data.type === 'KEEP_THIS_VERSION') event.waitUntil(keepThisVersion());
+
+  if (event.data && event.data.type === 'OPEN_SAVED_VERSION') {
+    event.waitUntil(savedBuild().then((saved) => {
+      if (!saved) return;
+      openSavedUntil = Date.now() + 60000;
+      event.source.postMessage({ type: 'SAVED_VERSION_READY' });
+    }));
   }
 
   // Schedule a notification after a delay (for rest timer)

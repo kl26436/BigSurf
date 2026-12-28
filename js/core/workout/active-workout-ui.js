@@ -8,7 +8,7 @@ import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.j
 import { BODY_PARTS, canonicalBodyPart, findInLibrary, isLessCommon, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
 import { Config, debugLog } from '../utils/config.js';
-import { debouncedSaveWorkoutData, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
+import { debouncedSaveWorkoutData, saveWaitingWorkout, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
 import { buildExerciseSessions, computeOverloadNudge, progressionTarget, sameMachine, weightIncrement, deloadNudgeText } from '../features/progression.js';
 import { selectRotation } from '../features/exercise-rotation.js';
 import { getNextInGroup, isLastInGroupRound, groupExercises, ungroupExercise } from '../features/superset-manager.js';
@@ -2155,8 +2155,9 @@ export function awToggleSet(exerciseIdx, setIdx) {
         }
     }
 
-    // Save and re-render
+    // Save and re-render. A ticked set never waits for the next change.
     debouncedSaveWorkoutData(AppState);
+    saveWaitingWorkout();
     window.inProgressWorkout = { ...AppState.savedData, originalWorkout: AppState.currentWorkout };
     renderAll();
 }
