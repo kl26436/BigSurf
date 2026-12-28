@@ -144,6 +144,10 @@
         <link rel="modulepreload" href="js/core/data/equipment-catalog.js">
         <link rel="modulepreload" href="js/core/data/equipment-catalog-helpers.js">
         <link rel="modulepreload" href="js/core/workout/set-seeding.js">
+        <link rel="modulepreload" href="js/core/features/equipment-fit.js">
+        <link rel="modulepreload" href="js/core/features/barbell.js">
+        <link rel="modulepreload" href="js/core/data/starting-weight.js">
+        <link rel="modulepreload" href="js/core/workout/bar-sheet.js">
         <link rel="modulepreload" href="js/core/features/exercise-machine-matcher.js">
         <link rel="modulepreload" href="js/core/features/week-plan.js">
         <link rel="modulepreload" href="js/core/features/coach-context.js">
@@ -154,6 +158,8 @@
         <link rel="modulepreload" href="js/core/features/pain-notes.js">
         <link rel="modulepreload" href="js/core/features/session-swap.js">
         <link rel="modulepreload" href="js/core/features/freestyle-memory.js">
+        <link rel="modulepreload" href="js/core/features/log-check.js">
+        <link rel="modulepreload" href="js/core/workout/right-machine-ui.js">
         <link rel="modulepreload" href="js/core/workout/active-workout-ui.js">
         <link rel="modulepreload" href="js/core/features/gym-ask.js">
         <link rel="modulepreload" href="js/core/features/block-view.js">
@@ -212,6 +218,7 @@
         <link rel="modulepreload" href="js/core/features/charts/chart-sparkline.js">
         <link rel="modulepreload" href="js/core/features/charts/chart-line.js">
         <link rel="modulepreload" href="js/core/ui/dashboard-ui.js">
+        <link rel="modulepreload" href="js/core/ui/log-check-ui.js">
         <link rel="modulepreload" href="js/core/ui/metric-detail-ui.js">
         <link rel="modulepreload" href="js/core/ui/plan-changes-ui.js">
         <link rel="modulepreload" href="js/core/ui/block-ui.js">
@@ -1118,7 +1125,7 @@
         <dialog id="reassign-equipment-modal" class="modal">
             <div class="modal-content reassign-modal">
                 <div class="modal-header">
-                    <h3>Reassign equipment</h3>
+                    <h3>Move to a different exercise</h3>
                     <button class="close-btn" aria-label="Close" data-action="closeReassignModal" onclick="closeReassignModal()">
                         <i class="fas fa-times"></i>
                     </button>
@@ -1130,7 +1137,7 @@
                 </div>
                 <div class="reassign-exercise-list"></div>
                 <div class="reassign-actions">
-                    <button class="btn btn-secondary reassign-actions__btn" onclick="closeReassignModal()">Keep assignment</button>
+                    <button class="btn btn-secondary reassign-actions__btn" onclick="closeReassignModal()">Keep as logged</button>
                     <button class="btn btn-primary reassign-actions__btn" onclick="confirmReassignmentTarget()">
                         <i class="fas fa-arrow-right"></i> Next
                     </button>
