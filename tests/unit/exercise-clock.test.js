@@ -247,6 +247,23 @@ describe('a machine somebody looked up', () => {
     it('goes by its links when nobody has', () => {
         expect(on({ ...press, uses: [], exerciseTypes: ['Leg Press'] })).toEqual([['Leg Press', 'knee-dominant']]);
     });
+
+    it('drops an old link to another kind of exercise once the machine was looked up', () => {
+        const raise = { id: 'r', name: 'Lateral Raise', locations: ['Gym'], exerciseTypes: ['Cable Lateral Raise', 'Lateral Raise Machine'], uses: [use('Lateral Raise Machine', 'lateral-delt')] };
+        expect(on(raise)).toEqual([['Lateral Raise Machine', 'lateral-delt']]);
+        expect(on({ ...raise, uses: [] }).map(([n]) => n).sort()).toEqual(['Cable Lateral Raise', 'Lateral Raise Machine']);
+        // A cable tower keeps its other cable exercises.
+        const tower = { id: 't', name: 'Cable Tower', locations: ['Gym'], exerciseTypes: ['Cable Overhead Triceps Extension', 'Triceps Pushdown'], uses: [use('Triceps Pushdown', 'elbow-ext')] };
+        expect(on(tower).map(([n]) => n)).toContain('Cable Overhead Triceps Extension');
+    });
+
+    it('keeps another name for the same machine only when it was done there a few times', () => {
+        const flexor = { id: 'f', name: 'Abdominal Flexor', locations: ['Gym'], uses: [use('Hanging Leg Raise', 'trunk-flex')] };
+        const names = (times) => buildPool({ library: seed, equipment: [flexor], location: 'Gym', level: 'standard', workouts: weekly('Cable Knee Tuck', times, flat, { equipment: 'Abdominal Flexor' }) })
+            .filter(o => o.equipment).map(o => o.name);
+        expect(names(1)).toEqual(['Hanging Leg Raise']);
+        expect(names(3)).toContain('Cable Knee Tuck');
+    });
 });
 
 describe('taking a change back', () => {
