@@ -372,6 +372,7 @@ export function getExercisePRs(exerciseName, equipment = null, equipmentId = nul
  * Returns: { isNewPR: boolean, prType: 'maxWeight'|'maxReps'|'maxVolume'|null, previousPR: object|null }
  */
 export function checkForNewPR(exerciseName, reps, weight, equipment = null, equipmentId = null, unit = 'lbs') {
+    reps = Number(reps) || 0; // text in 2025 workouts, see recordPR
     if (!reps || !weight) return { isNewPR: false, prType: null, previousPR: null };
 
     if (!equipment) {
@@ -428,6 +429,10 @@ export async function recordPR(
     unit = null,
     equipmentId = null
 ) {
+    // Workouts from 2025 hold reps as text, and '9' > '10' as text, so "most
+    // reps" stopped at 9 (Dec 2026).
+    reps = Number(reps) || 0;
+
     if (!equipment) {
         equipment = getExerciseEquipment(exerciseName);
     }

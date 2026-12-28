@@ -427,7 +427,7 @@ export function aggregateExerciseStats(workouts, exerciseName, range = 'All', eq
         const sessionSets = matching
             .flatMap(e => (e.sets || []).map(s => ({ ...s, equipment: e.equipment || null })))
             .filter(s => s.weight && s.reps)
-            .map(s => ({ ...s, weight: toDisplay(s.weight, s.originalUnit), date: w.date, location: wLocation || null }));
+            .map(s => ({ ...s, reps: Number(s.reps), weight: toDisplay(s.weight, s.originalUnit), date: w.date, location: wLocation || null })); // reps are text in 2025 workouts
         if (sessionSets.length === 0) continue;
 
         // Name the session's equipment when it's unambiguous (one machine
