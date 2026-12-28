@@ -15,6 +15,7 @@
 //   node scripts/sync-mirror.mjs js/core/features/report-card.js functions/report-card.js
 // (tests/unit/movement-patterns-mirror.test.js enforces parity).
 
+const { isOrderPlan, planTemplateIds, workoutsPerWeek } = require('./plan-days');
 const { buildScoreboard } = require('./progress-scoreboard');
 const { checkDeloadNeeded, readinessState, RULE_THRESHOLDS } = require('./training-rules');
 const { weightIncrement, buildExerciseSessions, stallState } = require('./progression');
@@ -29,7 +30,7 @@ const { rollUndoable } = require('./plan-roller');
 
 const DEFAULT_TIME_ZONE = 'America/Chicago';
 const REPORT_CARD_VERSION = 1;
-const OPTION_KINDS = ['stay', 'lighter-week', 'swap', 'peak', 'rotate-accessories'];
+const OPTION_KINDS = ['stay', 'lighter-week', 'swap', 'peak', 'week-changes'];
 const GRADE_LABELS = { good: 'Good week', solid: 'Solid week', rough: 'Rough week' };
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -70,6 +71,7 @@ function reportWeek(now = new Date(), timeZone = DEFAULT_TIME_ZONE) {
 const usable = (w) => w?.date && w.completedAt && !w.cancelledAt;
 
 function plannedDays(weekPlan, settings) {
+    if (isOrderPlan(weekPlan)) return Math.round(workoutsPerWeek(weekPlan));
     const days = weekPlan?.days ? Object.values(weekPlan.days).filter(v => v && v !== 'rest').length : 0;
     if (days) return days;
     const goal = Number(settings?.weeklyGoal);
@@ -218,7 +220,7 @@ function upcomingSection({ program, settings, events, week, asOf }) {
 /** The accessory that's been stuck longest (rung 3 = time to rotate), with the engine's replacement. */
 function swapCandidateOf({ done, templates, weekPlan, unit, rotation }) {
     if (!rotation?.lookup) return null;
-    const ids = new Set(Object.values(weekPlan?.days || {}).filter(v => v && v !== 'rest'));
+    const ids = new Set(planTemplateIds(weekPlan));
     const pool = (templates || []).filter(t => !t.archived && !t.isHidden && Array.isArray(t.exercises) && (!ids.size || ids.has(t.id)));
     let best = null;
     for (const t of pool) {
@@ -261,13 +263,21 @@ function rolledSection(program, week, done) {
     };
 }
 
-function optionsOf({ recovery, upcoming, swap, rolled }) {
+/** What the weekly job changed for next week, and what is waiting for a yes. */
+function changesSection(weekChanges) {
+    const all = weekChanges?.changes || [];
+    if (!all.length) return null;
+    const pick = (state) => all.filter(c => c.state === state).map(c => ({ from: c.from, to: c.to, equipment: c.equipment || null, workout: c.templateName || null, why: c.why }));
+    return { week: weekChanges.week, done: pick('done'), waiting: pick('waiting') };
+}
+
+function optionsOf({ recovery, upcoming, swap, changes }) {
     const out = [{ kind: 'stay', label: 'Keep going as planned' }];
-    if (rolled?.pending?.length) {
-        const n = rolled.pending.length;
+    if (changes?.waiting?.length) {
+        const n = changes.waiting.length;
         out.push({
-            kind: 'rotate-accessories', label: `Rotate ${words(n)} accessor${n === 1 ? 'y' : 'ies'}`,
-            payload: { programId: rolled.programId, swaps: rolled.pending, reason: rolled.pending.map(s => `${s.from} → ${s.to} (${s.reason})`).join('; ') },
+            kind: 'week-changes', label: `Change ${words(n)} exercise${n === 1 ? '' : 's'}`,
+            payload: { week: changes.week, swaps: changes.waiting, reason: changes.waiting.map(s => `${s.to} for ${s.from}: ${s.why}`).join('; ') },
         });
     }
     const nextLighter = upcoming.nextWeekKind === 'Lighter week';
@@ -321,10 +331,11 @@ function headlineOf(showedUp, strength) {
  * @param {{weekKey, from, to}} args.week - from reportWeek()
  * @param {string} args.today - local YYYY-MM-DD (≤ week.to on a mid-week build)
  * @param {{equipment: Array, location: string|null, lookup: Function}} [args.rotation] - enables the swap option
+ * @param {object|null} [args.weekChanges] - planChanges/{next Monday}; when there, it replaces the swap option
  */
 function buildReportCard({
     workouts = [], templates = [], weekPlan = null, program = null, measurements = [], dexa = [],
-    goals = [], events = [], settings = {}, unit = 'lbs', week, today = null, rotation = null, builtAt = null,
+    goals = [], events = [], settings = {}, unit = 'lbs', week, today = null, rotation = null, weekChanges = null, builtAt = null,
 } = {}) {
     const u = unit === 'kg' ? 'kg' : 'lbs';
     const asOf = today && today < week.to ? today : week.to;
@@ -345,14 +356,15 @@ function buildReportCard({
     const upcoming = upcomingSection({ program, settings, events, week, asOf });
     const swap = swapCandidateOf({ done, templates, weekPlan, unit: u, rotation });
     const rolled = rolledSection(program, week, done);
-    const options = optionsOf({ recovery, upcoming, swap: rolled?.pending?.length ? null : swap, rolled });
+    const changes = changesSection(weekChanges);
+    const options = optionsOf({ recovery, upcoming, swap: weekChanges ? null : swap, changes });
     const grade = gradeOf(showedUp, goalRows);
     return {
         version: REPORT_CARD_VERSION,
         weekKey: week.weekKey, from: week.from, to: week.to, asOf, unit: u, builtAt,
         headline: headlineOf(showedUp, strength),
         grade, gradeLabel: GRADE_LABELS[grade],
-        showedUp, strength, body, goals: goalRows, recovery, balance, upcoming, rolled, options,
+        showedUp, strength, body, goals: goalRows, recovery, balance, upcoming, rolled, changes, options,
     };
 }
 
@@ -372,6 +384,7 @@ function cardForModel(card) {
         balance: card.balance.sentence,
         nextWeek: card.upcoming.sentence,
         ...(card.rolled ? { planContinues: card.rolled.sentence } : {}),
+        ...(card.changes?.done.length ? { exerciseChanges: card.changes.done.map(c => `${c.to} for ${c.from}${c.workout ? ` in ${c.workout}` : ''}: ${c.why}`) } : {}),
         options: card.options.map(o => ({ kind: o.kind, label: o.label, ...(o.payload?.reason ? { reason: o.payload.reason } : {}) })),
     };
 }
@@ -381,7 +394,7 @@ function optionStillValid(chosen, card) {
     if (!chosen?.kind) return false;
     return (card?.options || []).some(o => o.kind === chosen.kind
         && (o.kind !== 'swap' || (o.payload?.from === chosen.payload?.from && o.payload?.to === chosen.payload?.to))
-        && (o.kind !== 'rotate-accessories' || o.payload?.programId === chosen.payload?.programId));
+        && (o.kind !== 'week-changes' || o.payload?.week === chosen.payload?.week));
 }
 
 /**

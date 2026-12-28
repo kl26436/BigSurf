@@ -6,6 +6,7 @@
 // index.js (generateReportCardForUser) sends it, saves reportCards/{weekKey}
 // and pushes; the eval runner builds the same request from fixtures.
 
+const { weekViewOf, addDaysTo } = require('./plan-days');
 const { buildReportCard, reportWeek, cardForModel, parseReportCardReply, DEFAULT_TIME_ZONE } = require('./report-card');
 const { DIGEST_MODEL, REPORT_CARD_SYSTEM } = require('./coach-prompts');
 const { usualGym } = require('./gym-profile');
@@ -32,7 +33,7 @@ async function buildReportCardRequest(userRef, { force = false, now = new Date()
         if (existing.exists) return { status: 'already_built' };
     }
 
-    const [woSnap, tSnap, planSnap, progSnap, mSnap, dSnap, gSnap, eSnap, eqSnap, customSnap] = await Promise.all([
+    const [woSnap, tSnap, planSnap, progSnap, mSnap, dSnap, gSnap, eSnap, eqSnap, customSnap, changeSnap] = await Promise.all([
         userRef.collection('workouts').orderBy('date', 'desc').limit(250).get(),
         userRef.collection('workoutTemplates').get(),
         userRef.collection('preferences').doc('weekPlan').get(),
@@ -43,6 +44,7 @@ async function buildReportCardRequest(userRef, { force = false, now = new Date()
         userRef.collection('events').get(),
         userRef.collection('equipment').get(),
         userRef.collection('customExercises').get(),
+        userRef.collection('planChanges').doc(addDaysTo(week.to, 1)).get(),
     ]);
     const workouts = woSnap.docs.map(d => d.data()).filter(w => w.completedAt && !w.cancelledAt);
     const inWeek = workouts.filter(w => w.date >= week.from && w.date <= week.to);
@@ -53,7 +55,8 @@ async function buildReportCardRequest(userRef, { force = false, now = new Date()
     const card = buildReportCard({
         workouts,
         templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })),
-        weekPlan: planSnap.exists ? (planSnap.data() || null) : null,
+        weekPlan: planSnap.exists ? weekViewOf(planSnap.data() || null, { workouts, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: week.today }) : null,
+        weekChanges: changeSnap.exists ? changeSnap.data() : null,
         program: progSnap.empty ? null : progSnap.docs[0].data(),
         measurements: mSnap.docs.map(d => d.data()),
         dexa: dSnap.docs.map(d => d.data()),

@@ -42,6 +42,9 @@ const MIRRORS = [
     ['js/core/features/gym-profile.js', 'functions/gym-profile.js'],
     // Fresh workouts — the pool, the clocks, the order of days, types of plan and the checker.
     ['js/core/features/exercise-pool.js', 'functions/exercise-pool.js'],
+    ['js/core/features/plan-days.js', 'functions/plan-days.js'],
+    ['js/core/features/exercise-clock.js', 'functions/exercise-clock.js'],
+    ['js/core/features/program-catalog.js', 'functions/program-catalog.js'],
 ];
 
 describe('functions/ mirrors of pure client modules', () => {

@@ -12,6 +12,7 @@ import { runCoachToolLoop, withPromptCaching } from '../../functions/coach-loop.
 import { routeCoachTurn } from '../../functions/coach-routing.js';
 import { buildGraderRequest, parseGrade } from './grader.js';
 import { buildWeeklyReviewRequest } from '../../functions/weekly-review.js';
+import planFreshen from '../../functions/plan-freshen.js';
 import reportCardRequest from '../../functions/report-card-request.js';
 import { parseReportCardReply } from '../../functions/report-card.js';
 import planRoll from '../../functions/plan-roll.js';
@@ -97,6 +98,7 @@ async function runReportCard(scenario, { callRound, model = null }) {
     const now = new Date(`${user.today}T19:30:00-05:00`);
     // TP-3 — the Sunday job rolls the plan before it builds the card.
     await planRoll.rollPlanForUser(db.collection('users').doc(UID), { now });
+    await planFreshen.weeklyPlanUpkeep(db.collection('users').doc(UID), { now });
     const built = await reportCardRequest.buildReportCardRequest(db.collection('users').doc(UID), { force: true, now });
     // The roll is the job's write, not the model's: count only what follows.
     const writesBefore = db.writes.length;

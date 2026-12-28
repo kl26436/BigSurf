@@ -31,6 +31,7 @@ const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { rollPlanForUser } = require('./plan-roll');
+const { weeklyPlanUpkeep } = require('./plan-freshen');
 
 // ── Model routing ────────────────────────────────────────────────────
 // Coach chat + template building + DEXA extraction use the flagship model
@@ -1858,6 +1859,12 @@ exports.sundayReportCard = functions.runWith({
             if (roll.status === 'rolled') rolled++;
         } catch (rollErr) {
             console.error(`❌ plan roll failed for ${userRef.id}:`, rollErr);
+        }
+        // Then next week's exercise changes, so the card can say what they are.
+        try {
+            await weeklyPlanUpkeep(userRef);
+        } catch (freshErr) {
+            console.error(`❌ plan freshen failed for ${userRef.id}:`, freshErr);
         }
         try {
             const r = await generateReportCardForUser(userRef, apiKey);

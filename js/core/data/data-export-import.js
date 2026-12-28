@@ -51,6 +51,9 @@ export const EXPORT_COLLECTIONS = [
     'goals',                // TP-1
     'events',               // TP-1
     'reportCards',          // TP-2 — the Sunday report cards
+    'planChanges',          // the weekly exercise changes and what they replaced
+    'planDrafts',           // plans previewed but not used yet
+    'planBefore',           // the plan before this one, for going back
     'plan',                 // TP-3 — plan/current (cadence, horizon, policy)
     'meta',                 // TP-6 j — meta/sync: when the server last wrote (coach, Sunday roll)
     'stats',
