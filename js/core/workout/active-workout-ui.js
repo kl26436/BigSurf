@@ -31,7 +31,7 @@ import {
 } from './set-seeding.js';
 import { isBuiltInWeight } from '../data/builtin-weights.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
-import { setRowEquipment } from '../data/equipment-row.js';
+import { setRowEquipment, surfacedMachineProblem } from '../data/equipment-row.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { suggestMachinesForExercise } from '../features/exercise-machine-matcher.js';
 import { getEquipmentAtLocation, getExercisesAtLocation } from '../features/equipment-planner.js';
@@ -4695,7 +4695,9 @@ async function maybeLogEquipmentLeak({
 
     const cachedEquipment = Array.isArray(AppState._cachedEquipment) ? AppState._cachedEquipment : [];
     const surfacedLC = surfaced.toLowerCase();
-    const match = cachedEquipment.find(e => (e.name || '').toLowerCase() === surfacedLC);
+    const problem = surfacedMachineProblem({ surfaced, asked: queryEquipment, exercise: exerciseName, docs: cachedEquipment });
+    if (!problem) return;
+    const match = problem.machine;
 
     // Workout-partner heuristic: if the surfaced equipment is assigned to
     // ANY exercise in the current workout, it's likely a legitimate
@@ -4712,11 +4714,10 @@ async function maybeLogEquipmentLeak({
     });
     if (surfacedIsWorkoutPartner) return;
 
-    const missingFromLibrary = !match;
+    const missingFromLibrary = problem.missing;
     const locationMismatch = !!queryLocation && !!match &&
         !(match.locations || []).some(l => l && l.toLowerCase() === queryLocation.toLowerCase());
-    const notLinkedToExercise = !!match &&
-        !(match.exerciseTypes || []).some(n => n && n.toLowerCase() === exerciseName.toLowerCase());
+    const notLinkedToExercise = problem.notLinked;
 
     // Only trigger on GENUINE leak signals: equipment doesn't exist in the
     // library, or it exists but isn't linked to this exercise. Location

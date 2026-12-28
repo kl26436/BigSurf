@@ -184,3 +184,19 @@ export function machineChanges(workout, template) {
     });
     return out;
 }
+
+/**
+ * Is a "last time" machine a real mix-up, or an old name of one you have?
+ * A renamed machine keeps its old names as aliases, and history keeps the
+ * name it was logged under, so both names go through machinesNamed.
+ * @returns {{machine:object|null, missing:boolean, notLinked:boolean}|null}
+ *   null when it's the machine that was asked for
+ */
+export function surfacedMachineProblem({ surfaced, asked = null, exercise, docs = [] }) {
+    const hits = machinesNamed(surfaced, docs);
+    const askedIds = new Set(machinesNamed(asked, docs).map((d) => d.id));
+    if (hits.some((d) => askedIds.has(d.id))) return null;
+    const linked = (d) => (d.exerciseTypes || []).some((n) => exKey(n) === exKey(exercise));
+    const machine = hits.find(linked) || hits[0] || null;
+    return { machine, missing: !machine, notLinked: !!machine && !linked(machine) };
+}
