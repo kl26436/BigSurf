@@ -138,9 +138,12 @@ export function showCategoryView() {
     currentPatternFilter = '';
     showLessCommon = false;
 
-    // Clear search
-    const searchInput = document.getElementById('exercise-search-input');
-    if (searchInput) searchInput.value = '';
+    // Clear both search boxes: a search left in the list's box would filter
+    // the next body part too.
+    for (const id of ['exercise-search-input', 'exercise-list-search-input']) {
+        const input = document.getElementById(id);
+        if (input) input.value = '';
+    }
 }
 
 // Select a body part category and show exercise list
@@ -509,17 +512,11 @@ export function handleExerciseCardClick(exerciseId) {
     editExercise(exerciseId);
 }
 
-// Filter exercises - used by both category view search and list view search
+// Typing in the list's search box. Only that box counts: the first page's box
+// still holds the letters that opened the list, so clearing this one would
+// keep filtering by them.
 export function filterExerciseLibrary() {
-    // Check list view search input first (used when in list view)
-    const listSearchInput = document.getElementById('exercise-list-search-input');
-    // Then check category view search input (used when in category view)
-    const categorySearchInput = document.getElementById('exercise-search-input');
-
-    // Use list view search if it has a value, otherwise use category search
-    const searchTerm = (listSearchInput?.value || categorySearchInput?.value || '').toLowerCase();
-
-    filterAndRenderExercises(searchTerm);
+    filterAndRenderExercises();
 }
 
 // Show add exercise section (full screen)

@@ -12,6 +12,10 @@ describe('adding exercises to the live library', () => {
         expect(Object.keys(p.label[0].patch)).toEqual(expect.arrayContaining(['learn', 'pattern']));
         expect(p.label[0].patch.video).toBeUndefined();
     });
+    it('labels every copy of a name the library has twice', () => {
+        const p = plan([{ id: 'a', name: 'Calf Raise Machine' }, { id: 'b', name: 'calf raise machine' }]);
+        expect(p.label.map(l => [l.id, l.patch.aka])).toEqual([['a', ['Standing Calf Raise Machine']], ['b', ['Standing Calf Raise Machine']]]);
+    });
     it('a second run has nothing to do', () => {
         const p = plan(seed.map(e => ({ id: libraryId(e.name), ...e })));
         expect([p.create.length, p.label.length, p.same]).toEqual([0, 0, seed.length]);

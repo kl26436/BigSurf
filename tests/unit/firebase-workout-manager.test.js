@@ -98,3 +98,35 @@ describe('validateExerciseData', () => {
         expect(validateExerciseData({ name: 'x', tags: ['Calves', 'calves', ''] }).tags).toEqual(['calves']);
     });
 });
+
+// "Standing calf raise still doesn't have anything" (Dec 27, 2026): the search
+// was right, but the exercise in the list had lost its other names.
+describe('other names (`aka`) reach the list however the exercise is stored', () => {
+    const CALF = { name: 'Calf Raise Machine', bodyPart: 'Legs', equipmentType: 'Machine' };
+    const aka = ['Standing Calf Raise Machine'];
+    const found = async () => mgr.searchExercises(await mgr.getExerciseLibrary(), 'standing calf raise').map(e => e.name);
+
+    it('the library has the name twice and only the second copy has them', async () => {
+        store.set('exercises/a_old', { ...CALF, weight: 90 });
+        store.set('exercises/b_new', { ...CALF, weight: 50, aka, learn: 1 });
+        const list = await mgr.getExerciseLibrary();
+        expect(list).toHaveLength(1);
+        expect(list[0]).toMatchObject({ id: 'a_old', weight: 90, aka, learn: 1 });
+        expect(await found()).toEqual([CALF.name]);
+    });
+
+    it('their own exercise has the same name and the built-in is hidden', async () => {
+        store.set('exercises/calf', { ...CALF, aka });
+        store.set(`users/${UID}/customExercises/mine`, { ...CALF, name: 'Calf raise machine' });
+        store.set(`users/${UID}/hiddenExercises/calf`, { originalId: 'calf' });
+        expect(await found()).toEqual(['Calf raise machine']);
+    });
+
+    it('their edited copy, with none or with its own', async () => {
+        store.set('exercises/calf', { ...CALF, aka });
+        store.set(`users/${UID}/exerciseOverrides/calf`, { ...CALF, originalId: 'calf', aka: [] });
+        expect(await found()).toEqual([CALF.name]);
+        store.set(`users/${UID}/exerciseOverrides/calf`, { ...CALF, originalId: 'calf', aka: ['Donkey'] });
+        expect((await mgr.getExerciseLibrary())[0].aka).toEqual(['Donkey', ...aka]);
+    });
+});

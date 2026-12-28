@@ -128,6 +128,15 @@ function readDocs(q, { fromServer = false, ms = Config.FIREBASE_TIMEOUT_MS } = {
 // equipment-create.js — AP-12: one set of dedupe and brand rules for every
 // create path.)
 
+/** Library fields that are only there for some exercises. */
+const LIBRARY_LABELS = ['aka', 'learn', 'joints', 'setup', 'extra', 'addOn', 'like'];
+
+/** The exercise, also findable by these other names (`aka`). */
+function withOtherNames(exercise, aka) {
+    if (!aka?.length) return exercise;
+    return { ...exercise, aka: [...new Set([...(exercise.aka || []), ...aka])] };
+}
+
 export class FirebaseWorkoutManager {
     constructor(appState) {
         this.appState = appState;
@@ -323,7 +332,7 @@ export class FirebaseWorkoutManager {
                 // LB-2 — an override saved with `tags: []` (all of them, before
                 // this) no longer erases the built-in's tags or pattern.
                 return {
-                    ...mergeExerciseOverride(exercise, override),
+                    ...withOtherNames(mergeExerciseOverride(exercise, override), exercise.aka),
                     isOverridden: true,
                     originalData: exercise, // Keep reference to original
                 };
@@ -332,8 +341,13 @@ export class FirebaseWorkoutManager {
             return exercise.isDefault ? localizeBuiltIn(exercise, this.appState.globalUnit || 'lbs') : exercise;
         });
 
+        // Someone's own exercise with a built-in's name answers to that
+        // built-in's other names too (they may have hidden the built-in).
+        const akaByName = new Map(defaultExercises.map((e) => [e.name?.toLowerCase(), e.aka]));
+        const customs = customExercises.map((e) => withOtherNames(e, akaByName.get(e.name?.toLowerCase())));
+
         // Combine all exercises
-        return [...mergedDefaults, ...customExercises];
+        return [...mergedDefaults, ...customs];
     }
 
     /**
@@ -444,7 +458,7 @@ export class FirebaseWorkoutManager {
             }
 
             const exercises = [];
-            const seenNames = new Set(); // Track names to filter duplicates
+            const seen = new Map(); // One entry per name: the library has a few names twice
 
             querySnapshot.forEach((doc) => {
                 if (doc.id !== 'default') {
@@ -456,13 +470,16 @@ export class FirebaseWorkoutManager {
                         // Validate exercise
                         const name = (data.name || data.machine).toLowerCase();
 
-                        // Skip if we've already seen this exercise name (dedup)
-                        if (seenNames.has(name)) {
+                        const labels = Object.fromEntries(LIBRARY_LABELS.filter(k => data[k] !== undefined && data[k] !== null).map(k => [k, data[k]]));
+                        // Listed once, but a second copy still fills in labels the
+                        // first is missing, or its other names can't be searched.
+                        const first = seen.get(name);
+                        if (first) {
+                            for (const [k, v] of Object.entries(labels)) if (first[k] === undefined) first[k] = v;
                             return;
                         }
-                        seenNames.add(name);
 
-                        exercises.push({
+                        const entry = {
                             id: doc.id,
                             name: data.name || data.machine,
                             machine: data.machine || data.name,
@@ -473,7 +490,7 @@ export class FirebaseWorkoutManager {
                             weight: data.weight ?? 50,
                             video: data.video || '',
                             tags: data.tags || [],
-                            ...Object.fromEntries(['aka', 'learn', 'joints', 'setup', 'extra', 'addOn', 'like'].filter(k => data[k] !== undefined).map(k => [k, data[k]])),
+                            ...labels,
                             // LB-2 — the CP-1 labels were dropped here, so the
                             // client never saw a stamped pattern.
                             pattern: data.pattern || null,
@@ -481,7 +498,9 @@ export class FirebaseWorkoutManager {
                             ...(data.progression ? { progression: data.progression } : {}),
                             isDefault: true,
                             isCustom: false,
-                        });
+                        };
+                        seen.set(name, entry);
+                        exercises.push(entry);
                     }
                 }
             });
