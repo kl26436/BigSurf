@@ -47,7 +47,9 @@ js/
     │   ├── data-manager.js         # Workout save/load, export, equipment reassignment
     │   ├── session-cache.js        # PF-2: makeSessionCache() — TTL + single-flight + generation guard for repeated reads
     │   ├── server-sync.js          # TP-6 j: listens to users/{uid}/meta/sync; refreshAfterServerWrite() after coach / Sunday-roll writes
-    │   ├── data-export-import.js   # CSV export, JSON export/import
+    │   ├── data-export-import.js   # CSV export, JSON export, import screen
+    │   ├── import-plan.js          # What a backup import adds (pure; never overwrites)
+    │   ├── import-run.js           # Runs the import
     │   ├── exercise-library.js     # Exercise database with favorites
     │   ├── equipment-catalog.js    # Equipment catalog seed data; machine `pattern` is GENERATED (LB-5) — re-run scripts/stamp-catalog-patterns.mjs after editing
     │   ├── equipment-catalog-firestore.js  # Catalog Firestore reads/writes

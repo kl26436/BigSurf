@@ -4,7 +4,6 @@
 import {
     db,
     doc,
-    setDoc,
     getDoc,
     getDocs,
     getDocsFromServer,
@@ -18,6 +17,7 @@ import { getDateString } from '../utils/date-helpers.js';
 import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import { isOnline } from './offline.js';
+import { once } from '../ui/busy.js';
 
 // ===================================================================
 // FULL EXPORT — WHAT'S IN IT
@@ -277,7 +277,7 @@ export function validateImportJSON(data) {
     if (version === EXPORT_VERSION) {
         const c = data.collections;
         if (!c || typeof c !== 'object' || Array.isArray(c)) return { valid: false, error: 'Missing collections' };
-        for (const name of ['workouts', 'workoutTemplates', 'equipment']) {
+        for (const name of EXPORT_COLLECTIONS) {
             if (c[name] !== undefined && !Array.isArray(c[name])) {
                 return { valid: false, error: `Invalid ${name} list` };
             }
@@ -305,30 +305,21 @@ function v2Entry(item) {
 }
 
 /**
- * Normalize a validated v1 or v2 file into what import restores:
- * `{ version, workouts, templates, equipment }`, each a list of
- * `{ docId|null, data }`. Import deliberately restores only these three —
- * the other v2 collections (settings, PRs, programs, coach…) are export-only;
- * writing them back over live data isn't safe to do blindly.
+ * A validated v1 or v2 file as `{ version, collections }`, each collection a
+ * list of `{ docId|null, data }`. Which of them come back, and what the
+ * account keeps, is import-plan.js's to decide.
  */
 export function normalizeImportData(data) {
     const version = detectExportVersion(data);
+    const lists = (from, entry) => Object.fromEntries(Object.entries(from)
+        .map(([name, arr]) => [name, Array.isArray(arr) ? arr.map(entry).filter(Boolean) : []]));
     if (version === EXPORT_VERSION) {
-        const c = data.collections || {};
-        const list = (arr) => (Array.isArray(arr) ? arr.map(v2Entry).filter(Boolean) : []);
-        return {
-            version,
-            workouts: list(c.workouts),
-            templates: list(c.workoutTemplates),
-            equipment: list(c.equipment),
-        };
+        const known = Object.entries(data.collections || {}).filter(([name]) => EXPORT_COLLECTIONS.includes(name));
+        return { version, collections: lists(Object.fromEntries(known), v2Entry) };
     }
-    const list = (arr) => (Array.isArray(arr) ? arr.map(v1Entry).filter(Boolean) : []);
     return {
         version: 1,
-        workouts: list(data?.workouts),
-        templates: list(data?.templates),
-        equipment: list(data?.equipment),
+        collections: lists({ workouts: data?.workouts, workoutTemplates: data?.templates, equipment: data?.equipment }, v1Entry),
     };
 }
 
@@ -494,6 +485,13 @@ export function exportSessionAsCSV() {
 // JSON IMPORT (Phase 13.2)
 // ===================================================================
 
+let pendingImportData = null; // normalizeImportData() of the chosen file
+let _reloadOnClose = false;   // something came in, and every page still shows what was there before
+
+const INFO_ICON = '<i class="fas fa-info-circle"></i>';
+const noteHTML = (text) => `<p class="import-note">${INFO_ICON}<span>${escapeHtml(text)}</span></p>`;
+const errorHTML = (text) => `<div class="import-error"><i class="fas fa-exclamation-circle"></i><span>${escapeHtml(text)}</span></div>`;
+
 /**
  * Show the import modal with file picker.
  */
@@ -503,14 +501,14 @@ export function showImportModal() {
 
     modal.querySelector('.modal-content').innerHTML = `
         <div class="modal-header">
-            <h3>Import workout data</h3>
+            <h3>Import your data</h3>
             <button class="modal-close-btn" onclick="closeImportModal()" aria-label="Close">
                 <i class="fas fa-times"></i>
             </button>
         </div>
         <div class="modal-body">
             <p class="import-description">
-                Import a Big Surf Fit JSON export. Restores workouts, saved workouts and equipment — nothing you already have is overwritten.
+                Choose a file from "Export all data". It adds what's missing here and never changes what you already have.
             </p>
             <div class="import-file-area" id="import-file-area">
                 <input type="file" id="import-file-input" accept=".json" class="hidden"
@@ -530,6 +528,14 @@ export function showImportModal() {
         </div>
     `;
 
+    if (!modal._importCloseHandler) {
+        // However it's closed: the button, Escape or the phone's back.
+        modal._importCloseHandler = () => {
+            pendingImportData = null;
+            if (_reloadOnClose) window.location.reload();
+        };
+        modal.addEventListener('close', modal._importCloseHandler);
+    }
     openModal(modal);
 }
 
@@ -539,25 +545,40 @@ export function showImportModal() {
 export function closeImportModal() {
     const modal = document.getElementById('import-data-modal');
     if (modal) closeModal(modal);
-    // Clear any cached data
     pendingImportData = null;
 }
 
-// Normalized file data pending import ({ version, workouts, templates, equipment })
-let pendingImportData = null;
+/** What the chosen file holds, before anything is written. */
+async function previewHTML({ collections }) {
+    const { fileCounts, countsInWords } = await import('./import-plan.js');
+    const counts = fileCounts(collections);
+    const also = countsInWords(counts, { except: ['workouts', 'workoutTemplates', 'equipment'] });
+    const stat = (n, label) => `<div class="import-stat"><span class="import-stat-value">${n || 0}</span><span class="import-stat-label">${label}</span></div>`;
+    const notes = [
+        also && `Also in this file: ${also}.`,
+        counts.plan && 'If you already have a plan, yours stays and the one in the file is left out.',
+        counts.integrations && 'You\'ll need to connect Withings again.',
+    ].filter(Boolean);
+    return `
+        <div class="import-preview-stats">
+            ${stat(counts.workouts, 'Workouts')}${stat(counts.workoutTemplates, 'Saved workouts')}${stat(counts.equipment, 'Equipment')}
+        </div>
+        ${notes.map(noteHTML).join('')}`;
+}
 
 /**
  * Handle file selection for import.
  */
-export function handleImportFileSelect(event) {
+export async function handleImportFileSelect(event) {
     const file = event.target.files?.[0];
     if (!file) return;
 
     const fileInfo = document.getElementById('import-file-info');
     const preview = document.getElementById('import-preview');
     const actions = document.getElementById('import-actions');
+    pendingImportData = null;
+    actions.classList.add('hidden');
 
-    // Show file info
     fileInfo.classList.remove('hidden');
     fileInfo.innerHTML = `
         <div class="import-file-selected">
@@ -567,88 +588,26 @@ export function handleImportFileSelect(event) {
         </div>
     `;
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        try {
-            const data = JSON.parse(e.target.result);
-            const validation = validateImportJSON(data);
-
-            if (!validation.valid) {
-                preview.classList.remove('hidden');
-                preview.innerHTML = `
-                    <div class="import-error">
-                        <i class="fas fa-exclamation-circle"></i>
-                        <span>Invalid file: ${escapeHtml(validation.error)}</span>
-                    </div>
-                `;
-                actions.classList.add('hidden');
-                return;
-            }
-
-            const normalized = normalizeImportData(data);
-            const exportOnlyNote = normalized.version === EXPORT_VERSION
-                ? ' Settings, PRs, plans, body data and coach history in this file stay export-only.'
-                : '';
-
-            preview.classList.remove('hidden');
-            preview.innerHTML = `
-                <div class="import-preview-stats">
-                    <div class="import-stat">
-                        <span class="import-stat-value">${normalized.workouts.length}</span>
-                        <span class="import-stat-label">Workouts</span>
-                    </div>
-                    <div class="import-stat">
-                        <span class="import-stat-value">${normalized.templates.length}</span>
-                        <span class="import-stat-label">Saved workouts</span>
-                    </div>
-                    <div class="import-stat">
-                        <span class="import-stat-value">${normalized.equipment.length}</span>
-                        <span class="import-stat-label">Equipment</span>
-                    </div>
-                </div>
-                <p class="import-note">
-                    <i class="fas fa-info-circle"></i>
-                    Anything you already have (same ID) is skipped.${exportOnlyNote}
-                </p>
-            `;
-
-            // Store data and show import button
-            pendingImportData = normalized;
-            actions.classList.remove('hidden');
-        } catch {
-            preview.classList.remove('hidden');
-            preview.innerHTML = `
-                <div class="import-error">
-                    <i class="fas fa-exclamation-circle"></i>
-                    <span>Couldn't read this JSON file</span>
-                </div>
-            `;
-            actions.classList.add('hidden');
+    let html;
+    let normalized = null;
+    try {
+        const data = JSON.parse(await file.text());
+        const validation = validateImportJSON(data);
+        if (validation.valid) {
+            normalized = normalizeImportData(data);
+            html = await previewHTML(normalized);
+        } else {
+            html = errorHTML(`Invalid file: ${validation.error}`);
         }
-    };
-
-    reader.readAsText(file);
-}
-
-/**
- * Write each entry whose doc id doesn't exist yet. Never overwrites.
- * @returns {Promise<{written: number, skipped: number}>}
- */
-async function restoreMissingDocs(userId, collectionName, entries, fallbackId) {
-    let written = 0;
-    let skipped = 0;
-    for (const entry of entries) {
-        const docId = entry.docId || fallbackId(entry.data);
-        const ref = doc(db, 'users', userId, collectionName, docId);
-        const existing = await getDoc(ref);
-        if (existing.exists()) {
-            skipped++;
-            continue;
-        }
-        await setDoc(ref, entry.data);
-        written++;
+    } catch (error) {
+        console.error('❌ Import file unreadable:', error);
+        normalized = null;
+        html = errorHTML("Couldn't read this JSON file");
     }
-    return { written, skipped };
+    preview.classList.remove('hidden');
+    preview.innerHTML = html;
+    pendingImportData = normalized;
+    actions.classList.toggle('hidden', !normalized);
 }
 
 /**
@@ -656,56 +615,43 @@ async function restoreMissingDocs(userId, collectionName, entries, fallbackId) {
  */
 export async function confirmImport() {
     if (!pendingImportData || !AppState.currentUser) return;
-    // Each restore checks the server for an existing doc — offline that read
-    // throws on anything uncached and the import stops halfway.
+    // What's already here is read from the server first, or a copy on this
+    // phone that's missing something would let the file replace it.
     if (!isOnline()) {
         showNotification("You're offline — connect to import your data", 'warning');
         return;
     }
-
-    const btn = document.getElementById('import-confirm-btn');
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Importing…';
+    if (AppState.currentWorkout) {
+        showNotification('Finish your workout first, then import', 'info');
+        return;
     }
 
-    try {
-        const userId = AppState.currentUser.uid;
-        const data = pendingImportData;
-        const rand = () => Math.random().toString(36).substr(2, 4);
-
-        const workouts = await restoreMissingDocs(userId, 'workouts', data.workouts,
-            (w) => `${w.date}_${Date.now()}_${rand()}`);
-        const templates = await restoreMissingDocs(userId, 'workoutTemplates', data.templates,
-            (t) => t.name?.replace(/[^a-zA-Z0-9]/g, '_') || `template_${Date.now()}`);
-        const equipment = await restoreMissingDocs(userId, 'equipment', data.equipment,
-            (eq) => eq.name?.replace(/[^a-zA-Z0-9]/g, '_') || `equip_${Date.now()}`);
-
-        // Show what came back without a restart.
-        const { pastWorkoutsChanged, loadWorkoutPlans } = await import('./data-manager.js');
-        if (workouts.written > 0) await pastWorkoutsChanged(AppState);
-        if (templates.written > 0) await loadWorkoutPlans(AppState);
-        if (equipment.written > 0) AppState._cachedEquipment = null;
-
-        // Only workout duplicates were ever reported as "skipped"; keep that.
-        const skipped = workouts.skipped;
-        const parts = [];
-        if (workouts.written > 0) parts.push(`${workouts.written} workouts`);
-        if (templates.written > 0) parts.push(`${templates.written} saved workouts`);
-        if (equipment.written > 0) parts.push(`${equipment.written} equipment`);
-        if (skipped > 0) parts.push(`${skipped} skipped`);
-
-        const message = parts.length > 0 ? `Imported: ${parts.join(', ')}` : 'No new data to import';
-        showNotification(message, 'success', 3000);
-
-        closeImportModal();
-        debugLog('Import complete:', { version: data.version, workouts, templates, equipment });
-    } catch (error) {
-        console.error('❌ Import failed:', error);
-        showNotification("Couldn't import — try again", 'error');
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-download"></i> Import';
+    const { collections } = pendingImportData;
+    await once('import-data', async () => {
+        try {
+            const { importBackup } = await import('./import-run.js');
+            showImportResult(await importBackup(collections));
+        } catch (error) {
+            console.error('❌ Import failed:', error);
+            showNotification("The import didn't finish. Nothing you had was changed. Import again to add the rest", 'error', 6000);
         }
+    }, { button: document.getElementById('import-confirm-btn'), label: 'Importing…' });
+}
+
+function showImportResult({ words, keptPlan, archived, queued }) {
+    const headline = words ? `Added ${words}.` : 'Nothing to add. You already have everything in this file.';
+    const modal = document.getElementById('import-data-modal');
+    const body = modal?.open ? modal.querySelector('.modal-body') : null;
+    if (!body) {
+        showNotification(headline, 'success', 4000);
+        return;
     }
+    // Reloading with writes still waiting could lose them on a phone that keeps no copy.
+    _reloadOnClose = Boolean(words) && !queued;
+    body.innerHTML = `
+        <p class="import-description">${escapeHtml(headline)}</p>
+        ${keptPlan ? noteHTML(`You already have a plan, so it's still the one you had.${archived ? ' Workouts from the plan in the file are with your archived ones.' : ''}`) : ''}
+        ${queued ? noteHTML('Your signal is weak, so some of it is still being sent. Keep the app open until you have a better one.') : ''}
+        <button class="btn btn-primary btn-block" onclick="closeImportModal()">Done</button>
+    `;
 }

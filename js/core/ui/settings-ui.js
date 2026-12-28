@@ -24,7 +24,7 @@ import { startsWithMachinesShown } from '../features/machine-display.js';
 import { relocalizeBuiltIns } from '../data/builtin-weights.js';
 
 // Default settings — merged with user overrides on load
-const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS = {
     // Workout
     weightUnit: 'lbs',
     restTimerDuration: 90,
@@ -559,7 +559,10 @@ export function renderSettings() {
                 </div>
                 <div class="srow srow--clickable" onclick="showImportModal()">
                     <div class="srow-icon ic-muted"><i class="fas fa-upload"></i></div>
-                    <div class="srow-info"><div class="srow-name">Import</div></div>
+                    <div class="srow-info">
+                        <div class="srow-name">Import</div>
+                        <div class="srow-desc">Add back what's in an export file</div>
+                    </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="showErrorLog()">

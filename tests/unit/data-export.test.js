@@ -455,21 +455,21 @@ describe('normalizeImportData', () => {
     it('maps the v1 fixture to { docId, data } lists, stripping id from data', () => {
         const n = normalizeImportData(V1_FIXTURE);
         expect(n.version).toBe(1);
-        expect(n.workouts).toHaveLength(2);
-        expect(n.workouts[0].docId).toBe('2026-03-30_1711800000000_ab12');
-        expect(n.workouts[0].data).not.toHaveProperty('id');
-        expect(n.workouts[0].data.workoutType).toBe('Push');
-        expect(n.workouts[1].docId).toBeNull();
-        expect(n.templates).toEqual([{ docId: 'push_day', data: { name: 'Push day', exercises: [] } }]);
-        expect(n.equipment).toEqual([{ docId: 'equipment_1', data: { name: 'Hammer Strength Flat', locations: ['Downtown'] } }]);
+        expect(n.collections.workouts).toHaveLength(2);
+        expect(n.collections.workouts[0].docId).toBe('2026-03-30_1711800000000_ab12');
+        expect(n.collections.workouts[0].data).not.toHaveProperty('id');
+        expect(n.collections.workouts[0].data.workoutType).toBe('Push');
+        expect(n.collections.workouts[1].docId).toBeNull();
+        expect(n.collections.workoutTemplates).toEqual([{ docId: 'push_day', data: { name: 'Push day', exercises: [] } }]);
+        expect(n.collections.equipment).toEqual([{ docId: 'equipment_1', data: { name: 'Hammer Strength Flat', locations: ['Downtown'] } }]);
     });
 
     it('treats missing v1 templates/equipment as empty', () => {
         expect(normalizeImportData({ version: '3.0', workouts: [] }))
-            .toEqual({ version: 1, workouts: [], templates: [], equipment: [] });
+            .toEqual({ version: 1, collections: { workouts: [], workoutTemplates: [], equipment: [] } });
     });
 
-    it('maps v2 workouts / workoutTemplates / equipment and nothing else', () => {
+    it('maps every v2 collection, and drops an unknown one', () => {
         const exp = JSON.parse(JSON.stringify(buildExportDocument({
             user: { uid: 'u' },
             snapshotsByCollection: {
@@ -480,12 +480,14 @@ describe('normalizeImportData', () => {
                 stats: [{ id: 'personalRecords', data: {} }],
             },
         })));
+        exp.collections.somethingElse = [{ id: 'x', data: {} }];
         const n = normalizeImportData(exp);
         expect(n.version).toBe(2);
-        expect(n.workouts).toEqual([{ docId: 'w1', data: { date: '2026-10-01' } }]);
+        expect(n.collections.workouts).toEqual([{ docId: 'w1', data: { date: '2026-10-01' } }]);
         // The doc id is the write target; the data's own id field survives.
-        expect(n.templates).toEqual([{ docId: 't1', data: { id: 'legacy-id', name: 'Pull' } }]);
-        expect(n.equipment).toEqual([{ docId: 'eq1', data: { name: 'Rack' } }]);
-        expect(Object.keys(n).sort()).toEqual(['equipment', 'templates', 'version', 'workouts']);
+        expect(n.collections.workoutTemplates).toEqual([{ docId: 't1', data: { id: 'legacy-id', name: 'Pull' } }]);
+        expect(n.collections.equipment).toEqual([{ docId: 'eq1', data: { name: 'Rack' } }]);
+        expect(n.collections.preferences).toEqual([{ docId: 'settings', data: { weightUnit: 'kg' } }]);
+        expect(Object.keys(n.collections).sort()).toEqual([...EXPORT_COLLECTIONS].sort());
     });
 });
