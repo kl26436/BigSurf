@@ -1,6 +1,7 @@
 // Location UI Module - core/location-ui.js
 // Handles location management UI - uses Firebase locations
 
+import { isHomeGym } from './shared-gyms.js';
 import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { AppState } from '../utils/app-state.js';
@@ -472,6 +473,7 @@ export function showLocationDetail(locationId) {
                 ${EQUIPMENT_LEVELS.map(lv => `<div class="chip ${gymLevel(location, locationEquip.length) === lv ? 'active' : ''}" onclick="updateLocationLevel('${escapeJsArg(locationId)}', '${lv}')">${escapeHtml(LEVEL_LABELS[lv])}</div>`).join('')}
             </div>
             <p class="loc-level-hint">Dumbbells, cables and the usual machines count as here without adding them. Your plan suggests exercises on them and you pick the machine when you get there.</p>
+            ${isHomeGym(location) ? '<p class="loc-level-hint">Home gyms stay private. Only you can see this one.</p>' : ''}
         </div>
         <div class="field">
             <div class="field-label">What's here (optional)</div>
