@@ -973,13 +973,11 @@
 .equip-sheet-row--danger {
     color: var(--danger);
 }
-.equip-uf-inherits {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    margin-top: var(--space-6);
-    color: var(--text-muted);
-    font-size: var(--font-xs);
+.equip-uf-pic:empty { display: none; }
+.equip-video-row {
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
 }
 
 /* Assign-exercise sheet (SH-3b) — the detail page's "+ Assign" list, now a

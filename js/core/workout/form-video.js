@@ -90,60 +90,80 @@ export function videoPlayerHtml(url, title) {
 }
 
 /**
- * Resolve the best form video for a given exercise + equipment combination.
- * Priority: equipment-specific > equipment general > exercise default > null
+ * Pure: the footage saved on a machine, one entry per link, with the exercises
+ * each one shows. An empty `shows` is a general video of the machine.
+ *
+ * @param {Object|null} equipment - an equipment doc
+ * @returns {Array<{url: string, shows: string[]}>}
+ */
+export function machineVideos(equipment) {
+    const byUrl = new Map();
+    const add = (url, exercise) => {
+        const link = typeof url === 'string' ? url.trim() : '';
+        if (!link) return;
+        if (!byUrl.has(link)) byUrl.set(link, { url: link, shows: [] });
+        if (exercise) byUrl.get(link).shows.push(exercise);
+    };
+    add(equipment?.video, null);
+    Object.keys(equipment?.exerciseVideos || {}).sort().forEach(ex => add(equipment.exerciseVideos[ex], ex));
+    return [...byUrl.values()];
+}
+
+// Types where one doc is one physical machine, so its footage for one exercise
+// is worth seeing for another. A barbell or cable video is about the lift.
+const ONE_MACHINE_TYPES = ['Plate-Loaded', 'Selectorized', 'Machine'];
+
+/**
+ * Pure: the machine's own footage to show for an exercise: that exercise's, else
+ * a general one, else the only one it has (`shows` then names another exercise).
+ * Never the exercise library's default, which can be a different machine.
+ *
+ * @returns {{url: string, shows: string[]}|null}
+ */
+export function machineVideoFor(equipment, exerciseName) {
+    const videos = machineVideos(equipment);
+    const exact = videos.find(v => v.shows.includes(exerciseName));
+    if (exact) return exact;
+    const general = videos.find(v => v.url === equipment?.video?.trim?.());
+    if (general) return general;
+    return videos.length === 1 && ONE_MACHINE_TYPES.includes(equipment.equipmentType) ? videos[0] : null;
+}
+
+/** The machine a lift was logged on: by id, else by name when only one has it. */
+function findMachine(list, name, id) {
+    const byId = id && list.find(eq => eq.id === id);
+    if (byId) return byId;
+    const named = name ? list.filter(eq => eq.name === name) : [];
+    return named.length === 1 ? named[0] : null;
+}
+
+/**
+ * The form video for an exercise on a machine: the machine's own footage
+ * (source 'equipment'), else the exercise library's default (source
+ * 'exercise'), which is a general example and may show another machine.
  *
  * @param {string} exerciseName
  * @param {string|null} equipmentName
- * @returns {Promise<{url: string|null, source: 'equipment'|'exercise'|null, label: string|null}>}
+ * @param {string|null} [equipmentId]
+ * @returns {Promise<{url: string|null, source: 'equipment'|'exercise'|null, shows: string[]}>}
  */
-export async function resolveFormVideo(exerciseName, equipmentName) {
-    // 1. Try equipment-specific video
-    if (equipmentName) {
+export async function resolveFormVideo(exerciseName, equipmentName, equipmentId = null) {
+    if (equipmentName || equipmentId) {
         try {
             // The workout already holds the machine list. Asking the server again
             // made picking a machine wait up to 10 s on gym signal (Dec 2026).
-            let allEquipment = AppState._cachedEquipment;
-            if (!allEquipment?.length) {
+            let all = AppState._cachedEquipment;
+            if (!all?.length) {
                 const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-                allEquipment = await new FirebaseWorkoutManager(AppState).getUserEquipment();
+                all = await new FirebaseWorkoutManager(AppState).getUserEquipment();
             }
-            const equipment = allEquipment.find(eq => eq.name === equipmentName);
-
-            if (equipment) {
-                // Priority 1: per-exercise video on this equipment
-                if (equipment.exerciseVideos?.[exerciseName]) {
-                    return {
-                        url: equipment.exerciseVideos[exerciseName],
-                        source: 'equipment',
-                        label: `Video for ${equipmentName}`,
-                    };
-                }
-                // Priority 2: general equipment video
-                if (equipment.video) {
-                    return {
-                        url: equipment.video,
-                        source: 'equipment',
-                        label: `Video for ${equipmentName}`,
-                    };
-                }
-            }
+            const own = machineVideoFor(findMachine(all, equipmentName, equipmentId), exerciseName);
+            if (own) return { url: own.url, source: 'equipment', shows: own.shows };
         } catch (error) {
-            console.error('Error resolving equipment video:', error);
+            console.error('❌ Error resolving equipment video:', error);
         }
     }
-
-    // 2. Try exercise default video from library
-    const exerciseDb = AppState.exerciseDatabase || [];
-    const exerciseDef = exerciseDb.find(ex => (ex.name || ex.machine) === exerciseName);
-    if (exerciseDef?.video) {
-        return {
-            url: exerciseDef.video,
-            source: 'exercise',
-            label: `Default ${exerciseName} form`,
-        };
-    }
-
-    // 3. No video
-    return { url: null, source: null, label: null };
+    const exerciseDef = (AppState.exerciseDatabase || []).find(ex => (ex.name || ex.machine) === exerciseName);
+    if (exerciseDef?.video) return { url: exerciseDef.video, source: 'exercise', shows: [] };
+    return { url: null, source: null, shows: [] };
 }

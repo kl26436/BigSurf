@@ -68,9 +68,9 @@ async function hydrateText(el, exerciseName) {
 /**
  * The sheet. With a machine that has its own video, a second tab shows it.
  * @param {string} exerciseName
- * @param {{equipmentName?: string|null, settings?: Array<{label: string, value: string}>}} [machine]
+ * @param {{equipmentName?: string|null, equipmentId?: string|null, settings?: Array<{label: string, value: string}>}} [machine]
  */
-export async function showExerciseGuide(exerciseName, { equipmentName = null, settings = [] } = {}) {
+export async function showExerciseGuide(exerciseName, { equipmentName = null, equipmentId = null, settings = [] } = {}) {
     const guide = guideFor(exerciseName);
     if (!guide) return;
     const sheet = openSheet({
@@ -83,7 +83,7 @@ export async function showExerciseGuide(exerciseName, { equipmentName = null, se
     hydrateText(sheet.body.querySelector('[data-guide-text]'), exerciseName);
 
     if (!equipmentName) return;
-    const video = await resolveFormVideo(exerciseName, equipmentName);
+    const video = await resolveFormVideo(exerciseName, equipmentName, equipmentId);
     // The sheet may have been closed, or opened for another exercise, meanwhile.
     const move = sheet.body.querySelector('[data-guide-tab="move"]');
     if (video?.source !== 'equipment' || !move?.isConnected) return;
@@ -93,10 +93,11 @@ export async function showExerciseGuide(exerciseName, { equipmentName = null, se
             <button type="button" aria-pressed="false" onclick="setGuideTab('machine')">This machine</button>
         </div>`);
     const saved = settings.map(s => `${s.label} ${s.value}`.trim()).filter(Boolean).join(' · ');
+    const other = video.shows?.length && !video.shows.includes(exerciseName) ? video.shows.join(', ') : '';
     move.insertAdjacentHTML('afterend', `
         <div data-guide-tab="machine" hidden>
             <template>${videoPlayerHtml(video.url, equipmentName)}</template>
-            <p class="guide-note">${escapeHtml(equipmentName)}${saved ? `<br>Your settings: ${escapeHtml(saved)}` : ''}</p>
+            <p class="guide-note">${escapeHtml(equipmentName)}${other ? `<br>The video shows ${escapeHtml(other)}` : ''}${saved ? `<br>Your settings: ${escapeHtml(saved)}` : ''}</p>
         </div>`);
 }
 

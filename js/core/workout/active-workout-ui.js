@@ -710,10 +710,11 @@ export async function awShowGuide(idx) {
     if (!exercise) return;
     const savedEx = AppState.savedData?.exercises?.[`exercise_${idx}`] || {};
     const equipmentName = savedEx.equipment || exercise.equipment || null;
-    const eq = getEquipmentDoc(equipmentName, savedEx.equipmentId || exercise.equipmentId || null);
+    const equipmentId = savedEx.equipmentId || exercise.equipmentId || null;
+    const eq = getEquipmentDoc(equipmentName, equipmentId);
     const name = getExerciseName(exercise);
     const { showExerciseGuide } = await import('../ui/exercise-guide-ui.js');
-    showExerciseGuide(name, { equipmentName, settings: eq?.exerciseSettings?.[name] || [] });
+    showExerciseGuide(name, { equipmentName, equipmentId, settings: eq?.exerciseSettings?.[name] || [] });
 }
 window.awShowGuide = awShowGuide;
 window.awSetUnit = awSetUnit;
@@ -1496,12 +1497,14 @@ function renderExerciseMenu(idx) {
     const videoUrl = replaced ? null : exercise._formVideoUrl || null;
     // With no machine line on the screen, this is the way in.
     const trackLink = equipName ? null : machinePrompt(exercise, AppState.exerciseDatabase).link;
+    // The library's default can show a different machine, so it's never named as this one's.
+    const videoTitle = exercise._formVideoIsDefault ? `${exName} — general example` : equipName || exName;
 
     return `
         <div class="aw-ex-menu">
             ${videoUrl ? `
-            <button class="aw-ex-menu__item" onclick="awShowFormVideo('${escapeJsArg(videoUrl)}', '${escapeJsArg(exName)}'); awCloseMenus();">
-                <i class="fas fa-play-circle"></i> Form video
+            <button class="aw-ex-menu__item" onclick="awShowFormVideo('${escapeJsArg(videoUrl)}', '${escapeJsArg(videoTitle)}'); awCloseMenus();">
+                <i class="fas fa-play-circle"></i> ${exercise._formVideoIsDefault ? 'General example video' : 'This machine\'s video'}
             </button>` : ''}
             ${eq?.id ? `
             <button class="aw-ex-menu__item" onclick="awCloseMenus(); awOpenSettingsSheet(${idx});">
@@ -4722,13 +4725,12 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
     delete exercise._formVideoUrl;
 
     // Resolve the form video for this exercise+equipment combo so the hero
-    // can show a one-tap play button without an async render. 3-tier
-    // priority (equipment-specific → equipment default → exercise default)
-    // lives in resolveFormVideo. Failures are non-fatal — the button just
-    // doesn't show.
+    // can show a one-tap play button without an async render. The priority
+    // (the machine's own footage → the exercise's general example) lives in
+    // resolveFormVideo. Failures are non-fatal — the button just doesn't show.
     try {
         const { resolveFormVideo } = await import('./form-video.js');
-        const formVideo = await resolveFormVideo(exName, equipName);
+        const formVideo = await resolveFormVideo(exName, equipName, equipId);
         exercise._formVideoUrl = formVideo?.url || null;
         exercise._formVideoIsDefault = formVideo?.source === 'exercise';
     } catch {

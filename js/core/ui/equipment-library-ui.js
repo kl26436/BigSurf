@@ -32,6 +32,9 @@ import { patternsForEquipment } from '../features/movement-patterns.js';
 import { once } from './busy.js';
 import { getSessionGym } from '../features/gym-session-context.js';
 import { librarySwitcherHTML } from './library-switcher.js';
+import { machineVideos } from '../workout/form-video.js';
+import { loadGuideIndex } from '../features/exercise-guides.js';
+import { guideThumbHtml } from './exercise-guide-ui.js';
 
 let workoutManager = null;
 let allEquipment = [];
@@ -3211,7 +3214,6 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
         // LB-4 — "Glutes · Hinge": this machine decides the movement (a back
         // extension on a 45° bench is a hinge).
         labels: labelLine(name, { library: AppState.exerciseDatabase || [], equipment }),
-        ...findEquipmentExerciseVideo(equipment, name),
     }));
     const locations = equipment.locations || [];
     const notes = equipment.notes || '';
@@ -3325,8 +3327,12 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                 `).join('')}
                 ${locations.length === 0 ? '<div class="equip-locations-empty">Not at a gym yet</div>' : ''}
 
-                <!-- 4. USED FOR — row opens the per-exercise sheet; the play button
-                     actually PLAYS (it used to be decoration that looked tappable) -->
+                <!-- 4. THIS MACHINE — its own footage only -->
+                ${machineVideosHTML(equipment)}
+
+                <!-- 5. USED FOR — row opens the per-exercise sheet; the picture opens
+                     that exercise's "How to do it". The library's default video
+                     isn't offered here: it can show a different machine. -->
                 <div class="sec-head">
                     <h4>Used for <span class="count">${exercises.length} exercise${exercises.length !== 1 ? 's' : ''}</span></h4>
                     <button class="sec-head__action" onclick="assignExerciseToEquipment('${escapeJsArg(equipmentId)}')">+ Assign</button>
@@ -3334,29 +3340,25 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                 ${exercises.map(ex => `
                     <div class="row-card" role="button" tabindex="0"
                          onclick="openEquipmentExerciseSheet('${escapeJsArg(equipmentId)}', '${escapeJsArg(ex.name)}')" aria-haspopup="dialog">
+                        <span class="equip-uf-pic" data-guide-pic="${escapeAttr(ex.name)}">${guideThumbHtml(ex.name)}</span>
                         <div class="row-card__content">
                             <div class="row-card__title">${escapeHtml(ex.name)}</div>
-                            <div class="row-card__subtitle">${escapeHtml([ex.labels, ex.override ? 'Custom form video' : (ex.inherited ? 'Form video ready' : 'No form video')].filter(Boolean).join(' · '))}</div>
+                            ${ex.labels ? `<div class="row-card__subtitle">${escapeHtml(ex.labels)}</div>` : ''}
                         </div>
                         <div class="equip-rc-trail">
-                            ${ex.effective ? `<button class="equip-rc-trail__play"
-                                onclick="event.stopPropagation(); awShowFormVideo('${escapeJsArg(ex.effective)}', '${escapeJsArg(ex.name)}')"
-                                aria-label="Play form video for ${escapeAttr(ex.name)}">
-                                <i class="fas fa-play"></i>
-                            </button>` : ''}
                             <i class="fas fa-chevron-right" aria-hidden="true"></i>
                         </div>
                     </div>
                 `).join('')}
                 ${exercises.length === 0 ? '<div class="equip-locations-empty">No exercises yet — tap Assign to link one.</div>' : ''}
 
-                <!-- 5. NOTES — inline (the one edit-often field on the page) -->
+                <!-- 6. NOTES — inline (the one edit-often field on the page) -->
                 <div class="sec-head"><h4>Notes</h4></div>
                 <textarea class="field-input equip-notes"
                           placeholder="Setting 5 for chest fly, setting 8 for pushdown"
                           oninput="saveEquipmentNotes('${escapeJsArg(equipmentId)}', this.value)">${escapeHtml(notes)}</textarea>
 
-                <!-- 6. DANGER — bordered card, honest consequence copy -->
+                <!-- 7. DANGER — bordered card, honest consequence copy -->
                 <div class="equip-danger-card">
                     <button class="danger-action-btn"
                             onclick="deleteEquipmentFromLibrary('${escapeJsArg(equipmentId)}')">
@@ -3369,22 +3371,31 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     `;
 
     if (prevScroll) container.scrollTop = prevScroll;
+    hydrateGuidePics(container);
 }
 
-// Resolve an exercise's form-video state for this equipment: an explicit
-// per-equipment override, else the exercise-library default it inherits.
-// `effective` is what a play button fires (override wins) — mirrors the
-// 3-tier resolveFormVideo priority used during an active workout.
-function findEquipmentExerciseVideo(equipment, name) {
-    const override = equipment.exerciseVideos?.[name] || null;
-    let inherited = null;
-    if (!override) {
-        const lc = (name || '').toLowerCase();
-        const match = (AppState.exerciseDatabase || [])
-            .find(ex => (ex.name || ex.machine || '').toLowerCase() === lc);
-        inherited = match?.video || null;
-    }
-    return { override, inherited, effective: override || inherited || null };
+/** The machine's own footage, one row per video. '' when it has none. */
+function machineVideosHTML(equipment) {
+    const videos = machineVideos(equipment);
+    if (!videos.length) return '';
+    return `
+        <div class="sec-head"><h4>This machine</h4></div>
+        ${videos.map(v => `
+            <button class="row-card equip-video-row" onclick="awShowFormVideo('${escapeJsArg(v.url)}', '${escapeJsArg(equipment.name || 'This machine')}')">
+                <div class="row-card__content">
+                    <div class="row-card__title">Watch this machine</div>
+                    ${v.shows.length ? `<div class="row-card__subtitle">Shows ${escapeHtml(v.shows.join(', '))}</div>` : ''}
+                </div>
+                <span class="equip-rc-trail"><span class="equip-rc-trail__play" aria-hidden="true"><i class="fas fa-play"></i></span></span>
+            </button>`).join('')}`;
+}
+
+/** First page of a session: the pictures may land after it was drawn. */
+async function hydrateGuidePics(container) {
+    if (!(await loadGuideIndex())) return;
+    container.querySelectorAll('[data-guide-pic]').forEach(el => {
+        if (!el.innerHTML.trim()) el.innerHTML = guideThumbHtml(el.dataset.guidePic);
+    });
 }
 
 // ── Identity sheet — name / brand / line / function / type behind one tap ──
@@ -3505,20 +3516,19 @@ export function closeEquipmentBaseWeightSheet(equipmentId) {
 export function openEquipmentExerciseSheet(equipmentId, exerciseName) {
     const equipment = allEquipment.find(e => e.id === equipmentId);
     if (!equipment) return;
-    const { override, inherited, effective } = findEquipmentExerciseVideo(equipment, exerciseName);
+    const own = equipment.exerciseVideos?.[exerciseName] || '';
     mountEquipSheet('equip-uf', {
         title: exerciseName,
-        subtitle: 'Form video for this exercise on this equipment',
+        subtitle: `On ${equipment.name || 'this machine'}`,
         body: `
             <div class="field">
-                <div class="field-label">Form video URL</div>
+                <div class="field-label">Video of this machine</div>
                 <input type="url" class="field-input" id="equip-uf-video"
-                       placeholder="${inherited ? 'Override — leave blank to inherit' : 'Paste a video link'}"
-                       value="${escapeAttr(override || '')}"
+                       placeholder="Paste a video link"
+                       value="${escapeAttr(own)}"
                        onchange="saveEquipmentExerciseVideoFromLib('${escapeJsArg(equipmentId)}', '${escapeJsArg(exerciseName)}', this.value)">
-                ${inherited ? '<div class="equip-uf-inherits"><i class="fas fa-arrow-up-from-bracket"></i> Inherits exercise default</div>' : ''}
             </div>
-            ${effective ? `<button class="row-card equip-sheet-row" onclick="awShowFormVideo('${escapeJsArg(effective)}', '${escapeJsArg(exerciseName)}')"><i class="fas fa-circle-play"></i> Play form video</button>` : ''}
+            ${own ? `<button class="row-card equip-sheet-row" onclick="awShowFormVideo('${escapeJsArg(own)}', '${escapeJsArg(equipment.name || exerciseName)}')"><i class="fas fa-circle-play"></i> Play video</button>` : ''}
             <button class="row-card equip-sheet-row equip-sheet-row--danger" onclick="removeExerciseFromEquipSheet('${escapeJsArg(equipmentId)}', '${escapeJsArg(exerciseName)}')"><i class="fas fa-trash"></i> Remove from this equipment</button>
         `,
         actions: [{ label: 'Done', onClick: `closeEquipmentExerciseSheet('${escapeJsArg(equipmentId)}')`, primary: true }],
