@@ -41,10 +41,29 @@ function getWorkoutManager() {
 // LOCATION MANAGEMENT PAGE
 // ===================================================================
 
+// A gym's own page is showing: the list must not be drawn over it when the
+// location answer lands a few seconds later.
+let gymPageOpen = false;
+// Gym details was tapped on the Gyms & machines page: open this gym, and Back
+// goes there instead of to this page's list.
+let openGymId = null;
+let cameFromMachines = false;
+
+/** "Gym details" on a gym in Gyms & machines: its name, place and size. */
+export function openGymDetails(locationId) {
+    openGymId = locationId;
+    window.navigateTo('location');
+}
+
 /**
  * Show the location management page
  */
 export async function showLocationManagement() {
+    const openId = openGymId;
+    openGymId = null;
+    gymPageOpen = false;
+    cameFromMachines = false;
+
     // Hide all sections
     const allSections = document.querySelectorAll('.content-section');
     allSections.forEach((section) => section.classList.add('hidden'));
@@ -86,6 +105,11 @@ export async function showLocationManagement() {
     renderLocationManagementList();
     updateCurrentLocationDisplay();
     updateLocationMap(); // Shows placeholder initially
+    if (openId && cachedLocations.some((l) => l.id === openId)) {
+        cameFromMachines = true;
+        showLocationDetail(openId);
+        return;
+    }
     renderGPSStatusPill('detecting');
 
     // Auto-detect current GPS location and match to saved locations
@@ -106,7 +130,7 @@ export async function showLocationManagement() {
                 currentLocationName = matchedLocation.name;
                 setSessionLocation(matchedLocation.name);
                 updateCurrentLocationDisplay();
-                renderLocationManagementList(); // Re-render to show CURRENT badge
+                if (!gymPageOpen) renderLocationManagementList(); // Re-render to show CURRENT badge
                 renderGPSStatusPill('matched', { name: matchedLocation.name });
             } else {
                 renderGPSStatusPill('unmatched');
@@ -286,13 +310,13 @@ function renderLocationManagementList() {
                 // Has GPS and city/state - show the city/state
                 gpsDisplay = `<span class="location-city-state"><i class="fas fa-map-marker-alt"></i> ${escapeHtml(location.cityState)}</span>`;
             } else if (hasGPS) {
-                // Has GPS but no city/state yet - show "GPS Saved" and fetch city/state
-                gpsDisplay = `<span class="location-gps-info" id="gps-info-${location.id}"><i class="fas fa-check-circle"></i> GPS Saved</span>`;
+                // Has GPS but no city/state yet - show "On the map" and fetch city/state
+                gpsDisplay = `<span class="location-gps-info" id="gps-info-${location.id}"><i class="fas fa-check-circle"></i> On the map</span>`;
                 // Fetch city/state in background and save it
                 fetchAndSaveCityState(location);
             } else {
                 // No GPS
-                gpsDisplay = '<span class="location-no-gps"><i class="fas fa-map-marker-alt"></i> No GPS</span>';
+                gpsDisplay = '<span class="location-no-gps"><i class="fas fa-map-marker-alt"></i> Not on the map yet</span>';
             }
 
             return `
@@ -394,7 +418,7 @@ export function showLocationOnMapById(locationId) {
     if (location.latitude && location.longitude) {
         showLocationOnMap(location.latitude, location.longitude, location.name);
     } else {
-        showNotification('No GPS saved for this gym', 'info');
+        showNotification("This gym isn't on the map yet", 'info');
     }
 }
 
@@ -927,9 +951,11 @@ export function showLocationDetail(locationId) {
     const location = cachedLocations.find(loc => loc.id === locationId);
     if (!location) return;
 
+    gymPageOpen = true;
     const container = document.getElementById('location-management-list');
     const mapContainer = document.getElementById('location-map-container');
     if (mapContainer) mapContainer.classList.add('hidden');
+    if (cameFromMachines) document.getElementById('location-gps-status')?.remove();
 
     // Update the canonical .page-header for the detail view. Title truncates
     // automatically via .page-header__title ellipsis styling.
@@ -938,7 +964,7 @@ export function showLocationDetail(locationId) {
     if (staticHeader) {
         staticHeader.innerHTML = `
             <div class="page-header__left">
-                <button class="page-header__back" onclick="showLocationManagement()" aria-label="Back">
+                <button class="page-header__back" onclick="${cameFromMachines ? 'navigateBack()' : 'showLocationManagement()'}" aria-label="Back">
                     <i class="fas fa-chevron-left"></i>
                 </button>
                 <div class="page-header__title">${escapeHtml(location.name)}</div>
@@ -947,7 +973,7 @@ export function showLocationDetail(locationId) {
     }
 
     const hasGPS = location.latitude && location.longitude;
-    const address = location.cityState || (hasGPS ? `${location.latitude.toFixed(4)}° N, ${location.longitude.toFixed(4)}° W` : 'No GPS data');
+    const address = location.cityState || (hasGPS ? 'On the map' : 'Not on the map yet');
 
     // Find equipment at this location
     const allEquip = AppState._cachedEquipment || [];
@@ -970,7 +996,6 @@ export function showLocationDetail(locationId) {
             <div class="loc-map-card__info-row">
                 <div>
                     <div class="loc-map-card__address">${escapeHtml(address)}</div>
-                    ${hasGPS ? `<div class="loc-map-card__coords">${location.latitude.toFixed(4)}° N, ${location.longitude.toFixed(4)}° W</div>` : ''}
                 </div>
                 <button class="loc-map-card__use-current" onclick="repinGymHere('${escapeJsArg(locationId)}')">
                     <i class="fas fa-crosshairs"></i> Set to where I am now

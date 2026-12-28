@@ -26,7 +26,7 @@ import { composeEquipmentName } from '../utils/equipment-name.js';
 import { suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
 import { resolveLocationId } from '../data/location-id-resolver.js';
 import { normalizeEquipName } from '../data/equipment-id-resolver.js';
-import { unmappedEquipment, lineGaps } from '../features/equipment-discovery.js';
+import { unmappedEquipment } from '../features/equipment-discovery.js';
 import { BODY_PARTS, canonicalBodyPart, labelLine } from '../features/exercise-taxonomy.js';
 import { once } from './busy.js';
 import { getSessionGym } from '../features/gym-session-context.js';
@@ -216,6 +216,11 @@ export async function openEquipmentLibrary() {
     allLocations = locations;
     // Cache for cross-module access (plate calculator, weight calculations)
     AppState._cachedEquipment = allEquipment;
+    // Back from Gym details: the gym may have a new name, or be gone.
+    if (currentGymDetail?.id) {
+        const gym = allLocations.find((l) => l.id === currentGymDetail.id);
+        currentGymDetail = gym ? { ...currentGymDetail, name: gym.name } : null;
+    }
 
     // Routed here to open a specific equipment's detail (e.g. quick-edit "Full
     // details")? Render it via this same async path so the list can never paint
@@ -1020,6 +1025,17 @@ function renderGymDetail(container) {
         </div>
     `;
 
+    const detailsHTML = id ? `
+        <button type="button" class="row-card eq-gym-details" onclick="openGymDetails('${escapeJsArg(id)}')">
+            <div class="row-card__icon"><i class="fas fa-location-dot"></i></div>
+            <div class="row-card__content">
+                <div class="row-card__title">Gym details</div>
+                <div class="row-card__subtitle">Name, map and size</div>
+            </div>
+            <i class="fas fa-chevron-right eq-discover__chev"></i>
+        </button>` : '';
+    const topHTML = detailsHTML + chipStripHTML;
+
     // Apply body-part filter
     const filtered = currentBpFilter === 'All'
         ? items
@@ -1031,7 +1047,7 @@ function renderGymDetail(container) {
     if (filtered.length === 0) {
         const isAllEmpty = currentBpFilter === 'All';
         const sourceGyms = isAllEmpty ? gymsWithEquipment(name) : [];
-        container.innerHTML = chipStripHTML + `
+        container.innerHTML = topHTML + `
             <div class="empty-state-compact">
                 <i class="fas fa-wrench"></i>
                 <p>${isAllEmpty ? 'No equipment yet' : `No equipment for ${currentBpFilter} yet`}</p>
@@ -1075,7 +1091,7 @@ function renderGymDetail(container) {
         `;
     }).join('');
 
-    container.innerHTML = chipStripHTML + `<div class="equip-lib-list">${groupsHTML}</div>`;
+    container.innerHTML = topHTML + `<div class="equip-lib-list">${groupsHTML}</div>`;
 }
 
 /**
@@ -2332,8 +2348,8 @@ function renderMyGymsTab() {
     }
 
     // Kick off background reverse-geocoding for any gym with lat/long but no
-    // saved address. Non-blocking — the cards render now with coordinates
-    // (or no subtitle) and refresh when the address resolves.
+    // saved address. Non-blocking — the cards render now with
+    // no subtitle and refresh when the address resolves.
     backfillGymAddresses(stats);
 
     // Landing v2 §2 — the gym you're at is the hero, and isn't repeated below.
@@ -2506,15 +2522,9 @@ function computeGymStats() {
             .map(([type, count]) => ({ type, count }))
             .sort((a, b) => b.count - a.count);
 
-        // Build a human-readable location subtitle. Prefer the persisted
-        // `address` (set by the reverse-geocoder backfill), then fall back to
-        // shortened coordinates. Missing → null so the meta line just skips it.
-        let locationStr = loc?.address || null;
-        if (!locationStr && loc?.latitude != null && loc?.longitude != null) {
-            const lat = Number(loc.latitude).toFixed(3);
-            const lng = Number(loc.longitude).toFixed(3);
-            locationStr = `${lat}, ${lng}`;
-        }
+        // The place in words, once the reverse-geocoder has it; the meta line
+        // skips it until then.
+        const locationStr = loc?.address || null;
 
         stats.push({
             name,
@@ -2632,106 +2642,40 @@ function renderLibraryTab() {
         listHTML = searchAddRowHTML() + renderBodyPartView(filtered);
     }
 
-    // CP-7 discovery block — only on the unfiltered list; a search or gym
+    // Tidy up — last, and only on the unfiltered list; a search or gym
     // filter means the user is looking for something specific.
-    const discoveryHTML = (!currentSearchTerm && !currentLocationFilter) ? renderDiscoveryBlock() : '';
+    const tidyHTML = (!currentSearchTerm && !currentLocationFilter) ? renderTidyUp() : '';
 
-    return filterHTML + discoveryHTML +
-        `<div class="equip-lib-list equip-lib-list--compact" id="equip-lib-list-wrap">${listHTML}</div>`;
+    return filterHTML +
+        `<div class="equip-lib-list equip-lib-list--compact" id="equip-lib-list-wrap">${listHTML}</div>` + tidyHTML;
 }
 
-// ===================================================================
-// CP-7 — DISCOVERY SURFACES (finish the map · line gaps)
-// Pure finders live in features/equipment-discovery.js; this is render +
-// their handlers. Mockup: mockups/equipment-discovery.html.
-// ===================================================================
-
-const DISCOVERY_MAX_UNMAPPED = 3;
-
-function renderDiscoveryBlock() {
-    const unmapped = unmappedEquipment(allEquipment);
-    const gaps = lineGaps(allEquipment, getCatalogSync(), { answered: AppState.settings?.lineGapAnswers || [] });
-    if (!unmapped.length && !gaps.length) return '';
-
-    let unmappedHTML = '';
-    if (unmapped.length) {
-        const rows = unmapped.slice(0, DISCOVERY_MAX_UNMAPPED).map((u) => `
-            <div class="row-card" onclick="discoveryOpenUnmapped('${escapeJsArg(u.id)}')" role="button" tabindex="0">
-                <div class="row-card__icon"><i class="fas fa-cog"></i></div>
-                <div class="row-card__content">
-                    <div class="row-card__title">${u.name ? escapeHtml(u.name) : 'Unnamed machine'}</div>
-                    <div class="row-card__subtitle">${u.reason === 'no name' ? 'No name' : 'No exercises linked'}</div>
-                </div>
-                <i class="fas fa-chevron-right eq-discover__chev"></i>
-            </div>
-        `).join('');
-        const more = unmapped.length > DISCOVERY_MAX_UNMAPPED
-            ? `<div class="eq-discover__more">+${unmapped.length - DISCOVERY_MAX_UNMAPPED} more</div>` : '';
-        unmappedHTML = `
-            <div class="eq-discover eq-discover--warn">
-                <div class="eq-discover__head">
-                    <div class="eq-discover__icon"><i class="fas fa-map"></i></div>
-                    <div>
-                        <div class="eq-discover__title">${unmapped.length} machine${unmapped.length === 1 ? ' has' : 's have'} no exercise yet</div>
-                        <div class="eq-discover__sub">Workouts can't offer ${unmapped.length === 1 ? 'it' : 'them'} and your plan can't use ${unmapped.length === 1 ? 'it' : 'them'}. Tap one to link an exercise.</div>
+/**
+ * Machines no exercise is linked to, folded away at the end of the list. They
+ * can't be offered in a workout, but nothing is wrong with leaving them.
+ */
+function renderTidyUp() {
+    const loose = unmappedEquipment(allEquipment);
+    if (!loose.length) return '';
+    return `
+        <details class="eq-tidy">
+            <summary>Tidy up (${loose.length})</summary>
+            <p class="eq-tidy__hint">${loose.length === 1 ? 'This machine has' : 'These machines have'} no exercise yet, so workouts can't offer ${loose.length === 1 ? 'it' : 'them'}. Tap one to link an exercise.</p>
+            ${loose.map((u) => `
+                <div class="row-card" onclick="discoveryOpenUnmapped('${escapeJsArg(u.id)}')" role="button" tabindex="0">
+                    <div class="row-card__icon"><i class="fas fa-cog"></i></div>
+                    <div class="row-card__content">
+                        <div class="row-card__title">${u.name ? escapeHtml(u.name) : 'Unnamed machine'}</div>
+                        <div class="row-card__subtitle">${u.reason === 'no name' ? 'No name' : 'No exercise yet'}</div>
                     </div>
-                </div>
-                <div class="eq-discover__list">${rows}${more}</div>
-            </div>
-        `;
-    }
-
-    const gapsHTML = gaps.map((g) => `
-        <div class="eq-discover">
-            <div class="eq-discover__head">
-                <div class="eq-discover__icon"><i class="fas fa-puzzle-piece"></i></div>
-                <div>
-                    <div class="eq-discover__title">${escapeHtml(g.brand)} ${escapeHtml(g.line)} — ${g.owned} pieces at ${escapeHtml(g.gym)}</div>
-                    <div class="eq-discover__sub">This line usually ships with these too. On the floor?</div>
-                </div>
-            </div>
-            <div class="eq-discover__list">
-                ${g.missing.map((m) => `
-                    <div class="eq-discover__gap">
-                        <div class="eq-discover__gap-name">${escapeHtml(m.name)}${m.bodyPart ? ` <span class="eq-discover__gap-part">· ${escapeHtml(m.bodyPart)}</span>` : ''}</div>
-                        <div class="eq-discover__chips">
-                            <button class="chip chip--sm active" onclick="discoveryAnswerLineGap('${escapeJsArg(m.key)}', 'yes', '${escapeJsArg(g.gym)}', '${escapeJsArg(m.id)}')">Yes, add it</button>
-                            <button class="chip chip--sm" onclick="discoveryAnswerLineGap('${escapeJsArg(m.key)}', 'no', '${escapeJsArg(g.gym)}', '${escapeJsArg(m.id)}')">No</button>
-                            <button class="chip chip--sm" onclick="discoveryAnswerLineGap('${escapeJsArg(m.key)}', 'unsure', '${escapeJsArg(g.gym)}', '${escapeJsArg(m.id)}')">Not sure</button>
-                        </div>
-                    </div>
-                `).join('')}
-            </div>
-        </div>
-    `).join('');
-
-    return unmappedHTML + gapsHTML;
+                    <i class="fas fa-chevron-right eq-discover__chev"></i>
+                </div>`).join('')}
+        </details>
+    `;
 }
 
 export function discoveryOpenUnmapped(id) {
     if (id) openEquipmentDetail(id);
-}
-
-/**
- * Any answer is final for that machine at that gym (D10 — never ask twice).
- * "Yes" promotes the catalog machine through the same write path quick-add
- * uses, so it lands mapped and tagged to the gym.
- */
-export async function discoveryAnswerLineGap(key, answer, gym, catalogRef) {
-    const list = [...new Set([...(AppState.settings?.lineGapAnswers || []), key])].slice(-200);
-    if (AppState.settings) AppState.settings.lineGapAnswers = list;
-    import('./settings-ui.js').then((m) => m.updateSetting('lineGapAnswers', list)).catch(() => {});
-    if (answer === 'yes') {
-        try {
-            const eq = await promoteCatalogToEquipment(catalogRef, gym);
-            if (eq) showNotification(`${eq.name} added to ${gym}`, 'success');
-            else showNotification("Couldn't add that machine", 'error');
-        } catch (e) {
-            console.error('❌ Line-gap add failed:', e);
-            showNotification("Couldn't add that machine", 'error');
-        }
-    }
-    renderEquipmentLibrary();
 }
 
 /**
@@ -4766,6 +4710,5 @@ window.closeEquipmentExerciseSheet = closeEquipmentExerciseSheet;
 window.removeExerciseFromEquipSheet = removeExerciseFromEquipSheet;
 window.closeAssignExerciseSheet = closeAssignExerciseSheet;
 window.addGymPrompt = addGymPrompt;
-// CP-7 discovery handlers — referenced only from this module's templates.
+// Tidy up — referenced only from this module's templates.
 window.discoveryOpenUnmapped = discoveryOpenUnmapped;
-window.discoveryAnswerLineGap = discoveryAnswerLineGap;

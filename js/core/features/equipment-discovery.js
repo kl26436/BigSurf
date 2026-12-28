@@ -1,14 +1,5 @@
-// Equipment discovery (CP-7) — turn dead rows and predictable gaps into
-// rotation material. Two pure finders, all injected, no I/O:
-//
-//   unmappedEquipment  — docs with no name or no exercise mapping (invisible to
-//                        every picker and to the rotation engine)
-//   lineGaps           — equipment lines ship as families; if the user owns
-//                        several pieces of a line at one gym, the missing
-//                        members are predictable. Answered gaps never come
-//                        back (D10: never ask twice).
-
-const norm = (s) => String(s || '').toLowerCase().trim().replace(/\s+/g, ' ');
+// Equipment discovery (CP-7): machines with no name or no exercise linked, which
+// no picker and no plan can offer. Pure, no I/O.
 
 /**
  * @param {Array} equipment - equipment docs
@@ -26,57 +17,3 @@ export function unmappedEquipment(equipment = []) {
     }
     return out.sort((a, b) => (a.reason === 'no name' ? 0 : 1) - (b.reason === 'no name' ? 0 : 1) || a.name.localeCompare(b.name));
 }
-
-/** Does an owned doc cover a catalog machine? Name or function containment either way. */
-function owns(doc, machineName) {
-    const m = norm(machineName);
-    if (!m) return false;
-    const f = norm(doc.function);
-    const n = norm(doc.name);
-    return (f && (f === m || f.includes(m) || m.includes(f))) || (n && (n === m || n.includes(m)));
-}
-
-/**
- * @param {Array} equipment - equipment docs ({ brand, line, function, name, locations[] })
- * @param {Array} catalog - augmented catalog: [{ name|brand, lines: [{ name, machines: [{ id, name, bodyPart }] }] }]
- * @param {object} [opts]
- * @param {string[]} [opts.answered] - keys already answered (`${gym}|${machineId}`)
- * @param {number} [opts.minOwned=2] - pieces of a line owned at a gym before it counts as "a line you own"
- * @param {number} [opts.maxLines=3]
- * @param {number} [opts.maxMissing=4]
- * @returns {Array<{gym:string, brand:string, line:string, owned:number, missing:Array<{id:string,name:string,bodyPart:string|null,key:string}>}>}
- */
-export function lineGaps(equipment = [], catalog = [], { answered = [], minOwned = 2, maxLines = 3, maxMissing = 4 } = {}) {
-    const answeredSet = new Set(answered || []);
-    // (gym, brand, line) → owned docs
-    const groups = new Map();
-    for (const eq of equipment || []) {
-        if (!eq?.brand || !eq?.line) continue;
-        const locs = Array.isArray(eq.locations) && eq.locations.length ? eq.locations : [];
-        for (const gym of locs) {
-            const key = `${norm(gym)}|${norm(eq.brand)}|${norm(eq.line)}`;
-            if (!groups.has(key)) groups.set(key, { gym, brand: eq.brand, line: eq.line, docs: [] });
-            groups.get(key).docs.push(eq);
-        }
-    }
-    const out = [];
-    for (const g of groups.values()) {
-        if (g.docs.length < minOwned) continue;
-        const brandEntry = (catalog || []).find(b => norm(b.name || b.brand) === norm(g.brand));
-        const lineEntry = brandEntry?.lines?.find(l => norm(l.name) === norm(g.line));
-        if (!lineEntry) continue;
-        const missing = [];
-        for (const m of lineEntry.machines || []) {
-            if (g.docs.some(d => owns(d, m.name))) continue;
-            const key = `${g.gym}|${m.id}`;
-            if (answeredSet.has(key)) continue;
-            missing.push({ id: m.id, name: m.name, bodyPart: m.bodyPart || null, key });
-        }
-        if (!missing.length) continue;
-        out.push({ gym: g.gym, brand: g.brand, line: g.line, owned: g.docs.length, missing: missing.slice(0, maxMissing) });
-    }
-    return out.sort((a, b) => b.owned - a.owned || a.brand.localeCompare(b.brand)).slice(0, maxLines);
-}
-
-// LB-4 — the pattern labels live in exercise-taxonomy.js#MOVEMENT_LABELS now
-// (one table; this one disagreed with the scoreboard's).

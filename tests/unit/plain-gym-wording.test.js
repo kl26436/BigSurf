@@ -87,3 +87,56 @@ describe('the gym page', () => {
         expect(store.get('users/u1/locations/a').radius).toBe(100);
     });
 });
+
+describe('Gym details', () => {
+    const page = () => document.getElementById('location-management-list').textContent;
+    beforeEach(() => {
+        document.body.innerHTML = `<div id="location-management-section" class="content-section"><div class="page-header"></div>
+            <div class="location-management-content"><div id="location-map-container"></div><div id="location-management-list"></div></div></div>`;
+        store.set('users/u1/locations/a', { name: 'Gym A', latitude: 30.27, longitude: -97.74 });
+        store.set('users/u1/locations/b', { name: 'Gym B' });
+    });
+
+    it('opens that gym, and Back goes back to its machines', async () => {
+        navigator.geolocation = { getCurrentPosition: (ok) => ok({ coords: { latitude: 30.27, longitude: -97.74, accuracy: 10 } }) };
+        window.navigateTo = vi.fn(() => loc.showLocationManagement());
+        loc.openGymDetails('b');
+        expect(window.navigateTo).toHaveBeenCalledWith('location');
+        await vi.waitFor(() => expect(page()).toContain('Size of this gym'));
+        expect(document.querySelector('.page-header__title').textContent).toBe('Gym B');
+        expect(document.querySelector('.page-header__back').getAttribute('onclick')).toBe('navigateBack()');
+        expect(page()).toContain('Not on the map yet');
+    });
+
+    it('shows no coordinates, and the location answer never closes an open gym', async () => {
+        let answer;
+        navigator.geolocation = { getCurrentPosition: (ok) => { answer = () => ok({ coords: { latitude: 30.27, longitude: -97.74, accuracy: 10 } }); } };
+        const loading = loc.showLocationManagement();
+        await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+        loc.showLocationDetail('a');
+        answer();
+        await loading;
+        expect(page()).toContain('Size of this gym');
+        expect(page()).toContain('On the map');
+        expect(page()).not.toMatch(/30\.27|° N|GPS/);
+    });
+});
+
+describe('Tidy up', () => {
+    it('is folded at the end of the library, only when a machine has no exercise', async () => {
+        document.body.innerHTML = '<div id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></div>';
+        store.set('users/u1/equipment/e1', { name: 'Leg Press', exerciseTypes: ['Leg Press'] });
+        await lib.openEquipmentLibrary();
+        lib.setEquipmentTab('gyms');
+        lib.setEquipmentTab('library');
+        expect(document.querySelector('.eq-tidy')).toBeNull();
+        store.set('users/u1/equipment/e2', { name: 'Mystery', exerciseTypes: [] });
+        AppState._cachedEquipment = null;
+        await lib.openEquipmentLibrary();
+        const tidy = document.querySelector('.eq-tidy');
+        expect(tidy.open).toBe(false);
+        expect(tidy.querySelector('summary').textContent).toBe('Tidy up (1)');
+        expect(tidy.textContent).toContain('Mystery');
+        expect(document.getElementById('equipment-library-content').lastElementChild).toBe(tidy);
+    });
+});

@@ -260,6 +260,7 @@ import {
     selectNewLocation,
     skipLocationSelection,
     showLocationManagement,
+    openGymDetails,
     setLocationAsCurrent,
     addNewLocationFromManagement,
     detectAndAddLocation,
@@ -630,6 +631,7 @@ window.skipLocationSelection = skipLocationSelection;
 
 // Location Management Functions
 window.showLocationManagement = showLocationManagement;
+window.openGymDetails = openGymDetails;
 window.setLocationAsCurrent = setLocationAsCurrent;
 window.showLocationOnMapById = showLocationOnMapById;
 window.addNewLocationFromManagement = addNewLocationFromManagement;

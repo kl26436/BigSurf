@@ -1,7 +1,7 @@
-// CP-7 — discovery surfaces: unmapped docs, line gaps.
+// CP-7 — discovery surfaces: unmapped docs.
 
 import { describe, it, expect } from 'vitest';
-import { unmappedEquipment, lineGaps } from '../../js/core/features/equipment-discovery.js';
+import { unmappedEquipment } from '../../js/core/features/equipment-discovery.js';
 
 describe('unmappedEquipment', () => {
     it('lists nameless docs first, then docs with no exercise mapping', () => {
@@ -34,27 +34,3 @@ const catalog = [{
 }];
 
 const owned = (fn, gym = 'Absolute Recomp') => ({ name: `Panatta Fit Evo ${fn}`, brand: 'Panatta', line: 'Fit Evo', function: fn, locations: [gym] });
-
-describe('lineGaps', () => {
-    it('suggests the missing members of a line the user owns several pieces of, per gym', () => {
-        const out = lineGaps([owned('Chest Press'), owned('Leg Extension')], catalog);
-        expect(out).toHaveLength(1);
-        expect(out[0]).toMatchObject({ gym: 'Absolute Recomp', brand: 'Panatta', line: 'Fit Evo', owned: 2 });
-        expect(out[0].missing.map(m => m.name)).toEqual(['Super Horizontal Row', 'Pullover']);
-        expect(out[0].missing[0].key).toBe('Absolute Recomp|panatta/fit-evo/super-horizontal-row');
-    });
-
-    it('needs minOwned pieces, and answered machines never come back (D10)', () => {
-        expect(lineGaps([owned('Chest Press')], catalog)).toEqual([]);
-        const out = lineGaps([owned('Chest Press'), owned('Leg Extension')], catalog, {
-            answered: ['Absolute Recomp|panatta/fit-evo/super-horizontal-row'],
-        });
-        expect(out[0].missing.map(m => m.name)).toEqual(['Pullover']);
-    });
-
-    it('a fully-owned line and unknown brands/lines produce nothing', () => {
-        const all = ['Chest Press', 'Super Horizontal Row', 'Leg Extension', 'Pullover'].map(f => owned(f));
-        expect(lineGaps(all, catalog)).toEqual([]);
-        expect(lineGaps([owned('X'), owned('Y')].map(d => ({ ...d, brand: 'Nobody' })), catalog)).toEqual([]);
-    });
-});

@@ -49,10 +49,6 @@
     color: var(--text-strong);
     font-weight: 600;
 }
-.loc-map-card__coords {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
 .loc-map-card__use-current {
     background: var(--primary-bg);
     border: 1px solid var(--primary-border);
