@@ -207,6 +207,10 @@ const TOOL_DEFINITIONS = [
                 type: { type: 'string', enum: PLAN_TYPES, description: 'The type it started from, if any' },
                 name: { type: 'string', description: 'Plain and short: "8 days with an arms day"' },
                 why: { type: 'string', description: 'One or two sentences to the user: why this suits them, from their own numbers or words' },
+                theyDescribed: {
+                    type: 'object', description: 'Only when they described the plan: the numbers in THEIR words, not yours. "Eight different workouts and rest on the ninth day" is workouts 8, daysBeforeRepeat 9. "An 8-day rotation" is daysBeforeRepeat 8. The plan is sent back when it differs. Days a week isn\'t this: that goes in answers',
+                    properties: { workouts: { type: 'integer' }, daysBeforeRepeat: { type: 'integer', description: 'Rest days included' } },
+                },
                 order: { type: 'array', minItems: 1, maxItems: 14, items: { type: 'string' }, description: 'One entry per day, in order: a day key or "rest". It repeats when it ends and is not tied to weekdays.' },
                 days: {
                     type: 'array', minItems: 1, maxItems: 10,
@@ -247,13 +251,13 @@ const TOOL_DEFINITIONS = [
         input_schema: {
             type: 'object',
             properties: {
-                name: { type: 'string', description: 'e.g. "Strength block — 4 weeks"' },
+                name: { type: 'string', description: 'e.g. "Strength, 4 weeks"' },
                 goal: { type: 'string', enum: PROGRAM_GOALS },
                 weeks: { type: 'integer', minimum: 1, maximum: 16, description: '4+ weeks must include a deload week' },
                 startDate: { type: 'string', description: 'YYYY-MM-DD, the Monday of week 1' },
                 weekTargets: {
                     type: 'array',
-                    description: 'One entry per week that differs from baseline. Give the block a SHAPE: volume ramps (setDelta), reps descend (repRange), effort tightens (rpeTarget), then a deload (negative setDelta and/or weightPct).',
+                    description: 'One entry per week that differs from baseline. Give those weeks a SHAPE: volume ramps (setDelta), reps descend (repRange), effort tightens (rpeTarget), then a deload (negative setDelta and/or weightPct).',
                     items: WEEK_TARGET_ITEM,
                 },
                 split: SPLIT_SCHEMA,

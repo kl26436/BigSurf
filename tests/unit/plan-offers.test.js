@@ -74,6 +74,23 @@ describe('starting from a plan that’s already made', () => {
         expect(ref.saved[0].order).toEqual(order);
         expect(ref.saved[0].days).toHaveLength(8);
     });
+    it('a plan they described is the plan they get: their rest days win over the app’s', async () => {
+        const saves = store();
+        const theirs = { startFrom: 'starter', type: 'eight-workouts', theyDescribed: { workouts: 8, daysBeforeRepeat: 9 }, ...say };
+        const back = await designPlan(saves, theirs, data(), at);
+        expect(back.error).toMatchObject({ code: 'plan_failed_check', problems: [expect.stringContaining('9 days before it repeats, rest days included, and this is 10')] });
+        expect(saves.saved).toHaveLength(0);
+        const out = await designPlan(saves, { ...theirs, order: ['c1', 'b1', 'l1', 's1', 'c2', 'b2', 'l2', 's2', 'rest'] }, data(), at);
+        expect(out.error).toBeUndefined();
+        const six = await designPlan(saves, { startFrom: 'starter', type: 'body-parts', theyDescribed: { workouts: 8 }, ...say }, data(), at);
+        expect(six.error.problems).toEqual([expect.stringContaining('8 different workouts, and this has 6')]);
+        for (const theyDescribed of [null, 'eight', {}, { workouts: '8' }]) expect((await designPlan(saves, { startFrom: 'starter', type: 'body-parts', theyDescribed, ...say }, data(), at)).error).toBeUndefined();
+    });
+    it('says how long to stay on it and what comes next, so the coach doesn’t make it up', async () => {
+        const { result } = await designPlan(store(), { startFrom: 'starter', type: 'upper-lower', ...say, answers: { ...told, days: 4 } }, data(), at);
+        expect(result.stayOnIt).toBe('8 to 16 weeks');
+        expect(Object.values(PROGRAMS).map(p => p.name)).toContain(result.probablyNext);
+    });
     it('one workout sent takes the place of its old self, and the preview keeps the rest', async () => {
         const ref = store();
         await designPlan(ref, { startFrom: 'starter', type: 'body-parts', ...say }, data(), at);

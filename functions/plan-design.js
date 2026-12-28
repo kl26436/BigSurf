@@ -183,6 +183,15 @@ const toKeep = (answers, gym) => ({
     ...answersToSave(answers, gym), likesAsked: true, ...(answers.date ? { date: answers.date } : {}), ...(answers.bored ? { bored: true } : {}),
 });
 
+/** A plan they described has to be the plan they get, rest days included. The rest is the coach's to work out. */
+function notAsAsked(asked, { order, days }) {
+    const { workouts, daysBeforeRepeat: length } = asked && typeof asked === 'object' ? asked : {};
+    const out = [];
+    if (intIn(length, 1, MAX_ORDER) && order.length !== length) out.push(`They asked for ${length} days before it repeats, rest days included, and this is ${order.length}. Put the rest days where they said. How many days a week they come doesn’t change that: when they miss a day, the next workout waits.`);
+    if (intIn(workouts, 1, 10) && days.length !== workouts) out.push(`They asked for ${workouts} different workouts, and this has ${days.length}. If they only said how many days a week, leave theyDescribed out.`);
+    return out;
+}
+
 /** @param {object} data - plan-roll.js#loadPlanData */
 async function designPlan(userRef, sent, data, { today, nowIso, preview = null }) {
     const person = personOf(data, { today });
@@ -201,11 +210,12 @@ async function designPlan(userRef, sent, data, { today, nowIso, preview = null }
     const draft = { ...draftFromInput(input, { pool, library: data.library }), programId: type, ...(type && PROGRAMS[type].gentle ? { gentle: true } : {}) };
     if (!draft.name) return { error: { code: 'invalid_input', message: 'name is required' } };
     const check = checkPlan(draft, { answers, pool, library: data.library, avoid, keep: person.mains });
-    if (!check.ok) {
+    const problems = [...notAsAsked(sent.theyDescribed, draft), ...check.errors.map(e => e.message)];
+    if (problems.length) {
         return {
             error: {
-                code: 'plan_failed_check', message: `Not shown to the user: ${check.errors.length} thing${check.errors.length === 1 ? '' : 's'} to fix.`,
-                problems: check.errors.slice(0, 12).map(e => e.message), setsPerWeek: check.sets,
+                code: 'plan_failed_check', message: `Not shown to the user: ${problems.length} thing${problems.length === 1 ? '' : 's'} to fix.`,
+                problems: problems.slice(0, 12), setsPerWeek: check.sets,
                 hint: 'Fix every problem and send it again the same way: the whole plan, or with startFrom only the workouts that differ. If one can’t be fixed without going against what the user asked for, stop and tell them which.',
             },
         };
@@ -221,8 +231,13 @@ async function designPlan(userRef, sent, data, { today, nowIso, preview = null }
         check: { notes: check.notes, sets: check.sets },
     };
     await userRef.collection('planDrafts').doc(id).set(doc);
+    // The same forecast the Plan page shows, so the coach doesn't make one up.
+    const next = type ? roadAhead({ current: type, answers: { ...answers, days: answers.days || 3 }, startedOn: today, tried: data.plan?.tried || [], steps: 1 })[1] : null;
     return {
-        result: { draftId: id, shown: 'The user now sees this plan with a "Use this plan" button. Nothing has changed yet.', setsPerWeek: check.sets, notes: check.notes.map(n => n.message) },
+        result: {
+            draftId: id, shown: 'The user now sees this plan with a "Use this plan" button. Nothing has changed yet.', setsPerWeek: check.sets, notes: check.notes.map(n => n.message),
+            ...(type ? { stayOnIt: `${PROGRAMS[type].stay.join(' to ')} weeks` } : {}), ...(next ? { probablyNext: next.name } : {}),
+        },
         actionCard: { kind: 'plan_draft', name: draft.name, draftId: id, why: draft.why, order: draft.order, days: draft.days.map(d => ({ key: d.key, name: d.name, exercises: d.exercises.length })), summary: `${draft.order.length} days, then repeat` },
     };
 }
