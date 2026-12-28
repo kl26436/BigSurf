@@ -155,17 +155,17 @@ export async function renderDashboard() {
         const firstPaint = container.dataset.rendered !== '1';
 
         if (!hasWorkouts) {
-            container.innerHTML = `
-                ${renderActiveWorkoutPill()}
+            // A workout already running: the Continue pill is the only way on.
+            const pill = renderActiveWorkoutPill({ noHero: true });
+            container.innerHTML = pill || `
                 <div class="empty-state">
                     <div class="empty-state-icon"><i class="fas fa-dumbbell"></i></div>
                     <div class="empty-state-title">Start your first workout</div>
-                    <div class="empty-state-description">Log a session and Big Surf takes it from there — pre-filling last time's numbers, flagging when you beat them, and coaching your next lift. Tap the dumbbell button below to begin.</div>
-                    <ul class="empty-state-points">
-                        <li><i class="fas fa-bolt"></i> Smart overload nudges at the rack</li>
-                        <li><i class="fas fa-arrow-trend-up"></i> Beat-last-time signals every set</li>
-                        <li><i class="fas fa-trophy"></i> PRs and streaks as you go</li>
-                    </ul>
+                    <div class="empty-state-description">Pick an exercise, log your sets, then add the next one when you get to it.</div>
+                    <div class="empty-state-actions empty-state-actions--wide">
+                        <button class="btn btn-primary btn-block" onclick="startFreestyleWorkout()"><i class="fas fa-plus" aria-hidden="true"></i> Start and add as I go</button>
+                        <button class="btn btn-secondary btn-block" onclick="navigateTo('workout-selector')">Choose a ready-made workout</button>
+                    </div>
                 </div>
             `;
             if (AppState.currentWorkout || window.inProgressWorkout) startPillTimer();
@@ -417,14 +417,14 @@ function renderActiveWorkoutHero(week) {
     `;
 }
 
-function renderActiveWorkoutPill() {
+function renderActiveWorkoutPill({ noHero = false } = {}) {
     const inProgress = window.inProgressWorkout;
     const hasActiveWorkout = AppState.currentWorkout || inProgress;
     if (!hasActiveWorkout) return '';
     // 7/9 clutter reduction: when the For-Today hero is going to render as
     // the active-workout hero (Continue/Cancel), the pill becomes redundant.
     // Only show the pill in the fallback (no templates → no hero possible).
-    if ((AppState.templates || []).some(t => !t.archived)) return '';
+    if (!noHero && (AppState.templates || []).some(t => !t.archived)) return '';
 
     const workoutType = AppState.savedData?.workoutType
         || AppState.currentWorkout?.workoutType

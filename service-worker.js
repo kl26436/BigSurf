@@ -37,6 +37,7 @@ const STATIC_ASSETS = [
   '/styles/components/compat-badge.css',
   '/styles/components/quick-edit-sheet.css',
   '/styles/components/exercise-guide.css',
+  '/styles/components/first-use-tip.css',
   '/styles/pages/app-shell.css',
   '/styles/pages/active-workout-v2.css',
   '/styles/pages/templates.css',

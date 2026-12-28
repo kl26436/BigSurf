@@ -5,6 +5,9 @@ import { AppState } from '../utils/app-state.js';
 import { updateSetting } from '../ui/settings-ui.js';
 import { escapeHtml } from '../ui/ui-helpers.js';
 
+/** Matches the width in styles/components/first-use-tip.css. */
+const TIP_WIDTH = 280;
+
 const TIPS = {
     // B16 — targeted a v1 class (.workout-option) that no longer exists, so it never showed.
     'workout-selector': {
@@ -60,7 +63,11 @@ export function showFirstUseTip(key) {
         const rect = target.getBoundingClientRect();
         const scrollY = window.scrollY || window.pageYOffset;
 
-        tooltip.style.left = `${Math.max(16, Math.min(rect.left + rect.width / 2, window.innerWidth - 16))}px`;
+        // `left` is the card's center (the CSS shifts it back by half), so keep
+        // half a card away from both edges.
+        const half = Math.min(TIP_WIDTH, window.innerWidth - 32) / 2;
+        const center = rect.left + rect.width / 2;
+        tooltip.style.left = `${Math.max(16 + half, Math.min(center, window.innerWidth - 16 - half))}px`;
         if (tip.position === 'below') {
             tooltip.style.top = `${rect.bottom + scrollY + 8}px`;
         } else {
@@ -68,6 +75,11 @@ export function showFirstUseTip(key) {
         }
 
         document.body.appendChild(tooltip);
+
+        // The card can cover the next set's ✓ or a menu, so any tap clears it.
+        document.addEventListener('pointerdown', (e) => {
+            if (tooltip.isConnected && !tooltip.contains(e.target)) dismissFirstUseTip(key);
+        }, { capture: true, once: true });
 
         // Auto-dismiss after 8 seconds
         setTimeout(() => {

@@ -34,6 +34,8 @@ import { getEquipmentAtLocation, getExercisesAtLocation } from '../features/equi
 import { programHeartbeat } from '../features/program-session.js';
 import { deriveProgramWeek } from '../features/week-targets.js';
 import { weekKindLabel } from '../features/plain-language.js';
+import { footerMode, matchesFocus, isFocus } from '../features/add-as-you-go.js';
+import { freestyleFocusOf } from '../features/freestyle-memory.js';
 
 // ===================================================================
 // STATE
@@ -294,6 +296,9 @@ function renderWorkoutMenu() {
             <button class="aw-ex-menu__item" onclick="awAddExercise()">
                 <i class="fas fa-plus"></i> Add exercise
             </button>
+            ${AppState.savedData?.isFreestyle ? `<button class="aw-ex-menu__item" onclick="awCloseMenus(); awOpenJumpSheet();">
+                <i class="fas fa-list"></i> All exercises
+            </button>` : ''}
             <button class="aw-ex-menu__item" onclick="awCloseMenus(); awToggleSessionDeload();">
                 <i class="fas fa-feather"></i> ${isDeload ? 'Back to a normal session' : 'Make this a lighter session'}
             </button>
@@ -750,7 +755,9 @@ function renderExerciseView(exercise, idx, savedEx) {
     // Autofill hint: shown once per USER (persisted in settings), not once per
     // exercise name — after you've learned what the dashed numbers mean, the
     // styling alone is enough on every future lift.
-    const showAutofillHint = sets.hasAutofill && !AppState.settings?.autofillHintSeen;
+    // Only when there IS a last session: a first-timer's numbers are defaults.
+    const showAutofillHint = sets.hasAutofill && exercise._lastSessionSets?.length > 0
+        && !AppState.settings?.autofillHintSeen;
     if (showAutofillHint) {
         if (!AppState.settings) AppState.settings = {};
         AppState.settings.autofillHintSeen = true; // sync, so re-renders don't re-show
@@ -1544,31 +1551,47 @@ function renderSupersetMode(pairedExercises, groupId) {
 function renderFooter() {
     const exercises = AppState.currentWorkout.exercises;
 
-    // Show "Finish" the moment EVERY exercise has all its sets completed,
-    // not just when the user is on the last exercise. Previously, if the
-    // user completed exercises out of order they'd have to tap "Next" all
-    // the way to the end before the button switched — confusing because the
-    // workout was already done.
-    const allExercisesDone = exercises.length > 0 && exercises.every((_, i) => {
-        const ex = AppState.savedData?.exercises?.[`exercise_${i}`];
-        const sets = ex?.sets;
-        return sets && sets.length > 0 && sets.every(s => s.completed);
+    const setsDone = exercises.map((_, i) => {
+        const sets = AppState.savedData?.exercises?.[`exercise_${i}`]?.sets;
+        return !!sets && sets.length > 0 && sets.every(s => s.completed);
     });
+    const mode = footerMode({
+        isFreestyle: AppState.savedData?.isFreestyle === true,
+        setsDone,
+        started: exercises.map((_, i) =>
+            !!AppState.savedData?.exercises?.[`exercise_${i}`]?.sets?.some(s => s.completed)),
+        currentIdx: currentExerciseIdx,
+    });
+    const next = `<button class="aw-footer__next" onclick="awNextExercise()">
+                Next exercise <i class="fas fa-arrow-right"></i>
+            </button>`;
 
-    // Early finish (leaving before every set is done) lives in the kebab menu
-    // and the "All" sheet — no standing shortcut button. The primary button
-    // still flips to "Finish workout" the moment everything is complete.
+    // Adding as you go: there's no list to run out of, so the big button offers
+    // the next exercise and Finish stays beside it. "All" is in the ⋮ menu.
+    if (mode === 'next-or-finish' || mode === 'add-or-finish') {
+        return `
+        <div class="aw-footer">
+            <button class="aw-footer__list-btn" onclick="awFinishWorkout()">
+                <i class="fas fa-flag-checkered"></i> Finish
+            </button>
+            ${mode === 'next-or-finish' ? next : `<button class="aw-footer__next" onclick="awAddExercise()">
+                <i class="fas fa-plus"></i> Add next exercise
+            </button>`}
+        </div>
+    `;
+    }
+
+    // Saved workouts: "Finish" shows the moment EVERY exercise has all its sets
+    // completed, not just on the last exercise. Finishing earlier lives in the
+    // ⋮ menu and the "All" sheet.
     return `
         <div class="aw-footer">
             <button class="aw-footer__list-btn" onclick="awOpenJumpSheet()">
                 <i class="fas fa-list"></i> All
             </button>
-            <button class="aw-footer__next ${allExercisesDone ? 'finish' : ''}" onclick="${allExercisesDone ? 'awFinishWorkout()' : 'awNextExercise()'}">
-                ${allExercisesDone
-                    ? '<i class="fas fa-flag-checkered"></i> Finish workout'
-                    : 'Next exercise <i class="fas fa-arrow-right"></i>'
-                }
-            </button>
+            ${mode === 'finish' ? `<button class="aw-footer__next finish" onclick="awFinishWorkout()">
+                <i class="fas fa-flag-checkered"></i> Finish workout
+            </button>` : next}
         </div>
     `;
 }
@@ -3674,16 +3697,27 @@ function withWorkoutOnlyExercises(library) {
  */
 export function filterAddExerciseList(library, filter = 'All', search = '') {
     const q = String(search || '').trim().toLowerCase();
-    if (!q) return filter === 'All' ? library : library.filter(ex => awExerciseBucket(ex) === filter);
+    if (!q) return filter === 'All' ? library : library.filter(ex => inAddFilter(ex, filter));
     const rank = (ex) => {
         if ((ex.name || ex.machine || '').toLowerCase() === q) return 0;
-        return filter !== 'All' && awExerciseBucket(ex) === filter ? 1 : 2;
+        return filter !== 'All' && inAddFilter(ex, filter) ? 1 : 2;
     };
     return library
         .filter(ex => exerciseNameMatches(ex, q) || guideNameMatches(ex, q))
         .map((ex, i) => ({ ex, i, r: rank(ex) }))
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(x => x.ex);
+}
+
+/** A body-part chip, or the Push/Pull this workout was started with. */
+function inAddFilter(ex, filter) {
+    return isFocus(filter) ? matchesFocus(ex, filter) : awExerciseBucket(ex) === filter;
+}
+
+/** Push/Pull goes in front of the body parts, only in a workout started with it. */
+function addExerciseChips() {
+    const focus = AppState.savedData?.isFreestyle ? freestyleFocusOf(AppState.savedData) : null;
+    return isFocus(focus) ? [focus, ...AW_EX_CATEGORIES] : AW_EX_CATEGORIES;
 }
 
 function awExerciseBucket(ex) {
@@ -3703,14 +3737,14 @@ function awExerciseBucket(ex) {
 /**
  * Open the add-exercise sheet. `seedFilter` (optional) pre-parks the body-part
  * filter — the freestyle quick-start passes its focus so "Legs" chosen at start
- * is already selected on the first open. Only Legs/Core/Cardio map 1:1 (Push/
- * Pull span several body parts, so they fall back to All). Within one workout
- * the filter then sticks across opens; search always starts blank.
+ * is already selected on the first open. Push and Pull span several body parts,
+ * so they get a chip of their own (addExerciseChips). Within one workout the
+ * filter then sticks across opens; search always starts blank.
  */
 export function awAddExercise(seedFilter = null) {
     awCloseMenus();
     const session = AppState.savedData?.startedAt || null;
-    const validSeed = typeof seedFilter === 'string' && AW_EX_CATEGORIES.includes(seedFilter)
+    const validSeed = typeof seedFilter === 'string' && addExerciseChips().includes(seedFilter)
         ? seedFilter : null;
     if (session !== addExerciseFilterSession) {
         addExerciseFilterSession = session;
@@ -3794,7 +3828,7 @@ function buildAddExerciseListHTML() {
             .map(e => (e.machine || e.name || '').toLowerCase()));
         const recent = AppState._freestyleRecent
             .filter(r => r.name && !inWorkout.has(r.name.toLowerCase()))
-            .filter(r => addExerciseFilter === 'All' || awExerciseBucket(r) === addExerciseFilter)
+            .filter(r => addExerciseFilter === 'All' || inAddFilter(r, addExerciseFilter))
             .slice(0, 5);
         if (recent.length) {
             recentHTML = `<div class="aw-add-ex-group">Recent</div>`
@@ -3825,7 +3859,7 @@ function buildAddExerciseListHTML() {
 }
 
 function renderAddExerciseSheet() {
-    const chips = AW_EX_CATEGORIES.map(c =>
+    const chips = addExerciseChips().map(c =>
         `<button class="chip chip--sm ${c === addExerciseFilter ? 'active' : ''}" onclick="awSetAddFilter('${c}')">${c}</button>`
     ).join('');
 
@@ -3918,8 +3952,10 @@ export function awCreateAndInsertExercise(rawName) {
     }
 
     // Default the new exercise's body part to the active filter — falls back to
-    // 'Chest' when "All" is selected so it lands in a real bucket.
-    const bodyPart = addExerciseFilter && addExerciseFilter !== 'All' ? addExerciseFilter : 'Chest';
+    // 'Chest' ("Back" on a Pull day) so it lands in a real bucket.
+    const bodyPart = AW_EX_CATEGORIES.slice(1).includes(addExerciseFilter)
+        ? addExerciseFilter
+        : addExerciseFilter === 'Pull' ? 'Back' : 'Chest';
     const record = createExerciseLocalFirst({ name, bodyPart });
     awInsertExercise(getExerciseName(record));
 }

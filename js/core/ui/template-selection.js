@@ -7,6 +7,7 @@ import { showNotification, escapeHtml, escapeAttr, formatSet, unitLabel, escapeJ
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
+import { once } from './busy.js';
 import { createPendingEdit } from './pending-edit.js';
 import { setRowEquipment } from '../data/equipment-row.js';
 import { normalizeExercisesToArray } from '../utils/template-helpers.js';
@@ -671,6 +672,27 @@ let _qsLastSession = null;
 const QUICK_START_FOCUSES = ['Push', 'Pull', 'Legs', 'Core', 'Cardio'];
 
 export function openQuickStartSheet() {
+    return once('quick-start', openQuickStartNow);
+}
+
+/** Nothing to "start from last" yet? Then the sheet is only a step in the way. */
+async function hasFreestyleHistory() {
+    try {
+        const [{ loadAllWorkouts }, mem] = await Promise.all([
+            import('../data/data-manager.js'),
+            import('../features/freestyle-memory.js'),
+        ]);
+        return !!mem.getLastFreestyleSession(await loadAllWorkouts(AppState), null);
+    } catch {
+        return true; // can't tell, so show the sheet
+    }
+}
+
+async function openQuickStartNow() {
+    if (!(await hasFreestyleHistory()) && typeof window.startFreestyleWorkout === 'function') {
+        await window.startFreestyleWorkout();
+        return;
+    }
     _quickStartFocus = null;
     _qsLastSession = null;
     const chips = QUICK_START_FOCUSES.map(f =>

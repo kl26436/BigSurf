@@ -1,0 +1,42 @@
+/* ============================================================================
+   FIRST-USE TIPS (js/core/features/first-use-tips.js)
+   One small card beside the thing it explains. The script sets `left` to the
+   card's center and keeps it on screen, so the card shifts back by half its
+   width. The width here must match TIP_WIDTH there.
+   ============================================================================ */
+
+.first-use-tip {
+    position: absolute;
+    z-index: var(--z-overlay);
+    width: min(280px, calc(100vw - 32px));
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+    background: var(--bg-card-hi);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    transform: translateX(-50%);
+    transition: opacity var(--anim-fast);
+}
+.first-use-tip--exiting { opacity: 0; }
+
+.first-use-tip__text {
+    flex: 1;
+    margin: 0;
+    font-size: var(--font-sm);
+    color: var(--text-main);
+}
+.first-use-tip__btn {
+    flex-shrink: 0;
+    min-height: var(--tap);
+    padding: 0 var(--space-12);
+    background: none;
+    border: 0;
+    color: var(--primary);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
