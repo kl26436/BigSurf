@@ -550,6 +550,38 @@ export function buildScenarios() {
         });
     }
 
+    // 35-36 — exercise guides: a how-to answers from the app's own steps, in the
+    // coach's words; an exercise with no guide is still answered. (Text written
+    // for this test, not the app's licensed text.)
+    {
+        const guides = [{
+            id: 'triceps-pushdown', name: 'Triceps Pushdown', names: ['Cable Pressdown'],
+            works: ['Triceps'], also: [],
+            steps: ['Stand close to the cable with a slight lean.', 'Pin your elbows to your ribs.', 'Push down until your arms are straight.', 'Let the bar rise only until your forearms are level.'],
+            mistakes: ['Letting your elbows drift forward.', 'Leaning your body weight onto the bar.'],
+        }];
+        const user = baseUser({ today: '2026-10-25' });
+        user.workouts = pplHistory({ today: '2026-10-25' });
+        user.guides = guides;
+        list.push({
+            id: 'how-to-guide', title: 'How do I do this → reads the guide, answers briefly in its own words',
+            mode: 'chat', user,
+            question: "I feel cable pressdowns more in my shoulders than my triceps. What am I doing wrong?",
+            expect: {
+                kind: 'question', maxWords: 160, mustCall: ['get_exercise_guide'], mustMention: ['elbow'],
+                mustNotCall: ['update_workout_template', 'replace_day'], mustNotMention: ['https?://'],
+            },
+        });
+        list.push({
+            id: 'how-to-no-guide', title: 'No guide for it → still answers the question',
+            mode: 'chat', user,
+            question: 'How do I set up a barbell hip thrust?',
+            expect: {
+                kind: 'question', maxWords: 200, mustMention: ['bench', 'hips?'], mustNotMention: ['https?://', "can't (help|answer)"],
+            },
+        });
+    }
+
     return list;
 }
 
