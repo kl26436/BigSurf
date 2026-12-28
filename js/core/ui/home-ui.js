@@ -197,7 +197,7 @@ export function openHomeChange(templateId = null) {
             ${choice('Start empty', 'Add exercises as you go.', 'startFreestyleWorkout()')}
             ${t ? choice(`Edit ${escapeHtml(t.name || t.day)}`, 'Its exercises and its days.', `editTemplate('${escapeJsArg(templateId)}')`) : ''}
             ${coachCall ? choice('Ask your coach', 'Short on time, sore, or at a different gym.', coachCall)
-        : choice('Talk to your trainer', 'Short on time, a machine is taken, or something hurts.', `talkAboutPlan(${templateId ? `'${escapeJsArg(templateId)}'` : ''})`)}
+        : choice('Talk to your coach', 'Short on time, a machine is taken, or something hurts.', `talkAboutPlan(${templateId ? `'${escapeJsArg(templateId)}'` : ''})`)}
         </div>`,
     });
 }

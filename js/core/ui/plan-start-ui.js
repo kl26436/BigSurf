@@ -633,7 +633,7 @@ function previewScreen() {
     }).join('')}</div></div>` : ''}
             ${problems.length ? `<div class="plan-notes plan-notes--problem"><b>Worth fixing first</b><ul class="plan-list">${problems.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
             ${notes.length ? `<div class="plan-notes"><b>Good to know</b><ul class="plan-list">${notes.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
-            ${_s.saved?.usedAt ? '' : '<p class="plan-ask__hint">Tap an exercise to change it, or tell your trainer below.</p>'}
+            ${_s.saved?.usedAt ? '' : '<p class="plan-ask__hint">Tap an exercise to change it, or tell your coach below.</p>'}
             <div class="plan-days">${byDay(plan).filter(d => !d.again).map(d => dayHTML(d, d.key === open)).join('')}</div>
             ${_s.saved ? '' : `<div class="plan-notes"><b>Why it looks like this</b><ul class="plan-list">${whyThisPlan(plan, _s.rules).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`}
             ${isNew ? `<p class="plan-type__about">Same exercises for the first ${NEW_LIFTER_WEEKS === 8 ? 'two months' : `${NEW_LIFTER_WEEKS} weeks`}. That’s how you learn them.</p>` : ''}
@@ -682,7 +682,7 @@ export function planStartSwap(dayKey, index) {
             <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwapTo(${i})">
                 <span class="row-card__content"><span class="row-card__title">${escapeHtml(o.name)}</span><span class="row-card__detail">${escapeHtml([o.equipment, last(o), unsureLine(o)].filter(Boolean).join(' · '))}</span></span>
             </button>`).join('')}</div>` : '<div class="empty-state-compact"><p>Nothing else here does this</p></div>'}`,
-        actions: [{ label: 'Ask your trainer', onClick: 'planStartAskAbout()' }, { label: 'Keep it', onClick: 'closePlanStartSwap()' }],
+        actions: [{ label: 'Ask your coach', onClick: 'planStartAskAbout()' }, { label: 'Keep it', onClick: 'closePlanStartSwap()' }],
     });
 }
 
@@ -732,7 +732,7 @@ export function planStartSwapTo(i) {
 /** A change made now would be lost under the one the trainer is making. */
 function waiting() {
     if (!talkIsBusy()) return false;
-    showNotification('Your trainer is answering. Give it a moment.', 'info', 2500);
+    showNotification('Your coach is answering. Give it a moment.', 'info', 2500);
     return true;
 }
 
@@ -774,7 +774,7 @@ function talkingAbout(s) {
             // A day off "after 3 workouts" is about the days it came with.
             const sameDays = [...new Set(after.order)].sort().join() === [...new Set(s.draft.order)].sort().join();
             const kept = card.finds && card.locationId ? remember(card.finds, card.locationId) : null;
-            kept?.catch((e) => { console.error('❌ Gym answer failed:', e); showNotification('Couldn’t save what your gym has. Tell your trainer again later.', 'error'); });
+            kept?.catch((e) => { console.error('❌ Gym answer failed:', e); showNotification('Couldn’t save what your gym has. Tell your coach again later.', 'error'); });
             put({ draft: after, rests: sameDays ? s.rests : [] }, card.days?.[0]?.key);
             return {
                 after,

@@ -222,7 +222,7 @@ function rememberGear({ finds, locationId }) {
         return was;
     };
     const kept = keep(finds);
-    kept.catch((e) => { console.error('❌ Gym answer failed:', e); showNotification('Couldn’t save what your gym has. Tell your trainer again later.', 'error'); });
+    kept.catch((e) => { console.error('❌ Gym answer failed:', e); showNotification('Couldn’t save what your gym has. Tell your coach again later.', 'error'); });
     return async () => { await keep(await kept); };
 }
 

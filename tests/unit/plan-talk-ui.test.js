@@ -113,7 +113,7 @@ describe('talking about the plan that’s open', () => {
     it('an exercise can be asked about from its own page', async () => {
         const [first] = names();
         sheet().querySelector('.plan-day .row-card').click();
-        tap('Ask your trainer');
+        tap('Ask your coach');
         expect(document.getElementById('plan-start-swap')).toBeNull();
         expect(talk().textContent).toContain(`About ${first}`);
         say('What is this?');
@@ -146,10 +146,10 @@ describe('out of the way when they’re done with it', () => {
 
     it('a tap folds it to one line, and another brings the whole talk back', async () => {
         await chat();
-        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([false, 'true', 'Your trainer']);
+        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([false, 'true', 'Your coach']);
         input().value = 'half a thought';
         bar().click();
-        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([true, 'false', 'Talk to your trainer']);
+        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([true, 'false', 'Talk to your coach']);
         bar().click();
         expect(folded()).toBe(false);
         expect(log()).toContain('Why is this first? Sure.');
@@ -193,7 +193,7 @@ describe('out of the way when they’re done with it', () => {
     it('asking about an exercise opens it again', async () => {
         await chat();
         sheet().querySelector('.plan-day .row-card').click();
-        tap('Ask your trainer');
+        tap('Ask your coach');
         expect(folded()).toBe(false);
         expect(document.activeElement).toBe(input());
     });
@@ -202,15 +202,15 @@ describe('out of the way when they’re done with it', () => {
         h.reply = () => new Promise((r) => { go = () => r(stream([{ type: 'done', fullText: 'Because it’s the biggest.' }])); });
         say('Why is this first?');
         bar().click();
-        expect(line()).toBe('Your trainer is answering…');
+        expect(line()).toBe('Your coach is answering…');
         await until(() => { if (!go) throw new Error('not asked yet'); });
         go();
-        await until(() => expect(line()).toBe('Your trainer answered'));
+        await until(() => expect(line()).toBe('Your coach answered'));
         expect(folded()).toBe(true);
         bar().click();
         expect(log()).toContain('Because it’s the biggest.');
         bar().click();
-        expect(line()).toBe('Talk to your trainer');
+        expect(line()).toBe('Talk to your coach');
     });
     it('stays folded when the plan is drawn again', async () => {
         await chat();

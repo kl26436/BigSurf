@@ -22,7 +22,7 @@ beforeEach(() => {
 describe('Change on Home', () => {
     it('goes to the trainer with the plan, about today’s workout', () => {
         openHomeChange('legs');
-        expect(rows().at(-1)).toEqual(['Talk to your trainer', "closeHomeChange(); talkAboutPlan('legs')"]);
+        expect(rows().at(-1)).toEqual(['Talk to your coach', "closeHomeChange(); talkAboutPlan('legs')"]);
     });
     it('a week that’s been changed keeps its own conversation with the coach', () => {
         setCoachCall('askCoachAboutProgramWeek()');

@@ -72,7 +72,7 @@ describe('taking an offer from now on', () => {
         h.store.set(W, { week: WEEK, createdAt: 'x', changes: [{ from: 'A', to: 'B', state: 'done' }], before: [] });
         await take({ day1: swapped(rowsOf('day1'), 'Machine Squat', curl) });
         expect(week().changes).toHaveLength(2);
-        expect(week().changes[1]).toMatchObject({ kind: 'swap', from: 'Machine Squat', to: 'Lying Leg Curl', templateId: 'legs', templateName: 'Legs', index: 1, state: 'done', why: 'you agreed with your trainer' });
+        expect(week().changes[1]).toMatchObject({ kind: 'swap', from: 'Machine Squat', to: 'Lying Leg Curl', templateId: 'legs', templateName: 'Legs', index: 1, state: 'done', why: 'you agreed with your coach' });
         expect(week().days || []).toEqual([]);
     });
     it('anything more than trades is kept as one change to that day', async () => {

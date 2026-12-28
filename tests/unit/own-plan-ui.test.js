@@ -239,7 +239,7 @@ describe('what the trainer would change', () => {
         talk().querySelector('.plan-talk__bar').click();
         tap('Leave it');
         talk().querySelector('.plan-talk__bar').click();
-        expect(line()).toBe('Talk to your trainer');
+        expect(line()).toBe('Talk to your coach');
     });
     it('a plan that changed meanwhile isn’t written over', async () => {
         await offered();

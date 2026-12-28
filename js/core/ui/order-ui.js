@@ -86,7 +86,7 @@ export function openOrderMenu() {
                 ${choice('Skip it this time', skipLine || 'It comes round again next time.', 'orderSkipToday()')}
                 ${choice('Do a different one first', 'This one stays next in line.', 'orderDoDifferent()')}
                 ${choice('Start empty', 'Add exercises as you go.', "closeOrderMenu(); startFreestyleWorkout()")}
-                ${choice('Talk to your trainer', 'Short on time, a machine is taken, or something hurts.', `closeOrderMenu(); talkAboutPlan('${escapeJsArg(t.id)}')`)}
+                ${choice('Talk to your coach', 'Short on time, a machine is taken, or something hurts.', `closeOrderMenu(); talkAboutPlan('${escapeJsArg(t.id)}')`)}
                 ${choice('Change the order', 'Move, add or remove days.', 'openOrderEditor()')}
             </div>`,
         });

@@ -350,7 +350,7 @@ describe('Plan page', () => {
 
     it('a day they changed with their coach is in the same list, and goes back too', async () => {
         gear();
-        const day = (over = {}) => ({ templateId: 'legs', templateName: 'Legs', date: '2026-10-07', state: 'done', why: 'you agreed with your trainer', what: 'Machine Squat is out. Hack Squat: 4 sets of 8', gone: ['Machine Squat'], ...over });
+        const day = (over = {}) => ({ templateId: 'legs', templateName: 'Legs', date: '2026-10-07', state: 'done', why: 'you agreed with your coach', what: 'Machine Squat is out. Hack Squat: 4 sets of 8', gone: ['Machine Squat'], ...over });
         h.week = { week: '2026-10-05', days: [day({ state: 'undone', what: 'Old News' }), day()] };
         await renderBlockPage();
         await drawn();
@@ -358,7 +358,7 @@ describe('Plan page', () => {
         expect(document.getElementById('plan-new').textContent).toContain('One change this week');
         expect(cards.textContent).toContain('New this week');
         expect(cards.textContent).toContain('Machine Squat is out. Hack Squat: 4 sets of 8');
-        expect(cards.textContent).toContain('Legs · You agreed with your trainer.');
+        expect(cards.textContent).toContain('Legs · You agreed with your coach.');
         expect(cards.textContent).not.toContain('Old News');
         expect(cards.textContent).not.toContain('Put them all back');
         await planPutDayBack(1);
@@ -374,7 +374,7 @@ describe('Plan page', () => {
 
     it('all of them go back at once, the last one first', async () => {
         gear();
-        const day = (what) => ({ templateId: 'legs', templateName: 'Legs', date: '2026-10-07', state: 'done', why: 'you agreed with your trainer', what, gone: [] });
+        const day = (what) => ({ templateId: 'legs', templateName: 'Legs', date: '2026-10-07', state: 'done', why: 'you agreed with your coach', what, gone: [] });
         h.week = { week: '2026-10-05', changes: [{ kind: 'swap', state: 'done', templateId: 'push', templateName: 'Push', index: 1, from: 'Pec Deck', to: 'Cable Fly', why: 'x' }], days: [day('First'), day('Second')] };
         h.putDayBack.mockClear();
         await renderBlockPage();

@@ -17,7 +17,7 @@ import { escapeHtml, showNotification } from './ui-helpers.js';
 /** The server says what it's doing as it goes; this long without a word means it's gone. */
 const QUIET_MS = 75000;
 const FAILED = 'That didn’t go through. Try again.';
-const TOO_MANY = 'That’s all your trainer can answer today. You can talk again tomorrow. Changes you make yourself still work.';
+const TOO_MANY = 'That’s all your coach can answer today. You can talk again tomorrow. Changes you make yourself still work.';
 
 let _talk = null;  // the one on the screen
 let _page = null;  // what the page it's under lets it do
@@ -133,7 +133,7 @@ export function tapped(words, { text, change }) {
 function makeBox() {
     const box = document.createElement('section');
     box.className = 'plan-talk';
-    box.setAttribute('aria-label', 'Your trainer');
+    box.setAttribute('aria-label', 'Your coach');
     box.innerHTML = `
         <button type="button" class="plan-talk__bar" data-do="fold"><span></span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
         <div class="plan-talk__log" role="log" aria-live="polite"></div>
@@ -141,7 +141,7 @@ function makeBox() {
         <div class="plan-talk__asks"></div>
         <div class="plan-talk__about" hidden></div>
         <form class="plan-talk__form">
-            <textarea class="plan-talk__input" rows="1" maxlength="1200" aria-label="Tell your trainer what you’d change" placeholder="Tell your trainer…"></textarea>
+            <textarea class="plan-talk__input" rows="1" maxlength="1200" aria-label="Tell your coach what you’d change" placeholder="Tell your coach…"></textarea>
             <button type="submit" class="btn btn-primary">Send</button>
         </form>`;
     const form = box.querySelector('form');
@@ -263,10 +263,10 @@ function messageHTML(m, canUndo) {
 }
 
 function barText({ folded, news, stop }) {
-    if (!folded) return 'Your trainer';
-    if (stop) return 'Your trainer is answering…';
+    if (!folded) return 'Your coach';
+    if (stop) return 'Your coach is answering…';
     if (openOffer(_talk)) return 'A change is waiting for your OK';
-    return news || 'Talk to your trainer';
+    return news || 'Talk to your coach';
 }
 
 function draw() {
@@ -292,7 +292,7 @@ function draw() {
     const about = _box.querySelector('.plan-talk__about');
     about.hidden = !picked;
     about.innerHTML = picked ? `<span>About ${escapeHtml(picked.name)}</span><button type="button" class="btn-icon" data-do="not-about" aria-label="Not about this exercise"><i class="fas fa-times" aria-hidden="true"></i></button>` : '';
-    _box.querySelector('textarea').placeholder = picked ? 'What about it?' : openOffer(_talk) ? 'Or something else…' : 'Tell your trainer…';
+    _box.querySelector('textarea').placeholder = picked ? 'What about it?' : openOffer(_talk) ? 'Or something else…' : 'Tell your coach…';
     _box.querySelector('[type="submit"]').disabled = Boolean(_talk.stop || _talk.saving);
     _page.picked?.(picked);
     toLatest();
@@ -373,7 +373,7 @@ async function send(raw, { typed = true } = {}) {
         }
     }
     talk.seen = page.plan();
-    if (talk.folded) talk.news = 'Your trainer answered';
+    if (talk.folded) talk.news = 'Your coach answered';
     show();
 }
 

@@ -19,7 +19,7 @@ import { dayChanges } from './plan-diff.js';
 import { setsLine } from './plan-start.js';
 import { clearWeekChanges, readRows, readWeek, rowsSaved, templateRef, weekNow, weekRef } from './plan-changes.js';
 
-const WHY = 'you agreed with your trainer';
+const WHY = 'you agreed with your coach';
 const lc = (s) => String(s || '').trim().toLowerCase();
 const same = (a, b) => lc(rowName(a)) === lc(rowName(b));
 const plain = (v) => JSON.parse(JSON.stringify(v)); // no undefined: the database refuses it

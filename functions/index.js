@@ -1357,7 +1357,7 @@ exports.coachChatStream = onRequest({
         const now = today || new Date().toISOString().slice(0, 10);
         const talk = isPlan ? talkAbout(await loadPlanData(db.collection('users').doc(userId), { today: now }), req.body.talk, { today: now, memoryBlock }) : null;
         if (isPlan && !talk) {
-            send({ type: 'error', message: 'Your trainer couldn’t see the plan. Go back and open it again.' });
+            send({ type: 'error', message: 'Your coach couldn’t see the plan. Go back and open it again.' });
             res.end();
             return;
         }
