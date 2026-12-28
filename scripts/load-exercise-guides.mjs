@@ -6,8 +6,9 @@
 //   node scripts/load-exercise-guides.mjs --remove --apply                # turn it off
 //
 // The folder holds guides.json, clips/<slug>.mp4, stills/<slug>.webp (shown
-// while a clip loads), stills-lit/<slug>.webp (the small list picture) and
-// muscles/<muscle>.webp (one figure per muscle, shown instead of it). It is
+// while a clip loads), stills-move/<slug>.webp (the small list picture) and
+// muscles/<muscle>.webp (one figure per muscle, only read by app versions before
+// 2026-12-28, so going back to one still works). It is
 // licensed content: keep it OUTSIDE this repo, which is public. The script
 // refuses a folder inside it.
 //
@@ -60,7 +61,7 @@ const guidesFile = join(folder, 'guides.json');
 if (!existsSync(guidesFile)) stop(`No guides.json in ${folder}`);
 const guides = JSON.parse(readFileSync(guidesFile, 'utf8'));
 
-const KIND = { clip: ['clips', 'mp4', 'video/mp4'], still: ['stills', 'webp', 'image/webp'], thumb: ['stills-lit', 'webp', 'image/webp'], muscle: ['muscles', 'webp', 'image/webp'] };
+const KIND = { clip: ['clips', 'mp4', 'video/mp4'], still: ['stills', 'webp', 'image/webp'], thumb: ['stills-move', 'webp', 'image/webp'], muscle: ['muscles', 'webp', 'image/webp'] };
 const uploads = new Map(); // storage path → { local, type, bytes }
 const fileFor = (kind, slug) => {
     const [dir, ext, type] = KIND[kind];

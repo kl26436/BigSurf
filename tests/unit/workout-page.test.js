@@ -53,6 +53,27 @@ beforeEach(() => {
 });
 
 describe('the exercises', () => {
+    it('play their animation, large, only in the opened row, through a change to its numbers', async () => {
+        const { clearGuideCache, loadGuideIndex } = await import('../../js/core/features/exercise-guides.js');
+        HTMLMediaElement.prototype.play = () => Promise.resolve();
+        store.set('exerciseGuides/_index', { guides: [{ id: 'press', name: 'Leg Press', still: null, thumb: 'https://x.test/pm.webp', clip: 'https://x.test/p.mp4', names: [] }] });
+        clearGuideCache();
+        await loadGuideIndex();
+        await open('legs');
+        expect($('.te-row__pic img').getAttribute('src')).toBe('https://x.test/pm.webp');
+        expect(document.querySelectorAll('.te-row__pic i')).toHaveLength(2); // the two with no picture
+        expect($('.we-body video')).toBeNull();
+        $('.te-row__name').click();
+        await soon(() => expect($('.te-row--expanded video')).not.toBeNull());
+        const video = $('.te-row--expanded video');
+        expect(video.getAttribute('src')).toBe('https://x.test/p.mp4');
+        act('stepField', $('.te-row--expanded'))?.click();
+        page.renderActiveWorkoutEditor();
+        await soon(() => expect($('.te-row--expanded video')).toBe(video));
+        $('.te-row__name').click(); // closed again, for the tests after this
+        clearGuideCache();
+    });
+
     it('come before the settings, with one plain line each', async () => {
         await open('legs');
         expect(names()).toEqual(EX.map(e => e.name));

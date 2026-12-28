@@ -4,7 +4,7 @@
 import { AppState } from '../utils/app-state.js';
 import { getCategoryIcon, debugLog } from '../utils/config.js';
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
-import { guideThumbHtml } from './exercise-guide-ui.js';
+import { guideHeroHtml, guideThumbHtml, keepClips } from './exercise-guide-ui.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
@@ -765,7 +765,7 @@ export async function renderActiveWorkoutEditor() {
         return;
     }
 
-    container.innerHTML = renderWorkoutEditorPage(template);
+    keepClips(container, () => { container.innerHTML = renderWorkoutEditorPage(template); });
     setupSelectorDelegation(container);
     hydrateLastSession();
     hydrateRowPictures(container);
@@ -1069,6 +1069,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
 
     const expandedBody = isExpanded ? `
         <div class="te-row__edit" data-stop-propagation>
+            ${guideHeroHtml(exName)}
             <div class="te-row__steppers">
                 ${stepper('Sets', 'sets', sets, 'inputmode="numeric" min="1" max="20"', 1)}
                 ${stepper('Reps', 'reps', reps, 'inputmode="numeric" min="1" max="100"', 1)}

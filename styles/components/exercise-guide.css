@@ -1,33 +1,37 @@
-/* Exercise guide: the muscle picture on a row, and the clip, steps and mistakes behind it.
+/* Exercise guide: the exercise's picture on a row, and the clip, steps and mistakes behind it.
    Markup: js/core/ui/exercise-guide-ui.js */
 
 .guide-thumb {
     position: relative;
     display: grid;
     place-items: center;
-    width: 48px; height: 48px;
+    width: 60px; height: 60px;
     padding: 0;
     border: none;
     border-radius: var(--radius-sm);
-    background: var(--bg-card-hi);
+    background: var(--bg-card);
     flex-shrink: 0;
     cursor: pointer;
 }
 .guide-thumb--static { cursor: inherit; }
 button.guide-thumb:active { opacity: 0.7; }
 .guide-thumb img { display: block; width: 100%; height: 100%; border-radius: inherit; }
-.guide-thumb__play {
-    position: absolute;
-    right: -4px; bottom: -4px;
+.guide-thumb i { font-size: var(--font-lg); color: var(--text-muted); }
+
+.guide-play {
     display: grid;
     place-items: center;
-    width: 20px; height: 20px;
-    border: 2px solid var(--bg-app);
+    width: 44px; height: 44px;
+    padding: 0;
+    border: 1px solid var(--border-light);
     border-radius: var(--radius-pill);
-    background: var(--text-strong);
-    color: var(--bg-app);
+    background: transparent;
+    color: var(--primary);
+    font-size: var(--font-sm);
+    flex-shrink: 0;
+    cursor: pointer;
 }
-.guide-thumb__play i { font-size: var(--font-2xs); transform: scale(0.65); }
+.guide-play:active { opacity: 0.7; }
 
 .guide-clip {
     display: block;
@@ -42,6 +46,20 @@ button.guide-thumb:active { opacity: 0.7; }
     position: relative;
 }
 .guide-clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* On the lift screen and in an opened exercise: wide and short, so the sets stay close. */
+.guide-clip--hero { height: 190px; margin: 0 0 10px; aspect-ratio: auto; background: var(--bg-card); }
+.guide-clip--hero video { object-fit: contain; }
+.guide-clip__label {
+    position: absolute;
+    right: 8px; bottom: 8px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-app);
+    color: var(--text-strong);
+    font-size: var(--font-xs);
+    font-weight: 600;
+}
 /* iPhones draw their own play button when Low Power Mode blocks autoplay; ours covers it. */
 .guide-clip video::-webkit-media-controls-start-playback-button { display: none; }
 

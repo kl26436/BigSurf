@@ -14,7 +14,7 @@ vi.mock('../../js/core/workout/form-video.js', async (orig) => ({ ...(await orig
 import { AppState } from '../../js/core/utils/app-state.js';
 import { clearGuideCache, guideFor, guideNameMatches, loadGuideIndex } from '../../js/core/features/exercise-guides.js';
 import {
-    closeExerciseGuide, guideTextHtml, guideThumbHtml, hydrateGuideSection, muscleLabel, setGuideTab, showExerciseGuide, toggleGuideClip,
+    closeExerciseGuide, guideHeroHtml, guidePlayHtml, guideTextHtml, guideThumbHtml, hydrateGuideSection, keepClips, muscleLabel, setGuideTab, showExerciseGuide, toggleGuideClip,
 } from '../../js/core/ui/exercise-guide-ui.js';
 
 const CLIP = 'https://firebasestorage.googleapis.com/v0/b/x/o/exercise-media%2Fa.mp4?alt=media&token=t';
@@ -88,34 +88,54 @@ describe('the picture on a row', () => {
     });
 });
 
-describe('one figure per muscle', () => {
+describe('the picture beside an exercise', () => {
     beforeEach(async () => {
         store.set('exerciseGuides/_index', {
-            muscles: { shins: 'https://x.test/shins.webp', lats: 'https://x.test/lats.webp' },
             guides: [
-                { id: 'toe-raise', name: 'Toe Raise', still: 'https://x.test/a.webp', thumb: 'https://x.test/lit.webp', clip: CLIP, names: [] },
+                { id: 'toe-raise', name: 'Toe Raise', still: 'https://x.test/a.webp', thumb: 'https://x.test/move.webp', clip: CLIP, names: [] },
                 { id: 'rower', name: 'Rowing Machine', still: 'https://x.test/r.webp', clip: CLIP, names: [] },
+                { id: 'words', name: 'Words Only', still: null, thumb: null, clip: null, names: [] },
             ],
         });
         await loadGuideIndex();
     });
 
-    it('is the picture for every exercise that trains it, with its own still only as a fallback', () => {
-        expect(guideThumbHtml('Toe Raise')).toContain('src="https://x.test/shins.webp"');
+    it('is its own, with the still as a fallback', () => {
+        expect(guideThumbHtml('Toe Raise')).toContain('src="https://x.test/move.webp"');
         expect(guideThumbHtml('Rowing Machine')).toContain('src="https://x.test/r.webp"');
     });
 
-    it('is only a picture, not a button, on an exercise with no guide', () => {
-        const html = guideThumbHtml('My Lat Pulldown');
-        expect(html).toContain('lats.webp');
-        expect(html).not.toContain('<button');
-        expect(guideThumbHtml('Something odd')).toBe('');
-        expect(guideThumbHtml('My Calf Raise')).toBe(''); // that figure isn't loaded
+    it('is an icon when there is none, and a button only when there is a guide to open', () => {
+        const mine = guideThumbHtml('My Lat Pulldown', { bodyPart: 'Back' });
+        expect(mine).toContain('<i class="fas');
+        expect(mine).not.toMatch(/<button|<img/);
+        expect(guideThumbHtml('Words Only')).toMatch(/<button[\s\S]*<i class="fas/);
     });
 
-    it('marks the clip on the lift screen only', () => {
-        expect(guideThumbHtml('Toe Raise')).not.toContain('guide-thumb__play');
-        expect(guideThumbHtml('Toe Raise', { play: true, onclick: 'awShowGuide(0)' })).toMatch(/onclick="awShowGuide\(0\)"[\s\S]*guide-thumb__play/);
+    it('is nothing before the guides are loaded', () => {
+        clearGuideCache();
+        expect(guideThumbHtml('Toe Raise', { bodyPart: 'Legs' })).toBe('');
+    });
+
+    it('gives a large clip and a play button that open the guide, only where there is a clip', () => {
+        expect(guideHeroHtml('Toe Raise', { onclick: 'awShowGuide(0)' })).toMatch(/onclick="awShowGuide\(0\)"[\s\S]*<video/);
+        expect(guideHeroHtml('Toe Raise')).not.toContain('controls');
+        expect(guidePlayHtml('Toe Raise')).toContain('showExerciseGuide');
+        expect(guideHeroHtml('Words Only') + guidePlayHtml('Words Only') + guideHeroHtml('Unknown')).toBe('');
+    });
+
+    it('keeps the same clip through a redraw, pointed at where the exercise is now', () => {
+        const root = document.createElement('div');
+        document.body.append(root);
+        const draw = (name, i) => () => { root.innerHTML = guideHeroHtml(name, { onclick: `awShowGuide(${i})` }); };
+        keepClips(root, draw('Toe Raise', 0));
+        const video = root.querySelector('video');
+        keepClips(root, draw('Toe Raise', 2));
+        expect(root.querySelector('video')).toBe(video);
+        expect(root.querySelector('.guide-clip').getAttribute('onclick')).toBe('awShowGuide(2)');
+        keepClips(root, () => { root.innerHTML = ''; });
+        expect(root.querySelector('video')).toBeNull();
+        root.remove();
     });
 
     it('names the muscle, else the body part', () => {

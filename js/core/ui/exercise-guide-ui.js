@@ -7,10 +7,11 @@
 // button, and the license doesn't allow one.
 
 import { AppState } from '../utils/app-state.js';
+import { getCategoryIcon } from '../utils/config.js';
 import { muscleFor } from '../features/muscle-map.js';
 import { openSheet, sheetById } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg } from './ui-helpers.js';
-import { guideFor, loadGuide, loadGuideIndex, musclePicture } from '../features/exercise-guides.js';
+import { guideFor, guidesLoaded, loadGuide, loadGuideIndex } from '../features/exercise-guides.js';
 import { resolveFormVideo, videoPlayerHtml } from '../workout/form-video.js';
 
 const SHEET_ID = 'exercise-guide-sheet';
@@ -21,25 +22,48 @@ export function muscleLabel(exerciseName, bodyPart = '') {
 }
 
 /**
- * The small picture beside an exercise: a figure with its muscle lit. Every
- * exercise for a muscle shares one figure, because a still of each exercise was
- * too busy to read at 48 px. Cardio, and a database without the figures yet, show
- * the guide's own picture. It opens the guide when there is one, else it's only a
- * picture. '' when there is nothing to show.
+ * The small picture beside an exercise: that exercise being done, so two chest
+ * exercises don't look alike. One with no picture gets its body part's icon, so
+ * the names still line up. It opens the guide when there is one. '' until the
+ * guides are loaded (or when this database has none).
  * @param {string} exerciseName
- * @param {{bodyPart?: string, onclick?: string, play?: boolean}} [opts] - play: mark that a clip is behind it
+ * @param {{bodyPart?: string, onclick?: string}} [opts]
  */
-export function guideThumbHtml(exerciseName, { bodyPart, onclick, play = false } = {}) {
+export function guideThumbHtml(exerciseName, { bodyPart, onclick } = {}) {
+    if (!guidesLoaded()) return '';
     const guide = guideFor(exerciseName);
-    const muscle = muscleFor(exerciseName, bodyPart ?? bodyPartOf(exerciseName));
-    const src = (muscle && musclePicture(muscle.figure)) || guide?.thumb || guide?.still;
-    if (!src) return '';
-    const pic = `<img src="${escapeAttr(src)}" alt="" loading="lazy" width="48" height="48">`;
+    const src = guide?.thumb || guide?.still;
+    const pic = src
+        ? `<img src="${escapeAttr(src)}" alt="" loading="lazy" width="64" height="64">`
+        : `<i class="${getCategoryIcon(bodyPart || bodyPartOf(exerciseName))}" aria-hidden="true"></i>`;
     if (!guide) return `<span class="guide-thumb guide-thumb--static">${pic}</span>`;
     return `
-        <button type="button" class="guide-thumb" onclick="${onclick || `event.stopPropagation(); showExerciseGuide('${escapeJsArg(exerciseName)}')`}"
-                aria-label="How to do ${escapeAttr(exerciseName)}">
-            ${pic}${play && guide.clip ? '<span class="guide-thumb__play" aria-hidden="true"><i class="fas fa-play"></i></span>' : ''}
+        <button type="button" class="guide-thumb" onclick="${onclick || openGuideJs(exerciseName)}"
+                aria-label="How to do ${escapeAttr(exerciseName)}">${pic}</button>`;
+}
+
+const openGuideJs = (exerciseName) => `event.stopPropagation(); showExerciseGuide('${escapeJsArg(exerciseName)}')`;
+
+/**
+ * The clip, large, where someone opens or does an exercise. A tap opens the guide
+ * (steps, mistakes, and pausing it). '' when the exercise has no clip.
+ */
+export function guideHeroHtml(exerciseName, { onclick } = {}) {
+    const guide = guideFor(exerciseName);
+    if (!guide?.clip) return '';
+    return `
+        <button type="button" class="guide-clip guide-clip--hero" onclick="${onclick || openGuideJs(exerciseName)}" aria-label="How to do ${escapeAttr(exerciseName)}">
+            ${clipVideoHtml(guide)}
+            <span class="guide-clip__label">How to do it</span>
+        </button>`;
+}
+
+/** What the clip shrinks to once someone is under way. '' when there is no clip. */
+export function guidePlayHtml(exerciseName, { onclick } = {}) {
+    if (!guideFor(exerciseName)?.clip) return '';
+    return `
+        <button type="button" class="guide-play" onclick="${onclick || openGuideJs(exerciseName)}" aria-label="How to do ${escapeAttr(exerciseName)}">
+            <i class="fas fa-play" aria-hidden="true"></i>
         </button>`;
 }
 
@@ -50,13 +74,18 @@ function bodyPartOf(exerciseName) {
 
 function clipHtml(guide) {
     if (!guide?.clip) return '';
-    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return `
         <button type="button" class="guide-clip" onclick="toggleGuideClip(this)" aria-label="Pause or play the ${escapeAttr(guide.name)} animation">
+            ${clipVideoHtml(guide)}
+        </button>`;
+}
+
+function clipVideoHtml(guide) {
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    return `
             <video src="${escapeAttr(guide.clip)}" ${calm ? '' : 'data-wants-play'} ${guide.still ? `poster="${escapeAttr(guide.still)}"` : ''}
                    ${calm ? '' : 'autoplay'} muted loop playsinline disablepictureinpicture preload="metadata"></video>
-            <span class="guide-clip__play" aria-hidden="true"><i class="fas fa-play"></i></span>
-        </button>`;
+            <span class="guide-clip__play" aria-hidden="true"><i class="fas fa-play"></i></span>`;
 }
 
 // `data-wants-play` is whether the clip should be moving when it's on screen:
@@ -78,6 +107,24 @@ for (const type of ['play', 'pause']) {
     document.addEventListener(type, (e) => {
         if (e.target.matches?.('.guide-clip video')) e.target.parentElement.classList.toggle('guide-clip--moving', type === 'play');
     }, true);
+}
+
+/**
+ * Run `paint` (which redraws `root`) without restarting a clip that is still there
+ * afterwards. These screens redraw on every change, and a clip that starts over
+ * each time a number changes is a flicker.
+ */
+export function keepClips(root, paint) {
+    const before = [...root.querySelectorAll('.guide-clip')];
+    paint();
+    const srcOf = (clip) => clip.querySelector('video')?.getAttribute('src');
+    root.querySelectorAll('.guide-clip').forEach((fresh) => {
+        const same = before.find(b => !b.isConnected && srcOf(b) === srcOf(fresh));
+        if (!same) return;
+        same.setAttribute('onclick', fresh.getAttribute('onclick')); // the exercise may have moved
+        fresh.replaceWith(same);
+    });
+    if (before.length) resumeClips(root);
 }
 
 /** Pure: the text under the clip. */

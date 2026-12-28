@@ -1,35 +1,34 @@
-// Which muscle an exercise trains, in the user's words, and which figure shows it.
-// The figures are licensed, so they live in Firebase (exercise-guides.js#musclePicture).
+// Which muscle an exercise trains, in the user's words.
 //
-// Read from the exercise's NAME, so one somebody made up gets a picture too;
+// Read from the exercise's NAME, so one somebody made up gets it too;
 // the body part is the fallback. First match wins: the order below is what
 // keeps "Leg curl" off biceps and "Rear delt fly" off chest. Pure, no imports.
 // Display only: weekly sets still count by body part (exercise-taxonomy.js).
 
-/** key → [label, figure (default: the key)] */
+/** key → label */
 const MUSCLES = {
-    chest: ['Chest'],
-    shoulders: ['Shoulders'],
-    'side-shoulders': ['Side shoulders', 'shoulders'],
-    'rear-shoulders': ['Rear shoulders'],
-    'upper-back': ['Upper back'],
-    lats: ['Lats'],
-    back: ['Back', 'lats'],
-    traps: ['Traps'],
-    'lower-back': ['Lower back'],
-    biceps: ['Biceps'],
-    triceps: ['Triceps'],
-    forearms: ['Forearms'],
-    abs: ['Abs'],
-    core: ['Core', 'abs'],
-    obliques: ['Obliques'],
-    glutes: ['Glutes'],
-    'outer-glutes': ['Outer glutes'],
-    quads: ['Quads'],
-    hamstrings: ['Hamstrings'],
-    'inner-thighs': ['Inner thighs'],
-    calves: ['Calves'],
-    shins: ['Shins'],
+    chest: 'Chest',
+    shoulders: 'Shoulders',
+    'side-shoulders': 'Side shoulders',
+    'rear-shoulders': 'Rear shoulders',
+    'upper-back': 'Upper back',
+    lats: 'Lats',
+    back: 'Back',
+    traps: 'Traps',
+    'lower-back': 'Lower back',
+    biceps: 'Biceps',
+    triceps: 'Triceps',
+    forearms: 'Forearms',
+    abs: 'Abs',
+    core: 'Core',
+    obliques: 'Obliques',
+    glutes: 'Glutes',
+    'outer-glutes': 'Outer glutes',
+    quads: 'Quads',
+    hamstrings: 'Hamstrings',
+    'inner-thighs': 'Inner thighs',
+    calves: 'Calves',
+    shins: 'Shins',
 };
 
 const RULES = [
@@ -58,13 +57,13 @@ const RULES = [
     [/chest|bench press|floor press|(in|de)cline.*press|\bpec|\bfly|flye|push ?ups?\b|crossover|\bdips?\b/, 'chest'],
 ];
 
-// Arms and Legs say too little to light one muscle; those rows keep their icon.
+// Arms and Legs say too little to name one muscle.
 const BY_BODY_PART = { chest: 'chest', back: 'back', shoulders: 'shoulders', glutes: 'glutes', core: 'core', calves: 'calves', 'lower back': 'lower-back' };
 
 /**
  * @param {string} name - the exercise's name
  * @param {string} [bodyPart] - its stored body part, used when the name says nothing
- * @returns {{key: string, label: string, figure: string}|null} null for cardio, or when nobody can tell
+ * @returns {{key: string, label: string}|null} null for cardio, or when nobody can tell
  */
 export function muscleFor(name, bodyPart = '') {
     const text = String(name || '').toLowerCase().replace(/[-–—/()]+/g, ' ').replace(/\s+/g, ' ');
@@ -75,10 +74,5 @@ export function muscleFor(name, bodyPart = '') {
         ? [null, part === 'arms' || /tricep/.test(text) ? 'triceps' : 'glutes']
         : RULES.find(([re]) => re.test(text));
     const key = rule ? rule[1] : BY_BODY_PART[part];
-    if (!key) return null;
-    const [label, figure = key] = MUSCLES[key];
-    return { key, label, figure };
+    return key ? { key, label: MUSCLES[key] } : null;
 }
-
-/** Every figure the map can point at; the loader's folder needs one file for each. */
-export const MUSCLE_FIGURES = [...new Set(Object.entries(MUSCLES).map(([key, [, figure = key]]) => figure))];

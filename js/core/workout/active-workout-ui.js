@@ -18,7 +18,7 @@ import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
-import { guideThumbHtml, muscleLabel } from '../ui/exercise-guide-ui.js';
+import { guideHeroHtml, guidePlayHtml, guideThumbHtml, keepClips, muscleLabel } from '../ui/exercise-guide-ui.js';
 import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
@@ -231,7 +231,7 @@ export function renderAll() {
         bodyContent = renderExerciseView(exercise, currentExerciseIdx, savedEx);
     }
 
-    container.innerHTML = `
+    keepClips(container, () => { container.innerHTML = `
         ${renderWorkoutHeader()}
         ${renderProgressPills()}
         ${renderGymAskBar()}
@@ -242,7 +242,7 @@ export function renderAll() {
             ${renderSomethingExtra()}
         </div>
         ${renderFooter()}
-    `;
+    `; });
     bindSetSwipe(container);
 
     // Scroll current pill into view + auto-size any notes textareas to their content
@@ -737,9 +737,18 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
     }
 }
 
-/** The muscle picture in place of the category icon; tapping it opens the guide. '' = keep the icon. */
-function heroPicHtml(exName, idx) {
-    return guideThumbHtml(exName, { onclick: `awShowGuide(${idx})`, play: true });
+/**
+ * How this lift is done: the clip, large, until the first set is in, then a small
+ * play button. `clip` goes under the name and `pic` beside it.
+ */
+function heroGuide(exName, idx) {
+    const onclick = `awShowGuide(${idx})`;
+    const started = (AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || []).some(s => s?.completed);
+    const clip = started ? '' : guideHeroHtml(exName, { onclick });
+    return {
+        clip,
+        pic: clip ? '' : guidePlayHtml(exName, { onclick }) || (guideFor(exName) ? guideThumbHtml(exName, { onclick }) : ''),
+    };
 }
 
 /** An add-exercise row's text: the name, the muscle it trains, and a line about it if there is one. */
@@ -771,8 +780,10 @@ window.awRestStart = awRestStart;
 async function hydrateHeroPic(exName, idx) {
     if (guideFor(exName) || !(await loadGuideIndex())) return;
     const el = [...document.querySelectorAll('[data-guide-hero]')].find(e => e.dataset.guideHero === exName);
-    const pic = el && heroPicHtml(exName, idx);
-    if (pic) el.innerHTML = pic;
+    const { clip, pic } = heroGuide(exName, idx);
+    if (!el || !(clip || pic)) return;
+    el.querySelector('.aw-hero__pic').innerHTML = pic;
+    el.querySelector('.aw-hero__clip').innerHTML = clip;
 }
 
 function renderExerciseView(exercise, idx, savedEx) {
@@ -859,10 +870,11 @@ function renderExerciseView(exercise, idx, savedEx) {
         ? `<button class="aw-hero__plates" onclick="openPlateCalcPopover(${idx})" aria-label="Plate calculator" title="Plate calculator"><i class="fas fa-calculator"></i></button>`
         : '';
 
+    const guide = heroGuide(exName, idx);
     return `
-        <div class="aw-hero">
+        <div class="aw-hero" data-guide-hero="${escapeAttr(exName)}">
             <div class="aw-hero__top">
-                <div class="aw-hero__pic" data-guide-hero="${escapeAttr(exName)}">${heroPicHtml(exName, idx) || `<div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>`}</div>
+                <div class="aw-hero__pic">${guide.clip ? '' : guide.pic || `<div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>`}</div>
                 <div class="aw-hero__name">
                     <div class="aw-hero__title">${escapeHtml(exName)}</div>
                     <div class="aw-hero__sub">${muscle ? `<span class="aw-hero__muscle">${escapeHtml(muscle)}</span> · ` : ''}${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
@@ -870,6 +882,7 @@ function renderExerciseView(exercise, idx, savedEx) {
                 ${platesBtn}
                 <button class="aw-hero__more" onclick="awToggleExerciseMenu(${idx})" aria-label="Edit exercise" title="Edit exercise"><i class="fas fa-cog"></i></button>
             </div>
+            <div class="aw-hero__clip">${guide.clip}</div>
             ${contextBanner}
             ${renderHurtQuestion(exercise, idx)}
             ${lastSessionHtml}

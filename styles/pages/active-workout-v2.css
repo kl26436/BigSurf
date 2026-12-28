@@ -304,6 +304,8 @@
     gap: 12px;
     margin-bottom: 10px;
 }
+.aw-hero__pic:empty,
+.aw-hero__clip:empty { display: none; }
 .aw-hero__icon {
     width: 44px; height: 44px;
     border-radius: var(--radius-sm);
@@ -1235,6 +1237,7 @@
     cursor: pointer;
 }
 .aw-add-ex-row:active { background: var(--bg-card-hover); }
+.aw-add-ex-row .guide-thumb { width: 64px; height: 64px; }
 .aw-add-ex-row__name {
     flex: 1;
     font-size: var(--font-sm);

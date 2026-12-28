@@ -104,7 +104,7 @@ describe('the machine\'s page', () => {
         save('page-2', { ...arsenal, exerciseVideos: {} });
         await openEquipmentDetail('page-2');
         expect(page().textContent).not.toContain('This machine');
-        await vi.waitFor(() => expect(page().querySelectorAll('.guide-thumb')).toHaveLength(1));
-        expect(page().querySelector('.guide-thumb').getAttribute('onclick')).toContain('stopPropagation');
+        await vi.waitFor(() => expect(page().querySelectorAll('button.guide-thumb')).toHaveLength(1));
+        expect(page().querySelector('button.guide-thumb').getAttribute('onclick')).toContain('stopPropagation');
     });
 });

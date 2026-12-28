@@ -1,7 +1,7 @@
 // The muscle a small picture shows and the word under the exercise's name.
 import { describe, expect, it } from 'vitest';
 import exercises from '../../data/exercises.json';
-import { MUSCLE_FIGURES, muscleFor } from '../../js/core/features/muscle-map.js';
+import { muscleFor } from '../../js/core/features/muscle-map.js';
 
 const label = (name, part) => muscleFor(name, part)?.label ?? null;
 
@@ -41,10 +41,5 @@ describe('muscleFor', () => {
         const missing = exercises.filter(e => e.bodyPart !== 'Cardio').map(e => [e.name || e.machine, e.bodyPart])
             .filter(([n, p]) => !muscleFor(n, p)).map(([n]) => n);
         expect(missing).toEqual([]);
-    });
-
-    it('shares figures between muscles that look the same', () => {
-        expect(muscleFor('Lateral Raise').figure).toBe('shoulders');
-        expect(MUSCLE_FIGURES).toHaveLength(19);
     });
 });
