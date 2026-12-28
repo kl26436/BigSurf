@@ -229,6 +229,7 @@ export function renderAll() {
         ${renderProgressPills()}
         ${renderGymAskBar()}
         ${renderRestTimerBanner()}
+        ${renderRestAlertAsk()}
         <div class="aw-body">
             ${bodyContent}
         </div>
@@ -272,6 +273,35 @@ function renderGymAskBar() {
             ${buttons}
         </div>`;
 }
+
+/** First rest of a new user: a buzz when it's over, asked where it makes sense. Once. */
+function renderRestAlertAsk() {
+    if (!restTimerActive || AppState.savedData?.gymAsk || AppState.settings?.restAlertAsked) return '';
+    if (!('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'default') return '';
+    return `
+        <div class="aw-gym-ask" id="aw-rest-ask" role="group" aria-label="Rest alert">
+            <i class="fas fa-bell" aria-hidden="true"></i>
+            <span class="aw-gym-ask__text">Buzz me when rest is over?</span>
+            <button type="button" class="btn btn-primary btn-small" onclick="awAnswerRestAlert(true)">Turn on</button>
+            <button type="button" class="aw-gym-ask__close" onclick="awAnswerRestAlert(false)" aria-label="No thanks"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </div>`;
+}
+
+export async function awAnswerRestAlert(yes) {
+    document.getElementById('aw-rest-ask')?.remove();
+    // The browser's own question must open from this tap (iPhone), so ask before anything else.
+    const allowed = yes ? await Notification.requestPermission() : null;
+    const { updateSetting } = await import('../ui/settings-ui.js');
+    updateSetting('restAlertAsked', true);
+    if (allowed !== 'granted') return;
+    const { initializeFCM } = await import('../utils/push-notification-manager.js');
+    if (!(await initializeFCM({ ask: false })) || !restTimerActive) return;
+    // This rest counts too.
+    const exercise = AppState.currentWorkout?.exercises?.[currentExerciseIdx];
+    const left = Math.max(1, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
+    scheduleRestNotification(left, (exercise && getExerciseName(exercise)) || 'your next set').catch(() => {});
+}
+window.awAnswerRestAlert = awAnswerRestAlert;
 
 function renderWorkoutHeader() {
     const workoutName = AppState.savedData?.workoutType || AppState.currentWorkout?.name || 'Workout';

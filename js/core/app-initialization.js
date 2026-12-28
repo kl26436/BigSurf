@@ -560,7 +560,7 @@ function startNotificationsInBackground() {
         } catch (e) { console.error('❌ Notifications init failed (non-fatal):', e); }
         try {
             const { initializeFCM } = await import('./utils/push-notification-manager.js');
-            await initializeFCM();
+            await initializeFCM({ ask: false });
         } catch {
             // FCM not available or not configured - local notifications still work
         }

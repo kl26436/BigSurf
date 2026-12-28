@@ -21,11 +21,6 @@ export async function initializeNotifications() {
             serviceWorkerRegistration = await navigator.serviceWorker.ready;
         }
 
-        // Request notification permission
-        if ('Notification' in window && Notification.permission === 'default') {
-            await Notification.requestPermission();
-        }
-
         return true;
     } catch (error) {
         console.error('❌ Error initializing notifications:', error);

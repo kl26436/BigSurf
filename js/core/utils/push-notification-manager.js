@@ -66,7 +66,11 @@ export async function ensureSubscription(pushManager, keyBytes) {
  * Initialize push notifications using Web Push API
  * Should be called after user signs in and grants notification permission
  */
-export async function initializeFCM() {
+/**
+ * @param {{ask?: boolean}} [o] - ask for permission. Never at launch: a new user was
+ *   asked before seeing the app. The rest timer asks, when there's a reason to say yes.
+ */
+export async function initializeFCM({ ask = true } = {}) {
     debugLog('🔔 Initializing push notifications...');
 
     // Check if Push API is supported
@@ -98,6 +102,7 @@ export async function initializeFCM() {
         }
 
         if (Notification.permission !== 'granted') {
+            if (!ask) return false;
             debugLog('📋 Requesting notification permission...');
             const permission = await Notification.requestPermission();
             if (permission !== 'granted') {

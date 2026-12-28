@@ -110,9 +110,9 @@ const DEFAULT_SETTINGS = {
 
 let saveTimeout = null;
 
-// Single source of truth for the experience level picker — used both by
-// onboarding step 2 and the Profile detail editor (showExperiencePicker).
-// Keep labels / descriptions / icons in sync across both surfaces.
+// The experience level picker, used by
+// the Profile detail editor (showExperiencePicker).
+
 const EXPERIENCE_OPTIONS = [
     { value: 'beginner',     label: 'Beginner',     desc: '< 1 year consistent training', icon: 'fa-seedling' },
     { value: 'intermediate', label: 'Intermediate', desc: '1–3 years training',           icon: 'fa-fire' },
@@ -389,7 +389,7 @@ export function renderSettings() {
                 <div class="srow srow--clickable" onclick="restartOnboarding()">
                     <div class="srow-icon ic-muted"><i class="fas fa-flag-checkered"></i></div>
                     <div class="srow-info">
-                        <div class="srow-name">Re-run onboarding</div>
+                        <div class="srow-name">Run setup again</div>
                         <div class="srow-desc">Revisit the setup questions to update your answers</div>
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
@@ -683,7 +683,17 @@ export function renderSettings() {
 // ONBOARDING
 // ===================================================================
 
-let onboardingStep = 0;
+// One screen: what the app is, lb or kg, how to start. Days a week, experience
+// and weight goal used to be asked here; they live in Profile and Settings, and
+// the plan questions ask them when they're about to be used.
+let onboardingUnit = 'lbs';
+let onboardingIsRerun = false;
+
+/** Pounds where gyms use pounds, kilos everywhere else. The buttons are right there if it's wrong. */
+export function likelyUnit(language) {
+    const region = /[-_]([A-Za-z]{2})\b/.exec(language || '')?.[1]?.toUpperCase();
+    return !region || ['US', 'CA', 'LR', 'MM'].includes(region) ? 'lbs' : 'kg';
+}
 
 /**
  * Check if onboarding should show. Called after auth + settings load.
@@ -695,185 +705,64 @@ export async function checkOnboarding() {
     showOnboarding();
 }
 
-function showOnboarding() {
-    // Resume from the step the user last saw. Clamped to valid range so a stale
-    // persisted value (e.g. after adding/removing a step) can't out-of-bounds.
-    const totalSteps = 5;
-    const saved = AppState.settings?.onboardingStep;
-    onboardingStep = (typeof saved === 'number' && saved >= 0 && saved < totalSteps) ? saved : 0;
+function showOnboarding({ rerun = false } = {}) {
+    onboardingIsRerun = rerun;
+    // Someone part-way through the old five screens already chose a unit.
+    const chosen = rerun || AppState.settings?.onboardingStep > 0 || AppState.settings?.weightUnit === 'kg';
+    onboardingUnit = chosen ? (AppState.settings?.weightUnit || 'lbs') : likelyUnit(navigator.language);
 
     const overlay = document.createElement('div');
     overlay.id = 'onboarding-overlay';
     overlay.className = 'onboarding-overlay';
     document.body.appendChild(overlay);
 
-    renderOnboardingStep();
+    renderOnboarding();
 }
 
-function renderOnboardingStep() {
+function renderOnboarding() {
     const overlay = document.getElementById('onboarding-overlay');
     if (!overlay) return;
-
-    const s = AppState.settings || {};
-    const totalSteps = 5;
-
-    // Progress dots
-    const dots = Array.from({ length: totalSteps }, (_, i) =>
-        `<div class="onb-dot ${i <= onboardingStep ? 'active' : ''}"></div>`
-    ).join('');
-
-    const goalOptions = [
-        { value: 3, label: 'Casual · 3x / week', desc: 'Just getting started' },
-        { value: 4, label: 'Balanced · 4x / week', desc: 'Most lifters' },
-        { value: 5, label: 'Serious · 5x / week', desc: 'PPL split or Upper/Lower' },
-        { value: 6, label: 'Hard · 6x / week', desc: 'Advanced training' },
-    ];
-
-    // Experience options live at module scope (EXPERIENCE_OPTIONS) so the
-    // Profile detail picker can reuse them without duplicating labels/icons.
-
-    const weightGoalOptions = [
-        { value: 'lose',     label: 'Lose',     desc: 'Cutting — downward is good',  icon: 'fa-arrow-trend-down' },
-        { value: 'maintain', label: 'Maintain', desc: 'Holding weight steady',       icon: 'fa-equals' },
-        { value: 'gain',     label: 'Gain',     desc: 'Bulking — upward is good',    icon: 'fa-arrow-trend-up' },
-    ];
-
-    function chipHTML(options, settingKey, currentValue, isNumeric) {
-        return options.map(o => {
-            const selected = (isNumeric ? o.value === (currentValue || 5) : o.value === currentValue);
-            const parseVal = isNumeric ? o.value : `'${o.value}'`;
-            return `
-                <div class="onb-option ${selected ? 'selected' : ''}"
-                     onclick="updateSetting('${settingKey}', ${parseVal}); document.querySelectorAll('.onb-option').forEach(c=>c.classList.remove('selected')); this.classList.add('selected');">
-                    <div class="onb-option__icon ${selected ? 'ic-primary' : 'ic-muted'}">
-                        ${o.icon ? `<i class="fas ${o.icon}"></i>` : o.value}
-                    </div>
-                    <div class="onb-option__info">
-                        <div class="onb-option__name">${o.label}</div>
-                        <div class="onb-option__desc">${o.desc}</div>
-                    </div>
-                    ${selected ? '<div class="onb-option__check"><i class="fas fa-check"></i></div>' : ''}
-                </div>
-            `;
-        }).join('');
-    }
-
-    const steps = [
-        // Step 0: Welcome
-        {
-            body: `
-                <div class="onb-welcome-body">
-                    <img class="onb-welcome-logo" src="assets/brand/lockup-stacked-600.png" alt="Big Surf Fit" onerror="this.classList.add('hidden')">
-                    <div class="onb-title">Welcome to<br>Big Surf</div>
-                    <div class="onb-desc">Track your lifts, hit PRs, see trends. Let's set up your profile in under a minute.</div>
-                </div>
-            `,
-            footer: `<button class="btn btn-primary btn-lg onb-btn-full" onclick="onboardingNext()">Get started <i class="fas fa-arrow-right"></i></button>`,
-        },
-
-        // Step 1: Weekly Goal
-        {
-            body: `
-                <div class="onb-icon-hero ic-warm"><i class="fas fa-bullseye"></i></div>
-                <div class="onb-title">How often?</div>
-                <div class="onb-desc">How many workouts per week are you aiming for? You can change this anytime.</div>
-                <div class="onb-options">${chipHTML(goalOptions, 'weeklyGoal', s.weeklyGoal, true)}</div>
-            `,
-            footer: `
-                <button class="btn btn-ghost btn-lg" onclick="onboardingBack()">Back</button>
-                <button class="btn btn-primary btn-lg onb-btn-wide" onclick="onboardingNext()">Next <i class="fas fa-arrow-right"></i></button>
-            `,
-        },
-
-        // Step 2: Experience
-        {
-            body: `
-                <div class="onb-icon-hero ic-warning"><i class="fas fa-star"></i></div>
-                <div class="onb-title">Experience level</div>
-                <div class="onb-desc">We'll use this to suggest starting weights and form tips.</div>
-                <div class="onb-options">${chipHTML(EXPERIENCE_OPTIONS, 'profileExperience', s.profileExperience || s.experienceLevel || 'intermediate', false)}</div>
-            `,
-            footer: `
-                <button class="btn btn-ghost btn-lg" onclick="onboardingBack()">Back</button>
-                <button class="btn btn-primary btn-lg onb-btn-wide" onclick="onboardingNext()">Next <i class="fas fa-arrow-right"></i></button>
-            `,
-        },
-
-        // Step 3: Body-weight goal direction (optional)
-        {
-            body: `
-                <div class="onb-icon-hero ic-shoulders"><i class="fas fa-weight"></i></div>
-                <div class="onb-title">Weight goal</div>
-                <div class="onb-desc">Pick one so we can color your weight trend correctly. Skip to stay neutral — you can set it later.</div>
-                <div class="onb-options">${chipHTML(weightGoalOptions, 'weightGoal', s.weightGoal, false)}</div>
-            `,
-            footer: `
-                <button class="btn btn-ghost btn-lg" onclick="onboardingBack()">Back</button>
-                <button class="btn btn-ghost btn-lg" onclick="onboardingSkipWeightGoal()">Skip</button>
-                <button class="btn btn-primary btn-lg onb-btn-wide" onclick="onboardingNext()">Next <i class="fas fa-arrow-right"></i></button>
-            `,
-        },
-
-        // Step 4: Units & Preferences
-        {
-            body: `
-                <div class="onb-icon-hero ic-blue"><i class="fas fa-sliders-h"></i></div>
-                <div class="onb-title">Units</div>
-                <div class="onb-desc">Set defaults. Changeable later in Settings.</div>
-
-                <div class="onb-unit-group">
-                    <div class="group-label">Weight</div>
-                    <div class="segmented onb-segmented">
-                        <button class="${s.weightUnit === 'lbs' ? 'active' : ''}" onclick="updateSetting('weightUnit','lbs'); this.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('active')); this.classList.add('active');">Pounds (lb)</button>
-                        <button class="${s.weightUnit === 'kg' ? 'active' : ''}" onclick="updateSetting('weightUnit','kg'); this.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('active')); this.classList.add('active');">Kilograms (kg)</button>
-                    </div>
-                </div>
-                <div class="onb-unit-group">
-                    <div class="group-label">Rest timer default</div>
-                    <div class="segmented onb-segmented">
-                        ${[60, 90, 120, 180].map(v => {
-                            const label = v < 120 ? `${v}s` : `${v / 60} min`;
-                            return `<button class="${s.restTimerDuration === v ? 'active' : ''}" onclick="updateSetting('restTimerDuration',${v}); this.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('active')); this.classList.add('active');">${label}</button>`;
-                        }).join('')}
-                    </div>
-                </div>
-            `,
-            footer: `
-                <button class="btn btn-ghost btn-lg" onclick="onboardingBack()">Back</button>
-                <button class="btn btn-primary btn-lg onb-btn-wide" onclick="completeOnboarding()"><i class="fas fa-check"></i> All set</button>
-            `,
-        },
-    ];
-
-    const step = steps[onboardingStep] || steps[0];
+    const unitButton = (unit, label) =>
+        `<button type="button" class="${onboardingUnit === unit ? 'active' : ''}" aria-pressed="${onboardingUnit === unit}" onclick="onboardingSetUnit('${unit}')">${label}</button>`;
+    const choice = (how, icon, name, desc) => `
+        <button type="button" class="onb-option onb-start" onclick="completeOnboarding('${how}')">
+            <span class="onb-option__icon ic-primary"><i class="fas ${icon}" aria-hidden="true"></i></span>
+            <span class="onb-option__info">
+                <span class="onb-option__name">${name}</span>
+                <span class="onb-option__desc">${desc}</span>
+            </span>
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+        </button>`;
 
     overlay.innerHTML = `
-        <button class="onb-skip" onclick="completeOnboarding()">Skip for now</button>
         <div class="onb-content">
-            <div class="onb-progress">${dots}</div>
-            ${step.body}
+            <img class="onb-mark" src="assets/brand/mark-256.png" alt="">
+            <div class="onb-title">Log your lifts, beat last time</div>
+            <div class="onb-desc">Tick off each set. Next time, your last numbers are already filled in.</div>
+
+            <div class="onb-unit-group">
+                <div class="group-label">I lift in</div>
+                <div class="segmented onb-segmented">
+                    ${unitButton('lbs', 'Pounds (lb)')}
+                    ${unitButton('kg', 'Kilograms (kg)')}
+                </div>
+            </div>
+
+            <div class="group-label">How do you want to start?</div>
+            <div class="onb-options">
+                ${choice('own', 'fa-plus', 'I know what I’m doing today', 'Start now and add exercises as you go')}
+                ${choice('ready', 'fa-list-ul', 'Show me a workout', 'Pick a ready-made one and follow along')}
+            </div>
         </div>
-        <div class="onb-footer">${step.footer}</div>
+        <div class="onb-footer onb-footer--quiet">
+            <button type="button" class="btn-text" onclick="completeOnboarding()">Look around first</button>
+        </div>
     `;
 }
 
-export function onboardingNext() {
-    onboardingStep++;
-    updateSetting('onboardingStep', onboardingStep);
-    renderOnboardingStep();
-}
-
-export function onboardingBack() {
-    if (onboardingStep > 0) onboardingStep--;
-    updateSetting('onboardingStep', onboardingStep);
-    renderOnboardingStep();
-}
-
-// Skip the body-weight goal step — explicitly clear any stored value so the
-// dashboard stays color-neutral (per Phase A rule: never assume a direction).
-export function onboardingSkipWeightGoal() {
-    updateSetting('weightGoal', null);
-    onboardingNext();
+export function onboardingSetUnit(unit) {
+    onboardingUnit = unit;
+    renderOnboarding();
 }
 
 /** Prompt-based editor for Target weight (in the user's unit). */
@@ -902,30 +791,23 @@ export async function editBodyWeightGoal() {
     renderSettings();
 }
 
-export function completeOnboarding() {
+/** @param {'own'|'ready'} [how] - go straight into a workout; nothing = just Home. */
+export async function completeOnboarding(how) {
+    if (onboardingUnit !== AppState.settings?.weightUnit) updateSetting('weightUnit', onboardingUnit);
+    // The old default of 5 made a first week read "1 of 5". Three until they say otherwise.
+    if (!onboardingIsRerun && AppState.settings?.weeklyGoal === DEFAULT_SETTINGS.weeklyGoal) updateSetting('weeklyGoal', 3);
     updateSetting('hasCompletedOnboarding', true);
-    // Clear the resume-step marker so any future re-run starts from step 0.
     updateSetting('onboardingStep', 0);
 
-    const overlay = document.getElementById('onboarding-overlay');
-    if (overlay) overlay.remove();
+    document.getElementById('onboarding-overlay')?.remove();
+    if (how === 'own') await window.startFreestyleWorkout();
+    else if (how === 'ready') navigateTo('workout-selector');
 }
 
-/**
- * Re-run onboarding from Settings (Phase F §6 follow-up C).
- * Does NOT clear existing preference values — re-running lets the user
- * update their answers. Existing selections appear pre-selected in each chip.
- */
+/** Run setup again from Settings. Keeps every other setting as it is. */
 export function restartOnboarding() {
-    updateSetting('hasCompletedOnboarding', false);
-    updateSetting('onboardingStep', 0);
-    onboardingStep = 0;
-
-    // Remove any stale overlay left over from a prior session.
-    const existing = document.getElementById('onboarding-overlay');
-    if (existing) existing.remove();
-
-    showOnboarding();
+    document.getElementById('onboarding-overlay')?.remove();
+    showOnboarding({ rerun: true });
 }
 
 // ===================================================================

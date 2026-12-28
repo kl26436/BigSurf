@@ -9,7 +9,7 @@ import { AppState } from './core/utils/app-state.js';
 import { startApplication } from './core/app-initialization.js';
 import { confirmSheet } from './core/ui/confirm-sheet.js';
 import { loadExerciseHistory } from './core/data/data-manager.js';
-import { updateSetting, onboardingNext, onboardingBack, onboardingSkipWeightGoal, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileBirthday, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, editBodyWeightGoal, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
+import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileBirthday, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, editBodyWeightGoal, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
 import { exportWorkoutData, exportDataForAI } from './core/data/data-manager.js';
 import { dismissFirstUseTip } from './core/features/first-use-tips.js';
 import { openLiveCoach } from './core/features/coach-live.js';
@@ -760,9 +760,7 @@ window.downloadEquipmentMigrationBackup = downloadEquipmentMigrationBackup;
 
 // Settings
 window.updateSetting = updateSetting;
-window.onboardingNext = onboardingNext;
-window.onboardingBack = onboardingBack;
-window.onboardingSkipWeightGoal = onboardingSkipWeightGoal;
+window.onboardingSetUnit = onboardingSetUnit;
 window.completeOnboarding = completeOnboarding;
 window.restartOnboarding = restartOnboarding;
 window.editBodyWeightGoal = editBodyWeightGoal;
