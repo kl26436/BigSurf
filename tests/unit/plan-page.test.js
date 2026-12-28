@@ -155,14 +155,14 @@ describe('Plan page', () => {
         expect(h.saved).toHaveLength(1);
     });
 
-    it('TP-6 d: this week comes first, earlier weeks fold below, four actions, settings behind the gear', async () => {
+    it('TP-6 d: this week comes first, earlier weeks fold below, the actions, settings behind the gear', async () => {
         await renderBlockPage();
         const root = document.getElementById('block-content');
         const firstWeek = root.querySelector('.block-week');
         const past = root.querySelector('.plan-past');
         expect(firstWeek.compareDocumentPosition(past) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(root.querySelector('[onclick="openPlanSettings()"]')).not.toBeNull();
-        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Try a different plan', 'Change my plan']);
+        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Add a focus', 'Try a different plan', 'Change my plan']);
         expect(text()).not.toMatch(/\bwaves?\b/i);
         expect(text()).toContain('Why this plan');
     });

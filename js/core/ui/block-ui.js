@@ -23,6 +23,7 @@ import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
 import { currentWeekPlan } from '../features/week-plan.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { orderView } from '../features/order-view.js';
+import { focusOn } from '../features/focus.js';
 import { orderDaysHTML } from './order-ui.js';
 import { drawPlanChanges, rulesFor } from './plan-changes-ui.js';
 import { weekOverrideOf } from '../features/session-intent.js';
@@ -93,6 +94,7 @@ export async function renderBlockPage() {
         _order = orderView(_ctx.weekPlan, _ctx);
         container.innerHTML = planHTML(_tl, _ctx);
         drawPlanChanges(_ctx, renderBlockPage); // fills its two spots when ready
+        if (_ctx.plan) import('./plan-next-ui.js').then(m => m.drawPlanNext(_ctx)).catch((e) => debugLog('plan: what comes next not drawn', e));
         if (_ctx.plan?.beforeId) import('./plan-start-ui.js').then(m => m.drawGoBack(_ctx.plan)).catch((e) => debugLog('plan: go back not drawn', e));
         if (_pendingRotate) {
             const r = _pendingRotate;
@@ -242,6 +244,7 @@ function planHTML(tl, ctx) {
                 ${tl.goalsStrip.length ? `<div class="plan-goals">${tl.goalsStrip.map(g => `<button class="chip chip--sm" onclick="openGoalsPage()">${escapeHtml(g.name)}${g.statusLabel ? ` <span class="goal-pill ${PILL[g.status] || ''}">${escapeHtml(g.statusLabel)}</span>` : ''}</button>`).join('')}</div>` : ''}
             </div>` : ''}
             ${noticeHTML(tl, ctx)}
+            <div id="plan-next"></div>
             <div id="plan-changes"></div>
             ${_order ? orderDaysHTML(_order) : rest.slice(0, 1).map(x => weekHTML(x.w, x.i)).join('')}
             <div id="plan-stays"></div>
@@ -250,9 +253,11 @@ function planHTML(tl, ctx) {
         : rest.slice(1).map(x => weekHTML(x.w, x.i)).join('')}
             ${past.length ? `<details class="plan-past"><summary>Earlier weeks (${past.length})</summary>${past.map(x => weekHTML(x.w, x.i)).join('')}</details>` : ''}
             ${why ? `<details class="block-rationale__more plan-why"><summary>Why this plan</summary>${why}</details>` : ''}
+            <div id="plan-road"></div>
             <div class="block-actions">
                 <button class="chip chip--sm" onclick="blockAdjustWeek()"><i class="fas fa-feather" aria-hidden="true"></i> Lighter week</button>
                 <button class="chip chip--sm" onclick="openStays()"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Change an exercise</button>
+                ${ctx.plan && !ctx.plan.paused && !focusOn(ctx.plan.focus, ctx.today) ? '<button class="chip chip--sm" onclick="openFocusSheet()"><i class="fas fa-bullseye" aria-hidden="true"></i> Add a focus</button>' : ''}
                 <button class="chip chip--sm" onclick="openPlanStart('plan')"><i class="fas fa-shuffle" aria-hidden="true"></i> Try a different plan</button>
                 <button class="chip chip--sm" onclick="blockDiscuss()"><i class="fas fa-comment" aria-hidden="true"></i> Change my plan</button>
             </div>
@@ -772,6 +777,7 @@ if (typeof window !== 'undefined') {
     window.planResume = planResume;
     // Loaded when it's opened; it then puts its own handlers on window.
     window.openPlanStart = async (from) => (await import('./plan-start-ui.js')).openPlanStart(from);
+    window.openFocusSheet = async () => (await import('./plan-next-ui.js')).openFocusSheet();
     window.openPlanSettings = openPlanSettings;
     window.closePlanSettings = closePlanSettings;
     window.planSettingPick = planSettingPick;

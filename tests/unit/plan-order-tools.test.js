@@ -24,6 +24,22 @@ describe('a plan in order', () => {
         expect(u.get('preferences', 'weekPlan')).toEqual(saved);
     });
 
+    it('the coach can add a focus the plan can use, sees it running, and can stop it', async () => {
+        const u = user({ plan: { name: 'Mine', focus: { muscles: ['chest', 'triceps'], from: day(80), until: day(40) } } });
+        const tools = makeToolExecutors({ db: { collection: () => ({ doc: () => u.ref }) }, userId: 'u1', today: SUN });
+        expect((await tools.get_plan()).result.focus).toBeUndefined();          // that one's over
+        const no = await tools.update_plan({ focus: { muscles: ['calves'] } });
+        expect(no.error).toMatchObject({ code: 'invalid_input' });
+        expect(no.error.message).toContain('nothing in their plan can give calves another set');
+        expect((await tools.update_plan({ focus: { muscles: ['shoulders'], weeks: 20 } })).error.code).toBe('invalid_input');
+        expect((await tools.update_plan({ focus: { muscles: ['shoulders', 'chest', 'triceps'] } })).error.code).toBe('invalid_input');
+        expect((await tools.update_plan({ focus: { muscles: ['shoulders'] } })).error).toBeUndefined();
+        expect(u.get('plan', 'current')).toMatchObject({ name: 'Mine', focus: { muscles: ['shoulders'], from: SUN, until: '2027-02-21' } });
+        expect((await tools.get_plan()).result.focus).toEqual({ muscles: ['shoulders'], until: '2027-02-21' });
+        await tools.update_plan({ focus: { muscles: [] } });
+        expect(u.get('plan', 'current').focus).toBeNull();
+    });
+
     it('the Sunday job moves an old starting point up to two weeks ago and changes nothing about today', async () => {
         const u = user();
         await u.ref.collection('preferences').doc('weekPlan').set({ mode: 'order', order: ['push', 'rest', 'rest'], place: { date: day(100), at: '9999', done: [], last: null }, skips: [], restedOn: null });

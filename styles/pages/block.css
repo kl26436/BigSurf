@@ -219,3 +219,21 @@
 .plan-stays .js-row__name {
     white-space: normal;
 }
+
+/* A suggestion for another plan, on Home and here (plan-next-ui.js) */
+.plan-next { margin-bottom: var(--space-12); }
+.plan-next__name {
+    margin-top: var(--space-12);
+    font-size: var(--font-md);
+    font-weight: 700;
+    color: var(--text-strong);
+}
+.plan-next__len { margin-top: 0; }
+.plan-next > .btn { margin-top: var(--space-16); }
+.plan-next__more {
+    display: flex;
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+}
+.plan-next__more .btn { flex: 1; }
+.plan-next__does { margin-top: var(--space-16); }

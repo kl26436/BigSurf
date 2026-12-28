@@ -48,10 +48,12 @@ const MIRRORS = [
     ['js/core/features/program-catalog.js', 'functions/program-catalog.js'],
     ['js/core/features/program-path.js', 'functions/program-path.js'],
     ['js/core/features/add-ons.js', 'functions/add-ons.js'],
-    ['js/core/features/program-path.js', 'functions/program-path.js'],
     ['js/core/features/plan-check.js', 'functions/plan-check.js'],
     ['js/core/features/plan-fit.js', 'functions/plan-fit.js'],
     ['js/core/features/plan-apply.js', 'functions/plan-apply.js'],
+    // Moving on: is it time for another type, and a focus on one muscle for a few weeks.
+    ['js/core/features/plan-suggest.js', 'functions/plan-suggest.js'],
+    ['js/core/features/focus.js', 'functions/focus.js'],
     ['js/core/features/change-words.js', 'functions/change-words.js'],
     ['js/core/features/plan-start.js', 'functions/plan-start.js'],
 ];

@@ -14,6 +14,7 @@ const { planChanges, applyChanges } = require('./exercise-clock');
 const { travelOn } = require('./gym-profile');
 const { poolFor, avoidFor } = require('./plan-pool');
 const { getSessionIntent, weekOverrideOf } = require('./session-intent');
+const { planSuggestion } = require('./plan-suggest');
 
 const AWAY_DAYS = 14;
 const REBASE_DAYS = 14;
@@ -73,7 +74,7 @@ async function freshenPlanForUser(userRef, data, { today, nowIso }) {
     return { status: 'ok', changes: doNow.length, waiting: changes.length - doNow.length };
 }
 
-/** Sunday, after the roll: keep an order's starting point recent, then make next week's changes. */
+/** Sunday, after the roll: keep an order's starting point recent, make next week's changes, then ask whether the plan still fits. */
 async function weeklyPlanUpkeep(userRef, { now = new Date() } = {}) {
     const settingsSnap = await userRef.collection('preferences').doc('settings').get();
     const today = reportWeek(now, (settingsSnap.exists && settingsSnap.data()?.timeZone) || DEFAULT_TIME_ZONE).today;
@@ -84,7 +85,20 @@ async function weeklyPlanUpkeep(userRef, { now = new Date() } = {}) {
     const saved = snap.exists ? snap.data() : null;
     const upTo = addDaysTo(today, -REBASE_DAYS);
     if (isOrderPlan(saved) && (saved.place?.date || '') < upTo) await ref.set(rebaseOrder(saved, { workouts: data.workouts, templates: data.templates, upTo, nowIso }));
-    return freshenPlanForUser(userRef, data, { today, nowIso });
+    const fresh = await freshenPlanForUser(userRef, data, { today, nowIso });
+    // Its own try: a week's changes that are already saved must not be reported as failed.
+    let suggestion = null;
+    try {
+        suggestion = planSuggestion(data, { today });
+        if (suggestion) {
+            await userRef.collection('plan').doc('current').set({ suggestion }, { mergeFields: ['suggestion'] });
+            await userRef.collection('meta').doc('sync').set({ serverWriteAt: nowIso, serverWriteBy: 'plan-suggest' }, { merge: true });
+        }
+    } catch (e) {
+        console.error('weeklyPlanUpkeep: suggestion failed', e);
+        suggestion = null;
+    }
+    return { ...fresh, suggested: suggestion?.code || null };
 }
 
 module.exports = { freshenPlanForUser, weekRules, weeklyPlanUpkeep };

@@ -106,7 +106,7 @@ export function createFirestoreMock(store, control = {}) {
             if (!store.has(ref.__path)) throw offlineError();
             return { exists: () => true, data: () => store.get(ref.__path) };
         },
-        setDoc: async (ref, data) => { store.set(ref.__path, clone(data)); },
+        setDoc: async (ref, data, opts) => { store.set(ref.__path, written(store.get(ref.__path), clone(data), opts)); },
         updateDoc: async (ref, data) => {
             store.set(ref.__path, { ...(store.get(ref.__path) || {}), ...clone(data) });
         },

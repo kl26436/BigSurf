@@ -5,13 +5,10 @@
 
 import { db, doc, getDoc, getDocs, setDoc, collection, query, orderBy, limit, writeBatch } from '../data/firebase-config.js';
 import { AppState } from '../utils/app-state.js';
-import { planWrites, goBackWrites } from './plan-apply.js';
+import { planWrites, goBackWrites, GO_BACK_DAYS } from './plan-apply.js';
 import { planTemplateIds, addDaysTo } from './plan-days.js';
 import { trainedOn } from './plan-start.js';
 import { clearPlanCache } from './plan.js';
-
-/** How long "Go back to my old plan" stays on the Plan page. */
-export const GO_BACK_DAYS = 30;
 
 const uid = () => AppState.currentUser?.uid || null;
 const at = (...path) => doc(db, 'users', uid(), ...path);

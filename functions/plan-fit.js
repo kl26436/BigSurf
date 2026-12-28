@@ -58,6 +58,9 @@ function missedByWorkout(slots, workouts, templates, { today, since = null, week
     return rows.map(r => ({ name: r.name, times: Math.round(top * r.per), missed: Math.max(0, Math.round(top * r.per) - r.done) }));
 }
 
+/** A whole number, unless that would make the two sound the same. */
+const about = (n, other) => (Math.round(n) === Math.round(other) ? Math.round(n * 2) / 2 : Math.round(n));
+
 /**
  * Reasons the plan has stopped fitting, strongest first.
  * @param {object} args
@@ -84,8 +87,8 @@ function fitSignals({ reviewWeeks = REVIEW_WEEKS, planned, workouts = [], templa
         const low = real.filter(n => n <= planned - 1).length;
         const high = real.filter(n => n >= planned + 1).length;
         const days = Math.max(2, Math.min(6, Math.round(avg)));
-        if (low >= 4 && planned - avg >= 0.75) out.push({ code: 'fewer', days, message: `Your plan asks for ${Math.round(planned * 10) / 10} workouts a week and you’ve been doing about ${Math.round(avg * 10) / 10}.` });
-        if (high >= 4 && avg - planned >= 0.75) out.push({ code: 'more', days, message: `You’ve been training about ${Math.round(avg * 10) / 10} days a week, more than your plan has.` });
+        if (low >= 4 && planned - avg >= 0.75) out.push({ code: 'fewer', days, message: `Your plan asks for ${about(planned, avg)} workouts a week and you’ve been doing about ${about(avg, planned)}.` });
+        if (high >= 4 && avg - planned >= 0.75) out.push({ code: 'more', days, message: `You’ve been training about ${about(avg, planned)} days a week, more than your plan has.` });
     }
     const worst = [...byWorkout].filter(w => w.times >= 4 && w.missed / w.times >= 0.4).sort((a, b) => b.missed / b.times - a.missed / a.times)[0];
     if (worst) out.push({ code: 'missed', message: `${worst.name} has been missed ${worst.missed} of the last ${worst.times} times.` });
@@ -100,7 +103,8 @@ function fitSignals({ reviewWeeks = REVIEW_WEEKS, planned, workouts = [], templa
 /** May a suggestion be shown? One at a time, and not soon after "Keep my plan". */
 function maySuggest(last, today) {
     if (!last?.date) return true;
-    const quiet = last.answer === 'kept' ? QUIET_DAYS.kept : QUIET_DAYS.shown;
+    // Staying on the easy weeks a bit longer is a "not yet", not a "no".
+    const quiet = last.answer === 'kept' && last.code !== 'eased' ? QUIET_DAYS.kept : QUIET_DAYS.shown;
     return daysApart(last.date, today) >= quiet;
 }
 

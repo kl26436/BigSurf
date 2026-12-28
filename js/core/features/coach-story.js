@@ -17,6 +17,8 @@ import { workoutsByWeek, missedByWorkout } from './plan-fit.js';
 import { rowName } from './exercise-pool.js';
 import { planTemplateIds, workoutsPerWeek, isOrderPlan } from './plan-days.js';
 import { PROGRAMS, answersFrom } from './program-catalog.js';
+import { openSuggestion } from './plan-suggest.js';
+import { focusOn, focusWords } from './focus.js';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WEEKS_BACK = 8;
@@ -94,7 +96,7 @@ export function aboutThem({ settings = {}, plan = null, weekPlan = null, templat
  * @param {Array} [args.changes] - planChanges docs, newest first [{week, changes:[{from,to,why,state}]}]
  * @returns {string}
  */
-export function trainingStory({ plan = null, weekPlan = null, templates = [], workouts = [], changes = [], today } = {}) {
+export function trainingStory({ settings = {}, plan = null, weekPlan = null, templates = [], workouts = [], changes = [], today } = {}) {
     const { slots, mine } = planOf(weekPlan, templates);
     const done = (workouts || []).filter(w => finished(w) && w.date <= today);
     if (!mine.length || !done.length) return '';
@@ -103,7 +105,10 @@ export function trainingStory({ plan = null, weekPlan = null, templates = [], wo
     const program = PROGRAMS[plan?.programId];
     const before = (plan?.tried || []).map(id => PROGRAMS[id]?.name).filter(Boolean);
     if (program) lines.push(`On “${program.name}”${plan.startedOn ? ` for ${Math.max(0, Math.floor(daysBetween(plan.startedOn, today) / 7))} weeks` : ''}. ${before.length ? `Before it: ${listOf(before, 4)}.` : 'It’s the first type of plan they’ve picked here.'}`);
-    else lines.push(`Their workouts: ${listOf(mine.map(t => t.name || t.id), 8)}. They’ve never been offered another type of plan here.`);
+    else lines.push(`Their workouts: ${listOf(mine.map(t => t.name || t.id), 8)}.${plan?.suggestion ? '' : ' They’ve never been offered another type of plan here.'}`);
+    const open = openSuggestion({ plan, weekPlan, workouts: done, settings }, today);
+    if (open) lines.push(`The app is asking them now: ${open.message} It offers ${open.goBack ? 'their old plan back' : open.ask ? 'a few questions and three plans to pick from' : `“${open.name}”`}, and they haven’t answered.`);
+    if (focusOn(plan?.focus, today)) lines.push(`Focus on ${focusWords(plan.focus.muscles)} until ${plan.focus.until}: a set or two more there each workout, and that many fewer somewhere else.`);
 
     const mains = new Set(mainLiftsOf({ templates: mine, workouts: done, today }).map(lc));
     const seen = new Set();

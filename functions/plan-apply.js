@@ -18,7 +18,9 @@ const { NEW_LIFTER_WEEKS } = require('./program-catalog');
 
 const PROGRAM_GOAL = { strength: 'strength', muscle: 'hypertrophy', both: 'general', health: 'general' };
 /** plan/current fields a new plan sets; these go back with "Go back to my old plan". Not `avoid`: what hurts is about the person, not the plan. */
-const PLAN_FIELDS = ['name', 'cadence', 'horizonWeeks', 'sessionMinutes', 'paused', 'fixed', 'answers', 'variety', 'noChangesBefore', 'startedOn', 'programId', 'tried', 'beforeId'];
+const PLAN_FIELDS = ['name', 'cadence', 'horizonWeeks', 'sessionMinutes', 'paused', 'fixed', 'answers', 'variety', 'noChangesBefore', 'startedOn', 'programId', 'tried', 'beforeId', 'focus'];
+/** How long the plan before can be brought back. */
+const GO_BACK_DAYS = 30;
 
 /**
  * @param {object} args
@@ -54,6 +56,7 @@ function planWrites({ draft, now = {}, today, nowIso, stamp, startIndex = 0, tra
         name: draft.name, cadence, horizonWeeks: 12, paused: false, fixed: {}, startedOn: today, programId: draft.programId || null, beforeId: `before_${stamp}`, answers,
         tried: [now.plan?.programId, ...(now.plan?.tried || [])].filter(Boolean).slice(0, 6),
         sessionMinutes: answers.minutes || null, variety: answers.variety || now.plan?.variety || 'some',
+        focus: null, suggestion: null, // both were about the plan before
         noChangesBefore: isNew ? addDaysTo(today, NEW_LIFTER_WEEKS * 7) : null, lastUpdated: nowIso,
         ...(answers.joints ? { avoid: { ...(now.plan?.avoid || {}), joints: answers.joints } } : {}),
     };
@@ -90,11 +93,13 @@ function planWrites({ draft, now = {}, today, nowIso, stamp, startIndex = 0, tra
  */
 function goBackWrites(before, { nowIso }) {
     const wasOrder = isOrderPlan(before.weekPlan);
+    // They've just said which plan they want, so the app doesn't ask again for a while.
+    const settled = { date: nowIso.slice(0, 10), answer: 'kept' };
     return {
         weekPlan: wasOrder ? { ...before.weekPlan, updatedAt: nowIso } : { days: {}, restDays: [], ...(before.weekPlan || {}), mode: 'week', updatedAt: nowIso },
-        plan: before.hadPlan ? { ...before.plan, lastUpdated: nowIso } : { paused: true, programId: null, startedOn: null, beforeId: null, lastUpdated: nowIso },
+        plan: before.hadPlan ? { focus: null, ...before.plan, suggestion: settled, lastUpdated: nowIso } : { paused: true, programId: null, startedOn: null, beforeId: null, focus: null, suggestion: null, lastUpdated: nowIso },
         activate: before.programId, retire: before.replacedBy, archive: before.templateIds, unarchive: planTemplateIds(before.weekPlan), wasOrder,
     };
 }
 
-module.exports = { planWrites, goBackWrites };
+module.exports = { GO_BACK_DAYS, planWrites, goBackWrites };

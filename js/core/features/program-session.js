@@ -17,13 +17,17 @@ import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import { showNotification } from '../ui/ui-helpers.js';
 import { deriveProgramWeek } from './coach-context.js';
-import { isOrderPlan, workoutsPerWeek } from './plan-days.js';
+import { isOrderPlan, workoutsPerWeek, planTemplateIds } from './plan-days.js';
 import { debouncedSaveWorkoutData, loadAllWorkouts } from '../data/data-manager.js';
 import { weightIncrement, scaleLoadableWeight } from './progression.js';
 import { weekTargetEffects, describeWeekTarget } from './week-targets.js';
 import { weekKindLabel } from './plain-language.js';
 import { governSetDelta } from './volume-governor.js';
 import { analyzeWeeklyVolume, getISOWeekKey } from './training-insights.js';
+
+/** How long a start waits for the plan before going on without it. */
+const PLAN_WAIT_MS = 1500;
+const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Smallest real jump for a unit, from the user's plate-calculator inventory. */
 function stepFor(unit) {
@@ -226,13 +230,14 @@ export function scaleSessionSetTargets(factor) {
  * end and never touch a completed or user-edited row. Floors at one set.
  * Pure over its two arguments — exported for tests.
  */
-export function applySetDeltaToExercise(ex, saved, delta) {
+export function applySetDeltaToExercise(ex, saved, delta, { onTop = false } = {}) {
     if (!ex || !delta) return;
     // One set change per session. `_weekSetDelta` is persisted with the
     // session (originalWorkout), so this holds across a resume too — a coach
     // "add a set this week" plus the plan's build week was landing both
-    // (3 → 5, 11/12 Core Focus).
-    if (Number(ex._weekSetDelta)) return;
+    // (3 → 5, 11/12 Core Focus). A focus goes on top of the week's change
+    // instead, once, as the session starts (applyFocus).
+    if (Number(ex._weekSetDelta) && !onTop) return;
     const before = Number(ex.sets) || 3;
     ex.sets = Math.max(1, before + delta);
     // What this week moved, so writing the session back to the workout
@@ -369,15 +374,19 @@ async function startWithAdjustment(templateName, program, adj) {
     // must not apply it as well.
     const started = await window.startWorkout(templateName, { planWeek: false });
     if (!started) return;
-    if (!adj || !program) return; // plain start — program had nothing for today
-    await applyWeekAndAnnounce(program, adj);
+    const said = [];
+    if (adj && program) said.push(await applyWeek(program, adj));
+    const focus = await applyFocus();
+    if (focus) said.push(focus);
+    if (!said.length) return; // plain start — nothing for today
+    showNotification(said.join('. '), 'success');
     const { renderActiveWorkout } = await import('../workout/workout-core.js');
     renderActiveWorkout();
     debouncedSaveWorkoutData(AppState);
 }
 
-/** Apply the week's levers to the session just started, then say what changed. */
-async function applyWeekAndAnnounce(program, adj) {
+/** Apply the week's levers to the session just started. @returns {Promise<string>} what changed */
+async function applyWeek(program, adj) {
     const weeklyVolume = adj.setDelta > 0 ? await weeklyVolumeSoFar(AppState.getTodayDateString()) : [];
     const { skippedBw, clamped } = applyAdjustmentToCurrentSession(program, adj, { weeklyVolume });
     // Unchanged dips on a "+5%" week read as a bug — say the skip out loud;
@@ -386,7 +395,47 @@ async function applyWeekAndAnnounce(program, adj) {
     if (skippedBw && adj.weightPct) parts.push('bodyweight moves unchanged');
     const held = [...new Set(clamped.map(c => c.bodyPart.toLowerCase()))];
     if (held.length) parts.push(`${held.join(', ')} at the most sets a muscle can recover from — no extra set`);
-    showNotification(`${adj.label} week — ${parts.join(' · ')}`, 'success');
+    return `${adj.label} week — ${parts.join(' · ')}`;
+}
+
+/** The plan, without holding up a start on a bad connection. Home has nearly always read it already. */
+async function planNow() {
+    const { loadPlanSummary } = await import('./plan.js');
+    const late = new Promise(resolve => { setTimeout(() => resolve(null), PLAN_WAIT_MS); });
+    return (await Promise.race([loadPlanSummary(), late]))?.plan || null;
+}
+
+/**
+ * A focus from the plan ("bring up my shoulders"): a set or two more there and
+ * that many fewer elsewhere, on the session that just started. Only on the
+ * plan's own workouts, never in a lighter week, and only here, at the start,
+ * so it can't land twice.
+ * @returns {Promise<string|null>} what changed
+ */
+async function applyFocus() {
+    try {
+        const session = AppState.savedData;
+        const exercises = AppState.currentWorkout?.exercises || [];
+        if (!session?.templateId || !planTemplateIds(AppState._weekPlan).includes(session.templateId)) return null;
+        const plan = await planNow();
+        const today = AppState.getTodayDateString();
+        if (!plan?.focus || plan.paused) return null;
+        const [{ focusOn, focusSets, focusWords }, { mainLiftsOf }] = await Promise.all([import('./focus.js'), import('./exercise-clock.js')]);
+        if (!focusOn(plan.focus, today, { light: session.sessionIntent?.mode === 'deload' })) return null;
+        const workouts = await loadAllWorkouts(AppState);
+        const inPlan = new Set(planTemplateIds(AppState._weekPlan));
+        const mains = mainLiftsOf({ templates: (AppState.workoutPlans || []).filter(t => inPlan.has(t.id)), workouts: workouts || [], today });
+        const { deltas } = governSetDelta({ setDelta: 1, exercises, weeklyVolume: await weeklyVolumeSoFar(today), exerciseDatabase: AppState.exerciseDatabase || [] });
+        const change = Object.entries(focusSets(exercises, plan.focus.muscles, { mains, full: i => deltas[i] < 1 }));
+        for (const [i, delta] of change) applySetDeltaToExercise(exercises[i], session.exercises?.[`exercise_${i}`], delta, { onTop: true });
+        const more = change.filter(([, delta]) => delta > 0).map(([i]) => exercises[i].machine || exercises[i].name);
+        if (!more.length) return null;
+        session.focus = plan.focus.muscles;
+        return `${capitalize(focusWords(plan.focus.muscles))} focus: one more set of ${more.join(' and ')}`;
+    } catch (e) {
+        console.error('❌ Focus on start failed:', e); // the workout itself is fine without it
+        return null;
+    }
 }
 
 /**
@@ -397,15 +446,18 @@ async function applyWeekAndAnnounce(program, adj) {
  * math and toast as the hero. Only when the PLAN decides today's session: a
  * week override applies its own set change (workout-session.js). Resolves
  * true when it applied something. Called by startWorkoutNow before render
- * and the first save; the set change is once per session either way.
+ * and the first save; the set change is once per session either way. A focus
+ * goes on after it, or on its own in a week that changes nothing.
  */
 export async function applyPlanWeekToNewSession() {
     const program = AppState._activeProgram;
-    if (!program || AppState.savedData?.sessionIntent?.source !== 'program') return false;
-    const adj = programNoticeForToday(program, AppState.getTodayDateString());
-    if (!adj) return false;
-    await applyWeekAndAnnounce(program, adj);
-    return true;
+    const adj = program && AppState.savedData?.sessionIntent?.source === 'program' ? programNoticeForToday(program, AppState.getTodayDateString()) : null;
+    const said = [];
+    if (adj) said.push(await applyWeek(program, adj));
+    const focus = await applyFocus();
+    if (focus) said.push(focus);
+    if (said.length) showNotification(said.join('. '), 'success');
+    return said.length > 0;
 }
 
 /**

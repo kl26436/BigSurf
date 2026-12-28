@@ -158,7 +158,7 @@ describe('does the plan still fit?', () => {
     it('asks for six, gets about five', () => {
         const [s] = fitSignals({ planned: 6, workouts: days([5, 5, 5, 4, 5, 5]), today: TODAY, planStart: '2026-10-01' });
         expect(s).toMatchObject({ code: 'fewer', days: 5 });
-        expect(s.message).toBe('Your plan asks for 6 workouts a week and you’ve been doing about 4.8.');
+        expect(s.message).toBe('Your plan asks for 6 workouts a week and you’ve been doing about 5.');
     });
     it('trains more than the plan has', () => {
         expect(fitSignals({ planned: 3.5, workouts: days([5, 5, 5, 5, 5, 5]), today: TODAY })[0]).toMatchObject({ code: 'more', days: 5 });

@@ -80,6 +80,21 @@ describe('aboutThem', () => {
     it('is empty for someone brand new', () => expect(aboutThem({ today: TODAY })).toBe(''));
 });
 
+describe('what the app is asking, and a focus', () => {
+    const tell = (plan) => trainingStory({ plan, weekPlan, templates, workouts, today: TODAY });
+    const asked = { date: day(1), answer: null, code: 'fewer', programId: 'full-body', name: 'Full body', message: 'You train about 3 days a week.' };
+    it('the coach knows there’s a suggestion on Home, until it’s answered', () => {
+        expect(tell({ suggestion: asked })).toContain('The app is asking them now: You train about 3 days a week. It offers “Full body”, and they haven’t answered.');
+        expect(tell({ suggestion: asked })).not.toContain('never been offered');
+        expect(tell({ suggestion: { ...asked, answer: 'kept' } })).not.toContain('asking them now');
+        expect(tell({})).toContain('never been offered');
+    });
+    it('and which muscles are getting extra, while it lasts', () => {
+        expect(tell({ focus: { muscles: ['shoulders', 'biceps'], from: day(7), until: day(-35) } })).toContain(`Focus on shoulders and biceps until ${day(-35)}`);
+        expect(tell({ focus: { muscles: ['shoulders'], from: day(60), until: day(18) } })).not.toContain('Focus on');
+    });
+});
+
 describe('the first message', () => {
     const equipment = [{ id: 'e1', name: 'Gymleco Pec Deck', locations: ['Big Gym'], lastUsed: null }, { id: 'e2', name: 'Pendulum Squat', locations: ['Big Gym'], lastUsed: '2026-11-01' }];
     it('counts a machine as used from the log, not from the day it was added', () => {

@@ -146,6 +146,8 @@ export async function renderDashboard() {
         if (seq !== _dashRenderSeq) return;
         decideShowMachines(allWorkouts);
         _planCard = await planCardModel(planSummary, allWorkouts);
+        const planNext = await planNextEntry(planSummary?.plan, allWorkouts);
+        if (seq !== _dashRenderSeq) return;
         const [streaks, weeklyStats, insightsData] = await Promise.all([
             StreakTracker.calculateStreaks(allWorkouts),
             StatsTracker.getWeeklyStats(allWorkouts),
@@ -230,6 +232,7 @@ export async function renderDashboard() {
                 ${renderUnfinished()}
                 ${renderProgramCompleteBanner(allWorkouts)}
                 ${renderForToday(allWorkouts, week)}
+                ${planNext}
                 ${reportEntryHTML}
                 ${renderTodayPRBanner(recentPRs)}
                 ${renderScoreboardCard(allWorkouts)}
@@ -1814,6 +1817,25 @@ if (typeof window !== 'undefined') {
         const section = document.getElementById('dashboard');
         if (section && !section.classList.contains('hidden')) renderDashboard();
     });
+}
+
+/** Away this long (plan-suggest.js decides; this only saves loading it for nothing). */
+const AWAY_DAYS = 28;
+
+/** Under today's workout: another plan when this one has stopped fitting, and a focus that's running. Usually nothing. */
+async function planNextEntry(plan, allWorkouts) {
+    if (!plan || plan.paused || AppState.currentWorkout || window.inProgressWorkout) return '';
+    const today = AppState.getTodayDateString();
+    const last = allWorkouts.find(w => w.completedAt && !w.cancelledAt)?.date;
+    const away = last && (new Date(`${today}T12:00:00`) - new Date(`${last}T12:00:00`)) / 86400000 >= AWAY_DAYS - 1;
+    if (!plan.focus && !away && plan.suggestion?.answer !== null) return '';
+    try {
+        const { planNextHTML } = await import('./plan-next-ui.js');
+        return planNextHTML({ plan, weekPlan: AppState._weekPlan, workouts: allWorkouts, today });
+    } catch (e) {
+        debugLog('dashboard: plan suggestion not drawn', e);
+        return '';
+    }
 }
 
 /** TP-2 — Sunday / Monday: this week's report card, one row under For Today. */

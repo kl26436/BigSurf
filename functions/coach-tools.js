@@ -26,6 +26,7 @@ const { rankRotationCandidates } = require('./exercise-rotation');
 const { swapOptions, addOnOptions, okFor } = require('./exercise-finder');
 const { MUSCLES } = require('./exercise-pool');
 const { SMALL_AREAS } = require('./add-ons');
+const { newFocus, focusOn, focusChoices, focusWords, FOCUS_WEEKS, MAX_FOCUS } = require('./focus');
 const { gymLevel, LEVEL_LABELS } = require('./gym-profile');
 const { applyPrimaryChoice, pickPrimaries } = require('./progress-scoreboard');
 // TP-3 — the plan: timeline, roller, the same data load the Sunday roll uses.
@@ -499,6 +500,11 @@ const TOOL_DEFINITIONS = [
                 variety: { type: 'string', enum: ['steady', 'some', 'lots'], description: "How often exercises change on their own: 'steady' (smaller lifts every 2 to 3 months, main lifts stay), 'some' (default, smaller lifts every 4 to 6 weeks), 'lots' (the same, and pairs take turns)." },
                 avoid: { type: 'object', description: "What to leave out from now on. Each list replaces the old one, so start from get_plan_options' sore and neverPick; pass [] to clear.", properties: { joints: { type: 'array', items: { type: 'string', enum: JOINTS } }, names: { type: 'array', items: { type: 'string' }, description: 'Exercise names' } } },
                 paused: { type: 'boolean' },
+                focus: {
+                    type: 'object', required: ['muscles'],
+                    description: `Bring up one or two muscles without changing the plan: a workout that trains them gets a set or two more there and that many fewer somewhere else, so it takes the same time. It stops by itself after \`weeks\` (default ${FOCUS_WEEKS}), and lighter weeks stay light. Pass muscles: [] to stop it now.`,
+                    properties: { muscles: { type: 'array', items: { type: 'string', enum: MUSCLES }, maxItems: MAX_FOCUS }, weeks: { type: 'integer', minimum: 2, maximum: 8 } },
+                },
                 name: { type: 'string' },
                 split: SPLIT_SCHEMA,
                 fixed: {
@@ -2324,6 +2330,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     next6Weeks: tl.weeks.filter(w => w.weekStart > date).slice(0, 6).map(w => ({ weekStart: w.weekStart, kind: w.label, projected: !!w.projected, markers: w.markers.map(m => m.label) })),
                     goals: tl.goalsStrip, events: d.events.filter(e => e.date > date).map(e => ({ id: e.id, name: e.name, date: e.date })),
                     variety: varietyOf(d, active),
+                    ...(focusOn(d.plan?.focus, date) ? { focus: { muscles: d.plan.focus.muscles, until: d.plan.focus.until } } : {}),
                     currentWave: active ? {
                         startDate: active.startDate, weeks: active.weeks, rolled: active.createdVia === 'auto-roll',
                         pendingSwaps: (active.pendingRotations || []).flatMap(r => r.swaps.map(x => `${x.from} → ${x.to} (${r.name})`)),
@@ -2379,6 +2386,21 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 if (names) leaveOut = names;
                 said.push(...(names ? [names.length ? `leaving out ${names.join(', ')}` : 'nothing left out'] : []), ...(joints?.length ? [`easy on the ${joints.join(' and ')}`] : joints ? ['no sore joints'] : []));
             }
+            if (i.focus !== undefined) {
+                const muscles = Array.isArray(i.focus?.muscles) ? [...new Set(i.focus.muscles)] : null;
+                const weeks = i.focus?.weeks ?? FOCUS_WEEKS;
+                if (!muscles || muscles.length > MAX_FOCUS || muscles.some(m => !MUSCLES.includes(m))) return toolError('invalid_input', `focus.muscles is one or ${MAX_FOCUS} of ${MUSCLES.join(', ')}, or [] to stop`);
+                if (!(Number.isInteger(weeks) && weeks >= 2 && weeks <= 8)) return toolError('invalid_input', `focus.weeks is 2-8 (got ${JSON.stringify(i.focus.weeks)})`);
+                if (muscles.length) {
+                    const d0 = await loadPlanCtx();
+                    const mine = planTemplateIds(d0.weekPlan).map(id => d0.templates.find(t => t.id === id)).filter(Boolean);
+                    const can = focusChoices(mine);
+                    const cannot = muscles.filter(m => !can.includes(m));
+                    if (cannot.length) return toolError('invalid_input', `focus: nothing in their plan can give ${focusWords(cannot)} another set`, can.length ? `It would work for ${can.join(', ')}. For ${focusWords(cannot)}, add an exercise first, or offer another plan.` : 'Their plan has no workouts to add sets to yet.');
+                }
+                patch.focus = muscles.length ? newFocus(muscles, date, weeks) : null;
+                said.push(patch.focus ? `focus on ${focusWords(muscles)} until ${patch.focus.until}` : 'no focus');
+            }
             if (i.name !== undefined) patch.name = clip(i.name, 40) || 'My plan';
             if (i.fixed !== undefined) {
                 // TP-5 — "I always bench Monday": stored on the plan, shown to the coach.
@@ -2400,7 +2422,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 if (out.error) return toolError('invalid_input', `split: ${errorText(out.error)}`);
                 splitSummary = out.result.summary;
             }
-            if (!Object.keys(patch).length && !splitSummary && !leaveOut) return toolError('invalid_input', 'Nothing to change — pass cadence, horizonWeeks, sessionMinutes, rotationPolicy, variety, varietyCadence, avoid, paused, name, fixed or split.');
+            if (!Object.keys(patch).length && !splitSummary && !leaveOut) return toolError('invalid_input', 'Nothing to change — pass cadence, horizonWeeks, sessionMinutes, rotationPolicy, variety, varietyCadence, avoid, focus, paused, name, fixed or split.');
             const nowIso = new Date().toISOString();
             if (Object.keys(patch).length) {
                 const ref = userDoc().collection('plan').doc('current');

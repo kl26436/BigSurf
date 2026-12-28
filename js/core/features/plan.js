@@ -56,6 +56,23 @@ export async function savePlan(patch) {
     }
 }
 
+/**
+ * Replace these fields whole. savePlan merges, so an old key inside a map
+ * (yesterday's focus, last month's suggestion) would stay among the new ones.
+ */
+export async function replacePlanFields(patch) {
+    if (!uid()) return false;
+    try {
+        const data = { ...patch, lastUpdated: new Date().toISOString() };
+        await setDoc(planRef(), data, { mergeFields: Object.keys(data) });
+        clearPlanCache();
+        return true;
+    } catch (e) {
+        console.error('❌ Failed to save plan:', e);
+        return false;
+    }
+}
+
 export async function loadPrograms() {
     if (!uid()) return [];
     try {

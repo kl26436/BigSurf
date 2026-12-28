@@ -9,6 +9,7 @@
 const { allowed, MUSCLES, isExtra } = require('./exercise-pool');
 const { checkPlan, weeklySets, WEEKLY, BIG_MUSCLES, DAYS_IN_ROW, MAX_ORDER } = require('./plan-check');
 const { workoutsByWeek } = require('./plan-fit');
+const { openSuggestion } = require('./plan-suggest');
 const { fromOldPlan } = require('./change-words');
 const { avoidFor } = require('./plan-pool');
 const { planTemplateIds, addDaysTo } = require('./plan-days');
@@ -17,7 +18,7 @@ const { findInLibrary } = require('./exercise-taxonomy');
 const { planWrites } = require('./plan-apply');
 const { answersFrom, GOALS, EXPERIENCE, GEAR, MINUTES_PER_SET, PROGRAMS } = require('./program-catalog');
 const { nextPrograms, roadAhead, stillToAsk } = require('./program-path');
-const { GYM_SIZES, JOINTS, toldLevel, levelOf, gymQuestion, rulesFrom, threeChoices, draftOf, problemsOf, answersToSave, trainedOn, PROFILE_LEVEL } = require('./plan-start');
+const { GYM_SIZES, JOINTS, toldLevel, levelOf, gymQuestion, rulesFrom, threeChoices, draftOf, problemsOf, answersToSave, goalFor, trainedOn, PROFILE_LEVEL } = require('./plan-start');
 
 const VARIETY = ['steady', 'some', 'lots'];
 /** A preview older than this isn't what "yes, use it" means. */
@@ -139,7 +140,7 @@ function planOptions(data, { today, type = null, preview = null }) {
     return {
         ...(starter ? { starter: { type, ...asInput(starter) } } : {}),
         ...(preview ? { preview: { draftId: preview.id, name: preview.name, inUse: Boolean(preview.usedAt), ...(preview.programId ? { type: preview.programId } : {}), ...asInput(preview) } } : {}),
-        onNow: onNow(data, today), suggested: data.plan?.suggestion?.answer === null ? data.plan.suggestion : null,
+        onNow: onNow(data, today), suggested: openSuggestion(data, today),
         askFirst: stillToAsk({ ...known, sore: avoid.joints, reallyTrains, askLevel: !toldLevel(data.settings, data.plan), askGym: gym.ask }).map(q => q.ask),
         told: { days: known.days, minutes: known.minutes, goal: known.goal, experience: known.experience, variety: known.variety, bringUp: known.bringUp, gear: known.gear, date: known.date, disliked: known.disliked },
         sore: avoid.joints, neverPick: avoid.names, mainLifts: mains, gym: gym.location, gymSize: gym.level,
@@ -180,7 +181,7 @@ async function designPlan(userRef, input, data, { today, nowIso }) {
         // A size they just told us goes on the gym itself when the plan is used.
         gym: gym.ask && gym.locationId && answers.gymLevel ? { locationId: gym.locationId, level: answers.gymLevel } : null,
         // Goes with the plan when it's used. Their level only if they've just said it: otherwise it's our guess.
-        settings: { ...(answers.days ? { weeklyGoal: answers.days } : {}), ...(oneOf(input.answers?.experience, EXPERIENCE) ? { profileExperience: PROFILE_LEVEL[answers.experience] } : {}) },
+        settings: { ...(goalFor(draft, answers) ? { weeklyGoal: goalFor(draft, answers) } : {}), ...(oneOf(input.answers?.experience, EXPERIENCE) ? { profileExperience: PROFILE_LEVEL[answers.experience] } : {}) },
         check: { notes: check.notes, sets: check.sets },
     };
     await userRef.collection('planDrafts').doc(id).set(doc);

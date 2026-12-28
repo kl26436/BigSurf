@@ -15,6 +15,7 @@ const { checkPlan } = require('./plan-check');
 const { workoutsByWeek } = require('./plan-fit');
 const { poolFor, avoidFor } = require('./plan-pool');
 const { standIns, rowName, MUSCLES } = require('./exercise-pool');
+const { workoutsPerWeek } = require('./plan-days');
 
 const DAY_CHOICES = [2, 3, 4, 5, 6];
 const MINUTE_CHOICES = [30, 45, 60, 75];
@@ -210,6 +211,9 @@ function problemsOf(check) {
 }
 const notesOf = (check) => check.notes.map(n => n.message);
 
+/** The weekly goal that goes with a plan: the days they said or, for the easy weeks, the fewer workouts those ask for. */
+const goalFor = (plan, answers) => (PROGRAMS[plan.programId]?.gentle ? Math.floor(workoutsPerWeek({ mode: 'order', order: plan.order })) : answers.days || null);
+
 /** What's kept with the plan, so it's never asked twice. */
 function answersToSave(answers, gym) {
     const { days, minutes, goal, experience, variety, bringUp = [], gear = [], joints, noDumbbells, disliked = [] } = answers;
@@ -223,4 +227,4 @@ function answersToSave(answers, gym) {
 /** Already trained today? Then the first workout is tomorrow. */
 const trainedOn = (workouts, date) => (workouts || []).some(w => w?.date === date && finished(w));
 
-module.exports = { DAY_CHOICES, MINUTE_CHOICES, JOINTS, BRING_UP, HOME_GEAR, GYM_SIZES, PROFILE_LEVEL, toldLevel, levelOf, firstAnswers, gymQuestion, rulesFrom, draftOf, threeChoices, everyType, restChoices, checkAgain, withOrder, swapOptions, swapIn, byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, trainedOn };
+module.exports = { DAY_CHOICES, MINUTE_CHOICES, JOINTS, BRING_UP, HOME_GEAR, GYM_SIZES, PROFILE_LEVEL, toldLevel, levelOf, firstAnswers, gymQuestion, rulesFrom, draftOf, threeChoices, everyType, restChoices, checkAgain, withOrder, swapOptions, swapIn, byDay, setsLine, afterThis, problemsOf, notesOf, goalFor, answersToSave, trainedOn };

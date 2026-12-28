@@ -48,6 +48,15 @@ describe('using a plan, and going back', () => {
         expect(second.plan.beforeId).toBe('before_2');
         expect(b.plan.beforeId).toBe('before_1'); // and from there, back to the one before that
     });
+    it('a suggestion and a focus were about the plan before; going back settles the one and returns the other', () => {
+        const focus = { muscles: ['shoulders'], from: '2027-01-01', until: '2027-02-12' };
+        const w = planWrites({ draft, now: { ...now, plan: { ...now.plan, focus, suggestion: { date: '2027-01-10', answer: null, code: 'fewer' } } }, today: '2027-01-13', nowIso: 'x', stamp: '1' });
+        expect(w.plan).toMatchObject({ focus: null, suggestion: null });
+        const b = goBackWrites(w.before.data, { nowIso: '2027-01-20T12:00:00Z' });
+        expect(b.plan).toMatchObject({ focus, suggestion: { date: '2027-01-20', answer: 'kept' } });
+        const plain = planWrites({ draft, now, today: '2027-01-13', nowIso: 'x', stamp: '1' });
+        expect(goBackWrites(plain.before.data, { nowIso: '2027-01-20T12:00:00Z' }).plan.focus).toBeNull(); // one added since goes
+    });
     it('going back never forgets what hurts', () => {
         const w = planWrites({ draft, now: { ...now, plan: { ...now.plan, avoid: { names: ['Dip'] } } }, today: '2027-01-13', nowIso: 'x', stamp: '1' });
         expect(goBackWrites(w.before.data, { nowIso: 'y' }).plan).not.toHaveProperty('avoid');

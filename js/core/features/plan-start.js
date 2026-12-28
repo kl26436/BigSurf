@@ -12,6 +12,7 @@ import { checkPlan } from './plan-check.js';
 import { workoutsByWeek } from './plan-fit.js';
 import { poolFor, avoidFor } from './plan-pool.js';
 import { standIns, rowName, MUSCLES } from './exercise-pool.js';
+import { workoutsPerWeek } from './plan-days.js';
 
 export const DAY_CHOICES = [2, 3, 4, 5, 6];
 export const MINUTE_CHOICES = [30, 45, 60, 75];
@@ -206,6 +207,9 @@ export function problemsOf(check) {
     return check.errors.map(e => (FOR_COACH.has(e.code) ? 'Your gym doesn’t have everything this needs.' : e.message.replace(/ These fit:.*$/, ''))).filter((m, i, all) => all.indexOf(m) === i);
 }
 export const notesOf = (check) => check.notes.map(n => n.message);
+
+/** The weekly goal that goes with a plan: the days they said or, for the easy weeks, the fewer workouts those ask for. */
+export const goalFor = (plan, answers) => (PROGRAMS[plan.programId]?.gentle ? Math.floor(workoutsPerWeek({ mode: 'order', order: plan.order })) : answers.days || null);
 
 /** What's kept with the plan, so it's never asked twice. */
 export function answersToSave(answers, gym) {

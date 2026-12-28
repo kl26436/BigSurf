@@ -32,6 +32,10 @@
     cursor: pointer;
     transition: background 150ms, border-color 150ms, color 150ms, transform 150ms;
 }
+.chip:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
 
 .chip:active { transform: scale(0.95); }
 

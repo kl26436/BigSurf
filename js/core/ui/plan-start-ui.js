@@ -7,7 +7,7 @@ import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import {
     firstAnswers, gymQuestion, rulesFrom, threeChoices, everyType, draftOf, checkAgain, restChoices, withOrder, swapOptions, swapIn,
-    byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, trainedOn, DAY_CHOICES, MINUTE_CHOICES, BRING_UP, JOINTS, GYM_SIZES, HOME_GEAR, PROFILE_LEVEL,
+    byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, goalFor, trainedOn, DAY_CHOICES, MINUTE_CHOICES, BRING_UP, JOINTS, GYM_SIZES, HOME_GEAR, PROFILE_LEVEL,
 } from '../features/plan-start.js';
 import { NEW_LIFTER_WEEKS, MINUTES_PER_SET, PROGRAMS } from '../features/program-catalog.js';
 import { LEVEL_LABELS } from '../features/gym-profile.js';
@@ -49,6 +49,36 @@ export function openPlanStart(from = 'plan') {
             return;
         }
         if (sheetById(SHEET)) show('questions');
+    });
+}
+
+/**
+ * The plan a suggestion card is about, ready to look through. When it can't be
+ * made for this gym after all, or they'd like something else, the choices.
+ * @param {object} s - openSuggestion()
+ */
+export function openSuggestedPlan(s, { other = false } = {}) {
+    return once('plan-start', async () => {
+        if (!AppState.currentUser) return;
+        openSheet({
+            id: SHEET, size: 'full', className: 'plan-start', title: other ? 'Something else' : s.name || 'Your plan', bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div>',
+            actions: [{ label: 'Close', onClick: 'closePlanStart()' }],
+        });
+        try {
+            _s = await load('home');
+        } catch (e) {
+            console.error('❌ The suggested plan failed to load:', e);
+            sheetById(SHEET)?.setBody('<div class="empty-state-compact"><p>Couldn’t load your gym and workouts</p><p class="empty-state-hint">Check your connection and try again.</p></div>');
+            return;
+        }
+        if (s.days) _s.answers.days = s.days;
+        const lead = s.programId ? [{ id: s.programId, why: s.why }] : [];
+        makeChoices(other ? { without: s.programId } : { lead });
+        const plan = other || !s.programId ? null : draftOf(s.programId, _s.answers, _s.rules);
+        if (!sheetById(SHEET)) return;
+        if (!plan?.check.ok) { show('choices'); return; }
+        _s.why = s.why;
+        see(plan, 'choices');
     });
 }
 
@@ -189,9 +219,16 @@ export function planStartToggle(key, value, btn) {
 
 export function planStartChoices() {
     if (!_s) return;
-    _s.rules = { ...rulesFrom(_s.data, _s.answers, _s.gym, { today: _s.today, notes: _s.notes, settings: _s.settings }), mains: _s.mains, stale: _s.stale };
-    _s.found = threeChoices(_s.answers, _s.rules, { current: _s.current });
+    _s.why = null;
+    makeChoices();
     show('choices');
+}
+
+/** lead: a type to put first, with its reason · without: one they've just passed on */
+function makeChoices({ lead = [], without = null } = {}) {
+    _s.rules = { ...rulesFrom(_s.data, _s.answers, _s.gym, { today: _s.today, notes: _s.notes, settings: _s.settings }), mains: _s.mains, stale: _s.stale };
+    const answers = without ? { ..._s.answers, disliked: [...(_s.answers.disliked || []), without] } : _s.answers;
+    _s.found = threeChoices(answers, _s.rules, { current: _s.current, lead });
 }
 
 /** The round as workout names, null for a day off. */
@@ -265,9 +302,14 @@ export function planStartSee(id) {
     if (!_s?.rules) return;
     const ready = _s.found.choices.find(c => c.id === id)?.plan || (_s.found.closest?.programId === id ? _s.found.closest : null) || draftOf(id, _s.answers, _s.rules);
     if (!ready) return;
-    _s.back = _s.step === 'types' ? 'types' : 'choices';
-    _s.draft = ready;
-    _s.rests = restChoices(id, _s.answers.days);
+    _s.why = null;
+    see(ready, _s.step === 'types' ? 'types' : 'choices');
+}
+
+function see(plan, back) {
+    _s.back = back;
+    _s.draft = plan;
+    _s.rests = restChoices(plan.programId, _s.answers.days);
     show('preview');
 }
 
@@ -306,7 +348,7 @@ function previewScreen() {
         title: plan.name, subtitle: roundLine(namesOf(plan)),
         bodyHTML: `
             ${daysStrip(namesOf(plan))}
-            <p class="plan-type__about">${escapeHtml(_s.saved?.why || p?.about || '')}</p>
+            <p class="plan-type__about">${escapeHtml(_s.saved?.why || _s.why || p?.about || '')}</p>
             ${_s.rests.length ? `
                 <div class="plan-ask"><div class="field-label" id="plan-ask-rest">Day off</div>
                 <div class="segmented" role="group" aria-labelledby="plan-ask-rest">${_s.rests.map((r, i) => {
@@ -428,14 +470,14 @@ export function planStartUse() {
     return once('plan-use', async () => {
         if (!_s?.draft) return;
         const { draft, answers, gym, from, data, saved, hasPlan } = _s;
-        const why = saved?.why || _s.found.choices.find(c => c.id === draft.programId)?.why || PROGRAMS[draft.programId].about;
+        const why = saved?.why || _s.why || _s.found.choices.find(c => c.id === draft.programId)?.why || PROGRAMS[draft.programId].about;
         const used = await startPlan({
             ...(saved ? { id: saved.id } : {}), source: saved ? 'coach' : 'questions', name: draft.name, programId: draft.programId, order: draft.order, days: draft.days, why,
             answers: saved ? saved.answers : answersToSave(answers, gym),
         }, {
             workouts: data.workouts, hadPlan: hasPlan,
             gym: saved ? saved.gym || null : gym.ask && gym.locationId && answers.gymLevel ? { locationId: gym.locationId, level: answers.gymLevel } : null,
-            settings: saved ? saved.settings || {} : { weeklyGoal: answers.days, profileExperience: PROFILE_LEVEL[answers.experience] },
+            settings: saved ? saved.settings || {} : { weeklyGoal: goalFor(draft, answers), profileExperience: PROFILE_LEVEL[answers.experience] },
         });
         if (!used) return;
         closeSheet(SHEET);

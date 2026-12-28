@@ -222,7 +222,7 @@ export function buildChatContext({
     let storyBlock = '';
     try {
         aboutBlock += aboutThem({ settings: settings || {}, plan, weekPlan, templates, workouts, today });
-        storyBlock = trainingStory({ plan, weekPlan, templates, workouts, changes: planChanges, today });
+        storyBlock = trainingStory({ settings: settings || {}, plan, weekPlan, templates, workouts, changes: planChanges, today });
     } catch (e) { console.error('❌ coach story failed (the rest of the block still goes):', e); }
 
     const sections = {
