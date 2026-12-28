@@ -87,6 +87,9 @@ const DEFAULT_SETTINGS = {
     // survives reloads. Matches DEFAULT_RANGE in range-filter.js.
     dashboardRange: 'M',
 
+    // How the machine lists were last sorted: 'part' | 'maker' | 'type'
+    machineSort: 'part',
+
     // Meta
     hasCompletedOnboarding: false,
     seenTips: [],

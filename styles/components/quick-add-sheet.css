@@ -18,17 +18,9 @@
     padding: 0 var(--space-6);
 }
 
-.qa-sheet__bp-chips {
-    position: sticky;
-    top: 0; /* the search is pinned above the body, so the chips stick to its top */
-    background: var(--bg-surface);
-    padding: var(--space-6) 0;
-    z-index: 1;
-    border-bottom: 1px solid var(--border-subtle);
-    margin-bottom: var(--space-8);
-}
+#qa-muscles { margin-bottom: var(--space-12); }
 
-/* In the sheets the count is its own line under the chips / above the rows. */
+/* In the sheets the count is its own line under the pictures, above the rows. */
 #qa-sheet .qa-sheet__result-count,
 #mlp-sheet .qa-sheet__result-count {
     padding: 0 0 var(--space-4);

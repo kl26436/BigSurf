@@ -7,11 +7,13 @@ const { store } = vi.hoisted(() => ({ store: new Map() }));
 vi.mock('../../js/core/data/firebase-config.js', async () => (await import('../fixtures/firestore-mock.js')).createFirestoreMock(store));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
-const { groupMachines, machinesAtGym, searchMachines } = await import('../../js/core/features/machines-list.js');
+const { exerciseSorter, groupMachines, machinesAtGym, musclesHere, searchMachines } = await import('../../js/core/features/machines-list.js');
 const lib = await import('../../js/core/ui/equipment-library-ui.js');
 
 const MUSCLE = { 'Chest Press': 'Chest', 'Pec Deck': 'Chest', 'Lat Pulldown': 'Back', 'Cable Rows': 'Back' };
-const opts = { muscleOf: (n) => MUSCLE[n], order: ['Chest', 'Back'] };
+const LIBRARY = Object.entries(MUSCLE).map(([name, bodyPart]) => ({ name, bodyPart }));
+const opts = { sortOf: exerciseSorter(LIBRARY) };
+const shape = ({ groups }) => groups.map(g => [g.title, g.rows.map(r => r.id)]);
 const PRESS = { id: 'a', name: 'Hoist Chest Press', function: 'Chest Press', brand: 'Hoist', exerciseTypes: ['Chest Press', 'Pec Deck'], locations: ['Westside'] };
 const PRESS2 = { id: 'b', name: 'Precor Chest Press', function: 'Chest Press', brand: 'Precor', exerciseTypes: ['Chest Press'], locations: ['Westside', 'Downtown'] };
 const CABLE = { id: 'c', name: 'Dual Pulley', brand: 'Unknown', line: 'Pro', equipmentType: 'Cable', exerciseTypes: ['Cable Rows', 'Pec Deck'], locations: ['Downtown'] };
@@ -22,17 +24,38 @@ describe('the list', () => {
     it('has each machine once, under its main muscle, with its maker and gym', () => {
         const { groups, count } = groupMachines(ALL, opts);
         expect(count).toBe(4);
-        expect(groups.map(g => [g.muscle, g.rows.map(r => `${r.name}: ${r.about}`)])).toEqual([
+        expect(groups.map(g => [g.title, g.rows.map(r => `${r.name}: ${r.about}`)])).toEqual([
             ['Chest', ['Chest Press: Hoist, Westside', 'Chest Press: Precor, 2 gyms']],
             ['Back', ['Dual Pulley: Downtown']],
             ['No exercise yet', ['Mystery: Downtown']],
         ]);
     });
     it('a muscle shows everything used for it, and the count is what’s shown', () => {
-        const { groups, count } = groupMachines(ALL, { ...opts, muscle: 'Chest' });
+        const { groups, count } = groupMachines(ALL, { ...opts, pick: { part: 'Chest', muscle: '' } });
         expect(groups).toHaveLength(1);
         expect(groups[0].rows.map(r => r.id)).toEqual(['a', 'b', 'c']);
         expect(count).toBe(3);
+    });
+    it('by maker, each is there once, A to Z, and the ones without a maker are last', () => {
+        const by = groupMachines(ALL, { ...opts, by: 'maker' });
+        expect(shape(by)).toEqual([['Hoist', ['a']], ['Precor', ['b']], ['No maker listed', ['c', 'd']]]);
+        expect(by.groups[0].rows[0].about).toBe('Westside');
+    });
+    it('by type, one that does several is under each and counts once', () => {
+        const by = groupMachines(ALL, { ...opts, by: 'type' });
+        expect(shape(by)).toEqual([['Chest press', ['a', 'b']], ['Chest fly', ['a', 'c']], ['Rows', ['c']], ['No exercise yet', ['d']]]);
+        expect(by.count).toBe(4);
+        expect(shape(groupMachines(ALL, { ...opts, by: 'type', pick: { part: 'Back', muscle: '' } }))).toEqual([['Rows', ['c']]]);
+    });
+    it('a body part is grouped by its muscles, and a muscle narrows it', () => {
+        const pulldown = { id: 'p', name: 'Pulldown', exerciseTypes: ['Lat Pulldown'] };
+        const high = { id: 'h', name: 'High Row', exerciseTypes: ['High Row'] };
+        const lib = { sortOf: exerciseSorter([...LIBRARY, { name: 'High Row', bodyPart: 'Back' }]) };
+        const back = { part: 'Back', muscle: '' };
+        expect(shape(groupMachines([high, pulldown, PRESS], { ...lib, pick: back }))).toEqual([['Lats', ['p']], ['Upper back', ['h']]]);
+        expect(shape(groupMachines([high, pulldown], { ...lib, pick: { ...back, muscle: 'lats' }, by: 'maker' }))).toEqual([['No maker listed', ['p']]]);
+        const here = musclesHere([high, pulldown], lib.sortOf);
+        expect([here.parts, [...here.muscles]]).toEqual([['Back'], ['upper-back', 'lats']]);
     });
     it('the line shows only when two would read the same', () => {
         const twin = (id, line) => ({ ...PRESS, id, line });
@@ -83,7 +106,7 @@ describe('on the page', () => {
             expect(rows()).toEqual(['Chest Press', 'Dual Pulley']);
             expect($('.machine-list__top').textContent).toContain('2 chest machines');
             expect($('.machine-list__gym').textContent).toContain('Downtown');
-            expect($('.machine-muscles .active').textContent).toBe('Chest');
+            expect($('.machine-muscles .active').textContent.trim()).toBe('Chest');
         };
         both();
         await lib.openEquipmentDetail('c');
@@ -114,6 +137,44 @@ describe('on the page', () => {
         lib.setGymBpFilter('Back');
         expect(rows()).toEqual(['Dual Pulley']);
         expect($('.machine-list__top').textContent).toBe('1 back machine');
+        expect([...document.querySelectorAll('.machine-muscles .muscle-pick')].map(e => e.textContent.trim())).toEqual(['All', 'Back', 'Lats']);
+        lib.setGymMuscle('lats');
+        expect($('.machine-list__top').textContent).toBe('1 lats machine');
+        lib.setGymBpFilter('');
+        expect($('.machine-list__top')).toBeNull();
         lib.closeGymDetail();
+    });
+
+    it('adding from the catalog has the same pictures, and a muscle narrows it to one list', async () => {
+        await lib.openQuickAddSheet('Downtown');
+        const tiles = () => [...document.querySelectorAll('#qa-muscles .muscle-pick')].map(e => e.textContent.trim());
+        const heads = () => [...document.querySelectorAll('.qa-sheet__group-name')].map(e => e.textContent);
+        expect(tiles()).toContain('Glutes');
+        lib.setQuickAddBp('Back');
+        expect(tiles().slice(0, 3)).toEqual(['All', 'Back', 'Lats']);
+        expect(heads()).toEqual(['Back']);
+        lib.setQuickAddMuscle('lats');
+        expect(heads()).toEqual(['Lats']);
+        lib.setQuickAddSearch('zzzzqq');
+        expect($('.qa-sheet__empty').textContent).toContain('No machines match');
+        lib.closeQuickAddSheet();
+    });
+
+    it('a gym’s own search keeps its field, and the sorting is remembered on both pages', async () => {
+        lib.openGymDetail(null, 'Downtown');
+        const field = $('.machine-search input');
+        lib.searchGymMachines('precor');
+        expect(rows()).toEqual(['Chest Press']);
+        expect($('.machine-search input')).toBe(field);
+        lib.searchGymMachines('');
+        lib.sortMachines('maker');
+        const heads = () => [...document.querySelectorAll('.machine-group .group-label__name')].map(e => e.textContent);
+        await vi.waitFor(() => expect(heads()).toEqual(['Precor', 'No maker listed']));
+        expect(AppState.settings.machineSort).toBe('maker');
+        lib.closeGymDetail();
+        lib.setEquipmentTab('library');
+        expect($('.machine-sort .active').textContent).toBe('Maker');
+        expect(heads()).toEqual(['Hoist', 'Precor', 'No maker listed']);
+        AppState.settings.machineSort = 'part';
     });
 });

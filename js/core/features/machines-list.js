@@ -1,14 +1,50 @@
 // The lists of your machines: All machines, and one gym's page. Each machine
 // is in a list once, under the muscle it's mostly for.
 //
-// Pure: the page passes in how to tell an exercise's muscle.
+// Pure: the page passes in the exercise library.
 
 import { findMachines } from '../data/catalog-search.js';
+import { BODY_PARTS, BODY_PART_PATTERNS, labelsFor, movementLabel } from './exercise-taxonomy.js';
+import { groupOfMuscle, muscleKey, muscleName, MUSCLE_GROUPS } from './muscle-map.js';
 
 const words = (s) => String(s || '').toLowerCase().trim().replace(/\s+/g, ' ');
 
-/** The last group: machines no exercise is linked to. */
+/** The last groups: machines no exercise is linked to, and ones with no maker. */
 export const NO_EXERCISE = 'No exercise yet';
+export const NO_MAKER = 'No maker listed';
+/** An exercise the app can't place in one body part. */
+const SEVERAL = 'Multi-Use';
+
+/** The ways to sort them. */
+export const SORTS = [
+    { key: 'part', label: 'Body part' },
+    { key: 'maker', label: 'Maker' },
+    { key: 'type', label: 'Exercise type' },
+];
+
+// One movement, two things somebody would look for: a fly isn't a press.
+const APART = {
+    'horizontal-push': [[/\b(fly|flye|flyes|flies|flys|flight|crossover|pec deck)\b/i, 'Chest fly'], [/\bdips?\b/i, 'Dips']],
+    'knee-dominant': [[/leg extension/i, 'Leg extension']],
+};
+const typesOf = (pattern) => [movementLabel(pattern), ...(APART[pattern] || []).map(([, label]) => label)];
+const TYPE_ORDER = [...new Set(BODY_PARTS.flatMap((part) => BODY_PART_PATTERNS[part]).flatMap(typesOf))];
+
+/** One exercise's body part, muscle and type. */
+export function exerciseSorter(library) {
+    const known = new Map();
+    return (name) => {
+        if (!known.has(name)) {
+            const { bodyPart, pattern } = labelsFor(name, { library });
+            known.set(name, {
+                part: bodyPart || SEVERAL,
+                muscle: muscleKey(name, bodyPart || ''),
+                type: APART[pattern]?.find(([re]) => re.test(name))?.[1] || movementLabel(pattern) || 'Other',
+            });
+        }
+        return known.get(name);
+    };
+}
 
 /** What to call it. The maker is on the line under it. */
 export const machineName = (m) => m?.function || m?.name || 'Unnamed machine';
@@ -36,43 +72,66 @@ export function searchMachines(equipment, term) {
         .filter(Boolean).join(' | '));
 }
 
-/** Every muscle a machine is used for, the main one first. */
-export function machineMuscles(machine, muscleOf) {
-    return [...new Set((machine?.exerciseTypes || []).map(muscleOf))];
-}
+// A face pull is under Back and, as rear shoulders, under Shoulders: the same as in the exercise library.
+export const isFor = ({ part, muscle }, pick) => (pick.muscle ? muscle === pick.muscle
+    : !pick.part || part === pick.part || groupOfMuscle(muscle) === pick.part);
+
+/** What the pictures can offer: the body parts and the muscles among these. */
+export const musclesOf = (all) => ({
+    parts: BODY_PARTS.filter((part) => all.some((one) => isFor(one, { part }))),
+    muscles: new Set(all.map((one) => one.muscle)),
+});
+
+/** The same, for what these machines are used for. */
+export const musclesHere = (machines, sortOf) => musclesOf((machines || []).flatMap((m) => (m.exerciseTypes || []).map(sortOf)));
 
 /**
- * Machines in groups by main muscle, A to Z in each. With a muscle picked,
- * one group: everything used for it, so a cable station is under each of its own.
+ * Machines in groups, A to Z in each. By body part or by maker a machine is
+ * there once; by type of exercise it's under each type it does, and counts once.
+ * With a body part or muscle picked, everything used for it, so a cable station
+ * is under each of its own. A picked body part is grouped by its muscles.
  * @param {object[]} machines
- * @param {{muscleOf: (exercise: string) => string, order: string[], muscle?: string, atGym?: boolean}} o
+ * @param {{sortOf: Function, by?: string, pick?: {part: string, muscle: string}, atGym?: boolean}} o
+ *   sortOf: from exerciseSorter; by: a key of SORTS
  *   atGym: every row is at the same gym, so the line under it leaves the gym out
- * @returns {{groups: Array<{muscle: string, rows: Array<{id, name, about}>}>, count: number}}
+ * @returns {{groups: Array<{title: string, rows: Array<{id, name, about}>}>, count: number}}
  */
-export function groupMachines(machines, { muscleOf, order, muscle = '', atGym = false }) {
+export function groupMachines(machines, { sortOf, by = 'part', pick = { part: '', muscle: '' }, atGym = false }) {
     const groups = new Map();
     const name = (m) => [machineName(m), makerOf(m)].map(words).join('|');
     const sameName = new Map();
     for (const m of machines || []) sameName.set(name(m), (sameName.get(name(m)) || 0) + 1);
 
+    const titlesOf = (m, exercises) => {
+        if (by === 'maker') return [makerOf(m) || NO_MAKER];
+        if (!exercises.length) return [NO_EXERCISE];
+        if (by === 'type') return [...new Set(exercises.map((ex) => ex.type))];
+        if (!pick.part) return [exercises[0].part];
+        const own = pick.muscle || exercises.map((ex) => ex.muscle).find((key) => key && groupOfMuscle(key) === pick.part);
+        return [muscleName(own) || pick.part];
+    };
+
     let count = 0;
     for (const m of machines || []) {
-        const muscles = machineMuscles(m, muscleOf);
-        if (muscle && !muscles.includes(muscle)) continue;
-        const group = muscle || muscles[0] || NO_EXERCISE;
+        const exercises = (m.exerciseTypes || []).map(sortOf).filter((ex) => isFor(ex, pick));
+        if (pick.part && !exercises.length) continue;
         const gyms = [...new Set(m.locations || [])];
         // Two with one name and maker: the line is what tells them apart.
         const line = atGym || sameName.get(name(m)) > 1 ? m.line : '';
         const gym = atGym ? '' : gyms.length > 1 ? `${gyms.length} gyms` : gyms[0];
-        if (!groups.has(group)) groups.set(group, []);
-        groups.get(group).push({ id: m.id, name: machineName(m), about: [makerOf(m), line, gym].filter(Boolean).join(', ') });
+        const row = { id: m.id, name: machineName(m), about: [by === 'maker' ? '' : makerOf(m), line, gym].filter(Boolean).join(', ') };
+        for (const title of titlesOf(m, exercises)) groups.set(title, [...(groups.get(title) || []), row]);
         count++;
     }
-    const rank = (g) => (order.includes(g) ? order.indexOf(g) : order.length);
+
+    const order = by === 'type' ? TYPE_ORDER
+        : by === 'maker' ? [...groups.keys()].filter((g) => g !== NO_MAKER).sort((a, b) => a.localeCompare(b))
+            : pick.part ? MUSCLE_GROUPS[pick.part].map(muscleName) : [...BODY_PARTS, SEVERAL];
+    const rank = (g) => (order.includes(g) ? order.indexOf(g) : g === NO_EXERCISE ? order.length + 1 : order.length);
     return {
         count,
-        groups: [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([g, rows]) => ({
-            muscle: g, rows: rows.sort((a, b) => a.name.localeCompare(b.name) || a.about.localeCompare(b.about)),
+        groups: [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([title, rows]) => ({
+            title, rows: rows.sort((a, b) => a.name.localeCompare(b.name) || a.about.localeCompare(b.about)),
         })),
     };
 }

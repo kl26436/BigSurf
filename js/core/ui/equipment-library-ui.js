@@ -4,7 +4,9 @@
 import { AppState } from '../utils/app-state.js';
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
 import { formatRelative } from '../utils/date-helpers.js';
-import { groupMachines, machineMuscles, machinesAtGym, searchMachines } from '../features/machines-list.js';
+import { exerciseSorter, groupMachines, machinesAtGym, isFor, musclesHere, musclesOf, searchMachines, SORTS } from '../features/machines-list.js';
+import { muscleKey, muscleName } from '../features/muscle-map.js';
+import { drawMuscleStrip, pickMuscle, pickPart } from './muscle-pictures.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
 import { navigateBack, isGoingBack } from './navigation.js';
@@ -30,7 +32,7 @@ import { suggestedBaseWeight, planInlineEquipment } from '../data/equipment-crea
 import { resolveLocationId } from '../data/location-id-resolver.js';
 import { normalizeEquipName } from '../data/equipment-id-resolver.js';
 import { unmappedEquipment } from '../features/equipment-discovery.js';
-import { BODY_PARTS, canonicalBodyPart, labelLine } from '../features/exercise-taxonomy.js';
+import { BODY_PARTS, labelLine } from '../features/exercise-taxonomy.js';
 import { once } from './busy.js';
 import { getSessionGym, locateGym } from '../features/gym-session-context.js';
 import { machineVideos } from '../workout/form-video.js';
@@ -54,7 +56,7 @@ function deriveLocationIdsFromNames(names) {
     return [...new Set(ids)];
 }
 let currentLocationFilter = null; // All machines: one gym's
-let currentMuscleFilter = '';     // All machines: one muscle's
+let libraryPick = { part: '', muscle: '' }; // All machines: one body part's or muscle's
 let currentSearchTerm = '';
 
 // Pocket Inventory redesign — three-tab IA on the Equipment Library landing.
@@ -64,11 +66,12 @@ let currentSearchTerm = '';
 let currentTab = 'gyms';
 
 // Gym detail state — when non-null, renderEquipmentLibrary renders the gym
-// detail view (body-part chips + grouped compact rows) instead of the tabs.
+// detail view (search, sorting, muscle pictures + grouped rows) instead of the tabs.
 // `currentGymDetail` is { name, id } where id may be null for derived gyms
 // (a gym name that only appears on equipment.locations[] with no doc).
 let currentGymDetail = null;
-let currentBpFilter = '';
+let gymPick = { part: '', muscle: '' };
+let gymSearchTerm = '';
 
 // Brand catalog drill-down — { slug, name } when active, null otherwise.
 // Renders inside the Catalog tab when set; back returns to the tab.
@@ -147,16 +150,6 @@ const BODY_PART_CONFIG = {
 // LB-3 — the eight body parts from the one taxonomy, plus the catalog's
 // catch-all for machines that train several.
 const BODY_PART_ORDER = [...BODY_PARTS, 'Multi-Use'];
-
-/**
- * Body-part group for an exercise NAME. LB-3: the one classifier
- * (exercise-taxonomy.js) reading the library's stored label first — the old
- * local regex filed leg curls and the glute kickback under Arms ("curl",
- * "kickback"), the reverse pec deck under Chest and "cable" under Core.
- */
-function exerciseBodyPartGroup(exerciseName) {
-    return canonicalBodyPart(exerciseName, { library: AppState.exerciseDatabase || [] }) || 'Multi-Use';
-}
 
 // ===================================================================
 // EQUIPMENT LIST PAGE
@@ -873,6 +866,7 @@ function renderEquipmentLibrary() {
     }
 
     container.innerHTML = tabsHTML + tabBody;
+    if (currentTab === 'library') renderEquipmentLibraryList();
 
     // Post-render: walk mix segments to set their flexGrow from the data
     // attribute, avoiding inline `style=` (design audit constraint).
@@ -953,7 +947,7 @@ function restoreLibraryHeader() {
 
 /**
  * Render the gym detail screen: page header (back + gym name + "+ Add"),
- * body-part chip strip, grouped compact rows of equipment at this gym.
+ * search, the three ways to sort, the muscle pictures, and the machines here.
  */
 function renderGymDetail(container) {
     const { name, id } = currentGymDetail;
@@ -1022,50 +1016,88 @@ function renderGymDetail(container) {
         return;
     }
 
-    if (currentBpFilter && !musclesPresent(items).includes(currentBpFilter)) currentBpFilter = '';
-    container.innerHTML = detailsHTML + muscleChipsHTML(items, currentBpFilter, 'setGymBpFilter')
-        + `<div class="machine-list" id="gym-machine-list">${gymMachineListHTML(items)}</div>`;
+    container.innerHTML = detailsHTML + `
+        <div class="field-search machine-search">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input type="search" aria-label="Search this gym's machines" placeholder="Find a machine, maker or exercise…"
+                   value="${escapeAttr(gymSearchTerm)}" oninput="searchGymMachines(this.value)">
+        </div>
+        ${machineToolsHTML()}
+        <div class="machine-list" id="gym-machine-list"></div>`;
+    renderGymMachines();
 }
 
-function gymMachineListHTML(items) {
-    const { groups, count } = groupMachines(items, { muscleOf: exerciseBodyPartGroup, order: BODY_PART_ORDER, muscle: currentBpFilter, atGym: true });
-    return (currentBpFilter ? `<div class="machine-list__top">${machineCountText(count, currentBpFilter)}</div>` : '')
-        + machineGroupsHTML(groups, !currentBpFilter);
+/** The gym's pictures and list, without touching the search field. */
+function renderGymMachines() {
+    const list = document.getElementById('gym-machine-list');
+    if (!list) return;
+    const items = machinesAtGym(allEquipment, currentGymDetail);
+    const sortOf = exerciseSorter(AppState.exerciseDatabase || []);
+    gymPick = drawMachineTools(items, sortOf, gymPick, 'setGymBpFilter', 'setGymMuscle');
+    const found = searchMachines(items, gymSearchTerm);
+    const { groups, count } = groupMachines(found, { sortOf, by: machineSort(), pick: gymPick, atGym: true });
+    const top = gymPick.part || gymSearchTerm.trim() ? `<div class="machine-list__top">${machineCountText(count, gymPick)}</div>` : '';
+    list.innerHTML = count ? top + machineGroupsHTML(groups) : `
+        <div class="empty-state-compact"><p>No machines match</p><p class="empty-state-hint">Try the maker, or part of the name.</p></div>`;
+}
+
+/** Typing in a gym's own search. */
+export function searchGymMachines(term) {
+    gymSearchTerm = term;
+    renderGymMachines();
 }
 
 // ===================================================================
 // MACHINE ROWS — the same on All machines and on a gym's page
 // ===================================================================
 
-/** The muscles these machines are for, in the usual order. */
-function musclesPresent(machines) {
-    const present = new Set(machines.flatMap((m) => machineMuscles(m, exerciseBodyPartGroup)));
-    return BODY_PART_ORDER.filter((m) => present.has(m));
+/** How they're sorted: the last way somebody picked, on both pages. */
+const machineSort = () => (SORTS.some((s) => s.key === AppState.settings?.machineSort) ? AppState.settings.machineSort : 'part');
+
+function machineToolsHTML() {
+    return `
+        <div class="segmented machine-sort" role="group" aria-label="Sort by">${SORTS.map((s) => `
+            <button type="button" data-sort="${s.key}" onclick="sortMachines('${s.key}')">${s.label}</button>`).join('')}
+        </div>
+        <div class="muscle-row machine-muscles" role="group" aria-label="Muscle"></div>`;
 }
 
-function muscleChipsHTML(machines, current, handler) {
-    const muscles = musclesPresent(machines);
-    if (muscles.length < 2) return '';
-    const chip = (value, label) => `
-        <button type="button" class="chip chip--sm${current === value ? ' active' : ''}" data-muscle="${escapeAttr(value)}"
-                aria-pressed="${current === value}" onclick="${handler}('${escapeJsArg(value)}')">${escapeHtml(label)}</button>`;
-    return `<div class="chips machine-muscles" role="group" aria-label="Muscle">${chip('', 'All')}${muscles.map((m) => chip(m, m)).join('')}</div>`;
-}
-
-/** Mark the picked chip where it is, so the strip doesn't jump back to its start. */
-function markMuscleChip(current) {
-    document.querySelectorAll('.machine-muscles .chip').forEach((chip) => {
-        const on = chip.dataset.muscle === current;
-        chip.classList.toggle('active', on);
-        chip.setAttribute('aria-pressed', String(on));
+/** Mark the sorting and draw the pictures. Returns the pick, or none when no machine here is for it anymore. */
+function drawMachineTools(machines, sortOf, pick, onPart, onMuscle) {
+    const { parts, muscles } = musclesHere(machines, sortOf);
+    if (pick.part && !parts.includes(pick.part)) pick = { part: '', muscle: '' };
+    if (pick.muscle && !muscles.has(pick.muscle)) pick = { part: pick.part, muscle: '' };
+    document.querySelector('.machine-sort')?.classList.toggle('hidden', !machines.length);
+    document.querySelectorAll('.machine-sort button').forEach((button) => {
+        const on = button.dataset.sort === machineSort();
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-pressed', String(on));
     });
+    const strip = document.querySelector('.machine-muscles');
+    if (strip) {
+        strip.classList.toggle('hidden', !parts.length);
+        drawMuscleStrip(strip, { pick, parts, has: (m) => muscles.has(m), onPart, onMuscle });
+    }
+    return pick;
 }
 
-const machineCountText = (n, muscle) => `${n} ${muscle ? `${muscle.toLowerCase()} ` : ''}machine${n === 1 ? '' : 's'}`;
+/** Body part, maker or exercise type. */
+export function sortMachines(by) {
+    import('./settings-ui.js').then((m) => m.updateSetting('machineSort', by)).then(redrawMachines).catch(() => {});
+}
 
-function machineGroupsHTML(groups, titled) {
-    return groups.map(({ muscle, rows }) => `
-        ${titled ? `<div class="group-label">${escapeHtml(muscle)}</div>` : ''}
+const redrawMachines = () => (currentGymDetail ? renderGymMachines() : renderEquipmentLibraryList());
+
+const machineCountText = (n, { part, muscle }) => {
+    const what = (muscle ? muscleName(muscle) : part).toLowerCase();
+    return `${n} ${what ? `${what} ` : ''}machine${n === 1 ? '' : 's'}`;
+};
+
+/** Each group folds away with a tap on its name. */
+function machineGroupsHTML(groups) {
+    return groups.map(({ title, rows }) => `
+        <details class="machine-group" open>
+        <summary class="group-label"><span class="group-label__name">${escapeHtml(title)}</span><span class="group-label__count">${rows.length}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
         <div class="group">${rows.map((m) => `
             <button type="button" class="row-card row-card--flat machine-line" onclick="openEquipmentDetail('${escapeJsArg(m.id)}')">
                 <span class="row-card__content">
@@ -1074,7 +1106,8 @@ function machineGroupsHTML(groups, titled) {
                 </span>
                 <i class="fas fa-chevron-right" aria-hidden="true"></i>
             </button>`).join('')}
-        </div>`).join('');
+        </div>
+        </details>`).join('');
 }
 
 /**
@@ -1192,7 +1225,7 @@ export function openGymsAndMachines({ replace = false } = {}) {
     currentBrandCatalog = null;
     currentSearchTerm = '';
     currentLocationFilter = null;
-    currentMuscleFilter = '';
+    libraryPick = { part: '', muscle: '' };
     window.navigateTo('equipment', { replace });
 }
 
@@ -1285,7 +1318,8 @@ export function openGymDetail(locationIdOrNull, fallbackName) {
         id: loc?.id || null,
         lastVisit: loc?.lastVisit || null,
     };
-    currentBpFilter = '';
+    gymPick = { part: '', muscle: '' };
+    gymSearchTerm = '';
     renderEquipmentLibrary();
     if (content) content.scrollTop = 0;
     animateGymDetailIn();
@@ -1296,7 +1330,8 @@ export function openGymDetail(locationIdOrNull, fallbackName) {
  */
 export function closeGymDetail() {
     currentGymDetail = null;
-    currentBpFilter = '';
+    gymPick = { part: '', muscle: '' };
+    gymSearchTerm = '';
     currentTab = 'gyms';
     renderEquipmentLibrary();
     // Back lands where you left the list, not at the top.
@@ -1309,12 +1344,19 @@ export function closeGymDetail() {
  * Switch the body-part filter on the gym detail page.
  */
 export function setGymBpFilter(bp) {
-    if (bp === currentBpFilter) return;
-    currentBpFilter = bp;
-    const list = document.getElementById('gym-machine-list');
-    if (!list || !currentGymDetail) { renderEquipmentLibrary(); return; }
-    markMuscleChip(bp);
-    list.innerHTML = gymMachineListHTML(machinesAtGym(allEquipment, currentGymDetail));
+    gymPick = pickPart(gymPick, bp);
+    renderGymMachines();
+}
+
+/** One muscle inside it. */
+export function setGymMuscle(muscle) {
+    gymPick = pickMuscle(gymPick, muscle);
+    renderGymMachines();
+}
+if (typeof window !== 'undefined') {
+    window.setGymMuscle = setGymMuscle;
+    window.searchGymMachines = searchGymMachines;
+    window.sortMachines = sortMachines;
 }
 
 /**
@@ -1402,7 +1444,7 @@ if (typeof window !== 'undefined') {
 // Module-local state for the active quick-add session. The sheet is global
 // (one open at a time) so state lives outside any per-render scope.
 let quickAddState = null;
-// Shape: { gymName, gymId, selected: Set<catalogRef>, search, bpFilter,
+// Shape: { gymName, gymId, selected: Set<catalogRef>, search, pick,
 //          alreadyTagged: Set<catalogRef>, allMachines: Array<flatMachine> }
 
 /**
@@ -1469,7 +1511,7 @@ export async function openQuickAddSheet(gymName, { onDone = null, initialSearch 
         gymId,
         selected: new Set(),
         search: String(initialSearch || '').trim(),
-        bpFilter: 'All',
+        pick: { part: '', muscle: '' },
         alreadyTagged,
         allMachines,
         customOpen: false,
@@ -1498,6 +1540,8 @@ function flattenCatalogMachines() {
                     lineName: line.name,
                     type: machine.type || line.type || 'Other',
                     bodyPart: machine.bodyPart || 'Multi-Use',
+                    part: machine.bodyPart,
+                    muscle: muscleKey(machine.name, machine.bodyPart || ''),
                 });
             }
         }
@@ -1506,18 +1550,20 @@ function flattenCatalogMachines() {
 }
 
 /**
- * Filter and group the catalog by the active search + body-part filter.
+ * Filter and group the catalog by the active search and the muscle picked.
  * Returns Map<bodyPart, machine[]> ordered by BODY_PART_ORDER.
  */
 function filterQuickAddCatalog() {
     if (!quickAddState) return new Map();
-    const { allMachines, search, bpFilter } = quickAddState;
-    const shown = bpFilter === 'All' ? allMachines : allMachines.filter((m) => m.bodyPart === bpFilter);
+    const { allMachines, search, pick } = quickAddState;
+    const shown = allMachines.filter((m) => isFor(m, pick));
     const filtered = findMachines(shown, search, (m) => `${m.brandName} ${m.lineName} ${m.name} ${m.type}`);
 
+    // With something picked, one list under its name.
+    const picked = pick.muscle ? muscleName(pick.muscle) : pick.part;
     const grouped = new Map();
     for (const m of filtered) {
-        const bp = m.bodyPart;
+        const bp = picked || m.bodyPart;
         if (!grouped.has(bp)) grouped.set(bp, []);
         grouped.get(bp).push(m);
     }
@@ -1528,6 +1574,7 @@ function filterQuickAddCatalog() {
             return a.name.localeCompare(b.name);
         });
     }
+    if (picked) return grouped;
     return new Map(
         BODY_PART_ORDER.filter((bp) => grouped.has(bp)).map((bp) => [bp, grouped.get(bp)])
     );
@@ -1571,6 +1618,7 @@ function renderQuickAddSheet() {
             if (s?.onDone && !s.picked && !leaving) s.onDone([]);
         },
     });
+    drawQuickAddMuscles();
 }
 
 /**
@@ -1578,31 +1626,15 @@ function renderQuickAddSheet() {
  * avoid recreating the whole sheet (preserves animation + scroll position).
  */
 function renderQuickAddBody() {
-    const { bpFilter, selected, alreadyTagged } = quickAddState;
+    const { selected, alreadyTagged } = quickAddState;
     const grouped = filterQuickAddCatalog();
     const totalResults = [...grouped.values()].reduce((s, list) => s + list.length, 0);
-
-    // Only body parts the catalog has machines for (it files glute machines
-    // under Legs, so a Glutes chip here would always be empty).
-    const catalogParts = new Set((quickAddState.allMachines || []).map((m) => m.bodyPart));
-    const bpChips = ['All', ...BODY_PART_ORDER.filter((bp) => catalogParts.has(bp) || bp === bpFilter)];
-    const chipsHTML = `
-        <div class="chips qa-sheet__bp-chips" id="qa-bp-chips">
-            ${bpChips.map((bp) => `
-                <button class="chip${bpFilter === bp ? ' active' : ''}"
-                        onclick="setQuickAddBp('${escapeJsArg(bp)}')"
-                        aria-pressed="${bpFilter === bp}">
-                    ${escapeHtml(bp)}
-                </button>
-            `).join('')}
-        </div>
-    `;
 
     const countHTML = `<div class="qa-sheet__result-count">${totalResults} result${totalResults !== 1 ? 's' : ''}</div>`;
 
     let resultsHTML;
     if (totalResults === 0) {
-        resultsHTML = `<div class="qa-sheet__empty">No matches in the catalog.</div>`;
+        resultsHTML = `<div class="qa-sheet__empty">No machines match. Try the maker or part of the name.</div>`;
     } else {
         resultsHTML = [...grouped.entries()].map(([bp, machines]) => `
             <div class="qa-sheet__group-header">
@@ -1647,7 +1679,7 @@ function renderQuickAddBody() {
         </div>`
         : `<button class="qa-custom__open" onclick="toggleQuickAddCustom()"><i class="fas fa-plus"></i> Can't find it? Add custom equipment</button>`;
 
-    return chipsHTML + countHTML + resultsHTML + customHTML;
+    return '<div class="muscle-row" id="qa-muscles" role="group" aria-label="Muscle"></div>' + countHTML + resultsHTML + customHTML;
 }
 
 /**
@@ -1732,10 +1764,18 @@ export function setQuickAddSearch(term) {
  * Update the body-part filter on the Quick-add sheet.
  */
 export function setQuickAddBp(bp) {
-    if (!quickAddState || bp === quickAddState.bpFilter) return;
-    quickAddState.bpFilter = bp;
+    if (!quickAddState) return;
+    quickAddState.pick = pickPart(quickAddState.pick, bp);
     rerenderQuickAddBody();
 }
+
+/** One muscle inside it. */
+export function setQuickAddMuscle(muscle) {
+    if (!quickAddState) return;
+    quickAddState.pick = pickMuscle(quickAddState.pick, muscle);
+    rerenderQuickAddBody();
+}
+if (typeof window !== 'undefined') window.setQuickAddMuscle = setQuickAddMuscle;
 
 /**
  * Toggle the inline "add custom equipment" form at the bottom of the sheet.
@@ -1815,7 +1855,23 @@ function rerenderQuickAddBody() {
     // The search lives outside the body now, so its focus and caret survive
     // this re-render on their own.
     const body = document.getElementById('qa-sheet-body');
-    if (body) body.innerHTML = renderQuickAddBody();
+    if (!body) return;
+    const strip = document.getElementById('qa-muscles'); // the same row again, so it stays where it was scrolled
+    const wasAt = strip?.scrollLeft || 0;
+    body.innerHTML = renderQuickAddBody();
+    if (strip) {
+        document.getElementById('qa-muscles').replaceWith(strip);
+        strip.scrollLeft = wasAt;
+    }
+    drawQuickAddMuscles();
+}
+
+/** Only what the catalog has machines for. */
+function drawQuickAddMuscles() {
+    const strip = document.getElementById('qa-muscles');
+    if (!strip) return;
+    const { parts, muscles } = musclesOf(quickAddState.allMachines || []);
+    drawMuscleStrip(strip, { pick: quickAddState.pick, parts, has: (m) => muscles.has(m), onPart: 'setQuickAddBp', onMuscle: 'setQuickAddMuscle' });
 }
 
 function updateQuickAddActionBar() {
@@ -2503,15 +2559,13 @@ function renderGymCard(gym) {
     `;
 }
 
-/** All machines: a row of muscles, then the list. */
+/** All machines: the sorting, the muscle pictures, then the list. */
 function renderLibraryTab() {
-    if (currentMuscleFilter && !musclesPresent(allEquipment).includes(currentMuscleFilter)) currentMuscleFilter = '';
-    return muscleChipsHTML(allEquipment, currentMuscleFilter, 'filterEquipmentByMuscle')
-        + `<div class="machine-list" id="equip-lib-list-wrap">${libraryListHTML()}</div>`;
+    return `${machineToolsHTML()}<div class="machine-list" id="equip-lib-list-wrap"></div>`;
 }
 
 /** What the search, gym and muscle leave, with how many and the gym menu above it. */
-function libraryListHTML() {
+function libraryListHTML(sortOf) {
     if (!allEquipment.length && !currentSearchTerm) {
         return `
             <div class="empty-state-compact">
@@ -2526,19 +2580,19 @@ function libraryListHTML() {
     let machines = searchMachines(allEquipment, currentSearchTerm);
     if (currentLocationFilter) machines = machinesAtGym(machines, { name: currentLocationFilter });
     // With nothing picked, the ones without an exercise are under Tidy up at the end.
-    const everything = !currentSearchTerm && !currentLocationFilter && !currentMuscleFilter;
+    const everything = !currentSearchTerm && !currentLocationFilter && !libraryPick.part;
     if (everything) machines = machines.filter((eq) => eq.exerciseTypes?.length);
 
     const { groups, count } = groupMachines(machines, {
-        muscleOf: exerciseBodyPartGroup, order: BODY_PART_ORDER, muscle: currentMuscleFilter, atGym: !!currentLocationFilter,
+        sortOf, by: machineSort(), pick: libraryPick, atGym: !!currentLocationFilter,
     });
     const gymMenu = gyms.length > 1 ? `
         <button type="button" class="machine-list__gym" onclick="openMachineGymMenu()" aria-haspopup="dialog">
             <span>${escapeHtml(currentLocationFilter || 'All gyms')}</span> <i class="fas fa-chevron-down" aria-hidden="true"></i>
         </button>` : '';
     return searchAddRowHTML()
-        + `<div class="machine-list__top"><span>${machineCountText(count, currentMuscleFilter)}</span>${gymMenu}</div>`
-        + machineGroupsHTML(groups, !currentMuscleFilter && !currentSearchTerm)
+        + `<div class="machine-list__top"><span>${machineCountText(count, libraryPick)}</span>${gymMenu}</div>`
+        + machineGroupsHTML(groups)
         + (everything ? renderTidyUp() : '');
 }
 
@@ -2818,7 +2872,9 @@ export function computeEquipmentDetailStats(equipment) {
 function renderEquipmentLibraryList() {
     const wrap = document.getElementById('equip-lib-list-wrap');
     if (!wrap) { renderEquipmentLibrary(); return; }
-    wrap.innerHTML = libraryListHTML();
+    const sortOf = exerciseSorter(AppState.exerciseDatabase || []);
+    libraryPick = drawMachineTools(allEquipment, sortOf, libraryPick, 'filterEquipmentByMuscle', 'filterEquipmentByOneMuscle');
+    wrap.innerHTML = libraryListHTML(sortOf);
 }
 
 /** The add plan for what's typed in the search (the workout picker's planner). */
@@ -2875,13 +2931,21 @@ export function filterEquipmentByLocation(location) {
     renderEquipmentLibraryList();
 }
 
-/** A muscle chip on All machines ('' = all). */
-export function filterEquipmentByMuscle(muscle) {
-    currentMuscleFilter = muscle || '';
-    markMuscleChip(currentMuscleFilter);
+/** A body part on All machines ('' = all). */
+export function filterEquipmentByMuscle(part) {
+    libraryPick = pickPart(libraryPick, part);
     renderEquipmentLibraryList();
 }
-if (typeof window !== 'undefined') window.filterEquipmentByMuscle = filterEquipmentByMuscle;
+
+/** One muscle inside it. */
+export function filterEquipmentByOneMuscle(muscle) {
+    libraryPick = pickMuscle(libraryPick, muscle);
+    renderEquipmentLibraryList();
+}
+if (typeof window !== 'undefined') {
+    window.filterEquipmentByMuscle = filterEquipmentByMuscle;
+    window.filterEquipmentByOneMuscle = filterEquipmentByOneMuscle;
+}
 
 export function filterEquipmentBySearch(term) {
     currentSearchTerm = term;

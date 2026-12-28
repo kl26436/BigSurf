@@ -19,8 +19,8 @@ import {
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
 import { guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
-import { groupOfMuscle, muscleKey, muscleName, MUSCLE_GROUPS } from '../features/muscle-map.js';
-import { musclePicHtml } from './muscle-pictures.js';
+import { groupOfMuscle, muscleKey } from '../features/muscle-map.js';
+import { drawMuscleStrip, opensUp, pickMuscle, pickPart } from './muscle-pictures.js';
 import { usedOutsideLibrary, loggedExercises } from '../features/used-exercises.js';
 
 let allExercises = [];
@@ -128,7 +128,7 @@ export function openExerciseManager() {
             resetFilters();
             doneAdding();
             currentBodyPartFilter = groupOfMuscle(openOn) || '';
-            currentMuscleFilter = openOn && MUSCLE_GROUPS[currentBodyPartFilter]?.length > 1 ? openOn : '';
+            currentMuscleFilter = openOn && opensUp(currentBodyPartFilter) ? openOn : '';
             openOn = null;
         }
         renderMuscleRow();
@@ -148,44 +148,26 @@ function resetFilters() {
     if (input) input.value = '';
 }
 
-/**
- * The muscles as pictures. A body part opens into its own muscles: Back is
- * lats, upper back, traps and lower back. The first tile goes back to all.
- */
 function renderMuscleRow() {
     const strip = document.getElementById('exercise-muscle-row');
-    if (!strip) return;
-    const pick = (value, label, on, handler, pic) => `
-        <button type="button" class="muscle-pick${on ? ' active' : ''}" data-muscle="${value}" aria-pressed="${on}" onclick="${handler}('${value}')">${pic}${label}</button>`;
-    const inside = MUSCLE_GROUPS[currentBodyPartFilter] || [];
-    const opened = inside.length > 1;
-    const wasAt = strip.dataset.opened === (opened ? currentBodyPartFilter : '') ? strip.scrollLeft : 0;
-    strip.dataset.opened = opened ? currentBodyPartFilter : '';
-    strip.innerHTML = opened
-        ? pick('', 'All', false, 'selectBodyPartCategory', '<span class="muscle-pic"><i class="fas fa-chevron-left" aria-hidden="true"></i></span>')
-            + pick(currentBodyPartFilter, currentBodyPartFilter, !currentMuscleFilter, 'selectBodyPartCategory', musclePicHtml(currentBodyPartFilter))
-            + inside.filter(hasExercises).map(m => pick(m, muscleName(m), m === currentMuscleFilter, 'selectMuscle', musclePicHtml(m))).join('')
-        : TAXONOMY_BODY_PARTS.map(g => pick(g, g, g === currentBodyPartFilter, 'selectBodyPartCategory', musclePicHtml(g))).join('');
-    strip.scrollLeft = wasAt;
+    if (strip) drawMuscleStrip(strip, { pick: muscleNow(), parts: TAXONOMY_BODY_PARTS, has: hasExercises, onPart: 'selectBodyPartCategory', onMuscle: 'selectMuscle' });
+}
+
+const muscleNow = () => ({ part: currentBodyPartFilter, muscle: currentMuscleFilter });
+function setMuscle({ part, muscle }) {
+    currentBodyPartFilter = part;
+    currentMuscleFilter = muscle;
+    renderMuscleRow();
+    filterAndRenderExercises();
 }
 
 const hasExercises = (muscle) => browsable(allExercises).some(ex => ex._view.muscle === muscle && (showLessCommon || !ex.extra));
 
-/** A body part tap ('' = all). One without muscles of its own turns off with a second tap. */
-export function selectBodyPartCategory(bodyPart) {
-    const again = bodyPart === currentBodyPartFilter && (MUSCLE_GROUPS[bodyPart] || []).length < 2;
-    currentBodyPartFilter = again ? '' : bodyPart || '';
-    currentMuscleFilter = '';
-    renderMuscleRow();
-    filterAndRenderExercises();
-}
+/** A body part tap ('' = all). */
+export function selectBodyPartCategory(bodyPart) { setMuscle(pickPart(muscleNow(), bodyPart)); }
 
-/** One muscle inside the body part; a second tap goes back to all of it. */
-export function selectMuscle(muscle) {
-    currentMuscleFilter = currentMuscleFilter === muscle ? '' : muscle;
-    renderMuscleRow();
-    filterAndRenderExercises();
-}
+/** One muscle inside the body part. */
+export function selectMuscle(muscle) { setMuscle(pickMuscle(muscleNow(), muscle)); }
 window.selectMuscle = selectMuscle;
 
 /** The library, showing one muscle. */
