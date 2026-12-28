@@ -86,5 +86,17 @@ describe('exercises that are only in your workouts', () => {
             search('maxpump');
             expect(cards()).toEqual(['MaxPump Evolution — Standing Lateral Raise & Fly']);
         });
+
+        it('an old search never hides the next list', () => {
+            const box = document.getElementById('exercise-list-search-input');
+            search('smith');
+            box.value = ''; // cleared in the list: everything, not what "smith" left behind
+            ui.filterExerciseLibrary();
+            expect(cards()).toContain('Hanging Leg Raise');
+            box.value = 'smith';
+            ui.showCategoryView();
+            ui.selectBodyPartCategory('Core');
+            expect(cards()).toEqual(['Hanging Leg Raise']);
+        });
     });
 });

@@ -176,6 +176,25 @@
     padding: var(--space-16) 0;
     background: linear-gradient(transparent, var(--bg-app) 20%);
 }
+/* Keyboard up: the space above it goes to the results. The bottom bar is
+   behind the keyboard, so nothing is kept free for it, and the title row and
+   filters step aside. Keyed to .kb-open, not :focus, so nothing moves under
+   the finger while a result is being tapped (same reason as sheet.css). */
+.kb-open #exercise-manager-section.pinned-header,
+.kb-open #equipment-library-section.pinned-header {
+    padding-bottom: var(--kb-inset, 0px);
+}
+.kb-open #exercise-list-view .exercise-list-header,
+.kb-open #exercise-list-view .exercise-movement-chips,
+.kb-open #exercise-list-view .equipment-filter-pills {
+    display: none;
+}
+.kb-open #exercise-manager-section .content-section-body {
+    padding-top: 0;
+}
+.kb-open #exercise-list-view {
+    padding-top: var(--space-8);
+}
 /* Equipment Filter Pills */
 .equipment-filter-pills {
     display: flex;

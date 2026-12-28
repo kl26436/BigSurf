@@ -13,14 +13,19 @@ const LABELS = ['learn', 'joints', 'setup', 'pattern', 'aka', 'addOn'];
 export function planLibraryAdditions({ clientLib, serverLib, live }) {
     if (JSON.stringify(clientLib) !== JSON.stringify(serverLib)) return { refused: 'data/exercises.json and functions/data/exercises.json differ. Run the mirror first.' };
     const byName = new Map(live.map(d => [lc(d.name || d.machine), d]));
+    // The live library has some names twice, and the app lists the first copy it
+    // reads: label every copy.
+    const copies = (name) => live.filter(d => lc(d.name || d.machine) === lc(name) && !d.retiredInto);
     const create = [];
     const label = [];
     let same = 0;
     for (const e of clientLib) {
-        const there = byName.get(lc(e.name));
-        if (!there) { create.push(e); continue; }
-        const patch = Object.fromEntries(LABELS.filter(k => e[k] !== undefined && (there[k] === undefined || there[k] === null)).map(k => [k, e[k]]));
-        if (Object.keys(patch).length) label.push({ id: there.id, name: there.name || there.machine, patch }); else same += 1;
+        if (!byName.has(lc(e.name))) { create.push(e); continue; }
+        const missing = copies(e.name).map((there) => ({
+            id: there.id, name: there.name || there.machine,
+            patch: Object.fromEntries(LABELS.filter(k => e[k] !== undefined && (there[k] === undefined || there[k] === null)).map(k => [k, e[k]])),
+        })).filter(l => Object.keys(l.patch).length);
+        if (missing.length) label.push(...missing); else same += 1;
     }
     const retire = Object.entries(NAME_MOVES).flatMap(([from, to]) => {
         const there = byName.get(lc(from));
