@@ -7,7 +7,7 @@ import { formatRelative } from '../utils/date-helpers.js';
 import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.js';
 import { findInLibrary, isLessCommon, likeLine, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
-import { getCategoryIcon, Config, debugLog } from '../utils/config.js';
+import { Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
 import { buildExerciseSessions, computeOverloadNudge, progressionTarget, weightIncrement, deloadNudgeText } from '../features/progression.js';
 import { selectRotation } from '../features/exercise-rotation.js';
@@ -790,7 +790,6 @@ function renderExerciseView(exercise, idx, savedEx) {
     hydrateHeroPic(getExerciseName(exercise), idx);
     const category = getCategory(exercise);
     const muscle = muscleLabel(getExerciseName(exercise), exercise.bodyPart);
-    const iconClass = getCategoryIcon(exercise.category || category) || 'fas fa-dumbbell';
     const exName = getExerciseName(exercise);
     const targetSets = exercise.sets || 3;
     const targetReps = exercise.defaultReps || exercise.reps || '?';
@@ -874,7 +873,7 @@ function renderExerciseView(exercise, idx, savedEx) {
     return `
         <div class="aw-hero" data-guide-hero="${escapeAttr(exName)}">
             <div class="aw-hero__top">
-                <div class="aw-hero__pic">${guide.clip ? '' : guide.pic || `<div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>`}</div>
+                <div class="aw-hero__pic">${guide.clip ? '' : guide.pic || `<div class="aw-hero__icon tint-${category}"><i class="fas fa-dumbbell"></i></div>`}</div>
                 <div class="aw-hero__name">
                     <div class="aw-hero__title">${escapeHtml(exName)}</div>
                     <div class="aw-hero__sub">${muscle ? `<span class="aw-hero__muscle">${escapeHtml(muscle)}</span> · ` : ''}${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
@@ -4178,7 +4177,7 @@ function buildAddExerciseListHTML() {
         if (recent.length) {
             recentHTML = `<div class="aw-add-ex-group">Recent</div>`
                 + recent.map(r => `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(r.name)}')">
-                    ${guideThumbHtml(r.name, { bodyPart: r.bodyPart || undefined })}
+                    ${guideThumbHtml(r.name)}
                     ${addRowTextHtml(r.name, r.bodyPart)}
                 </div>`).join('')
                 + `<div class="aw-add-ex-group">All exercises</div>`;
@@ -4188,7 +4187,7 @@ function buildAddExerciseListHTML() {
     const rowOf = (ex) => {
         const name = ex.name || ex.machine || 'Unknown';
         return `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name, { bodyPart: ex.bodyPart || '' })}
+            ${guideThumbHtml(name)}
             ${addRowNameHTML(ex)}
         </div>`;
     };
@@ -4416,17 +4415,16 @@ function renderSharedAddListBody() {
 
     const renderRow = (ex) => {
         const name = ex.name || ex.machine || 'Unknown';
-        const cat = ex.bodyPart || '';
         const isAdded = ctx.alreadyAdded.has(name.toLowerCase());
         if (isAdded) {
             return `<div class="aw-add-ex-row aw-add-ex-row--added">
-                ${guideThumbHtml(name, { bodyPart: cat })}
+                ${guideThumbHtml(name)}
                 ${addRowNameHTML(ex)}
                 <span class="aw-add-ex-row__cat">Added</span>
             </div>`;
         }
         return `<div class="aw-add-ex-row" onclick="awSharedAddInsert('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name, { bodyPart: cat })}
+            ${guideThumbHtml(name)}
             ${addRowNameHTML(ex)}
         </div>`;
     };
@@ -4692,7 +4690,6 @@ function renderJumpSheetContent() {
         const isCurrent = i === currentExerciseIdx;
         const group = saved.group || ex.group;
         const category = getCategory(ex);
-        const iconClass = getCategoryIcon(ex.category || category) || 'fas fa-dumbbell';
         const exName = getExerciseName(ex);
         const targetSets = ex.sets || 3;
         const completedSets = (saved.sets || []).filter(s => s.completed).length;
@@ -4724,7 +4721,7 @@ function renderJumpSheetContent() {
 
         return `
             <div class="js-row ${isCurrent ? 'current' : ''}" onclick="awJumpTo(${i}); awCloseSheet();">
-                <div class="js-row__icon tint-${category}"><i class="${iconClass}"></i></div>
+                <div class="js-row__icon tint-${category}"><i class="fas fa-dumbbell"></i></div>
                 <div class="js-row__info">
                     <div class="js-row__name">${i + 1}. ${escapeHtml(exName)}${supersetBadge}</div>
                     <div class="js-row__meta">${isComplete ? `${completedSets} sets done` : `${completedSets}/${targetSets} sets`}</div>

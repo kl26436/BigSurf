@@ -386,7 +386,7 @@ function hydrateLastSession() {
 async function hydrateRowPictures(container) {
     if (!container.querySelector('.te-row__pic:empty') || !(await loadGuideIndex())) return;
     container.querySelectorAll('.te-row__pic:empty').forEach((el) => {
-        el.innerHTML = guideThumbHtml(el.dataset.exercise, { bodyPart: el.dataset.bodyPart });
+        el.innerHTML = guideThumbHtml(el.dataset.exercise);
     });
 }
 
@@ -1120,7 +1120,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
              data-index="${idx}"
              data-row-key="${rowKey}">
             <div class="te-row__head">
-                <span class="te-row__pic" data-exercise="${escapeAttr(exName)}" data-body-part="${escapeAttr(ex.bodyPart || '')}">${guideThumbHtml(exName, { bodyPart: ex.bodyPart })}</span>
+                <span class="te-row__pic" data-exercise="${escapeAttr(exName)}">${guideThumbHtml(exName)}</span>
                 ${info}
                 <i class="fas fa-chevron-down te-row__chev" aria-hidden="true"></i>
             </div>

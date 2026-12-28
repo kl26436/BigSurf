@@ -6,8 +6,6 @@
 // The clip has no browser controls on purpose: those can include a download
 // button, and the license doesn't allow one.
 
-import { AppState } from '../utils/app-state.js';
-import { getCategoryIcon } from '../utils/config.js';
 import { muscleFor } from '../features/muscle-map.js';
 import { openSheet, sheetById } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg } from './ui-helpers.js';
@@ -23,19 +21,19 @@ export function muscleLabel(exerciseName, bodyPart = '') {
 
 /**
  * The small picture beside an exercise: that exercise being done, so two chest
- * exercises don't look alike. One with no picture gets its body part's icon, so
- * the names still line up. It opens the guide when there is one. '' until the
+ * exercises don't look alike. One with no picture gets a plain dumbbell, so the
+ * names still line up (the hand and fist icons said nothing about a lift). It opens the guide when there is one. '' until the
  * guides are loaded (or when this database has none).
  * @param {string} exerciseName
- * @param {{bodyPart?: string, onclick?: string}} [opts]
+ * @param {{onclick?: string}} [opts]
  */
-export function guideThumbHtml(exerciseName, { bodyPart, onclick } = {}) {
+export function guideThumbHtml(exerciseName, { onclick } = {}) {
     if (!guidesLoaded()) return '';
     const guide = guideFor(exerciseName);
     const src = guide?.thumb || guide?.still;
     const pic = src
         ? `<img src="${escapeAttr(src)}" alt="" loading="lazy" width="64" height="64">`
-        : `<i class="${getCategoryIcon(bodyPart || bodyPartOf(exerciseName))}" aria-hidden="true"></i>`;
+        : '<i class="fas fa-dumbbell" aria-hidden="true"></i>';
     if (!guide) return `<span class="guide-thumb guide-thumb--static">${pic}</span>`;
     return `
         <button type="button" class="guide-thumb" onclick="${onclick || openGuideJs(exerciseName)}"
@@ -65,11 +63,6 @@ export function guidePlayHtml(exerciseName, { onclick } = {}) {
         <button type="button" class="guide-play" onclick="${onclick || openGuideJs(exerciseName)}" aria-label="How to do ${escapeAttr(exerciseName)}">
             <i class="fas fa-play" aria-hidden="true"></i>
         </button>`;
-}
-
-function bodyPartOf(exerciseName) {
-    const key = String(exerciseName || '').trim().toLowerCase();
-    return (AppState.exerciseDatabase || []).find(e => (e.name || e.machine || '').trim().toLowerCase() === key)?.bodyPart || '';
 }
 
 function clipHtml(guide) {

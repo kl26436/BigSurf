@@ -106,15 +106,15 @@ describe('the picture beside an exercise', () => {
     });
 
     it('is an icon when there is none, and a button only when there is a guide to open', () => {
-        const mine = guideThumbHtml('My Lat Pulldown', { bodyPart: 'Back' });
-        expect(mine).toContain('<i class="fas');
+        const mine = guideThumbHtml('My Lat Pulldown');
+        expect(mine).toContain('fa-dumbbell');
         expect(mine).not.toMatch(/<button|<img/);
         expect(guideThumbHtml('Words Only')).toMatch(/<button[\s\S]*<i class="fas/);
     });
 
     it('is nothing before the guides are loaded', () => {
         clearGuideCache();
-        expect(guideThumbHtml('Toe Raise', { bodyPart: 'Legs' })).toBe('');
+        expect(guideThumbHtml('Toe Raise')).toBe('');
     });
 
     it('gives a large clip and a play button that open the guide, only where there is a clip', () => {
