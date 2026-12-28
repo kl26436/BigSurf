@@ -283,6 +283,23 @@ export function calculateVolume(reps, weight) {
 }
 
 /**
+ * A weight (or volume) in lb, for comparing records logged in different units.
+ * Records keep the unit they were logged in; only the comparison converts.
+ * 95 kg against 180 lb was compared as 95 < 180, so a kg set never won (Dec 2026).
+ * Not convertWeight: that rounds and returns 0 above 1000, and volumes are bigger.
+ * A record with no unit is from before units were stored, when everything was lb.
+ */
+export function inLbs(value, unit) {
+    const n = Number(value) || 0;
+    return unit === 'kg' ? n * 2.20462 : n;
+}
+
+// Hundredths of a lb: 100 kg logged again isn't a new record over itself
+// because of floating point.
+const heavier = (a, b) => Math.round(a * 100) > Math.round(b * 100);
+const atLeast = (a, b) => Math.round(a * 100) >= Math.round(b * 100);
+
+/**
  * Get exercise equipment from exercise library
  */
 function getExerciseEquipment(exerciseName) {
@@ -351,9 +368,10 @@ export function getExercisePRs(exerciseName, equipment = null, equipmentId = nul
 
 /**
  * Check if a set is a new PR
+ * `unit` is the set's unit; records in the other unit are compared in lb.
  * Returns: { isNewPR: boolean, prType: 'maxWeight'|'maxReps'|'maxVolume'|null, previousPR: object|null }
  */
-export function checkForNewPR(exerciseName, reps, weight, equipment = null, equipmentId = null) {
+export function checkForNewPR(exerciseName, reps, weight, equipment = null, equipmentId = null, unit = 'lbs') {
     if (!reps || !weight) return { isNewPR: false, prType: null, previousPR: null };
 
     if (!equipment) {
@@ -361,7 +379,8 @@ export function checkForNewPR(exerciseName, reps, weight, equipment = null, equi
     }
 
     const currentPRs = getExercisePRs(exerciseName, equipment, equipmentId);
-    const volume = calculateVolume(reps, weight);
+    const weightLbs = inLbs(weight, unit);
+    const volumeLbs = inLbs(calculateVolume(reps, weight), unit);
 
     let isNewPR = false;
     let prType = null;
@@ -373,19 +392,20 @@ export function checkForNewPR(exerciseName, reps, weight, equipment = null, equi
     }
 
     // Check max weight PR
-    if (!currentPRs.maxWeight || weight > currentPRs.maxWeight.weight) {
+    const { maxWeight, maxReps, maxVolume } = currentPRs;
+    if (!maxWeight || heavier(weightLbs, inLbs(maxWeight.weight, maxWeight.unit))) {
         isNewPR = true;
         prType = 'maxWeight';
         previousPR = currentPRs.maxWeight;
     }
     // Check max reps PR (at same or higher weight)
-    else if (currentPRs.maxReps && weight >= currentPRs.maxReps.weight && reps > currentPRs.maxReps.reps) {
+    else if (maxReps && atLeast(weightLbs, inLbs(maxReps.weight, maxReps.unit)) && reps > maxReps.reps) {
         isNewPR = true;
         prType = 'maxReps';
         previousPR = currentPRs.maxReps;
     }
     // Check max volume PR
-    else if (!currentPRs.maxVolume || volume > currentPRs.maxVolume.volume) {
+    else if (!maxVolume || heavier(volumeLbs, inLbs(maxVolume.volume, maxVolume.unit))) {
         isNewPR = true;
         prType = 'maxVolume';
         previousPR = currentPRs.maxVolume;
@@ -462,18 +482,21 @@ export async function recordPR(
 
     // Update max weight PR. Capture `unit` so dashboard / history can render
     // the value in the unit it was actually typed in, instead of guessing.
-    if (!equipmentPRs.maxWeight || weight > equipmentPRs.maxWeight.weight) {
-        equipmentPRs.maxWeight = { weight, reps, date, location, unit: unit || 'lbs' };
+    // Compared in lb, so a record in the other unit is beaten fairly.
+    unit = unit || 'lbs';
+    const { maxWeight, maxVolume } = equipmentPRs;
+    if (!maxWeight || heavier(inLbs(weight, unit), inLbs(maxWeight.weight, maxWeight.unit))) {
+        equipmentPRs.maxWeight = { weight, reps, date, location, unit };
     }
 
     // Update max reps PR
     if (!equipmentPRs.maxReps || reps > equipmentPRs.maxReps.reps) {
-        equipmentPRs.maxReps = { weight, reps, date, location, unit: unit || 'lbs' };
+        equipmentPRs.maxReps = { weight, reps, date, location, unit };
     }
 
     // Update max volume PR
-    if (!equipmentPRs.maxVolume || volume > equipmentPRs.maxVolume.volume) {
-        equipmentPRs.maxVolume = { weight, reps, volume, date, location, unit: unit || 'lbs' };
+    if (!maxVolume || heavier(inLbs(volume, unit), inLbs(maxVolume.volume, maxVolume.unit))) {
+        equipmentPRs.maxVolume = { weight, reps, volume, date, location, unit };
     }
 
     // Skip per-set saves during bulk rebuild (save once at the end)
@@ -532,7 +555,7 @@ export async function processWorkoutForPRs(workoutData) {
             if (!set.reps || !set.weight) continue;
             if (set.type === 'warmup') continue;
 
-            const prCheck = checkForNewPR(exerciseName, set.reps, set.weight, equipment, equipmentId);
+            const prCheck = checkForNewPR(exerciseName, set.reps, set.weight, equipment, equipmentId, set.originalUnit || 'lbs');
 
             if (prCheck.isNewPR) {
                 // Use the workout's location, not the current location

@@ -18,7 +18,7 @@ import {
 } from '../data/equipment-catalog-firestore.js';
 import { getSessionLocation } from '../features/location-service.js';
 import { reverseGeocode } from '../features/geocoding.js';
-import { getExercisePRs } from '../features/pr-tracker.js';
+import { getExercisePRs, inLbs } from '../features/pr-tracker.js';
 import { findBestMatch } from '../features/fuzzy-match.js';
 import { suggestExercisesForMachine } from '../features/machine-exercise-matcher.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
@@ -2911,7 +2911,7 @@ function typeShortLabel(type) {
  * heaviest PR across all exercises this equipment supports, and the relative
  * lastUsed timestamp.
  */
-function computeEquipmentDetailStats(equipment) {
+export function computeEquipmentDetailStats(equipment) {
     const workouts = Array.isArray(AppState.workouts) ? AppState.workouts : [];
     const eqName = equipment.name;
     let sessions = 0;
@@ -2930,7 +2930,8 @@ function computeEquipmentDetailStats(equipment) {
         // id-first — the PR store is id-keyed for most machines now.
         const prs = getExercisePRs(exName, eqName, equipment.id);
         if (!prs || !prs.maxWeight) continue;
-        if (!pr || prs.maxWeight.weight > pr.weight) {
+        // Compared in lb: one exercise's record can be in kg, another's in lb.
+        if (!pr || inLbs(prs.maxWeight.weight, prs.maxWeight.unit) > inLbs(pr.weight, pr.unit)) {
             pr = { weight: prs.maxWeight.weight, reps: prs.maxWeight.reps, unit: prs.maxWeight.unit, exercise: exName };
         }
     }

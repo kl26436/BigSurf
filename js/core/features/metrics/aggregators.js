@@ -621,6 +621,9 @@ export function getExercisesForBodyPart(workouts, bodyPart, range = 'M') {
  */
 export function getPRsForBodyPart(workouts, bodyPart) {
     const prs = new Map(); // exerciseName → { weight, reps, date }
+    // In the display unit, like aggregateExerciseStats: the page prints every
+    // weight in it, so a 95 kg set read "95 lb" and lost to 180 lb (Dec 2026).
+    const displayUnit = AppState.globalUnit || 'lbs';
     const sorted = [...workouts].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
     for (const w of sorted) {
         if (w.cancelledAt) continue;
@@ -628,9 +631,11 @@ export function getPRsForBodyPart(workouts, bodyPart) {
             if (classifyBodyPart(ex.name) !== bodyPart) continue;
             for (const set of ex.sets || []) {
                 if (!set.weight || !set.reps) continue;
+                const weight = convertWeight(set.weight, set.originalUnit || displayUnit, displayUnit);
+                if (!weight) continue;
                 const current = prs.get(ex.name);
-                if (!current || set.weight > current.weight) {
-                    prs.set(ex.name, { exercise: ex.name, weight: set.weight, reps: set.reps, date: w.date });
+                if (!current || weight > current.weight) {
+                    prs.set(ex.name, { exercise: ex.name, weight, reps: set.reps, date: w.date });
                 }
             }
         }

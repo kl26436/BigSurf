@@ -1510,11 +1510,11 @@ async function maybeCelebratePR(exercise, set, equipName, equipId = null) {
         await PRTracker.loadPRData?.();
         // Pass the stable id — the PR store is id-keyed, so a name-only lookup
         // reads null for id-keyed machines and the celebration silently dies.
-        const pr = PRTracker.checkForNewPR(exName, set.reps, total, equipName, equipId);
+        const unit = set.originalUnit || AppState.globalUnit || 'lbs';
+        const pr = PRTracker.checkForNewPR(exName, set.reps, total, equipName, equipId, unit);
         if (pr?.isNewPR && (pr.prType === 'maxWeight' || pr.prType === 'maxReps')) {
             _prCelebrated.add(key);
             haptic('pr');
-            const unit = set.originalUnit || AppState.globalUnit || 'lbs';
             const what = pr.prType === 'maxWeight' ? 'Weight PR' : 'Rep PR';
             showNotification(`${what}! ${formatSet({ reps: set.reps, weight: total, originalUnit: unit }, unit, { effort: false })}`, 'success', 3500);
         }
