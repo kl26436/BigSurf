@@ -11,7 +11,7 @@
 // pieces (getCurrentPosition + findNearbyLocation) instead.
 
 import { AppState } from '../utils/app-state.js';
-import { getCurrentPosition, findNearbyLocation, getSessionLocation } from './location-service.js';
+import { getCurrentPosition, findNearbyLocation, getSessionLocation, matchRadius } from './location-service.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { Config, debugLog } from '../utils/config.js';
 
@@ -58,7 +58,7 @@ export async function resolveSessionGym() {
             const coords = await getCurrentPosition();
             const usable = coords
                 && !(coords.accuracy && coords.accuracy > Config.GPS_UNUSABLE_ACCURACY_METERS);
-            const match = usable ? findNearbyLocation(saved, coords) : null;
+            const match = usable ? findNearbyLocation(saved, coords, matchRadius(coords)) : null;
             sessionGym = match?.name || null;
             return sessionGym;
         } catch (e) {

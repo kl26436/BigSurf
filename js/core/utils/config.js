@@ -17,6 +17,8 @@ export const Config = {
 
     // Location
     GPS_MATCH_RADIUS_METERS: 500,
+    // A rough position widens the match by how far off it may be, up to this.
+    GPS_MAX_MATCH_RADIUS_METERS: 1000,
     // A single gym match within this distance is trusted silently. Farther
     // out (up to the match radius) the user is asked to confirm — the "match"
     // could be a saved gym near an unsaved one (adjacent hotel gyms).

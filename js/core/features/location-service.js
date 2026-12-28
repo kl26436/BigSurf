@@ -29,64 +29,75 @@ export function getLastGeoError() { return _lastGeoError; }
 // otherwise pile up Firestore writes for the same permission-denied answer.
 const _lastGeoWarn = {};
 
-export function getCurrentPosition() {
-    _lastGeoError = null;
-    return new Promise((resolve) => {
-        if (!navigator.geolocation) {
-            _lastGeoError = { code: 0, label: 'unsupported', message: 'Geolocation not supported' };
-            console.error('❌ Geolocation not supported');
-            resolve(null);
-            return;
-        }
+/** What to tell the person when their phone gave no position. */
+export function geoErrorText(label) {
+    if (label === 'permission-denied') {
+        return /iPhone|iPad/.test(navigator.userAgent || '')
+            ? 'Your iPhone is blocking your location. In its Settings, go to Privacy & Security → Location Services → Safari Websites and allow it.' // copy-ok: the iPhone's own setting names
+            : 'Your location is blocked. Allow it for this site in your browser settings.';
+    }
+    if (label === 'timeout') return 'Finding you took too long. The signal can be weak indoors.';
+    if (label === 'position-unavailable') return "Your phone can't tell where you are right now.";
+    if (label === 'unsupported') return "This device can't tell where you are.";
+    return "Couldn't find where you are.";
+}
 
-        // iOS Safari can return silently after enableHighAccuracy times out —
-        // surface the failure mode (permission denied vs timeout vs unavailable)
-        // to errorLogs so the "GPS isn't working" reports have a diagnostic
-        // trail, and cache it so the UI can show a specific reason.
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const coords = {
-                    latitude: position.coords.latitude,
-                    longitude: position.coords.longitude,
-                    accuracy: position.coords.accuracy,
-                };
-                currentLocation = coords;
-                resolve(coords);
-            },
-            async (error) => {
-                _lastGeoError = {
-                    code: error.code,
-                    label: GEO_ERROR_LABEL[error.code] || 'unknown',
-                    message: error.message || '',
-                };
-                console.error('❌ Geolocation error:', _lastGeoError);
-                const now = Date.now();
-                const last = _lastGeoWarn[_lastGeoError.label] || 0;
-                if (now - last > 5 * 60 * 1000) {
-                    _lastGeoWarn[_lastGeoError.label] = now;
-                    try {
-                        const { captureWarning } = await import('../utils/error-handler.js');
-                        captureWarning(
-                            `Geolocation failed — ${_lastGeoError.label}`,
-                            'getCurrentPosition',
-                            {
-                                code: error.code,
-                                label: _lastGeoError.label,
-                                message: error.message || null,
-                                userAgent: navigator.userAgent || null,
-                            }
-                        );
-                    } catch { /* diagnostic must not break flow */ }
-                }
-                resolve(null);
-            },
-            {
-                enableHighAccuracy: true,
-                timeout: 10000,
-                maximumAge: 60000, // Cache for 1 minute
-            }
-        );
-    });
+const askPhone = (options) => new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+});
+
+/**
+ * Indoors a precise fix often never comes, so a rough or slightly older one is
+ * asked for next. Both together stay close to the old 10 second wait: starting
+ * a workout waits for this.
+ */
+async function precisePositionOrRough() {
+    try {
+        return await askPhone({ enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 });
+    } catch (error) {
+        if (error.code === 1) throw error; // refused: asking again changes nothing
+        return askPhone({ enableHighAccuracy: false, timeout: 4000, maximumAge: 5 * 60 * 1000 });
+    }
+}
+
+export async function getCurrentPosition() {
+    _lastGeoError = null;
+    if (!navigator.geolocation) {
+        _lastGeoError = { code: 0, label: 'unsupported', message: 'Geolocation not supported' };
+        console.error('❌ Geolocation not supported');
+        return null;
+    }
+    try {
+        const { coords } = await precisePositionOrRough();
+        currentLocation = { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy };
+        return currentLocation;
+    } catch (error) {
+        // Say which failure it was: to the UI through getLastGeoError, and to
+        // errorLogs so "GPS isn't working" reports have a trail.
+        _lastGeoError = {
+            code: error.code,
+            label: GEO_ERROR_LABEL[error.code] || 'unknown',
+            message: error.message || '',
+        };
+        console.error('❌ Geolocation error:', _lastGeoError);
+        logGeoError(_lastGeoError); // not awaited
+        return null;
+    }
+}
+
+async function logGeoError({ code, label, message }) {
+    const now = Date.now();
+    if (now - (_lastGeoWarn[label] || 0) <= 5 * 60 * 1000) return;
+    _lastGeoWarn[label] = now;
+    try {
+        const { captureWarning } = await import('../utils/error-handler.js');
+        captureWarning(`Geolocation failed — ${label}`, 'getCurrentPosition', {
+            code,
+            label,
+            message: message || null,
+            userAgent: navigator.userAgent || null,
+        });
+    } catch { /* diagnostic must not break flow */ }
 }
 
 /**
@@ -157,6 +168,15 @@ export function findNearbyLocation(savedLocations, coords, minRadius = null) {
 }
 
 /**
+ * How far from a saved gym still counts as there. Gyms are saved with a 150 m
+ * radius, less than a phone is often off by indoors. decideGym still asks when
+ * the match isn't close.
+ */
+export function matchRadius(coords) {
+    return Math.min(Math.max(coords?.accuracy || 0, DEFAULT_LOCATION_RADIUS), Config.GPS_MAX_MATCH_RADIUS_METERS);
+}
+
+/**
  * Initialize location detection for a workout session
  * Checks GPS and matches against saved locations
  * @param {Array} savedLocations - User's saved gym locations
@@ -177,7 +197,7 @@ export async function detectLocation(savedLocations) {
         return { location: null, isNew: false, coords: null, nearbyMatches: [] };
     }
 
-    const nearbyMatches = findNearbyLocations(savedLocations, coords);
+    const nearbyMatches = findNearbyLocations(savedLocations, coords, matchRadius(coords));
 
     if (nearbyMatches.length > 0) {
         currentLocationName = nearbyMatches[0].name;
@@ -268,6 +288,7 @@ export default {
     calculateDistance,
     findNearbyLocation,
     findNearbyLocations,
+    matchRadius,
     detectLocation,
     setSessionLocation,
     getSessionLocation,

@@ -12,11 +12,17 @@ import {
     resetLocationState,
     updateLocationIndicator,
     getCurrentCoords,
+    getCurrentPosition,
+    getLastGeoError,
+    geoErrorText,
+    findNearbyLocation,
+    matchRadius,
     calculateDistance,
 } from '../features/location-service.js';
 import { renderActiveWorkout, renderAll, loadAutofillForAllExercises } from './active-workout-ui.js';
 import { decideGym } from '../features/gym-ask.js';
 import { haptic } from '../utils/haptics.js';
+import { Config } from '../utils/config.js';
 import { formatDuration, getDayName } from '../utils/date-helpers.js';
 import { cancelRestNotification } from '../utils/push-notification-manager.js';
 import { confirmSheet, promptSheet, saveWorkoutSheet } from '../ui/confirm-sheet.js';
@@ -694,6 +700,7 @@ async function completeWorkoutNow() {
 
     // Reset state BEFORE showing summary (critical order!)
     AppState.reset();
+    resetLocationState(); // the next workout may be at another gym
     AppState.clearTimers();
     stopActiveWorkoutRestTimer();
 
@@ -1537,6 +1544,7 @@ export async function cancelWorkout(skipConfirmation = false) {
     cancelRestNotification().catch(() => {});
 
     AppState.reset();
+    resetLocationState();
     AppState.clearTimers();
     setWorkoutActiveState(false);
     document.getElementById('active-workout-pill')?.remove();
@@ -1880,6 +1888,7 @@ export async function discardEditedWorkout() {
     // Clear current workout state
     AppState.currentWorkout = null;
     AppState.savedData = {};
+    resetLocationState(); // the old workout's gym isn't where they are
 
     // Navigate back to history
     navigateTo('history');
@@ -2054,6 +2063,10 @@ async function initializeWorkoutLocation() {
             // An unsure match counts as a visit once it's confirmed.
             if (!ask) workoutManager.updateLocationVisit(gym.id); // not awaited, see above
         }
+        // Say it when the phone gave no position, rather than just asking.
+        if (ask?.kind === 'which' && ask.latitude == null && settings.autoDetectLocation !== false && getLastGeoError()) {
+            ask.notFound = true;
+        }
         return ask;
     } catch (error) {
         console.error('\u274C Error initializing workout location:', error);
@@ -2156,9 +2169,7 @@ export async function changeWorkoutLocation() {
                 const metaSpan = document.createElement('span');
                 metaSpan.className = 'location-option-visits';
                 if (loc._distance !== null) {
-                    metaSpan.textContent = loc._distance < 1000
-                        ? `${Math.round(loc._distance)} m away`
-                        : `${(loc._distance / 1000).toFixed(1)} km away`;
+                    metaSpan.textContent = distanceText(loc._distance);
                 } else {
                     metaSpan.textContent = `${loc.visitCount || 0} visits`;
                 }
@@ -2173,9 +2184,49 @@ export async function changeWorkoutLocation() {
 
         // Show modal
         openModal(modal);
+        findGymInSelector(window._locationSelectorData);
     } catch (error) {
         console.error('\u274C Error loading locations:', error);
         showNotification("Couldn't load your gyms — try again", 'error');
+    }
+}
+
+const distanceText = (m) => (m < 1000 ? `${Math.round(m)} m away` : `${(m / 1000).toFixed(1)} km away`);
+
+/**
+ * The gym list is open: look for the person again, since the try at the start
+ * may have failed. Fills in distances and picks their gym if nothing is picked.
+ * Never reorders the list, which would move a row out from under a thumb.
+ */
+async function findGymInSelector(data) {
+    const status = document.getElementById('workout-location-status');
+    if (!status) return;
+    const look = !window.editingHistoricalWorkout && AppState.settings?.autoDetectLocation !== false;
+    status.classList.toggle('hidden', !look);
+    if (!look) return;
+    status.textContent = 'Finding where you are…';
+
+    const coords = await getCurrentPosition();
+    if (window._locationSelectorData !== data) return; // closed, or opened again
+    if (!coords) {
+        status.textContent = `${geoErrorText(getLastGeoError()?.label)} Pick your gym below.`;
+        return;
+    }
+    data.here = coords;
+
+    const rows = [...document.querySelectorAll('#workout-saved-locations-list .location-option')];
+    for (const row of rows) {
+        const loc = data.savedLocations.find((l) => l.id === row.dataset.locationId);
+        if (!loc?.latitude || !loc.longitude) continue;
+        row.querySelector('.location-option-visits').textContent =
+            distanceText(calculateDistance(coords.latitude, coords.longitude, loc.latitude, loc.longitude));
+    }
+
+    const near = findNearbyLocation(data.savedLocations, coords, matchRadius(coords));
+    status.textContent = near ? `You're near ${near.name}.` : 'No saved gym near you. Pick one, or add this one.';
+    const typed = document.getElementById('workout-location-new-name')?.value.trim();
+    if (near && !typed && !rows.some((r) => r.classList.contains('selected'))) {
+        rows.find((r) => r.dataset.locationId === near.id)?.classList.add('selected');
     }
 }
 
@@ -2239,9 +2290,15 @@ export async function confirmWorkoutLocationChange() {
 
         // Update visit count
         try {
-            const { workoutManager } = window._locationSelectorData || {};
+            const { workoutManager, savedLocations = [], here } = window._locationSelectorData || {};
             if (workoutManager) {
-                await workoutManager.updateLocationVisit(selectedOption.dataset.locationId);
+                const id = selectedOption.dataset.locationId;
+                const gym = savedLocations.find((l) => l.id === id);
+                // A gym saved without a place can never be found. They're there now.
+                if (gym && !gym.latitude && here?.accuracy <= Config.GPS_CONFIDENT_MATCH_METERS) {
+                    await workoutManager.updateLocation(id, { latitude: here.latitude, longitude: here.longitude, radius: null });
+                }
+                await workoutManager.updateLocationVisit(id);
             }
         } catch (error) {
             console.error('\u274C Error updating location visit:', error);

@@ -48,6 +48,11 @@
     font-weight: 500;
 }
 /* Location Selector Modal */
+.location-status {
+    margin: 0 0 var(--space-12);
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+}
 .location-option {
     display: flex;
     align-items: center;

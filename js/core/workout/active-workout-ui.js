@@ -281,7 +281,7 @@ function renderGymAskBar() {
     return `
         <div class="aw-gym-ask" id="aw-gym-ask" role="group" aria-label="Gym">
             <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
-            <span class="aw-gym-ask__text">${confirm ? `Are you at ${escapeHtml(gym)}?` : 'Which gym is this?'}</span>
+            <span class="aw-gym-ask__text">${confirm ? `Are you at ${escapeHtml(gym)}?` : `${ask.notFound ? "Couldn't find you. " : ''}Which gym is this?`}</span>
             ${buttons}
         </div>`;
 }

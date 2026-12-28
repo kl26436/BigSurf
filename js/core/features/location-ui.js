@@ -5,7 +5,7 @@ import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escape
 import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
 import { AppState } from '../utils/app-state.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { getSessionLocation, setSessionLocation, getCurrentPosition, getLastGeoError, findNearbyLocation } from './location-service.js';
+import { getSessionLocation, setSessionLocation, getCurrentPosition, getLastGeoError, geoErrorText, findNearbyLocation } from './location-service.js';
 import { functions, httpsCallable } from '../data/firebase-config.js';
 import { once } from '../ui/busy.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
@@ -174,16 +174,9 @@ function renderGPSStatusPill(state, opts = {}) {
         html = '<i class="fas fa-location-crosshairs"></i><span>Not near a saved gym</span>';
     } else {
         pill.className = 'location-gps-status location-gps-status--err';
-        const label = opts.error?.label || 'unknown';
-        const reason =
-            label === 'permission-denied' ? 'Location permission denied. Allow in Settings → Safari.'
-            : label === 'timeout' ? "GPS timed out — try again outdoors or near a window."
-            : label === 'position-unavailable' ? "GPS unavailable right now — try again in a moment."
-            : label === 'unsupported' ? "This device doesn't support GPS."
-            : "GPS couldn't get a fix.";
         html = `
             <i class="fas fa-exclamation-triangle"></i>
-            <span>${escapeHtml(reason)}</span>
+            <span>${escapeHtml(geoErrorText(opts.error?.label))}</span>
             <button class="location-gps-status__retry" onclick="retryLocationGPS()" aria-label="Try again">Try again</button>
         `;
     }
