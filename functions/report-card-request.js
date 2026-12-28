@@ -8,8 +8,7 @@
 
 const { buildReportCard, reportWeek, cardForModel, parseReportCardReply, DEFAULT_TIME_ZONE } = require('./report-card');
 const { DIGEST_MODEL, REPORT_CARD_SYSTEM } = require('./coach-prompts');
-
-const gymOf = (w) => (typeof w?.location === 'object' ? w.location?.name : w?.location) || null;
+const { usualGym } = require('./gym-profile');
 
 /**
  * @param {object} userRef - Admin SDK doc ref for users/{uid}
@@ -63,7 +62,7 @@ async function buildReportCardRequest(userRef, { force = false, now = new Date()
         settings, unit, week, today: week.today,
         rotation: {
             equipment: eqSnap.docs.map(d => d.data()).filter(e => e?.name),
-            location: gymOf(workouts.find(w => gymOf(w))),
+            location: usualGym(workouts, { today: week.today }),
             lookup: (n) => byName.get(String(n || '').toLowerCase()),
         },
         builtAt: now.toISOString(),

@@ -12,8 +12,7 @@ const { rollWindow, draftNextWave, rolledProgramDoc } = require('./plan-roller')
 const { applyRotation, fillAlternates, rotationHistory, DEFAULT_VARIETY_CADENCE } = require('./exercise-rotation');
 const { reportWeek, DEFAULT_TIME_ZONE } = require('./report-card');
 const { planTemplatesToArchive } = require('./plan-sessions');
-
-const gymOf = (w) => (typeof w?.location === 'object' ? w.location?.name : w?.location) || null;
+const { usualGym } = require('./gym-profile');
 
 /** Everything the roller (and get_plan / draft_next_wave) read, for one user. */
 async function loadPlanData(userRef, { today }) {
@@ -50,7 +49,7 @@ async function loadPlanData(userRef, { today }) {
         plates: unit === 'kg' ? settings.plateKg : settings.plateLbs,
         rotation: {
             equipment: eqSnap.docs.map(d => d.data()).filter(e => e?.name),
-            location: gymOf(workouts.find(w => gymOf(w))),
+            location: usualGym(workouts, { today }),
             lookup: (n) => byName.get(String(n || '').toLowerCase()),
         },
     };
