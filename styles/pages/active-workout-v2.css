@@ -505,6 +505,20 @@
     font-size: var(--font-2xs);
 }
 
+/* === RIGHT MACHINE, RIGHT WEIGHT ===
+   A question under a ticked set, and the sheet after a machine is picked. */
+.aw-weight-ask {
+    margin: 0 0 var(--space-8);
+    padding: var(--space-12);
+    border: 1px solid var(--warning);
+    border-radius: var(--radius-sm);
+    background: var(--warning-moderate-bg);
+}
+.aw-weight-ask__text { font-size: var(--font-sm); color: var(--text-strong); }
+.aw-weight-ask__actions { display: flex; gap: var(--space-8); margin-top: var(--space-8); }
+.right-machine { display: flex; flex-direction: column; gap: var(--space-8); }
+.right-machine__why { margin: 0 0 var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
+
 /* === LAST SESSION ROW ===
    One read-only fact, one tap target: the whole row (a <button>) opens this
    lift's progress detail. Unit pill and cross-equipment glyph were retired —

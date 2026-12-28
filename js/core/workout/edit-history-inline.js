@@ -319,6 +319,7 @@ function normalizeSet(s) {
     };
     if (typeof s._plateWeight === 'number') out._plateWeight = s._plateWeight;
     if (typeof s._equipBaseWeight === 'number') out._equipBaseWeight = s._equipBaseWeight;
+    if (s.weightOk) out.weightOk = true;
     return out;
 }
 
@@ -613,6 +614,7 @@ export function wehCommitSet(exKey, setIdx) {
         set.originalUnit = ex.displayUnit;
     }
     rebaseEditedSet(set, before);
+    if (set.weight !== before.weight || set.originalUnit !== before.originalUnit) delete set.weightOk;
 
     editingSet = null;
     renderEditMode();

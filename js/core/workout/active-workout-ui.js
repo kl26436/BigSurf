@@ -43,6 +43,9 @@ import { loadPainNotes, painNotesNow, toAskAbout } from '../features/pain-notes.
 import { nameInPlan } from '../features/session-swap.js';
 import { machineLineState, machinePrompt, freeWeightOf, machineTypeLabel, needsNoMachine } from '../features/machine-display.js';
 import { freestyleFocusOf } from '../features/freestyle-memory.js';
+import { weightProblem } from '../features/equipment-fit.js';
+import { sessionsOn } from '../features/log-check.js';
+import { askRightMachine, isMachine, machineQuestion, weightAskHTML } from './right-machine-ui.js';
 
 // ===================================================================
 // STATE
@@ -1557,6 +1560,7 @@ function buildSetRows(exercise, idx, savedEx, unit, baseEquipDoc = null) {
                 ${beatBadge}${suggestMarker}
             </div>
             ${rpeRow}
+            ${weightAskFor(idx, si, set)}
         `;
     }).join('');
 
@@ -1827,6 +1831,58 @@ async function maybeCelebratePR(exercise, set, equipName, equipId = null) {
     }
 }
 
+// The one weight question on screen: { row, set, problem }. The set itself is
+// kept, so a moved or replaced row can't show another set's question.
+let _weightAsk = null;
+
+function weightAskFor(idx, setIdx, set) {
+    if (!_weightAsk || _weightAsk.set !== set || !set.completed) return '';
+    const saved = AppState.savedData?.exercises?.[`exercise_${idx}`];
+    const ex = AppState.currentWorkout?.exercises?.[idx];
+    const doc = getEquipmentDoc(saved?.equipment || ex?.equipment || null, saved?.equipmentId || ex?.equipmentId || null);
+    return weightAskHTML(idx, setIdx, _weightAsk.problem, { onMachine: isMachine(doc), inTotal: set._equipBaseWeight > 0 });
+}
+
+/** After a set is ticked and saved: does its weight look like a slip? Never blocks logging. */
+async function maybeAskWeight(exerciseIdx, exName, machine, set) {
+    try {
+        if (!exName || set.weightOk) return;
+        const weight = set.weight;
+        const workouts = await loadAllWorkouts(AppState);
+        if (!set.completed || set.weight !== weight) return; // changed while we looked
+        const sets = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets || [];
+        const setIdx = sets.indexOf(set);
+        if (setIdx < 0) return;
+        const problem = weightProblem({
+            set,
+            sessions: sessionsOn(workouts, exName, machine),
+            today: sets.filter(s => s !== set && s.completed),
+        });
+        if (!problem) return;
+        _weightAsk = { set, problem };
+        // Added in place: a redraw would lose a number being typed in the next set.
+        document.querySelector(`.aw-set-row[data-ex-idx="${exerciseIdx}"][data-set-idx="${setIdx}"]`)
+            ?.insertAdjacentHTML('afterend', weightAskFor(exerciseIdx, setIdx, set));
+    } catch (e) {
+        debugLog('Weight check failed', e);
+    }
+}
+
+/** "Fix the weight": open the set again with the cursor in its weight. */
+export function awFixWeight(exerciseIdx, setIdx) {
+    const set = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets?.[setIdx];
+    if (set?.completed) awToggleSet(exerciseIdx, setIdx);
+    document.querySelector(`.aw-set-row[data-ex-idx="${exerciseIdx}"][data-set-idx="${setIdx}"] [data-field="weight"]`)?.focus();
+}
+
+export function awWeightIsRight(exerciseIdx, setIdx) {
+    const set = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets?.[setIdx];
+    if (set) set.weightOk = true;
+    _weightAsk = null;
+    debouncedSaveWorkoutData(AppState);
+    renderAll();
+}
+
 export function awToggleSet(exerciseIdx, setIdx) {
     const key = `exercise_${exerciseIdx}`;
     if (!AppState.savedData.exercises[key]) {
@@ -1845,6 +1901,8 @@ export function awToggleSet(exerciseIdx, setIdx) {
     if (set.completed) {
         // UN-COMPLETE: allow user to fix mistakes
         set.completed = false;
+        delete set.weightOk;
+        if (_weightAsk?.set === set) _weightAsk = null;
         set._userEdited = true; // keep values visible after unchecking
 
         // Restore the user-entered weight (undo the total calculation)
@@ -1945,6 +2003,12 @@ export function awToggleSet(exerciseIdx, setIdx) {
         // B3 — live PR moment (fire-and-forget; never blocks logging).
         maybeCelebratePR(exercise, set, equipName,
             savedEx.equipmentId || exercise.equipmentId || equipDoc?.id || null);
+
+        _weightAsk = null;
+        if (!isBW) {
+            maybeAskWeight(exerciseIdx, getExerciseName(exercise),
+                { name: equipName, id: savedEx.equipmentId || exercise.equipmentId || null }, set);
+        }
 
         // Check if exercise is complete (all target sets done)
         const targetSets = exercise.sets || 3;
@@ -3574,6 +3638,14 @@ export async function awSharedSelectEquipment(equipName, equipId = null) {
     _sharedEquipmentContext = null;
     awCloseSheet();
     try { await cb(equipName, equipName ? (equipId || null) : null); } catch (e) { console.error('Shared equipment onSelect threw:', e); }
+    const doc = equipName && ctx.exerciseName ? getEquipmentDoc(equipName, equipId) : null;
+    if (doc) {
+        askRightMachine({
+            exercise: ctx.exerciseName,
+            doc,
+            onMachine: () => openSharedEquipmentSheet({ ...ctx, currentEquipment: equipName }),
+        });
+    }
 }
 
 export function awSharedCancelEquipment() {
@@ -3692,13 +3764,15 @@ export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) 
 
         if (eq) {
             let needsUpdate = false;
+            const looksWrong = machineQuestion({ exercise: exName, doc: eq, library: AppState.exerciseDatabase || [] });
             // Add current location if not present
             if (locName && !(eq.locations || []).some(l => l.toLowerCase() === locName.toLowerCase())) {
                 eq.locations = [...(eq.locations || []), locName];
                 needsUpdate = true;
             }
-            // Add exercise type if not present
-            if (exName && !(eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase())) {
+            // Add exercise type if not present. A pair that looks wrong is linked
+            // only once it's confirmed.
+            if (exName && !looksWrong && !(eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase())) {
                 eq.exerciseTypes = [...(eq.exerciseTypes || []), exName];
                 needsUpdate = true;
             }
@@ -3727,6 +3801,39 @@ export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) 
     // this triggers a fresh fetch). renderAll inside loadAutofillForExercise
     // handles the second redraw once data lands.
     loadAutofillForExercise(exerciseIdx, { reseed: true, trigger: 'equipment' });
+    if (picked) askAboutMachine(exerciseIdx, picked);
+}
+
+/** The machine is on the exercise already; this only asks. */
+function askAboutMachine(exerciseIdx, doc) {
+    const exercise = AppState.currentWorkout?.exercises?.[exerciseIdx];
+    if (!exercise) return;
+    // The row may have moved by the time a button is tapped.
+    const at = () => AppState.currentWorkout?.exercises?.indexOf(exercise) ?? -1;
+    askRightMachine({
+        exercise: getExerciseName(exercise),
+        doc,
+        onMachine: () => { if (at() >= 0) awOpenEquipmentSheet(at()); },
+        onExercise: () => {
+            if (at() < 0) return;
+            awReplaceExercise(at(), {
+                onPick: (record) => {
+                    if (at() < 0) return;
+                    swapInSession(at(), {
+                        machine: getExerciseName(record),
+                        sets: exercise.sets || 3,
+                        reps: exercise.reps || 10,
+                        weight: 0,
+                        video: record.video || '',
+                        equipment: doc.name,
+                        equipmentId: doc.id || null,
+                        category: record.category || null,
+                        _addedLive: true,
+                    });
+                },
+            });
+        },
+    });
 }
 
 // ===================================================================
