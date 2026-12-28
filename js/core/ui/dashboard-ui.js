@@ -15,6 +15,7 @@ import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { loadAllWorkouts } from '../data/data-manager.js';
 import { getWorkoutCategory } from './template-selection.js';
 import { TrainingInsights } from '../features/training-insights.js';
+import { decideShowMachines } from './settings-ui.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { satisfiedDays, todayCard, weekDates, loadWeekPlan, reflowWeek, DAY_KEYS, DAY_LABELS, dayKeyOf } from '../features/week-plan.js';
 import { buildWeekStrip, splitWorkoutTitle, heroStats, liftBadge, weeklyE1rmSeries } from '../features/home-model.js';
@@ -138,6 +139,7 @@ export async function renderDashboard() {
         ]);
         perfMark('dashboard:data');
         if (seq !== _dashRenderSeq) return;
+        decideShowMachines(allWorkouts);
         _planCard = await planCardModel(planSummary, allWorkouts);
         const [streaks, weeklyStats, insightsData] = await Promise.all([
             StreakTracker.calculateStreaks(allWorkouts),

@@ -19,6 +19,7 @@ import { getEquipmentAtLocation, getExercisesAtLocation, checkTemplateCompatibil
 import * as equipmentPlanner from '../features/equipment-planner.js';
 import { getTemplatesForDayOfWeek } from '../features/metrics/aggregators.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
+import { machinePrompt } from '../features/machine-display.js';
 import { deriveProgramWeek } from '../features/week-targets.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { splitTemplatesForList, planWeekSessions, groupMyWorkouts } from '../features/plan-sessions.js';
@@ -1354,6 +1355,21 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
         </div>
     `;
 
+    // Same rule as the lift screen: a row where a machine is picked (or the
+    // setting is on), otherwise a quiet link. Dumbbells get neither.
+    const prompt = machinePrompt(ex, AppState.exerciseDatabase);
+    const equipAttrs = `data-action="openEquipmentForExercise" data-template-id="${escapeAttr(templateId)}" data-index="${idx}"`;
+    let machineRow = '';
+    if (equipment || AppState.settings?.showMachineAlways === true) {
+        machineRow = `<div class="te-row__equip" ${equipAttrs}>
+                <i class="fas fa-cog"></i>
+                <span class="te-row__equip-name">${equipment ? escapeHtml(equipment) : prompt.line}</span>
+                <span class="te-row__equip-action">${equipment ? 'Change' : 'Pick'}</span>
+            </div>`;
+    } else if (prompt.link) {
+        machineRow = `<button type="button" class="btn-text-small te-row__equip-link" ${equipAttrs}>${prompt.link}</button>`;
+    }
+
     const expandedBody = isExpanded ? `
         <div class="te-row__edit" data-stop-propagation>
             <div class="te-row__steppers">
@@ -1361,12 +1377,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
                 ${stepper('Reps', 'reps', reps, 'inputmode="numeric" min="1" max="100"', 1)}
                 ${stepper('Weight', 'weight', weight, 'inputmode="decimal" step="0.5" min="0"', weightStep)}
             </div>
-            <div class="te-row__equip" data-action="openEquipmentForExercise"
-                 data-template-id="${escapeAttr(templateId)}" data-index="${idx}">
-                <i class="fas fa-cog"></i>
-                <span class="te-row__equip-name">${equipment ? escapeHtml(equipment) : 'Choose equipment'}</span>
-                <span class="te-row__equip-action">${equipment ? 'Change' : 'Pick'}</span>
-            </div>
+            ${machineRow}
             <div class="te-row__notes-field">
                 <textarea rows="1" placeholder="Notes (optional)"
                           data-action="updateExerciseField"

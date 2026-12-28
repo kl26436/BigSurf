@@ -17,6 +17,7 @@ import { inferPattern } from '../features/movement-patterns.js';
 import { isFCMAvailable, getPushSubscription, initializeFCM, scheduleRestNotification } from '../utils/push-notification-manager.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { getUnreadErrorCount } from '../utils/error-handler.js';
+import { startsWithMachinesShown } from '../features/machine-display.js';
 import { relocalizeBuiltIns } from '../data/builtin-weights.js';
 
 // Default settings — merged with user overrides on load
@@ -30,6 +31,9 @@ const DEFAULT_SETTINGS = {
     // Log RPE (rate of perceived exertion, 6–10) on the heaviest set. Off by
     // default so casual users aren't taxed; opt-in shows one chip row per exercise.
     trackRpe: false,
+    // "Show machine on every exercise". null = not decided yet, counts as off;
+    // Home decides once from history (machine-display.js startsWithMachinesShown).
+    showMachineAlways: null,
     // Manual deload week (AP-10) — { from: 'YYYY-MM-DD', weeks: 1, weightPct: -30 }
     // or null. Expires by its date window; no cleanup job. A program's own
     // week target wins when both exist (session-intent.js).
@@ -173,6 +177,17 @@ export function updateSetting(key, value) {
     _dirtyKeys.add(key);
     applySettingsToConfig();
     debouncedSaveSettings();
+}
+
+/**
+ * Decide "Show machine on every exercise" once, from what this person already
+ * logs. Only for a settings doc that was really read: a default standing in for
+ * an unreadable one must not overwrite a choice.
+ */
+export function decideShowMachines(workouts) {
+    if (!_settingsLoaded || (AppState.settings?.showMachineAlways ?? null) !== null) return;
+    const show = startsWithMachinesShown(workouts);
+    if (show !== null) updateSetting('showMachineAlways', show);
 }
 
 /**
@@ -416,6 +431,14 @@ export function renderSettings() {
                         <div class="srow-desc">Rate how hard your heaviest set felt (6–10) on each exercise</div>
                     </div>
                     ${toggleBtn('trackRpe', s.trackRpe, 'Track effort')}
+                </div>
+                <div class="srow">
+                    <div class="srow-icon ic-primary"><i class="fas fa-cog"></i></div>
+                    <div class="srow-info">
+                        <div class="srow-name">Show machine on every exercise</div>
+                        <div class="srow-desc">Off: only where you've picked one</div>
+                    </div>
+                    ${toggleBtn('showMachineAlways', s.showMachineAlways === true, 'Show machine on every exercise')}
                 </div>
                 ${manualDeloadRowHTML(s)}
                 <div class="srow srow--clickable" onclick="openPrimaryLiftsSheet()">

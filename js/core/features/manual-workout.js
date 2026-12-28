@@ -12,6 +12,7 @@ import { showNotification, escapeHtml, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
 import { navigateTo, navigateBack } from '../ui/navigation.js';
 import { once } from '../ui/busy.js';
+import { machinePrompt } from './machine-display.js';
 import { setRowEquipment } from '../data/equipment-row.js';
 
 // ===================================================================
@@ -384,17 +385,18 @@ function renderManualExercises() {
             const equipmentDisplay = exercise.equipment || '';
             const equipmentLabel = equipmentDisplay
                 ? escapeHtml(equipmentDisplay)
-                : '<span class="manual-ex-equip-empty">Pick equipment</span>';
+                : `<span class="manual-ex-equip-empty">${machinePrompt(exercise, AppState.exerciseDatabase).line}</span>`;
+            const showEquip = equipmentDisplay || AppState.settings?.showMachineAlways === true;
 
             return `
         <div class="manual-exercise-card" data-ex-index="${exIndex}">
             <div class="manual-ex-head">
                 <div class="manual-ex-name-col">
                     <div class="manual-ex-name">${escapeHtml(exercise.name)}</div>
-                    <button class="manual-ex-equip-btn" onclick="openEquipmentPickerForManual(${exIndex})"
-                            aria-label="Change equipment">
+                    ${showEquip ? `<button class="manual-ex-equip-btn" onclick="openEquipmentPickerForManual(${exIndex})"
+                            aria-label="${equipmentDisplay ? 'Change machine' : 'Pick a machine'}">
                         <i class="fas fa-cog"></i> ${equipmentLabel}
-                    </button>
+                    </button>` : ''}
                 </div>
                 <button class="manual-ex-overflow" onclick="removeManualExercise(${exIndex})"
                         aria-label="Remove exercise">

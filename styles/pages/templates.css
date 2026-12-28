@@ -522,6 +522,11 @@
 .te-row__equip i {
     color: var(--text-muted);
 }
+.te-row__equip-link {
+    min-height: var(--tap);
+    align-self: flex-start;
+    color: var(--primary);
+}
 .te-row__equip-name {
     flex: 1;
     min-width: 0;

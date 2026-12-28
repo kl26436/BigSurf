@@ -491,6 +491,13 @@
     color: var(--text-secondary);
     font-weight: 500;
 }
+.aw-equip-line__ask {
+    flex-shrink: 0;
+    margin-right: auto;
+    color: var(--primary);
+    font-weight: 500;
+}
+.aw-equip-line__name:has(+ .aw-equip-line__ask) { flex: 0 1 auto; }
 .aw-equip-line__chev {
     flex-shrink: 0;
     color: var(--text-muted);

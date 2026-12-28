@@ -35,6 +35,7 @@ import { programHeartbeat } from '../features/program-session.js';
 import { deriveProgramWeek } from '../features/week-targets.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { footerMode, matchesFocus, isFocus } from '../features/add-as-you-go.js';
+import { machineLineState, machinePrompt } from '../features/machine-display.js';
 import { freestyleFocusOf } from '../features/freestyle-memory.js';
 
 // ===================================================================
@@ -737,8 +738,7 @@ function renderExerciseView(exercise, idx, savedEx) {
     const remaining = Math.max(0, targetSets - completedSets);
 
     // Never `exercise.machine`: that's the exercise's own (legacy) name, so an
-    // exercise with no machine read "Bench Press" as if it were one and never
-    // offered "Choose equipment" (Dec 2026).
+    // exercise with no machine read "Bench Press" as if it were one (Dec 2026).
     const equipmentName = savedEx.equipment || exercise.equipment || null;
     const equipmentId = savedEx.equipmentId || exercise.equipmentId || null;
     const isBW = isBodyweightExercise(exercise);
@@ -764,9 +764,6 @@ function renderExerciseView(exercise, idx, savedEx) {
     // already compact and the BW banner stays the visual lead.
     let contextBanner;
     if (isBW) {
-        // Always drawn: with no machine it says "Choose equipment" — the only
-        // way to pick a station for a bodyweight move (it used to show only
-        // when the exercise-name fallback filled it in).
         contextBanner = renderBWBanner() + renderEquipLine(equipmentName, idx, equipmentId);
     } else {
         contextBanner = renderEquipLine(equipmentName, idx, equipmentId);
@@ -854,6 +851,14 @@ function renderExerciseView(exercise, idx, savedEx) {
 
 function renderEquipLine(equipmentName, idx, equipmentId = null) {
     const eq = getEquipmentDoc(equipmentName, equipmentId);
+    const sessionLoc = AppState.savedData?.location;
+    const state = machineLineState({
+        equipmentName,
+        equipDoc: eq,
+        gym: typeof sessionLoc === 'object' ? sessionLoc?.name : sessionLoc,
+        showAlways: AppState.settings?.showMachineAlways === true,
+    });
+    if (state.kind === 'hidden') return '';
     let baseWeightStr = '';
     if (eq?.baseWeight) {
         const bwUnit = eq.baseWeightUnit || 'lb';
@@ -868,14 +873,17 @@ function renderEquipLine(equipmentName, idx, equipmentId = null) {
         const pairs = eq.exerciseSettings?.[getExerciseName(exercise)] || [];
         if (pairs.length) settingsStr = ' · ' + pairs.map(p => `${p.label} ${p.value}`.trim()).join(' · ');
     }
-    const label = equipmentName
-        ? escapeHtml(equipmentName + baseWeightStr + settingsStr)
-        : 'Choose equipment';
+    const prompt = machinePrompt(exercise, AppState.exerciseDatabase).line;
+    // Picked at another gym: say so, and ask. Never blocks a set.
+    const label = state.kind === 'elsewhere' ? `${equipmentName} at ${state.usualGym}.`
+        : equipmentName ? equipmentName + baseWeightStr + settingsStr
+            : prompt;
     return `
         <button type="button" class="aw-equip-line" onclick="awOpenEquipmentSheet(${idx})"
-                aria-label="${equipmentName ? `Change equipment — ${escapeAttr(equipmentName)}` : 'Choose equipment'}">
+                aria-label="${escapeAttr(state.kind === 'elsewhere' ? `${label} Which one here?` : equipmentName ? `Change ${equipmentName}` : prompt)}">
             <i class="fas fa-cog" aria-hidden="true"></i>
-            <span class="aw-equip-line__name">${label}</span>
+            <span class="aw-equip-line__name">${escapeHtml(label)}</span>
+            ${state.kind === 'elsewhere' ? '<span class="aw-equip-line__ask">Which one here?</span>' : ''}
             <i class="fas fa-chevron-right aw-equip-line__chev" aria-hidden="true"></i>
         </button>
     `;
@@ -1486,6 +1494,8 @@ function renderExerciseMenu(idx) {
     // video stays.
     const replaced = exercise._formVideoIsDefault && guideFor(exName)?.clip;
     const videoUrl = replaced ? null : exercise._formVideoUrl || null;
+    // With no machine line on the screen, this is the way in.
+    const trackLink = equipName ? null : machinePrompt(exercise, AppState.exerciseDatabase).link;
 
     return `
         <div class="aw-ex-menu">
@@ -1505,6 +1515,10 @@ function renderExerciseMenu(idx) {
             <button class="aw-ex-menu__item" onclick="awReplaceExercise(${idx})">
                 <i class="fas fa-exchange-alt"></i> Swap exercise
             </button>
+            ${trackLink ? `
+            <button class="aw-ex-menu__item" onclick="awCloseMenus(); awOpenEquipmentSheet(${idx});">
+                <i class="fas fa-cog"></i> ${trackLink}
+            </button>` : ''}
             ${(savedEx.sets?.length || 0) > 1 ? `
             <button class="aw-ex-menu__item" onclick="awCloseMenus(); awRemoveSet(${idx});">
                 <i class="fas fa-minus"></i> Remove last set

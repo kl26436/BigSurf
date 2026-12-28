@@ -74,17 +74,23 @@ describe('a 20 kg bar on a pound set', () => {
     });
 });
 
-describe('no machine means "Choose equipment"', () => {
+describe('no machine', () => {
     it('an exercise with no machine never shows its own name as one', () => {
+        AppState.settings = { ...AppState.settings, showMachineAlways: true };
         setUp({ name: 'Bench Press', machine: 'Bench Press' }, [{ reps: 8, weight: 135, originalUnit: 'lbs', completed: false }]);
         aw.renderAll();
-        expect(document.querySelector('.aw-equip-line__name').textContent.trim()).toBe('Choose equipment');
+        expect(document.querySelector('.aw-equip-line__name').textContent.trim()).toBe('Which machine?');
     });
 
-    it('a bodyweight exercise with no machine still gets the line', () => {
-        setUp({ name: 'Pull-up', machine: 'Pull-up' }, [{ reps: 8, weight: 0, originalUnit: 'lbs', completed: false }]);
-        aw.renderAll();
-        expect(document.querySelector('.aw-equip-line__name')?.textContent.trim()).toBe('Choose equipment');
+    it('a bodyweight exercise follows the same setting (machine-display.test.js)', () => {
+        const show = (showMachineAlways) => {
+            AppState.settings = { ...AppState.settings, showMachineAlways };
+            setUp({ name: 'Pull-up', machine: 'Pull-up' }, [{ reps: 8, weight: 0, originalUnit: 'lbs', completed: false }]);
+            aw.renderAll();
+            return document.querySelector('.aw-equip-line__name')?.textContent.trim();
+        };
+        expect(show(true)).toBe('Which machine?');
+        expect(show(null)).toBeUndefined();
     });
 });
 
