@@ -1,7 +1,7 @@
 /* ===========================================
-   BLOCK PAGE (AP-24) — the active program by week and day
-   Rows reuse .row-card; section heads reuse .sec-head; the
-   rationale strip and week chrome are the only block-specific shapes.
+   PLAN PAGE — one week at a time (js/core/ui/block-ui.js, plan-week-ui.js)
+   Rows are flat .row-cards; the bars, the week's heading and
+   the day column are the only shapes of its own.
    =========================================== */
 
 .block-page {
@@ -9,22 +9,6 @@
     flex-direction: column;
     gap: var(--space-12);
     padding-bottom: var(--nav-clearance);
-}
-
-.block-hero__meta {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-.block-hero__headline {
-    margin-top: var(--space-8);
-    font-size: var(--font-md);
-    font-weight: 600;
-    color: var(--text-strong);
-}
-.block-hero__days {
-    margin-top: var(--space-6);
-    font-size: var(--font-sm);
-    color: var(--text-secondary);
 }
 
 .block-rationale {
@@ -58,45 +42,6 @@
 }
 .block-rationale__list b { color: var(--text-main); }
 
-.block-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-}
-
-.block-week__cells {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-}
-.block-week__now {
-    margin-left: var(--space-6);
-    padding: var(--space-2) var(--space-6);
-    border-radius: var(--radius-pill);
-    background: var(--primary-bg);
-    color: var(--primary);
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    vertical-align: middle;
-}
-.block-week--current .sec-head h3 { color: var(--primary); }
-.block-week--past .row-card { opacity: 0.85; }
-.block-week__override {
-    margin-bottom: var(--space-6);
-    padding: var(--space-6) var(--space-10);
-    border-radius: var(--radius-sm);
-    background: var(--warning-bg-subtle);
-    color: var(--warning-moderate);
-    font-size: var(--font-xs);
-    font-weight: 600;
-}
-
-.block-cell--done .block-cell__icon { background: var(--success-bg); color: var(--success); }
-.block-cell--missed .block-cell__icon { background: var(--danger-soft-bg); color: var(--danger); }
-.block-cell--upcoming .block-cell__icon { background: var(--bg-card-hover); color: var(--text-muted); font-size: var(--font-2xs); }
-.block-cell--today { border-color: var(--primary-border); }
-.block-cell__start { flex-shrink: 0; }
-
 .block-session__main {
     margin-left: var(--space-4);
     padding: 0 var(--space-6);
@@ -107,12 +52,105 @@
     font-weight: 700;
 }
 
-/* ── Plan page (TP-3): one continuous timeline ──────────────────────── */
-.plan-goals {
+/* ── One bar per week: taller is harder, the one on screen is filled ── */
+.plan-bars {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
+    gap: var(--space-8);
+    margin-bottom: var(--space-20);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.plan-bars::-webkit-scrollbar { display: none; }
+.plan-bar {
+    flex: 0 0 calc((100% - 7 * var(--space-8)) / 8);
+    min-width: 34px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    cursor: pointer;
+}
+.plan-bar__room {
+    display: flex;
+    align-items: flex-end;
+    height: 72px;
+}
+.plan-bar__fill {
+    width: 100%;
+    border-radius: var(--radius-sm);
+    background: var(--border-medium);
+}
+.plan-bar--past .plan-bar__fill { opacity: 0.5; }
+.plan-bar__label {
+    display: block;
     margin-top: var(--space-8);
+    font-size: var(--font-2xs);
+    white-space: nowrap;
+}
+.plan-bar:focus-visible { outline-offset: -2px; }
+.plan-bar[aria-pressed="true"] { color: var(--text-strong); font-weight: 700; }
+.plan-bar[aria-pressed="true"] .plan-bar__fill { background: var(--primary); opacity: 1; }
+
+.plan-week__title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--font-3xl);
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+    color: var(--text-strong);
+}
+.plan-week__line {
+    margin: var(--space-6) 0 0;
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.plan-week__head .plan-markers { margin: var(--space-10) 0 0; }
+
+/* A day: when, its picture, what it is, and Start on today's. */
+.plan-week__days { border-top: 1px solid var(--border-subtle); }
+.plan-row { gap: var(--space-12); padding: var(--space-8) 0; cursor: default; }
+.plan-row--rest { min-height: var(--tap); }
+.plan-row__open {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.plan-row__day {
+    flex: 0 0 46px;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.plan-row.is-today .plan-row__day { color: var(--primary); }
+.plan-row .workout-pic { width: 56px; height: 56px; }
+.plan-row .row-card__title,
+.plan-row .row-card__detail,
+.plan-more .row-card__title,
+.plan-more .row-card__detail { display: block; white-space: normal; }
+.plan-row--rest .row-card__title { font-weight: 400; color: var(--text-secondary); }
+.plan-row__done { font-size: var(--font-xl); color: var(--success); }
+.plan-row > .btn { flex-shrink: 0; }
+
+.plan-foot { border-top: 1px solid var(--border-subtle); }
+.plan-more {
+    width: 100%;
+    min-height: var(--tap);
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
 }
 .plan-notice__title {
     font-size: var(--font-md);
@@ -199,17 +237,7 @@
     gap: var(--space-6);
     margin-bottom: var(--space-6);
 }
-.plan-week--projected .sec-head h3,
-.plan-week--projected .row-card__title {
-    color: var(--text-muted);
-}
-.block-cell--projected .block-cell__icon { background: var(--bg-card-hover); color: var(--text-muted); font-size: var(--font-2xs); }
 /* What stays, what changes */
-.plan-stays__sum {
-    margin-left: var(--space-8);
-    font-weight: 400;
-    color: var(--text-muted);
-}
 .plan-stays .segmented {
     width: 100%;
     margin-bottom: var(--space-8);

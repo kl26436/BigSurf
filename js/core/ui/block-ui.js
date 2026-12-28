@@ -1,9 +1,8 @@
 // Plan page (TP-3; was the Block page, AP-24) — one continuous plan.
 //
-// Route 'plan' (alias 'block' for old links). What was done, this week with
-// today's Start, the planned weeks of the current wave with their targets,
-// and projected weeks to the horizon (session names and week kinds, no
-// numbers), with goals and dated events on the timeline. The user never sees
+// Route 'plan' (alias 'block' for old links). One week at a time: a bar per
+// week to pick it, its days, and one row to change something. A plan that runs
+// in order shows its days instead of weeks (order-ui.js). The user never sees
 // a "block": waves are scaffolding (features/plan-timeline.js). When a wave
 // ends, the Sunday job rolls the next (features/plan-roller.js) — this page
 // shows the notice, the waiting accessory swaps, and undo.
@@ -26,8 +25,9 @@ import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { todaysVersion } from '../features/just-today.js';
 import { orderView } from '../features/order-view.js';
 import { focusOn } from '../features/focus.js';
-import { orderDaysHTML } from './order-ui.js';
+import { orderDaysHTML, orderHeadHTML } from './order-ui.js';
 import { drawPlanChanges, rulesFor } from './plan-changes-ui.js';
+import { weekBarsHTML, weekHeadHTML, weekDaysHTML, showBar } from './plan-week-ui.js';
 import { weekOverrideOf } from '../features/session-intent.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { confirmSheet, promptSheet } from './confirm-sheet.js';
@@ -37,6 +37,7 @@ import { once } from './busy.js';
 let _tl = null;    // the timeline on screen
 let _ctx = null;   // the data it was built from
 let _order = null; // the days of a plan that runs in order, or null
+let _week = null;  // the week on screen, by its first day; null = this week
 
 export function openBlockPage() {
     navigateTo('plan');
@@ -95,9 +96,9 @@ export async function renderBlockPage() {
         _tl = buildPlanTimeline({ ..._ctx, plates: plates(_ctx.unit) });
         _order = orderView(_ctx.weekPlan, _ctx);
         container.innerHTML = planHTML(_tl, _ctx);
-        drawPlanChanges(_ctx, renderBlockPage); // fills its two spots when ready
-        if (_ctx.plan) import('./plan-next-ui.js').then(m => m.drawPlanNext(_ctx)).catch((e) => debugLog('plan: what comes next not drawn', e));
-        if (_ctx.plan?.beforeId) import('./plan-start-ui.js').then(m => m.drawGoBack(_ctx.plan)).catch((e) => debugLog('plan: go back not drawn', e));
+        showBar(container);
+        drawPlanChanges(_ctx, renderBlockPage); // fills its spots when ready
+        drawNext();
         if (_pendingRotate) {
             const r = _pendingRotate;
             _pendingRotate = null;
@@ -112,7 +113,12 @@ export async function renderBlockPage() {
     }
 }
 
-function headerHTML(title, subtitle, { settings = false } = {}) {
+/** What's suggested next: a card on the page, the rest in "Change something". */
+function drawNext() {
+    if (_ctx.plan) import('./plan-next-ui.js').then(m => m.drawPlanNext(_ctx)).catch((e) => debugLog('plan: what comes next not drawn', e));
+}
+
+function headerHTML(title, subtitle) {
     return `
         <div class="page-header page-header--detail">
             <button class="page-header__back" onclick="navigateBack()" aria-label="Back"><i class="fas fa-chevron-left"></i></button>
@@ -122,7 +128,6 @@ function headerHTML(title, subtitle, { settings = false } = {}) {
                     ${subtitle ? `<div class="d-subtitle">${escapeHtml(subtitle)}</div>` : ''}
                 </div>
             </div>
-            ${settings ? '<button class="page-header__icon-btn" onclick="openPlanSettings()" aria-label="Plan settings"><i class="fas fa-gear" aria-hidden="true"></i></button>' : ''}
         </div>`;
 }
 
@@ -142,8 +147,6 @@ function emptyHTML() {
             </div>
         </div>`;
 }
-
-const PILL = { ahead: 'goal-pill--good', 'on-track': 'goal-pill--good', met: 'goal-pill--good', behind: 'goal-pill--warn', missed: 'goal-pill--bad' };
 
 function noticeHTML(tl, ctx) {
     const active = tl.activeProgram;
@@ -225,69 +228,108 @@ function rationaleHTML(r, waiting = []) {
         </div>`;
 }
 
+const row = (title, line, call) => `
+    <button type="button" class="row-card row-card--flat plan-more" onclick="${call}">
+        <span class="row-card__content"><span class="row-card__title">${escapeHtml(title)}</span>${line ? `<span class="row-card__detail">${escapeHtml(line)}</span>` : ''}</span>
+        <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+    </button>`;
+
+/** The week on screen: the one they tapped, else this week, else the next one. -1 when none is left. */
+function weekIndex(weeks) {
+    const picked = _week ? weeks.findIndex(w => w.weekStart === _week) : -1;
+    if (picked >= 0) return picked;
+    const now = weeks.findIndex(w => w.state === 'current');
+    return now >= 0 ? now : weeks.findIndex(w => w.state !== 'past');
+}
+
+const coachButton = '<button type="button" class="btn btn-secondary plan-trainer" onclick="blockDiscuss()">Talk to your coach</button>';
+
+function weekPartHTML(tl, ctx) {
+    if (_order) return `${orderHeadHTML(_order, tl.header.nextLighter)}${coachButton}${orderDaysHTML(_order)}`;
+    const i = weekIndex(tl.weeks);
+    if (i < 0) return coachButton;
+    const w = tl.weeks[i];
+    const chips = [...w.markers.map(m => m.label), ...(switchesThisWeek(w) ? ['Pairs take turns'] : [])];
+    return `
+        ${weekBarsHTML(tl.weeks, i)}
+        ${weekHeadHTML(tl.weeks, i, { chips })}
+        ${coachButton}
+        ${weekDaysHTML(tl.weeks, i, {
+        templates: ctx.templates, weekPlan: ctx.weekPlan, today: ctx.today, unit: ctx.unit,
+        placeOf: (date) => { const t = tripOf(date); return t ? `${t.name}, ${LEVEL_LABELS[t.level || 'hotel'].toLowerCase()}` : ''; },
+    })}`;
+}
+
 function planHTML(tl, ctx) {
     const h = tl.header;
-    const sub = [h.thisWeek ? `This week: ${h.thisWeek}` : null, h.paused ? 'Paused' : null].filter(Boolean).join(' · ');
-    const meta = [
-        ctx.plan ? `${h.cadenceText.charAt(0).toUpperCase()}${h.cadenceText.slice(1)}, through ${h.through}` : null,
-        h.nextLighter ? `Lighter week starts ${fmtDate(h.nextLighter)}` : null,
-        h.nextEvent ? `${h.nextEvent.name} in ${h.nextEvent.weeks} week${h.nextEvent.weeks === 1 ? '' : 's'}` : null,
-    ].filter(Boolean);
-    const past = tl.weeks.map((w, i) => ({ w, i })).filter(x => x.w.state === 'past');
-    const rest = tl.weeks.map((w, i) => ({ w, i })).filter(x => x.w.state !== 'past');
-    const why = rationaleHTML(tl.activeProgram?.rationale, waitingSwaps(tl.activeProgram, ctx.templates));
-    // TP-6 d — what the user came to see (this week) comes first; settings
-    // live behind the gear, the explanation behind "Why this plan".
+    const e = h.nextEvent;
     return `
-        ${headerHTML(h.name, sub, { settings: !!ctx.plan })}
+        ${headerHTML(h.name === 'My plan' ? 'Your plan' : h.name, '')}
         <div class="d-content block-page">
-            ${meta.length || tl.goalsStrip.length ? `
-            <div class="block-hero">
-                ${meta.length ? `<div class="block-hero__meta">${meta.map(escapeHtml).join(' · ')}</div>` : ''}
-                ${tl.goalsStrip.length ? `<div class="plan-goals">${tl.goalsStrip.map(g => `<button class="chip chip--sm" onclick="openGoalsPage()">${escapeHtml(g.name)}${g.statusLabel ? ` <span class="goal-pill ${PILL[g.status] || ''}">${escapeHtml(g.statusLabel)}</span>` : ''}</button>`).join('')}</div>` : ''}
-            </div>` : ''}
             ${noticeHTML(tl, ctx)}
             <div id="plan-next"></div>
             <div id="plan-changes"></div>
-            <button type="button" class="btn btn-secondary plan-trainer" onclick="blockDiscuss()"><i class="fas fa-comment" aria-hidden="true"></i> Talk to your trainer</button>
-            ${_order ? orderDaysHTML(_order) : rest.slice(0, 1).map(x => weekHTML(x.w, x.i)).join('')}
-            <div id="plan-stays"></div>
-            ${_order
-        ? `<details class="plan-past"><summary>Week by week</summary>${rest.map(x => weekHTML(x.w, x.i)).join('')}</details>`
-        : rest.slice(1).map(x => weekHTML(x.w, x.i)).join('')}
-            ${past.length ? `<details class="plan-past"><summary>Earlier weeks (${past.length})</summary>${past.map(x => weekHTML(x.w, x.i)).join('')}</details>` : ''}
-            ${why ? `<details class="block-rationale__more plan-why"><summary>Why this plan</summary>${why}</details>` : ''}
-            <div id="plan-road"></div>
-            <div class="block-actions">
-                <button class="chip chip--sm" onclick="blockAdjustWeek()"><i class="fas fa-feather" aria-hidden="true"></i> Lighter week</button>
-                <button class="chip chip--sm" onclick="openStays()"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Change an exercise</button>
-                ${ctx.plan && !ctx.plan.paused && !focusOn(ctx.plan.focus, ctx.today) ? '<button class="chip chip--sm" onclick="openFocusSheet()"><i class="fas fa-bullseye" aria-hidden="true"></i> Add a focus</button>' : ''}
-                <button class="chip chip--sm" onclick="openPlanStart('plan')"><i class="fas fa-shuffle" aria-hidden="true"></i> Try a different plan</button>
+            <div id="plan-week">${weekPartHTML(tl, ctx)}</div>
+            <div class="plan-foot">
+                <div id="plan-new"></div>
+                ${tl.goalsStrip.map(g => row(`Goal: ${g.name}`, g.statusLabel, 'openGoalsPage()')).join('')}
+                ${e ? row(e.name, e.weeks ? `In ${e.weeks} week${e.weeks === 1 ? '' : 's'}` : 'This week', 'openGoalsPage()') : ''}
+                ${row('Change something', 'Swap, go lighter, focus, or a different plan', 'openPlanMenu()')}
             </div>
-            <div id="plan-go-back"></div>
         </div>`;
 }
 
-const STATUS_ICON = {
-    done: 'fa-check', missed: 'fa-times', today: 'fa-play', upcoming: 'fa-circle', projected: 'fa-circle',
-};
+/** The page opens on this week, whichever one was up last time. */
+export const backToThisWeek = () => { _week = null; };
+
+/** Another week's bar was tapped. Only that part is drawn again. */
+export function planShowWeek(i) {
+    const part = document.getElementById('plan-week');
+    const w = _tl?.weeks?.[i];
+    if (!part || !w) return;
+    const at = part.querySelector('.plan-bars')?.scrollLeft || 0;
+    _week = w.state === 'current' ? null : w.weekStart;
+    part.innerHTML = weekPartHTML(_tl, _ctx);
+    const strip = part.querySelector('.plan-bars');
+    if (strip) strip.scrollLeft = at;
+    strip?.children[i]?.focus?.({ preventScroll: true });
+}
+
+// ── Change something ─────────────────────────────────────────────────
+
+const MENU_ID = 'plan-menu';
+
+export const closePlanMenu = () => closeSheet(MENU_ID, { immediate: true });
+
+/** Everything that changes the plan, in one place. */
+export function openPlanMenu() {
+    if (!_tl || !_ctx) return;
+    const { plan, weekPlan, today, templates } = _ctx;
+    const why = rationaleHTML(_tl.activeProgram?.rationale, waitingSwaps(_tl.activeProgram, templates));
+    const go = (title, line, call) => row(title, line, `closePlanMenu(); ${call}`);
+    openSheet({
+        id: MENU_ID,
+        title: 'Change something',
+        bodyHTML: `
+            ${go('Swap an exercise', 'And see what’s staying, and why', 'openStays()')}
+            ${go('Make this week lighter', 'Tired, sore or short on time', 'blockAdjustWeek()')}
+            ${plan && !plan.paused && !focusOn(plan.focus, today) ? go('Focus on a muscle', 'A bit extra for one or two, for a few weeks', 'openFocusSheet()') : ''}
+            ${isOrderPlan(weekPlan) ? go('Change the order', 'Move, add or remove days', 'openOrderEditor()') : go('Change your days', trainingDaysText(), 'openOwnWeek()')}
+            ${go('Try a different plan', 'See three that suit you. Yours is kept', "openPlanStart('plan')")}
+            <div id="plan-go-back"></div>
+            ${plan ? go('Plan settings', 'Pause it, or change how often a lighter week comes', 'openPlanSettings()') : ''}
+            ${why ? `<details class="plan-past plan-why"><summary>Why this plan</summary>${why}</details>` : ''}
+            <div id="plan-road"></div>`,
+    });
+    drawNext();
+    if (plan?.beforeId) import('./plan-start-ui.js').then(m => m.drawGoBack(plan)).catch((e) => debugLog('plan: go back not drawn', e));
+}
 
 // Block targets and results are already in the plan's unit — no conversion.
 function blockSet(x, unit) {
     if (!x) return '—';
     if (!x.reps) return `${x.weight} ${unitLabel(unit)}`;
     return formatSet({ reps: x.reps, weight: x.weight, originalUnit: unit }, unit, { effort: false });
-}
-
-function primaryLine(cell, unit) {
-    const p = cell.primary;
-    if (cell.status === 'projected') return '';
-    if (!p) return '';
-    if (cell.status === 'done' && p.logged) {
-        const mark = p.result === 'hit' ? ' ✓' : p.result === 'below' ? ' ↓' : '';
-        return `${p.name} ${blockSet(p.logged, unit)}${p.target ? ` · target ${blockSet(p.target, unit)}` : ''}${mark}`;
-    }
-    return p.target ? `${p.name} · target ${blockSet(p.target, unit)}` : `${p.name} · no history yet`;
 }
 
 /** TP-7 c — the trip a date falls on (the plan keeps the session; the gym changes). */
@@ -302,36 +344,6 @@ function switchesThisWeek(w) {
     const cad = varietyCadence();
     return w.days.some(c => (byId.get(c.templateId)?.exercises || []).some((row, i) =>
         variantForWeek(row, w.waveWeek, cad, i).variantIndex !== variantForWeek(row, w.waveWeek - 1, cad, i).variantIndex));
-}
-
-function weekHTML(w, idx) {
-    const unit = _ctx?.unit || 'lbs';
-    const meta = [w.projected ? 'projected' : w.levers, `${fmtDate(w.weekStart)}–${fmtDate(w.weekEnd)}`].filter(Boolean).join(' · ');
-    const state = w.state === 'current' ? ' block-week--current' : w.state === 'past' ? ' block-week--past' : w.projected ? ' plan-week--projected' : '';
-    return `
-        <section class="block-week${state}" aria-label="${escapeAttr(`${w.label}, week of ${fmtDate(w.weekStart)}`)}">
-            <div class="sec-head sec-head--compact">
-                <h3>${escapeHtml(w.label)}${w.state === 'current' ? ' <span class="block-week__now">This week</span>' : ''}</h3>
-                <span class="sec-head__meta">${escapeHtml(meta)}</span>
-            </div>
-            ${w.markers.length || switchesThisWeek(w) ? `<div class="plan-markers">${w.markers.map(m => `<span class="chip chip--sm"><i class="fas ${{ event: 'fa-calendar-day', travel: 'fa-plane', goal: 'fa-bullseye' }[m.type] || 'fa-calendar-day'}" aria-hidden="true"></i> ${escapeHtml(m.label)}</span>`).join('')}${switchesThisWeek(w) ? '<span class="chip chip--sm"><i class="fas fa-rotate" aria-hidden="true"></i> Pairs take turns</span>' : ''}</div>` : ''}
-            ${w.override ? `<div class="block-week__override"><i class="fas fa-feather"></i> ${escapeHtml(w.override.label)}${w.override.levers ? ` · ${escapeHtml(w.override.levers)}` : ''}${w.override.reason ? ` — ${escapeHtml(w.override.reason)}` : ''}</div>` : ''}
-            <div class="block-week__cells">
-                ${w.days.map((c, i) => `
-                    <div class="row-card block-cell block-cell--${c.status}" role="button" tabindex="0"
-                         onclick="openBlockSession(${idx}, ${i})" aria-label="${escapeAttr(`${c.dayLabel} ${c.name}, ${c.status}`)}">
-                        <div class="row-card__icon block-cell__icon"><i class="fas ${STATUS_ICON[c.status] || 'fa-circle'}" aria-hidden="true"></i></div>
-                        <div class="row-card__content">
-                            <div class="row-card__title">${escapeHtml(c.dayLabel)} · ${escapeHtml(c.name)}</div>
-                            ${primaryLine(c, unit) ? `<div class="row-card__detail">${escapeHtml(primaryLine(c, unit))}</div>` : ''}
-                            ${tripOf(c.date) ? `<div class="row-card__detail"><i class="fas fa-plane" aria-hidden="true"></i> ${escapeHtml(tripOf(c.date).name)} · ${escapeHtml(LEVEL_LABELS[tripOf(c.date).level || 'hotel'].toLowerCase())}</div>` : ''}
-                        </div>
-                        ${c.status === 'today'
-        ? `<button class="btn btn-primary btn-sm block-cell__start" onclick="event.stopPropagation(); blockStartSession('${escapeJsArg(c.name)}')">Start</button>`
-        : '<i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>'}
-                    </div>`).join('')}
-            </div>
-        </section>`;
 }
 
 // ── Session sheet: one cell in full ──────────────────────────────────
@@ -407,7 +419,7 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
                     <p>This workout has no exercises yet</p>
                     <p class="empty-state-hint">Add some in your workouts and their targets show up here.</p>
                 </div>`)
-            + (saved?.exercises?.length && startable ? `<button type="button" class="btn btn-secondary plan-trainer" onclick="closeBlockSession({ immediate: true }); talkAboutPlan('${escapeJsArg(saved.id)}')"><i class="fas fa-comment" aria-hidden="true"></i> Talk to your trainer about it</button>` : ''),
+            + (saved?.exercises?.length && startable ? `<button type="button" class="btn btn-secondary plan-trainer" onclick="closeBlockSession({ immediate: true }); talkAboutPlan('${escapeJsArg(saved.id)}')">Talk to your coach about it</button>` : ''),
         actions: [
             orderIndex == null
                 ? { label: 'Close', onClick: 'closeBlockSession()' }
@@ -775,6 +787,9 @@ async function saveSessionToMyWorkoutsNow(templateId) {
 // Self-wire handlers rendered from this module's own templates.
 if (typeof window !== 'undefined') {
     window.openBlockPage = openBlockPage;
+    window.planShowWeek = planShowWeek;
+    window.openPlanMenu = openPlanMenu;
+    window.closePlanMenu = closePlanMenu;
     window.openBlockSession = openBlockSession;
     window.openOrderDay = openOrderDay;
     window.closeBlockSession = closeBlockSession;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// TP-3 — the Plan page renders the timeline: notices (turn on / continues /
-// paused), goals strip, past weeks folded, projected weeks marked, no
-// "block" and no "week N of M" anywhere on it.
+// The Plan page: one week at a time with a bar for each, notices (turn on /
+// continues / paused), "Change something" in one sheet, what's new and what
+// stays in another; no "block" and no "week N of M" anywhere on it.
 
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -40,6 +40,7 @@ vi.mock('../../js/core/ui/ui-helpers.js', async (importOriginal) => {
         showNotification: vi.fn(),
     };
 });
+vi.mock('../../js/core/features/exercise-guides.js', () => ({ workoutTypePicture: (t) => `/pic/${t}.webp` }));
 vi.mock('../../js/core/ui/navigation.js', () => ({ navigateTo: vi.fn() }));
 vi.mock('../../js/core/ui/own-plan-ui.js', () => ({ openOwnPlan: h.openOwnPlan }));
 vi.mock('../../js/core/features/ai-coach-ui.js', () => ({ showAICoach: h.showAICoach }));
@@ -51,6 +52,7 @@ vi.mock('../../js/core/ui/sheet.js', () => ({
         return { el };
     }),
     closeSheet: vi.fn((id) => document.getElementById(id)?.remove()),
+    sheetById: (id) => { const el = document.getElementById(id); return el && { el, body: el, setBody: (html) => { el.innerHTML = html; } }; },
 }));
 vi.mock('../../js/core/ui/confirm-sheet.js', () => ({ confirmSheet: vi.fn(), promptSheet: h.promptSheet }));
 vi.mock('../../js/core/data/firebase-workout-manager.js', () => ({ FirebaseWorkoutManager: class { async saveWorkoutTemplate(t) { h.saved.push(t); } } }));
@@ -77,8 +79,8 @@ vi.mock('../../js/core/features/goals.js', () => ({
     loadEvents: async () => [{ id: 'e1', name: 'Trip', date: '2026-12-19', peakWeeks: 2 }],
 }));
 
-const { renderBlockPage, blockDiscuss, openBlockSession, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotateApply } = await import('../../js/core/ui/block-ui.js');
-const { planMark, planPutBack, planPutDayBack, planMakeChanges } = await import('../../js/core/ui/plan-changes-ui.js');
+const { renderBlockPage, backToThisWeek, planShowWeek, openPlanMenu, blockDiscuss, openBlockSession, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotateApply } = await import('../../js/core/ui/block-ui.js');
+const { openStays, planMark, planPutBack, planPutDayBack, planMakeChanges } = await import('../../js/core/ui/plan-changes-ui.js');
 const { showNotification } = await import('../../js/core/ui/ui-helpers.js');
 
 const wave = {
@@ -88,7 +90,8 @@ const wave = {
 };
 
 beforeEach(() => {
-    document.body.innerHTML = '<div id="block-content"></div>';
+    document.body.innerHTML = '<section id="block-section"><div id="block-content"></div></section>';
+    backToThisWeek();
     h.plan = { name: 'My plan', cadence: { buildWeeks: 3, lighterWeek: true }, rotationPolicy: 'ask' };
     h.programs = [wave];
 });
@@ -96,21 +99,47 @@ beforeEach(() => {
 const text = () => document.getElementById('block-content').textContent.replace(/\s+/g, ' ');
 
 describe('Plan page', () => {
-    it('renders the timeline: this week by kind, goals, events, projected weeks', async () => {
+    const bars = () => [...document.querySelectorAll('.plan-bar')];
+    const rows = () => [...document.querySelectorAll('.plan-row')].map(r => r.textContent.replace(/\s+/g, ' ').trim());
+
+    it('shows this week, all seven days, with a bar for every week', async () => {
         await renderBlockPage();
         const t = text();
-        expect(t).toContain('My plan');
-        expect(t).toContain('This week: Build week 2');
-        expect(t).toContain('Three build weeks then a lighter one, through Dec');
-        expect(t).toContain('Trip in 10 weeks');
-        expect(t).toContain('2 days a week');
-        expect(t).toContain('Earlier weeks (1)');
-        expect(t).toContain('projected');
-        expect(t).toContain('What stays the same and why');
-        expect(document.querySelectorAll('.plan-week--projected').length).toBeGreaterThan(4);
+        expect(t).toContain('Your plan');
+        expect(document.querySelector('.plan-week__title').textContent).toBe('This week');
+        expect(t).toContain('Oct 5 to Oct 11. Build week. A little more than the week before.');
+        expect(rows()).toHaveLength(7);
+        expect(rows()[1]).toBe('Tue Rest');
+        expect(rows()[3]).toMatch(/^Today Legs/);
+        expect(document.querySelectorAll('.plan-row .btn-primary')).toHaveLength(1);
+        expect([...document.querySelectorAll('.plan-row img')].map(i => i.getAttribute('src'))).toEqual(['/pic/push.webp', '/pic/legs.webp']);
+        expect(bars().length).toBeGreaterThan(8);
+        expect(bars().filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent.trim())).toEqual(['Now']);
+        expect(t).toContain('Trip');
+        expect(t).toContain('In 10 weeks');
+        expect(t).toContain('Goal: 2 days a week');
         // Plan page copy: no "block" (a user-named wave title is the only exception and isn't shown), no "week 2 of 4".
-        expect(t).not.toMatch(/\bblock\b/i);
+        expect(t).not.toMatch(/\bblock\b|\bwaves?\b|projected/i);
         expect(t).not.toMatch(/week \d+ of \d+/i);
+    });
+
+    it('a tap on a bar shows that week, and opening the page again starts from this one', async () => {
+        await renderBlockPage();
+        const lighter = bars().findIndex(b => /lighter week/.test(b.getAttribute('aria-label')));
+        const height = (b) => parseInt(b.querySelector('.plan-bar__fill').style.height, 10);
+        expect(height(bars()[lighter])).toBeLessThan(height(bars()[lighter - 1]));
+        planShowWeek(lighter);
+        expect(document.querySelector('.plan-week__title').textContent).toBe('Lighter week');
+        expect(text()).toContain('so you come back fresher');
+        expect(document.querySelector('.plan-row .btn-primary')).toBeNull();
+        await renderBlockPage(); // a change drew it again
+        expect(document.querySelector('.plan-week__title').textContent).toBe('Lighter week');
+        backToThisWeek();
+        await renderBlockPage();
+        expect(document.querySelector('.plan-week__title').textContent).toBe('This week');
+        planShowWeek(0);
+        expect(rows()[0]).toContain('Bench Press, 185 lb for 6');
+        expect(document.querySelector('.plan-row__done')).not.toBeNull();
     });
 
     it('no plan doc but a wave: offers to keep it going', async () => {
@@ -142,7 +171,7 @@ describe('Plan page', () => {
         h.plan = { ...h.plan, paused: true };
         await renderBlockPage();
         expect(text()).toContain('Your plan is paused');
-        expect(document.querySelectorAll('.plan-week--projected').length).toBe(0);
+        expect(bars()).toHaveLength(4); // the weeks already set up, and none after
     });
 
     it('save to my workouts: one copy in the list, named as typed; the plan session untouched', async () => {
@@ -161,18 +190,18 @@ describe('Plan page', () => {
         expect(h.saved).toHaveLength(1);
     });
 
-    it('TP-6 d: this week comes first, earlier weeks fold below, the actions, settings behind the gear', async () => {
+    it('the coach is above the days, and everything that changes the plan is in one sheet', async () => {
         await renderBlockPage();
         const root = document.getElementById('block-content');
-        const firstWeek = root.querySelector('.block-week');
-        const past = root.querySelector('.plan-past');
-        expect(firstWeek.compareDocumentPosition(past) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(root.querySelector('[onclick="openPlanSettings()"]')).not.toBeNull();
-        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Add a focus', 'Try a different plan']);
-        const trainer = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === 'Talk to your trainer');
-        expect(trainer.compareDocumentPosition(firstWeek) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(text()).not.toMatch(/\bwaves?\b/i);
-        expect(text()).toContain('Why this plan');
+        const coach = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === 'Talk to your coach');
+        expect(coach.compareDocumentPosition(root.querySelector('.plan-row')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(root.querySelector('[onclick="openPlanMenu()"]')).not.toBeNull();
+        const choices = () => { openPlanMenu(); return [...document.querySelectorAll('#plan-menu .row-card__title')].map(b => b.textContent); };
+        expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Focus on a muscle', 'Change your days', 'Try a different plan', 'Plan settings']);
+        expect(document.getElementById('plan-menu').textContent).toContain('What stays the same and why');
+        h.plan = null;
+        await renderBlockPage();
+        expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Change your days', 'Try a different plan']);
     });
 
     it('talking about the plan opens it with the trainer, or the coach when there’s no workout in it to talk about', async () => {
@@ -189,7 +218,7 @@ describe('Plan page', () => {
     it('today’s workout shows today’s version, and can be talked about', async () => {
         await renderBlockPage();
         h.AppState.settings.justToday = { date: '2026-10-08', templateId: 'legs', was: [{ name: 'Hack Squat', sets: 3, reps: 8 }], rows: [{ name: 'Leg Press', sets: 3, reps: 10 }], lines: [] };
-        const cells = [...document.querySelectorAll('.block-cell')].map(b => b.getAttribute('onclick').match(/\d+/g).map(Number));
+        const cells = bars().flatMap((_, i) => { planShowWeek(i); return [...document.querySelectorAll('.plan-row__open')].map(b => b.getAttribute('onclick').match(/\d+/g).map(Number)); });
         const names = [];
         for (const [w, c] of cells) {
             openBlockSession(w, c);
@@ -231,7 +260,7 @@ describe('Plan page', () => {
     });
 
     // The lists are filled in after the page is on screen.
-    const drawn = () => vi.waitFor(() => { if (!document.querySelector('.plan-stays .js-row')) throw new Error('not drawn yet'); });
+    const drawn = async () => { document.getElementById('plan-stays-sheet')?.remove(); await openStays(); await vi.waitFor(() => { if (!document.querySelector('.plan-stays .js-row')) throw new Error('not drawn yet'); }); };
     const gear = () => {
         h.AppState._cachedLocations = [{ name: 'Gym' }];
         h.AppState._cachedEquipment = [{ id: 'e1', name: 'Pec Deck Machine', exerciseTypes: ['Pec Deck'], locations: [] }, { id: 'e2', name: 'Cable Crossover Station', exerciseTypes: ['Cable Crossover'], locations: [] }];
@@ -258,14 +287,11 @@ describe('Plan page', () => {
         expect(h.undoWeekChange).toHaveBeenCalledWith('2026-10-05', { from: 'Cable Fly' }, { hold: false });
     });
 
-    it('says what stays and what changes, between this week and the next', async () => {
+    it('says what stays and what changes, in a sheet', async () => {
         gear();
         await renderBlockPage();
         await drawn();
-        const stays = document.getElementById('plan-stays');
-        const weeks = document.querySelectorAll('.block-week');
-        expect(weeks[0].compareDocumentPosition(stays) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(weeks[1].compareDocumentPosition(stays) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+        const stays = document.getElementById('plan-stays-sheet');
         expect(stays.textContent).toContain('Staying, so you can see progress');
         expect(stays.textContent).toContain('Bench Press');
         expect(stays.querySelector('.segmented .active').textContent).toBe('Some');
@@ -292,14 +318,19 @@ describe('Plan page', () => {
         await renderBlockPage();
         await drawn();
         const cards = () => document.getElementById('plan-changes');
-        expect(cards().textContent).toContain('New this week');
-        expect(cards().textContent).toContain('Cable Fly, in for Pec Deck');
-        expect(cards().textContent).toContain('It hadn’t gone up in 4 visits.');
-        expect(cards().textContent).not.toContain('Old News');
+        const row = () => document.getElementById('plan-new').textContent;
+        const sheet = () => document.getElementById('plan-stays-sheet').textContent;
+        expect(cards().textContent.trim()).toBe('');
+        expect(row()).toContain('One exercise is new this week');
+        expect(sheet()).toContain('New this week');
+        expect(sheet()).toContain('Cable Fly, in for Pec Deck');
+        expect(sheet()).toContain('It hadn’t gone up in 4 visits.');
+        expect(sheet()).not.toContain('Old News');
         await planPutBack(1);
         expect(h.undoWeekChange).toHaveBeenLastCalledWith('2026-10-05', h.week.changes[1]);
 
         h.week = { week: '2026-10-12', changes: [c('waiting')] };
+        document.getElementById('plan-stays-sheet').remove();
         await renderBlockPage();
         await drawn();
         expect(cards().textContent).toContain('One change is ready for Monday');
@@ -308,19 +339,23 @@ describe('Plan page', () => {
         expect(h.makeWaitingChanges).toHaveBeenCalledWith('2026-10-12');
 
         h.week = { week: '2026-09-28', changes: [c('done')] }; // last week's news
+        document.getElementById('plan-stays-sheet').remove();
         await renderBlockPage();
         await drawn();
         expect(cards().textContent.trim()).toBe('');
+        expect(row().trim()).toBe('');
+        expect(sheet()).not.toContain('New this week');
         h.week = null;
     });
 
-    it('a day they changed with their trainer is in the same list, and goes back too', async () => {
+    it('a day they changed with their coach is in the same list, and goes back too', async () => {
         gear();
         const day = (over = {}) => ({ templateId: 'legs', templateName: 'Legs', date: '2026-10-07', state: 'done', why: 'you agreed with your trainer', what: 'Machine Squat is out. Hack Squat: 4 sets of 8', gone: ['Machine Squat'], ...over });
         h.week = { week: '2026-10-05', days: [day({ state: 'undone', what: 'Old News' }), day()] };
         await renderBlockPage();
         await drawn();
-        const cards = document.getElementById('plan-changes');
+        const cards = document.getElementById('plan-stays-sheet');
+        expect(document.getElementById('plan-new').textContent).toContain('One change this week');
         expect(cards.textContent).toContain('New this week');
         expect(cards.textContent).toContain('Machine Squat is out. Hack Squat: 4 sets of 8');
         expect(cards.textContent).toContain('Legs · You agreed with your trainer.');
@@ -344,7 +379,7 @@ describe('Plan page', () => {
         h.putDayBack.mockClear();
         await renderBlockPage();
         await drawn();
-        expect(document.getElementById('plan-changes').textContent).toContain('Put them all back');
+        expect(document.getElementById('plan-stays-sheet').textContent).toContain('Put them all back');
         await planPutBack();
         expect(h.putDayBack.mock.calls.map(([, d]) => d.what)).toEqual(['Second', 'First']);
         expect(showNotification.mock.calls.at(-1)[0]).toBe('All back the way it was');

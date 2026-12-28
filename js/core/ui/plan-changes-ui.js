@@ -1,10 +1,12 @@
-// The Plan page's changes: what changed this week and why, what's waiting for
-// a yes, and which exercises stay, change soon or are left alone. The words
+// The plan's changes: what's waiting for a yes (a card on the Plan page), and
+// a sheet with what changed this week and why, and which exercises stay, change
+// soon or are left alone. The words
 // come from features/change-words.js, the writes from features/plan-changes.js.
 
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
 import { once } from './busy.js';
+import { openSheet, sheetById } from './sheet.js';
 import { debugLog } from '../utils/config.js';
 import { planChanges, DEFAULT_VARIETY } from '../features/exercise-clock.js';
 import { poolFor, avoidFor } from '../features/plan-pool.js';
@@ -19,8 +21,11 @@ const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', {
 let _ctx = null;     // the Plan page's data
 let _redraw = null;  // draws the whole page again
 let _week = null;    // the newest planChanges record
-let _open = false;   // the section stays open across redraws
+let _lists = null;   // what the sheet shows; null until it's worked out
+let _asked = false;  // opened from another page, or before the lists were ready
 let _scrollTo = null; // where the page was before a change drew it again
+
+const SHEET = 'plan-stays-sheet';
 
 const words = (n) => ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || String(n);
 
@@ -79,37 +84,51 @@ function dayRow(d, i) {
         </div>`;
 }
 
-function cardsHTML(rec, { today, weekPlan }) {
-    if (!rec || rec.week < mondayOf(today)) return '';
+/** This week's record, sorted: { waiting, done, days, ahead }, or null for old news. */
+function newsOf(rec, { today, weekPlan }) {
+    if (!rec || rec.week < mondayOf(today)) return null;
     const inPlan = new Set(planTemplateIds(weekPlan)); // they may have moved to another plan since
     const mine = (rec.changes || []).filter(c => !c.templateId || inPlan.has(c.templateId));
-    const done = mine.filter(c => c.state === 'done');
-    const waiting = mine.filter(c => c.state === 'waiting');
-    const days = daysDone(rec).filter(d => inPlan.has(d.templateId));
-    const ahead = rec.week > today;
-    let html = '';
-    if (waiting.length) {
-        html += `
-            <div class="hero-card plan-notice">
-                <div class="plan-notice__title">${words(waiting.length)} change${waiting.length === 1 ? ' is' : 's are'} ready${ahead ? ' for Monday' : ''}</div>
-                ${waiting.map(c => changeRow(c)).join('')}
-                <div class="plan-notice__actions">
-                    <button class="btn btn-secondary btn-sm" onclick="planSkipChanges()">Not this week</button>
-                    <button class="btn btn-primary btn-sm" onclick="planMakeChanges()">Make ${waiting.length === 1 ? 'this change' : 'these changes'}</button>
-                </div>
-            </div>`;
-    }
-    if (done.length || days.length) {
-        html += `
-            <div class="hero-card plan-notice">
-                <div class="plan-notice__title">${ahead ? 'New for next week' : 'New this week'}</div>
-                ${done.map(c => changeRow(c, `
-                    <button class="btn btn-secondary btn-sm" onclick="planPutBack(${rec.changes.indexOf(c)})" aria-label="${escapeAttr(`Put ${c.from} back`)}">Put it back</button>`)).join('')}
-                ${days.map(d => dayRow(d, rec.days.indexOf(d))).join('')}
-                ${done.length + days.length > 1 ? '<div class="plan-notice__actions"><button class="btn btn-secondary btn-sm" onclick="planPutBack()">Put them all back</button></div>' : ''}
-            </div>`;
-    }
-    return html;
+    return {
+        waiting: mine.filter(c => c.state === 'waiting'), done: mine.filter(c => c.state === 'done'),
+        days: daysDone(rec).filter(d => inPlan.has(d.templateId)), ahead: rec.week > today,
+    };
+}
+
+function waitingHTML(n) {
+    if (!n?.waiting.length) return '';
+    const many = n.waiting.length;
+    return `
+        <div class="hero-card plan-notice">
+            <div class="plan-notice__title">${words(many)} change${many === 1 ? ' is' : 's are'} ready${n.ahead ? ' for Monday' : ''}</div>
+            ${n.waiting.map(c => changeRow(c)).join('')}
+            <div class="plan-notice__actions">
+                <button class="btn btn-secondary btn-sm" onclick="planSkipChanges()">Not this week</button>
+                <button class="btn btn-primary btn-sm" onclick="planMakeChanges()">Make ${many === 1 ? 'this change' : 'these changes'}</button>
+            </div>
+        </div>`;
+}
+
+/** The row on the page that leads to what's new. */
+function newRowHTML(n) {
+    const made = (n?.done.length || 0) + (n?.days.length || 0);
+    if (!made) return '';
+    const title = n.days.length ? `${words(made)} change${made === 1 ? '' : 's'} ${n.ahead ? 'for next week' : 'this week'}` : `${words(made)} exercise${made === 1 ? ' is' : 's are'} new ${n.ahead ? 'next week' : 'this week'}`;
+    return `
+        <button type="button" class="row-card row-card--flat plan-more" onclick="openStays()">
+            <span class="row-card__content"><span class="row-card__title">${title}</span><span class="row-card__detail">See why, or put ${made === 1 ? 'it' : 'them'} back</span></span>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button>`;
+}
+
+function newHTML(n, rec) {
+    if (!n || !(n.done.length + n.days.length)) return '';
+    return `
+        <div class="plan-stays"><div class="field-label">${n.ahead ? 'New for next week' : 'New this week'}</div>
+        ${n.done.map(c => changeRow(c, `
+            <button class="btn btn-secondary btn-sm" onclick="planPutBack(${rec.changes.indexOf(c)})" aria-label="${escapeAttr(`Put ${c.from} back`)}">Put it back</button>`)).join('')}
+        ${n.days.map(d => dayRow(d, rec.days.indexOf(d))).join('')}
+        ${n.done.length + n.days.length > 1 ? '<div class="plan-notice__actions"><button class="btn btn-secondary btn-sm" onclick="planPutBack()">Put them all back</button></div>' : ''}</div>`;
 }
 
 // ── What stays, what changes ─────────────────────────────────────────
@@ -148,11 +167,10 @@ function leftOutHTML(names) {
 function staysHTML(groups, ctx, { restOpen = false, names = [] } = {}) {
     const list = (title, rows, soon = false) => (rows.length ? `<div class="field-label">${title}</div>${rows.map(r => slotRow(r, soon)).join('')}` : '');
     const variety = ctx.plan?.variety || DEFAULT_VARIETY;
-    const sum = [groups.soon.length ? `${groups.soon.length} changing soon` : null, groups.staying.length ? `${groups.staying.length} staying` : null].filter(Boolean).join(' · ');
     return `
-        <details class="plan-past plan-stays" ${_open ? 'open' : ''} ontoggle="planStaysToggled(this.open)">
-            <summary>What stays, what changes${sum ? ` <span class="plan-stays__sum">${sum}</span>` : ''}</summary>
+        <div class="plan-stays">
             ${ctx.plan ? `
+            <div class="field-label">How much changes</div>
             <div class="segmented" role="group" aria-label="How much changes">${VARIETY_CHOICES.map(([v, label]) => `
                 <button class="${v === variety ? 'active' : ''}" aria-pressed="${v === variety}" onclick="planVariety('${v}')">${label}</button>`).join('')}</div>` : ''}
             <p class="plan-settings__hint">${escapeHtml(varietyLine(variety))}</p>
@@ -165,56 +183,58 @@ function staysHTML(groups, ctx, { restOpen = false, names = [] } = {}) {
             ${list('Still improving, so left alone', groups.improving)}
             ${groups.rest.length ? `<details class="block-rationale__more plan-stays__rest" ${restOpen ? 'open' : ''}><summary>Not due yet (${groups.rest.length})</summary>${groups.rest.map(r => slotRow(r, false)).join('')}</details>` : ''}
             ${leftOutHTML(names)}
-        </details>`;
+        </div>`;
 }
 
+const NOT_READY = '<div class="skeleton skeleton-card"></div>';
+const FAILED = '<div class="empty-state-compact"><p>Couldn\'t load your exercises</p><p class="empty-state-hint">Check your connection and try again.</p></div>';
+
 /**
- * Fill both spots on the Plan page. Runs after the page is on screen, because
- * going through every machine and workout takes a moment.
+ * Fill the card and the row on the Plan page, and the sheet. Runs after the page
+ * is on screen, because going through every machine and workout takes a moment.
  * @param {object} ctx - block-ui.js#loadContext
  * @param {() => Promise<void>} redraw
  */
 export async function drawPlanChanges(ctx, redraw) {
     _ctx = ctx;
     _redraw = redraw;
-    const cards = document.getElementById('plan-changes');
-    const stays = document.getElementById('plan-stays');
-    if (!cards || !stays) return;
+    if (!sheetById(SHEET)) _lists = null; // from before
+    if (_asked) { _asked = false; showStays(); }
     try {
         const { loadWeekChanges } = await import('../features/plan-changes.js');
         const [rec, rules] = await Promise.all([loadWeekChanges(), rulesFor(ctx)]);
         if (_ctx !== ctx) return; // drawn again meanwhile
         _week = rec;
-        cards.innerHTML = cardsHTML(rec, ctx);
-        if (!rules.templates.length) { stays.innerHTML = ''; return; }
-        const { slots, changes } = planChanges(rules);
-        const goTo = _open === 'scroll';
-        if (goTo) _open = true;
-        stays.innerHTML = staysHTML(groupSlots({ slots, changes, variety: rules.variety, today: ctx.today }), ctx, { restOpen: stays.querySelector('.plan-stays__rest')?.open, names: rules.avoid.names });
-        if (goTo) stays.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        else if (_scrollTo != null) window.scrollTo(0, _scrollTo);
+        const news = newsOf(rec, ctx);
+        const put = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+        put('plan-changes', waitingHTML(news));
+        put('plan-new', newRowHTML(news));
+        const { slots, changes } = rules.templates.length ? planChanges(rules) : { slots: [], changes: [] };
+        const sheet = sheetById(SHEET);
+        _lists = newHTML(news, rec) + (rules.templates.length
+            ? staysHTML(groupSlots({ slots, changes, variety: rules.variety, today: ctx.today }), ctx, { restOpen: sheet?.body.querySelector('.plan-stays__rest')?.open, names: rules.avoid.names })
+            : '<div class="empty-state-compact"><p>No workouts in your plan yet</p><p class="empty-state-hint">Add one, and its exercises show up here.</p></div>');
+        sheet?.setBody(_lists);
+        if (_scrollTo != null) window.scrollTo(0, _scrollTo);
         _scrollTo = null;
     } catch (e) {
         console.error('❌ Plan changes failed to draw:', e);
-        stays.innerHTML = '';
+        _lists = FAILED;
+        sheetById(SHEET)?.setBody(FAILED);
     }
 }
 
-/** From Home, or the button at the bottom of the page: open the section and go to it. */
+function showStays() {
+    openSheet({ id: SHEET, title: 'What stays, what changes', bodyHTML: _lists || NOT_READY, size: 'full' });
+}
+
+/** From Home, the report card or the Plan page: what's new, what stays, and a way to change each. */
 export async function openStays() {
-    _open = 'scroll';
-    const el = document.querySelector('.plan-stays');
     const section = document.getElementById('block-section');
-    if (el && section && !section.classList.contains('hidden')) {
-        el.open = true;
-        _open = true;
-        el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        return;
-    }
+    if (_ctx && section && !section.classList.contains('hidden')) { showStays(); return; }
+    _asked = true;
     (await import('./navigation.js')).navigateTo('plan');
 }
-
-export function planStaysToggled(open) { _open = open === true; }
 
 // ── Actions ──────────────────────────────────────────────────────────
 
@@ -312,7 +332,6 @@ function putAllBack() {
 
 if (typeof window !== 'undefined') {
     window.openStays = openStays;
-    window.planStaysToggled = planStaysToggled;
     window.planVariety = planVariety;
     window.planMark = planMark;
     window.planMakeChanges = planMakeChanges;

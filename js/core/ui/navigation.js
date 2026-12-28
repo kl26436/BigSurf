@@ -640,7 +640,8 @@ async function showBlockView() {
     if (section) section.classList.remove('hidden');
     setBottomNavVisible(true);
     updateBottomNavActive('dashboard');
-    const { renderBlockPage } = await import('./block-ui.js');
+    const { renderBlockPage, backToThisWeek } = await import('./block-ui.js');
+    backToThisWeek();
     await renderBlockPage();
 }
 

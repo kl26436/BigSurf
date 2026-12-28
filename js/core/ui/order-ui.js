@@ -11,6 +11,8 @@ import { orderContext, restToday, skipWorkout, undoSkip, makeNext, putBack, save
 import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
 import { once } from './busy.js';
+import { planDayHTML } from './plan-week-ui.js';
+import { templateType } from '../features/plan-week.js';
 
 const nameOf = (t) => t?.name || t?.day || 'Deleted workout';
 const countOf = (t) => (Array.isArray(t?.exercises) ? t.exercises : Object.values(t?.exercises || {})).length;
@@ -20,27 +22,36 @@ const swatch = (d) => `<span class="order-day__color cat-txt-${d.rest ? 'none' :
 
 // ── Plan page ────────────────────────────────────────────────────────
 
-/** One time round, dated. Tapping a day opens it (block-ui.js#openOrderDay). */
-export function orderDaysHTML(v) {
-    const row = (d, i) => {
-        const name = d.rest ? 'Rest' : nameOf(d.template);
-        const n = countOf(d.template);
-        const meta = [d.when, d.rest ? null : `Day ${d.index + 1}`, d.template ? `${n} exercise${n === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');
-        const inner = `${swatch(d)}<span class="row-card__content"><span class="row-card__title">${escapeHtml(name)}</span><span class="row-card__detail">${escapeHtml(meta)}</span></span>`;
-        return d.template
-            ? `<button type="button" class="row-card row-card--flat order-day${d.when === 'Today' ? ' is-today' : ''}" onclick="openOrderDay(${i})">${inner}<i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i></button>`
-            : `<div class="row-card row-card--flat row-card--static order-day${d.when === 'Today' ? ' is-today' : ''}">${inner}</div>`;
-    };
+const dayName = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
+
+/** Where they are, in place of a week's heading. `lighter`: when the next lighter week starts. */
+export function orderHeadHTML(v, lighter = null) {
+    const title = v.kind === 'rest' ? 'Rest day' : v.here == null ? 'Your days' : `Day ${v.here + 1} of ${v.count}`;
+    const from = lighter ? ` A lighter week starts ${new Date(`${lighter}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : '';
     return `
-        <section class="order-days" aria-label="Your days, in order">
-            <div class="sec-head sec-head--compact">
-                <h3>${v.count} days, then repeat</h3>
-                <a onclick="openOrderEditor()" role="button" tabindex="0">Change</a>
-            </div>
-            ${v.done ? `<div class="order-note">${escapeHtml(nameOf(v.done))} is done for today.</div>` : ''}
-            <div class="order-list">${v.days.map(row).join('')}</div>
-            <div class="order-note">Days are in order, not tied to the calendar. Dates shift if you rest longer.</div>
-        </section>`;
+        <div class="plan-week__head">
+            <h2 class="plan-week__title">${title}</h2>
+            <p class="plan-week__line">${v.kind === 'rest' && v.next?.template ? `${escapeHtml(nameOf(v.next.template))} is next. ` : ''}Go in order, any day you like. After day ${v.count} it starts again.${from}</p>
+        </div>`;
+}
+
+/** One time round, from day 1. Tapping a day opens it (block-ui.js#openOrderDay). */
+export function orderDaysHTML(v) {
+    return `<section class="plan-week__days" aria-label="Your days, in order">${v.round.map((d) => {
+        const label = `Day ${d.index + 1}`;
+        const here = d.index === v.here && v.kind !== 'rest';
+        if (d.rest) return planDayHTML({ label, title: 'Rest', today: here });
+        if (!d.template) return planDayHTML({ label, title: nameOf(null), today: here });
+        const n = countOf(d.template);
+        const when = d.at >= 0 && !here ? v.days[d.at].when : '';
+        return planDayHTML({
+            label, title: nameOf(d.template), today: here, type: templateType(d.template),
+            line: d.skipped ? 'Skipped this time' : d.done ? (d.doneOn ? `Done ${dayName(d.doneOn)}` : 'Done') : [when, `${n} exercise${n === 1 ? '' : 's'}`].filter(Boolean).join(', '),
+            state: d.done && !d.skipped ? 'done' : null,
+            open: d.at >= 0 ? `openOrderDay(${d.at})` : `editTemplate('${escapeJsArg(d.template.id)}')`,
+            start: here && v.kind === 'workout' ? `blockStartSession('${escapeJsArg(nameOf(d.template))}')` : '',
+        });
+    }).join('')}</section>`;
 }
 
 // ── Today's choices ──────────────────────────────────────────────────

@@ -67,6 +67,7 @@ export function orderView(plan, { workouts = [], templates = [], today } = {}) {
     const byId = new Map((templates || []).filter(t => t && !t.archived).map(t => [t.id, t]));
     const count = plan.order.length;
     const ahead = planAhead(plan, { workouts, templates, today, count: Math.max(count, 4) });
+    const place = planPlace(plan, workouts, templates);
     const day = (d) => ({
         date: d.date, when: whenLabel(d.date, today), index: d.index, rest: d.index == null,
         template: d.index == null ? null : byId.get(d.templateId) || null,
@@ -84,6 +85,13 @@ export function orderView(plan, { workouts = [], templates = [], today } = {}) {
         // On a workout day the list starts after it; on a rest day with what follows.
         coming: (ahead.today.kind === 'done' ? days : days.slice(1)).slice(0, 3),
         days: days.slice(0, count),
+        // The whole round from day 1: what's ticked off, and where the day comes in `days`.
+        round: plan.order.map((v, i) => {
+            const template = byId.get(v) || null;
+            const was = place.log.filter(e => e.index === i).at(-1);
+            const done = isWorkout(v) && (place.done.has(i) || (ahead.today.kind === 'done' && ahead.today.index === i));
+            return { index: i, rest: !isWorkout(v), template, at: days.findIndex(d => d.index === i), done, skipped: done && was?.type === 'skip', doneOn: done && was ? was.date : null };
+        }),
         strip: plan.order.map((v, i) => ({ rest: !isWorkout(v), template: byId.get(v) || null, here: i === here })),
     };
 }

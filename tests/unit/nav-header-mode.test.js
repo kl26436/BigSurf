@@ -15,7 +15,7 @@ vi.mock('../../js/core/data/firebase-config.js', () => ({
     where: vi.fn(), limit: vi.fn(), onSnapshot: vi.fn(), serverTimestamp: vi.fn(),
 }));
 vi.mock('../../js/core/ui/dashboard-ui.js', () => ({ showDashboard: vi.fn(), renderProgressPage: vi.fn() }));
-vi.mock('../../js/core/ui/block-ui.js', () => ({ renderBlockPage: vi.fn() }));
+vi.mock('../../js/core/ui/block-ui.js', () => ({ backToThisWeek: vi.fn(), renderBlockPage: vi.fn() }));
 vi.mock('../../js/core/ui/exercise-detail-ui.js', () => ({ renderExerciseDetail: vi.fn() }));
 vi.mock('../../js/core/ui/equipment-library-ui.js', () => ({ openEquipmentLibrary: vi.fn() }));
 vi.mock('../../js/core/ui/settings-ui.js', () => ({ renderSettings: vi.fn() }));
