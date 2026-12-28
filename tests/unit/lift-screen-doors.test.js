@@ -60,8 +60,8 @@ describe('UD-2 — the lift screen renders one door per action', () => {
         expect(root.querySelector('.aw-remove-set')).toBeNull();
         const seg = root.querySelector('.aw-unit-seg');
         expect(seg).not.toBeNull();
-        expect(seg.querySelector('span.on').textContent).toBe('lb');
-        expect(seg.getAttribute('aria-label')).toMatch(/switch to kg/);
+        expect(seg.querySelector('button.on').textContent).toBe('lb');
+        expect(seg.querySelector('button.on').getAttribute('aria-pressed')).toBe('true');
         // Every set row says which exercise it belongs to (the swipe reads it).
         expect(root.querySelector('.aw-set-row').dataset.exIdx).toBe('0');
     });

@@ -538,17 +538,13 @@
     text-align: center;
 }
 /* UD-2 — lb | kg segmented: always visible, 36 px tall (was a 24 px pill).
-   One button — a tap flips the unit; the lit half says which it is. Wider
-   than its 44 px column, so it overhangs to the left into the label gap. */
+   Two buttons (Dec 2026): tapping the lit side does nothing; it used to flip.
+   Wider than its 44 px column, so it overhangs to the left into the label gap. */
 .aw-unit-seg {
     justify-self: end;
     display: inline-flex;
     align-items: center;
     min-height: var(--tap); /* the hit area — gloves; the pill inside stays 36 px */
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
 }
 .aw-unit-seg__track {
     display: inline-flex;
@@ -558,19 +554,24 @@
     border-radius: var(--radius-pill);
     overflow: hidden;
 }
-.aw-unit-seg__track span {
+.aw-unit-seg__track button {
     display: grid;
     place-items: center;
     padding: 0 10px;
+    border: 0;
+    background: transparent;
+    font: inherit;
     font-size: var(--font-xs);
     font-weight: 700;
     color: var(--text-muted);
+    cursor: pointer;
 }
-.aw-unit-seg__track span.on {
+.aw-unit-seg__track button.on {
     background: var(--primary-bg);
     color: var(--primary);
+    cursor: default;
 }
-.aw-unit-seg:active { opacity: 0.7; }
+.aw-unit-seg__track button:not(.on):active { opacity: 0.7; }
 
 /* === SET ROWS === */
 .aw-sets { padding: 0 14px 14px; }

@@ -605,6 +605,7 @@ export async function awShowGuide(idx) {
     showExerciseGuide(name, { equipmentName, settings: eq?.exerciseSettings?.[name] || [] });
 }
 window.awShowGuide = awShowGuide;
+window.awSetUnit = awSetUnit;
 
 /** First lift of a session: the pictures may land after the screen was drawn. */
 async function hydrateHeroPic(exName, idx) {
@@ -682,7 +683,6 @@ function renderExerciseView(exercise, idx, savedEx) {
     if (isBW) weightLabel = 'Added';
     else if (hasBaseWeight) weightLabel = 'Plates';
     const unitShort = unit === 'kg' ? 'kg' : 'lb';
-    const otherUnit = unit === 'kg' ? 'lb' : 'kg';
 
     // Form video lives in the exercise cog menu (renderExerciseMenu) — an
     // occasional-use action doesn't earn a standing hero icon.
@@ -719,9 +719,12 @@ function renderExerciseView(exercise, idx, savedEx) {
             <span class="aw-sets-header__label"></span>
             <span class="aw-sets-header__label">Reps</span>
             <span class="aw-sets-header__label">${weightLabel}</span>
-            <button class="aw-unit-seg" onclick="awToggleUnit(${idx})" aria-label="Weight in ${unitShort} — switch to ${otherUnit}">
-                <span class="aw-unit-seg__track"><span class="${unitShort === 'lb' ? 'on' : ''}">lb</span><span class="${unitShort === 'kg' ? 'on' : ''}">kg</span></span>
-            </button>
+            <div class="aw-unit-seg" role="group" aria-label="Weight unit">
+                <span class="aw-unit-seg__track">${['lbs', 'kg'].map(u => {
+                    const on = (u === 'kg') === (unitShort === 'kg');
+                    return `<button class="${on ? 'on' : ''}" data-unit="${u}" aria-pressed="${on}" aria-label="Weight in ${unitLabel(u)}" onclick="awSetUnit(${idx}, '${u}')">${unitLabel(u)}</button>`;
+                }).join('')}</span>
+            </div>
         </div>
         ${showAutofillHint ? '<div class="aw-autofill-hint"><i class="fas fa-magic"></i> Pre-filled from last session · tap ✓ to confirm or edit values</div>' : ''}
         <div class="aw-sets">
@@ -4069,6 +4072,16 @@ function convertSetsUnit(sets, fallbackFrom, toUnit) {
     }
 }
 
+/**
+ * The lb | kg switch: two buttons, so tapping the side that's already lit does
+ * nothing. It was one button that flipped whichever side you tapped (Dec 2026).
+ */
+export function awSetUnit(exerciseIdx, unit) {
+    const current = AppState.exerciseUnits?.[exerciseIdx] || AppState.globalUnit || 'lbs';
+    if ((unit === 'kg') === (current === 'kg')) return;
+    awToggleUnit(exerciseIdx);
+}
+
 export function awToggleUnit(exerciseIdx) {
     const current = AppState.exerciseUnits?.[exerciseIdx] || AppState.globalUnit || 'lbs';
     const newUnit = current === 'lbs' ? 'kg' : 'lbs';
@@ -4112,13 +4125,11 @@ export function awToggleUnit(exerciseIdx) {
     if (exerciseIdx === currentExerciseIdx) {
         // The segmented lb | kg control; the column label ("Weight" / "Added" /
         // "Plates") doesn't carry the unit, so it stays as it is.
-        const unitBtn = document.querySelector('.aw-unit-seg');
-        if (unitBtn) {
-            const [lbSpan, kgSpan] = unitBtn.querySelectorAll('.aw-unit-seg__track > span');
-            lbSpan?.classList.toggle('on', newUnit !== 'kg');
-            kgSpan?.classList.toggle('on', newUnit === 'kg');
-            unitBtn.setAttribute('aria-label', newUnit === 'kg' ? 'Weight in kg — switch to lb' : 'Weight in lb — switch to kg');
-        }
+        document.querySelectorAll('.aw-unit-seg button[data-unit]').forEach((b) => {
+            const on = (b.dataset.unit === 'kg') === (newUnit === 'kg');
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-pressed', String(on));
+        });
 
         const exercise = AppState.currentWorkout.exercises[exerciseIdx];
         const isBW = isBodyweightExercise(exercise);
