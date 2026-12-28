@@ -20,25 +20,34 @@ const HOLD = NEAR + 24;     // plus the longest thing a swap can match
 // So it's swapped only when the words around it say training. In doubt, it stays.
 const COUNT = '(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|twelve)';
 /** Right before it: "strength", "size-focused", "8-week". */
-const TRAINING_KIND = new RegExp(`(?:\\b(?:strength|training|muscle|mass|hypertrophy|accumulation|intensification|peaking|volume|recomp|cutting|bulking)|(?<!\\b(?:right|same|small|medium|large|big|any|what|which|inch) )\\bsize)(?:[\\s-](?:focused|leaning|based|style|first|biased|oriented|building))?[\\s-]+$|\\b${COUNT}(?:\\s*(?:-|–|to)\\s*\\d+)?[\\s-]weeks?[\\s-]+$`, 'i');
+const TRAINING_KIND = new RegExp(`(?:\\b(?:strength|training|muscle|mass|hypertrophy|accumulation|intensification|peaking|volume|recomp|cutting|bulking)|(?<!\\b(?:right|same|small|medium|large|big|any|what|which|inch) )\\bsize)(?:[\\s-](?:focused|leaning|based|style|first|biased|oriented|building))?[\\s-]+$|\\b${COUNT}(?:\\s*(?:-|–|to)\\s*\\d+)?[\\s-](?:week|day|month)s?[\\s-]+$`, 'i');
+/** The name of a way to train: "a push/pull/legs block", "an upper/lower block". */
+const PLAN_TYPE = /(?:\bpull\s*(?:\/|,|-|–|and|&)+\s*(?:and\s+)?legs?|\bppl|\bupper\s*(?:\/|-|–|and|&)\s*lower|\b(?:full|whole)[\s-]body|\b(?:split|legs|arms|shoulders))[\s*_)-]{1,4}$/i;
+/** "Two blocks of push/pull/legs", "a block of heavier work". */
+const OF_TRAINING = /^\s+of\s+\W{0,2}(?:push|pull|upper|lower|full|training|strength|size|muscle|heav(?:y|ier)|light(?:er)?|work)\b/i;
+/** "8 to 14 weeks, then likely a … block": the sentence is about what's planned. */
+const PLANNED = /\b(?:weeks?|months?|next step|natural(?:ly)?|likely|probably|after that|training|program|phase|cycle|progress(?:ion)?)\b/i;
 /** "This block", "your next block": training, unless something you can touch is near. */
 const WHICH_ONE = /\b(?:this|next|last|current|previous|push|build)\s+$/i;
 /** "A block of 8 weeks", "the block is about 6 weeks": nothing under your heels is that long. */
 const LASTS = new RegExp(`^\\s+(?:is|lasts?|runs?|of)\\s+(?:about\\s+|around\\s+|~\\s*)?${COUNT}(?:\\s*(?:-|–|to)\\s*\\d+)?[\\s-]weeks?\\b`, 'i');
-const PHYSICAL = /\b(?:on|onto|under|underneath|beneath|against|between|behind|from|off|stand(?:s|ing)?|step(?:s|ping)?|squeez(?:e|es|ing)|heels?|toes?|foot|feet|hands?|chest|hips?|touch(?:es|ing)?|inch(?:es)?|height|deficit|grab|hold|place|put|pick|use|yoga|foam|cork|wood(?:en)?|rubber|mental)\b/i;
-/** Part of a name ("Strength block III"), or another word altogether ("block pulls"). */
-const NAME_OR_LIFT = /^\s+(?:pulls?|deadlifts?|press(?:es)?|squats?|[IVX]+|\d+)\b/;
+const PHYSICAL = /\b(?:on|onto|under|underneath|beneath|against|between|behind|from|off|stand(?:s|ing)?|step(?:s|ping)?|squeez(?:e|es|ing)|heels?|toes?|foot|feet|hands?|chest|hips?|touch(?:es|ing)?|inch(?:es)?|ankles?|height|depth|deeper|deficit|upright|elevated?|raised?|grab|hold|place|put|pick|use|using|yoga|foam|cork|wood(?:en)?|rubber|mental)\b/i;
+/** Part of a name ("Strength block III"), or another thing altogether ("block pulls", "a block of time"). */
+const NAME_OR_LIFT = /^\s+(?:of time|pulls?|deadlifts?|press(?:es)?|squats?|[IVX]+|\d+(?!\s*(?:(?:-|–|to)\s*\d+\s*)?weeks?))\b/;
+/** "With a block", "squat to the block": something you use. */
+const WITH_ONE = /\b(?:with(?:out)?|to)\s+(?:an?|the|this|your)\s+(?:\w+\s+)?$/i;
 /** "Does this block your view?" */
 const VERB = /^\s+(?:off|out|up|the|your|you|it|them|any|every)\b/i;
 
-/** "Stay on" and "based on" are about a plan, not about standing on something. */
-const NOT_STANDING = /\b(?:stay(?:s|ing)?|based|build(?:s|ing)?|depend(?:s|ing)?|move|moving) (?:on|off)\b/gi;
+/** "Stay on", "based on" and "the next step" are about a plan, not about standing on something. */
+const NOT_STANDING = /\b(?:stay(?:s|ing)?|based|build(?:s|ing)?|depend(?:s|ing)?|plan(?:s|ning)?|move|moving) (?:on|off)\b|\bnext step\b/gi;
 
 function meansTraining(before, after) {
     if (NAME_OR_LIFT.test(after)) return false;
-    if (TRAINING_KIND.test(before) || LASTS.test(after)) return true;
-    if (!WHICH_ONE.test(before) || VERB.test(after)) return false;
+    if (TRAINING_KIND.test(before) || PLAN_TYPE.test(before) || LASTS.test(after) || OF_TRAINING.test(after)) return true;
+    if (VERB.test(after) || WITH_ONE.test(before)) return false;
     const sentence = `${before.split(/[.!?;\n]/).at(-1)} ${after.split(/[.!?;\n]/)[0]}`;
+    if (!WHICH_ONE.test(before) && !PLANNED.test(sentence)) return false;
     return !PHYSICAL.test(sentence.replace(NOT_STANDING, ''));
 }
 /** "An hypertrophy block" is "a size plan": the little word goes with the new one. */

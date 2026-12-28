@@ -12,6 +12,13 @@ describe('the coach’s words', () => {
     });
     it.each([
         ['Your next block is lighter. This block is 8 weeks.', 'Your next plan is lighter. This plan is 8 weeks.'],
+        ['**Plan on it** 8–14 weeks, then likely a push/pull/legs block.', '**Plan on it** 8–14 weeks, then likely a push/pull/legs plan.'],
+        ['Then an upper/lower block, a full-body block or a PPL block.', 'Then an upper/lower plan, a full-body plan or a PPL plan.'],
+        ['Then a **Push, pull and legs** block. An **Upper and lower** block works too.', 'Then a **Push, pull and legs** plan. An **Upper and lower** plan works too.'],
+        ['Give this block 8 weeks. It is a 9-day block that repeats.', 'Give this plan 8 weeks. It is a 9-day plan that repeats.'],
+        ['You’ve finished two blocks of push/pull/legs. The next step is a block of heavier work.', 'You’ve finished two plans of push/pull/legs. The next step is a plan of heavier work.'],
+        ['Plan on 8 weeks, then a heavier block.', 'Plan on 8 weeks, then a heavier plan.'],
+        ['After that, another block with more arm work is the natural next step.', 'After that, another plan with more arm work is the natural next step.'],
         ['Stay on this block. Your next block builds on it.', 'Stay on this plan. Your next plan builds on it.'],
         ['Run an 8-week block, or two 4-week blocks.', 'Run an 8-week plan, or two 4-week plans.'],
         ['Stay on a strength block, then a block of 6 weeks for size.', 'Stay on a strength plan, then a plan of 6 weeks for size.'],
@@ -31,6 +38,9 @@ describe('the coach’s words', () => {
     it.each([
         'Do your calf raises with your toes on a block.', 'Put your heels on a block or a plate to squat upright.', 'Put a block under your heels.',
         'Stand on a small block', 'Use a 2-inch block for deficit work', 'Lower until your chest touches the block', 'Pull from blocks', 'Off the blocks, reset each rep',
+        'Relax your legs. Blocks go under your heels.', 'Rest your arms, blocks under your hands.',
+        'Squat to a block for two weeks so your knee stays happy.', 'Sit back to a block or bench for 4 weeks.', 'Raise your heels on blocks for the next few weeks.', 'Deadlift off low blocks for 3 weeks, then the floor.',
+        'With a block, your squat gets deeper in a few weeks.', 'Set aside a block of time each week.', 'After a few weeks, try it without the block.', 'The next step is a lower block, with your toes up.',
         'Mental block?', 'Set aside a block of time.', 'Put this block under your heels.', 'Step onto the next block.', 'Pick the right size block.', 'Use the last block for your heels.',
         'Does this block your view?', 'Stay on the block.', 'Use a block for 2 weeks, then go without.', 'Stay on this block with both heels.',
         'Put a yoga block under your hand.', 'Block pulls from the knee.', 'These are the building blocks.', 'Don’t let it block your bar path.',
