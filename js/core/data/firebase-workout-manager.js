@@ -1441,7 +1441,7 @@ export class FirebaseWorkoutManager {
         if (typeof locationOrOptions === 'string') {
             location = locationOrOptions;
         } else if (locationOrOptions && typeof locationOrOptions === 'object') {
-            const { knownEquipment: _known, ...rest } = locationOrOptions;
+            const { knownEquipment: _known, sameCatalogMachineAt: _at, ...rest } = locationOrOptions;
             extraFields = rest;
         }
         const known = locationOrOptions && typeof locationOrOptions === 'object'
@@ -1452,7 +1452,13 @@ export class FirebaseWorkoutManager {
             const allEquipment = known || await this.getUserEquipment();
 
             const match = matchOwnedEquipment(equipmentName, allEquipment, { threshold: Infinity });
-            const existing = match?.equipment || null;
+            // A pick from the catalog is also the machine you already added from
+            // it, whatever you've renamed it to since. Yours at this gym first.
+            const ref = locationOrOptions?.sameCatalogMachineAt !== undefined ? extraFields.catalogRef : null;
+            const mine = ref ? allEquipment.filter((eq) => eq.catalogRef === ref) : [];
+            const atGym = String(locationOrOptions?.sameCatalogMachineAt || '').toLowerCase();
+            const renamed = mine.find((eq) => (eq.locations || []).some((l) => String(l).toLowerCase() === atGym)) || mine[0];
+            const existing = renamed || match?.equipment || null;
 
             if (existing) {
                 // Add location if provided and not already present
@@ -1470,9 +1476,9 @@ export class FirebaseWorkoutManager {
                 const addEx = (extraFields.exerciseTypes || []).filter(n => n && !has(existing.exerciseTypes, n));
                 // LB-5 — the catalog machine you already own (same name, same
                 // or no ref) gets the catalog's pattern if it has none yet.
-                const ref = extraFields.catalogRef;
-                const addPattern = ref && !existing.pattern && (!existing.catalogRef || existing.catalogRef === ref)
-                    ? await catalogPatternForRef(ref, this.appState.equipmentCatalog) : null;
+                const catalogRef = extraFields.catalogRef;
+                const addPattern = catalogRef && !existing.pattern && (!existing.catalogRef || existing.catalogRef === catalogRef)
+                    ? await catalogPatternForRef(catalogRef, this.appState.equipmentCatalog) : null;
                 if (addLocs.length || addEx.length || addPattern) {
                     const updates = {};
                     if (addLocs.length) updates.locations = [...(existing.locations || []), ...addLocs];
