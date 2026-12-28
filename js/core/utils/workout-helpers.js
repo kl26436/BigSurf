@@ -98,6 +98,8 @@ export function formatBodyPart(bodyPart) {
  * Accepts a name string or an exercise record; an empty query matches all.
  */
 export function exerciseNameMatches(nameOrExercise, query) {
+    // An exercise's other names (`aka`) count too: any one of them has to match.
+    if (nameOrExercise?.aka?.length) return [nameOrExercise.name || nameOrExercise.machine, ...nameOrExercise.aka].some(n => exerciseNameMatches(n || '', query));
     const name = typeof nameOrExercise === 'string'
         ? nameOrExercise
         : (nameOrExercise?.name || nameOrExercise?.machine || '');

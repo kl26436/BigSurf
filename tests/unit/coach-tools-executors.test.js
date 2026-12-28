@@ -361,7 +361,7 @@ describe('planner tools (AP-23)', () => {
         expect(out.candidates[0]).toMatchObject({ name: 'Reverse Hyper', reason: 'idle since 2026-07', tier: 1 });
         // TP-7 — an unmapped machine is never a reason to offer nothing.
         expect(out.candidates.slice(1).map(c => [c.name, c.tier])).toEqual([
-            ['Hyperextension', 2], ['Dumbbell Romanian Deadlift', 3], ['Cable Pull-Through', 3], ['Hip Thrust Machine', 3],
+            ['Hyperextension', 2], ['Dumbbell Romanian Deadlift', 3], ['Cable Glute Pull-Through', 3], ['Hip Thrust Machine', 3],
         ]);
         expect(out.note).toBeUndefined();
         expect(out.heldPrimaries.map(h => h.name)).toEqual(['Bench Press', 'Squat']);

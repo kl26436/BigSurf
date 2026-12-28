@@ -31,11 +31,10 @@ import { reconcileRowEquipment } from './equipment-row.js';
 import { resolveLocationId } from './location-id-resolver.js';
 import { captureWarning } from '../utils/error-handler.js';
 import { matchOwnedEquipment, parseEquipmentName, knownBrands } from './equipment-create.js';
-import { mergeExerciseOverride } from '../features/exercise-taxonomy.js';
+import { mergeExerciseOverride, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { PATTERNS } from '../features/movement-patterns.js';
 import { localizeBuiltIn } from './builtin-weights.js';
 import { exerciseKeysInOrder } from '../utils/template-helpers.js';
-import { exerciseNameMatches } from '../utils/workout-helpers.js';
 
 // LB-5 — the static catalog, augmented once, loaded only when a catalog-
 // linked equipment write needs a pattern. Dynamic so the 1,300-machine seed
@@ -451,6 +450,8 @@ export class FirebaseWorkoutManager {
                 if (doc.id !== 'default') {
                     // Skip metadata
                     const data = doc.data();
+                    // Folded into another exercise: kept in the database, never listed.
+                    if (data.retiredInto) return;
                     if (data.name || data.machine) {
                         // Validate exercise
                         const name = (data.name || data.machine).toLowerCase();
@@ -469,9 +470,10 @@ export class FirebaseWorkoutManager {
                             equipmentType: data.equipmentType || data.equipment || 'Machine',
                             sets: data.sets || 3,
                             reps: data.reps || 10,
-                            weight: data.weight || 50,
+                            weight: data.weight ?? 50,
                             video: data.video || '',
                             tags: data.tags || [],
+                            ...Object.fromEntries(['aka', 'learn', 'joints', 'setup', 'extra', 'addOn', 'like'].filter(k => data[k] !== undefined).map(k => [k, data[k]])),
                             // LB-2 — the CP-1 labels were dropped here, so the
                             // client never saw a stamped pattern.
                             pattern: data.pattern || null,
@@ -1064,7 +1066,7 @@ export class FirebaseWorkoutManager {
     searchExercises(exercises, searchQuery, filters = {}) {
         if (!exercises || exercises.length === 0) return [];
 
-        let filtered = [...exercises];
+        let filtered = [...usualExercises(exercises, { search: searchQuery, done: namesDone(this.appState?.workouts), all: filters.all })];
 
         // Apply search query
         if (searchQuery && searchQuery.trim()) {
@@ -1072,7 +1074,7 @@ export class FirebaseWorkoutManager {
             filtered = filtered.filter((ex) => {
                 const bodyPart = (ex.bodyPart || '').toLowerCase();
                 const equipment = (ex.equipmentType || '').toLowerCase();
-                return exerciseNameMatches(ex, query) || bodyPart.includes(query) || equipment.includes(query);
+                return nameMatches(ex, query) || bodyPart.includes(query) || equipment.includes(query);
             });
         }
 

@@ -7,10 +7,10 @@ import { confirmSheet } from './confirm-sheet.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { countReassignmentImpact, reassignEquipment, loadAllWorkouts } from '../data/data-manager.js';
 import { setBottomNavVisible, enterSection, navigateBack, showExerciseDetail } from './navigation.js';
-import { getExerciseName, formatBodyPart, exerciseNameMatches } from '../utils/workout-helpers.js';
+import { getExerciseName, formatBodyPart } from '../utils/workout-helpers.js';
 import {
     BODY_PARTS as TAXONOMY_BODY_PARTS, BODY_PART_FOCUS, FOCUS_TAGS,
-    canonicalBodyPart, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart,
+    canonicalBodyPart, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises,
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
 import { guideNameMatches } from '../features/exercise-guides.js';
@@ -49,7 +49,7 @@ const BODY_PART_CHIP_CLASS = {
 };
 const BODY_PARTS = TAXONOMY_BODY_PARTS.map((value) => ({ value, chipClass: BODY_PART_CHIP_CLASS[value] || '' }));
 
-const EQUIPMENT_TYPES = ['Machine', 'Cable', 'Dumbbell', 'Barbell', 'Bodyweight'];
+const EQUIPMENT_TYPES = ['Machine', 'Cable', 'Dumbbell', 'Barbell', 'Kettlebell', 'Bodyweight'];
 
 // Equipment type to icon mapping — the same glyphs the Equipment library
 // uses, so a row reads the same in both libraries (Pocket Inventory).
@@ -60,6 +60,7 @@ const equipmentIcons = {
     'Plate-Loaded': 'fa-cog',
     Selectorized: 'fa-th-list',
     Cable: 'fa-link',
+    Kettlebell: 'fa-weight-hanging',
     Bench: 'fa-couch',
     Rack: 'fa-archway',
     Cardio: 'fa-heart-pulse',
@@ -224,13 +225,13 @@ function filterAndRenderExercises(searchTerm = '') {
     }
 
     const base = filterLibraryExercises(searchTerm ? allExercises : browsable(allExercises), {
-        search: searchTerm, bodyPart: currentBodyPartFilter, equipmentType: currentEquipmentFilter,
+        search: searchTerm, bodyPart: currentBodyPartFilter, equipmentType: currentEquipmentFilter, done: namesDone(AppState.workouts),
     });
     // The Movement strip offers what this body part / search actually has;
     // a stale pick (no longer present) falls back to all.
     const movements = movementsPresent(base);
     if (currentPatternFilter && !movements.includes(currentPatternFilter)) currentPatternFilter = '';
-    filteredExercises = filterLibraryExercises(base, { pattern: currentPatternFilter });
+    filteredExercises = filterLibraryExercises(base, { pattern: currentPatternFilter, all: true });
 
     renderMovementFilterChips(movements);
     renderExercises();
@@ -247,12 +248,12 @@ function filterAndRenderExercises(searchTerm = '') {
  * @param {object[]} list - library rows as loadExercises maps them
  * @param {{search?:string, bodyPart?:string, equipmentType?:string, pattern?:string}} f
  */
-export function filterLibraryExercises(list, { search = '', bodyPart = '', equipmentType = '', pattern = '' } = {}) {
+export function filterLibraryExercises(list, { search = '', bodyPart = '', equipmentType = '', pattern = '', done = null, all = false } = {}) {
     const term = String(search || '').toLowerCase();
-    return (list || []).filter((exercise) => {
+    return usualExercises(list, { search, done, all }).filter((exercise) => {
         const view = exercise._view || {};
         const matchesSearch = !term
-            || exerciseNameMatches(exercise, term)
+            || nameMatches(exercise, term)
             || guideNameMatches(exercise, term)
             || String(view.bodyPart || exercise.bodyPart || '').toLowerCase().includes(term)
             || String(view.movement || '').toLowerCase().includes(term)
@@ -337,7 +338,9 @@ export function toLibraryRow(exercise) {
         equipmentType: exercise.equipmentType || exercise.equipment || 'Machine',
         sets: exercise.sets || 3,
         reps: exercise.reps || 10,
-        weight: exercise.weight || 50,
+        weight: exercise.weight ?? 50,
+        ...(exercise.aka ? { aka: exercise.aka } : {}),
+        ...(exercise.extra ? { extra: true } : {}),
         video: exercise.video || '',
         tags: Array.isArray(exercise.tags) ? [...exercise.tags] : [],
         pattern: PATTERNS.includes(exercise.pattern) ? exercise.pattern : null,
@@ -386,7 +389,7 @@ async function loadExercises() {
 
     allExercises = libraryRows();
 
-    filteredExercises = browsable(allExercises);
+    filteredExercises = filterLibraryExercises(browsable(allExercises), { done: namesDone(AppState.workouts) });
     renderExercises();
 
     // Opened before Home had read the log: add the exercises that are only in it.
@@ -1237,7 +1240,7 @@ export async function saveExercise(event) {
         equipmentType: document.getElementById('new-exercise-equipment')?.value || 'Machine',
         sets: parseInt(document.getElementById('new-exercise-sets')?.value) || 3,
         reps: parseInt(document.getElementById('new-exercise-reps')?.value) || 10,
-        weight: parseInt(document.getElementById('new-exercise-weight')?.value) || 50,
+        weight: parseInt(document.getElementById('new-exercise-weight')?.value) || 0,
         video: document.getElementById('new-exercise-video')?.value.trim() || '',
         equipment: equipmentName || null,
         equipmentLocation: locationName || null,
@@ -1433,7 +1436,7 @@ export async function saveExerciseFromSection() {
         equipmentType: selectedEquipmentType || 'Machine',
         sets: parseInt(document.getElementById('edit-exercise-sets')?.value) || 3,
         reps: parseInt(document.getElementById('edit-exercise-reps')?.value) || 10,
-        weight: parseInt(document.getElementById('edit-exercise-weight')?.value) || 50,
+        weight: parseInt(document.getElementById('edit-exercise-weight')?.value) || 0,
         notes: document.getElementById('edit-exercise-notes')?.value.trim() || '',
         video: document.getElementById('edit-exercise-video')?.value.trim() || '',
         equipment: equipmentName || null,
@@ -1910,7 +1913,7 @@ export async function showReassignEquipment() {
         const name = ex.name || ex.machine;
         const bodyPart = ex.bodyPart || ex.category || '';
         return `
-            <div class="reassign-exercise-option" data-exercise="${escapeAttr(name)}" data-action="selectReassignTarget">
+            <div class="reassign-exercise-option" data-exercise="${escapeAttr(name)}" data-aka="${escapeAttr((ex.aka || []).join('|'))}" data-action="selectReassignTarget">
                 <div class="reassign-exercise-name">${escapeHtml(name)}</div>
                 <div class="reassign-exercise-meta">${escapeHtml(bodyPart)}</div>
             </div>
@@ -1924,9 +1927,9 @@ export async function showReassignEquipment() {
         searchInput.oninput = () => {
             const term = searchInput.value.toLowerCase();
             content.querySelectorAll('.reassign-exercise-option').forEach(el => {
-                const name = el.dataset.exercise.toLowerCase();
+                const named = nameMatches({ name: el.dataset.exercise, aka: el.dataset.aka.split('|').filter(Boolean) }, term);
                 const meta = el.querySelector('.reassign-exercise-meta')?.textContent.toLowerCase() || '';
-                el.style.display = (name.includes(term) || meta.includes(term)) ? '' : 'none';
+                el.style.display = (named || meta.includes(term)) ? '' : 'none';
             });
         };
     }

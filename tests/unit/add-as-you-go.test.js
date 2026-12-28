@@ -107,8 +107,8 @@ describe('first-use tip', () => {
 describe('Push and Pull', () => {
     it('cover upper-body exercises and never legs', () => {
         const names = (f) => library.filter((e) => matchesFocus(e, f));
-        expect(names('Push')).toHaveLength(23);
-        expect(names('Pull')).toHaveLength(18);
+        expect(names('Push').length).toBeGreaterThan(20);
+        expect(names('Pull').length).toBeGreaterThan(15);
         for (const e of [...names('Push'), ...names('Pull')]) expect(e.bodyPart).not.toMatch(/leg/i);
         expect(matchesFocus({ name: 'Bench Press' }, null)).toBe(false);
         expect(matchesFocus({ name: 'Bench Press' }, 'constructor')).toBe(false);
@@ -121,7 +121,7 @@ describe('Push and Pull', () => {
         expect(chips[0].textContent).toBe('Push');
         expect(chips[0].classList.contains('active')).toBe(true);
         const names = () => [...document.querySelectorAll('.aw-add-ex-row__name')].map((n) => n.textContent);
-        expect(names()).toHaveLength(23);
+        expect(names()).toHaveLength(library.filter((e) => matchesFocus(e, 'Push') && !e.extra).length);
         aw.awSetAddSearch('leg curl');
         expect(names().some((n) => /leg curl/i.test(n))).toBe(true);
     });

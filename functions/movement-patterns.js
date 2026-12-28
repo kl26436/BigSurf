@@ -21,6 +21,8 @@ const PATTERNS = [
     'abduction', 'adduction', 'cardio',
     // LB-1 — a real shape (traps) that was an invisible null. Never spine.
     'shrug',
+    // Turning the arm out against a cable: too light to count as shoulder sets.
+    'rotator-cuff',
 ];
 
 const ROLES = ['primary', 'secondary', 'accessory', 'core'];
@@ -36,7 +38,7 @@ const CORE_PATTERNS = new Set(['trunk-flex', 'trunk-ext', 'anti-rotation', 'anti
 // Single-joint shapes that live inside a compound pattern (a pec-deck fly is
 // horizontal-push but never a primary). Template rows carry no tags, so the
 // name has to say it.
-const ISOLATION_RE = /\b(fly|flye|flight|crossover|pec deck|peck back|raise|curl|extension|pushdown|kickback|pullover|face pull|shrug|abduct\w*|adduct\w*)\b/;
+const ISOLATION_RE = /\b(fly|flyes?|flies|flight|crossover|pec deck|peck back|raises?|curls?|(?:hyper)?extensions?|pushdowns?|kickbacks?|pullovers?|face pulls?|shrugs?|abduct\w*|adduct\w*|straight[- ]arm|sissy squat|wall sit|reverse hyper)\b/;
 
 // Ordered keyword rules — first match wins, so the specific shapes
 // ("leg curl", "rowing machine", "upright row") sit above the generic words
@@ -49,8 +51,24 @@ const RULES = [
     // and the equipment can overrule this (LB-1, see inferPattern). Above
     // knee-flexion so a REVERSE glute-ham (a hip extension) isn't a leg curl.
     [/back extension|hyper ?extension|hip extension|reverse hyper|reverse glute[- ]ham|45.?(°|degree)?.?(back|hip)/, 'hip-dominant'],
+    // Names that hold a word from another movement: a close-grip bench is
+    // triceps work, a pike push-up goes overhead.
+    [/close[- ]grip (bench|push)|diamond push|bench dip|tricep/, 'elbow-ext'],
+    [/pike push|landmine press/, 'vertical-push'],
+    [/(external|internal) rotation|rotator cuff/, 'rotator-cuff'],
+    [/kettlebell swing/, 'hip-dominant'],
+    // A weight in each hand braces the trunk like a plank; one side only resists a twist.
+    [/farmer|trap bar carry|mountain climber/, 'anti-extension'],
+    [/clamshell|monster walk|fire hydrant/, 'abduction'],
+    [/cuban press/, 'rotator-cuff'],
+    [/tate press/, 'elbow-ext'],
+    [/side bend/, 'anti-rotation'],
+    [/reverse nordic|wall sit/, 'knee-dominant'],
+    [/frog pump/, 'hip-dominant'],
+    [/copenhagen/, 'adduction'],
+    [/\by[- ]raise/, 'rear-delt'],
     [/leg curl|glute[- ]ham|hamstring curl|nordic/, 'knee-flexion'],
-    [/lower back|lumbar/, 'trunk-ext'],
+    [/lower back|lumbar|superman|bird[- ]?dog/, 'trunk-ext'],
     [/lateral raise|side raise|upright row|front raise|lateral delt|front delt|\bdelt machine/, 'lateral-delt'],
     [/rear delt|reverse (pec|fly|flye)|peck back|pec back|face pull/, 'rear-delt'],
     // LB-1 — above the pulls: a shrug is its own shape, never a row.
@@ -70,8 +88,8 @@ const RULES = [
     // LB-1 — "Incline Dumbbell Press" names no chest. The angle words need
     // "press" (an incline curl or decline crunch isn't a push), and this sits
     // after vertical-push so "Incline Shoulder Press" stays vertical.
-    [/chest|bench|\bpec\b|\bfly\b|flye|flight|crossover|dip|push-?up|\b(incline|decline|flat)\b.*\bpress\b|\b(dumbbell|db) press\b/, 'horizontal-push'],
-    [/rotary|torso|twist|woodchop|oblique|side plank|rotation|pallof/, 'anti-rotation'],
+    [/chest|bench|\bpec\b|\bfly\b|flye|flight|crossover|dip|push-?up|\b(incline|decline|flat)\b.*\bpress\b|\b(dumbbell|db) press\b|floor press/, 'horizontal-push'],
+    [/rotary|torso|twist|woodchop|oblique|side plank|rotation|pallof|carry\b/, 'anti-rotation'],
     [/plank|ab wheel|rollout|dead bug|hollow/, 'anti-extension'],
     [/crunch|leg raise|knee tuck|knee raise|\babs?\b|abdominal|sit-?up|v-?up|hip flexor/, 'trunk-flex'],
 ];
@@ -83,7 +101,7 @@ const HINGE_EQUIPMENT_RE = /45[ -]?(deg|degree|°)?.*(back|hip) ext|hip ext|hype
 const LUMBAR_EQUIPMENT_RE = /lower back|lumbar/;
 // Names the equipment gets to decide. Checked against the NAME only — a
 // deadlift tagged "lower back" is not ambiguous.
-const AMBIGUOUS_BACK_RE = /back extension|lower back|lumbar/;
+const AMBIGUOUS_BACK_RE = /superman|back extension|lower back|lumbar/;
 
 function equipmentText(equipment) {
     if (!equipment) return '';

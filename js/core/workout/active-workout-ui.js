@@ -5,6 +5,7 @@ import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, formatSet, escapeJsArg } from '../ui/ui-helpers.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.js';
+import { nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { getCategoryIcon, Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
 import { buildExerciseSessions, computeOverloadNudge, progressionTarget, weightIncrement, deloadNudgeText } from '../features/progression.js';
@@ -3571,6 +3572,9 @@ function withWorkoutOnlyExercises(library) {
     return extras.size ? [...library, ...extras.values()] : library;
 }
 
+/** Is this exactly the exercise's name, or one of its other names? */
+const isCalled = (ex, text) => [ex.name || ex.machine, ...(ex.aka || [])].some(n => String(n || '').toLowerCase() === text.toLowerCase());
+
 /**
  * The add-exercise list for a body-part chip + search text (Dec 2026, taps
  * review 2.2). With no search, the chip filters. With search text, EVERY body
@@ -3581,13 +3585,16 @@ function withWorkoutOnlyExercises(library) {
  */
 export function filterAddExerciseList(library, filter = 'All', search = '') {
     const q = String(search || '').trim().toLowerCase();
-    if (!q) return filter === 'All' ? library : library.filter(ex => inAddFilter(ex, filter));
+    if (!q) {
+        const usual = usualExercises(library, { done: namesDone(AppState.workouts) });
+        return filter === 'All' ? usual : usual.filter(ex => inAddFilter(ex, filter));
+    }
     const rank = (ex) => {
-        if ((ex.name || ex.machine || '').toLowerCase() === q) return 0;
+        if (isCalled(ex, q)) return 0;
         return filter !== 'All' && inAddFilter(ex, filter) ? 1 : 2;
     };
     return library
-        .filter(ex => exerciseNameMatches(ex, q) || guideNameMatches(ex, q))
+        .filter(ex => exerciseNameMatches(ex, q) || nameMatches(ex, q) || guideNameMatches(ex, q))
         .map((ex, i) => ({ ex, i, r: rank(ex) }))
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(x => x.ex);
@@ -3693,8 +3700,7 @@ function buildAddExerciseListHTML() {
     // `filtered` spans every body part while searching, so this checks the
     // whole library.
     const trimmed = (addExerciseSearch || '').trim();
-    const exactMatch = trimmed && filtered.some(ex =>
-        (ex.name || ex.machine || '').toLowerCase() === trimmed.toLowerCase()
+    const exactMatch = trimmed && filtered.some(ex => isCalled(ex, trimmed)
         // "DB chest fly" IS Dumbbell Fly: don't offer to make a second one.
         || guideFor(ex.name || ex.machine)?.names?.some(n => n.toLowerCase() === trimmed.toLowerCase())
     );
@@ -4816,7 +4822,7 @@ function getCategory(exercise) {
 }
 
 /** Bodyweight detection — same as exercise-ui.js */
-const BODYWEIGHT_PATTERNS = /pull.?up|chin.?up|dip(?!.*press)|push.?up|bodyweight|body weight|muscle.?up|inverted row|pistol squat|burpee|plank|l-sit|handstand|toes.?to.?bar|hanging/i;
+const BODYWEIGHT_PATTERNS = /pull.?up|chin.?up|dip(?!.*press)|push.?up|bodyweight|body weight|muscle.?up|inverted row|pistol squat|burpee|plank|l-sit|handstand|toes.?to.?bar|hanging|captain/i;
 
 function isBodyweightExercise(exercise) {
     if (exercise.equipment || exercise.equipmentId) {
@@ -4824,6 +4830,7 @@ function isBodyweightExercise(exercise) {
         if (eq?.equipmentType === 'Bodyweight') return true;
     }
     const name = exercise.machine || exercise.name || '';
+    if (/seated dip/i.test(name)) return false; // a machine with its own weight, not a dip
     return BODYWEIGHT_PATTERNS.test(name);
 }
 

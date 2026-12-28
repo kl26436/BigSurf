@@ -24,7 +24,7 @@ describe('gym profiles', () => {
     it('generic movements per level — a hotel has dumbbells and a cable, no barbell', () => {
         expect(genericFallbacks('hip-dominant', 'hotel').map(f => f.implement)).toEqual(['dumbbell', 'cable', 'machine', 'bodyweight']);
         expect(genericFallbacks('hip-dominant', 'home').map(f => f.name)).toEqual(['Dumbbell Romanian Deadlift', 'Single-Leg Glute Bridge']);
-        expect(genericFallbacks('rear-delt', 'full', { exclude: ['Dumbbell Rear Delt Fly'] })[0].name).toBe('Cable Rear Delt Fly');
+        expect(genericFallbacks('rear-delt', 'full', { exclude: ['Dumbbell Rear Delt Fly'] })[0].name).toBe('Rear Delt Cable Fly');
     });
 
     it('the usual gym is the most-trained one lately', () => {
@@ -43,7 +43,7 @@ describe('candidates beyond the library (b)', () => {
     it('this gym first, then what you used elsewhere, then the movement on the gear this gym has — none refused', () => {
         const r = rankRotationCandidates({ exercise: 'Rope Face Pulls', equipment, location: HOME, widen: true, level: 'full', limit: 4 });
         expect(r.candidates.map(c => [c.name, c.tier])).toEqual([
-            ['Reverse Pec Deck', 2], ['Dumbbell Rear Delt Fly', 3], ['Cable Rear Delt Fly', 3],
+            ['Reverse Pec Deck', 2], ['Dumbbell Rear Delt Fly', 3], ['Rear Delt Cable Fly', 3],
         ]);
         expect(r.candidates[0]).toMatchObject({ equipment: null, seenOn: 'Peck Back Machine' });
         expect(r.candidates[1]).toMatchObject({ equipment: null, unmapped: true, reason: 'dumbbells — pick the machine when you get there' });

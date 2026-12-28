@@ -65,7 +65,7 @@ const PATTERN_BODY_PART = {
     'horizontal-push': 'Chest', 'vertical-push': 'Shoulders',
     'horizontal-pull': 'Back', 'vertical-pull': 'Back',
     'knee-dominant': 'Legs', 'knee-flexion': 'Legs', 'hip-dominant': 'Glutes', 'calf': 'Legs',
-    'lateral-delt': 'Shoulders', 'rear-delt': 'Shoulders', 'shrug': 'Back',
+    'lateral-delt': 'Shoulders', 'rear-delt': 'Shoulders', 'rotator-cuff': 'Shoulders', 'shrug': 'Back',
     'elbow-flex': 'Arms', 'elbow-ext': 'Arms',
     'trunk-flex': 'Core', 'trunk-ext': 'Back', 'anti-rotation': 'Core', 'anti-extension': 'Core',
     'abduction': 'Glutes', 'adduction': 'Legs', 'cardio': 'Cardio',
@@ -89,6 +89,7 @@ const MOVEMENT_LABELS = {
     'calf': 'Calf',
     'lateral-delt': 'Lateral raise',
     'rear-delt': 'Rear delt',
+    'rotator-cuff': 'Rotator cuff',
     'shrug': 'Shrug',
     'elbow-flex': 'Curl',
     'elbow-ext': 'Triceps',
@@ -105,7 +106,7 @@ const MOVEMENT_LABELS = {
 const BODY_PART_PATTERNS = {
     Chest: ['horizontal-push'],
     Back: ['horizontal-pull', 'vertical-pull', 'hip-dominant', 'trunk-ext', 'shrug'],
-    Shoulders: ['vertical-push', 'lateral-delt', 'rear-delt', 'shrug'],
+    Shoulders: ['vertical-push', 'lateral-delt', 'rear-delt', 'rotator-cuff', 'shrug'],
     Arms: ['elbow-flex', 'elbow-ext'],
     Legs: ['knee-dominant', 'hip-dominant', 'knee-flexion', 'calf', 'adduction', 'abduction'],
     Glutes: ['hip-dominant', 'abduction'],
@@ -181,15 +182,61 @@ function libraryIndex(library) {
         const key = String(ex?.name || ex?.machine || '').trim().toLowerCase();
         if (key && !map.has(key)) map.set(key, ex);
     }
+    // Other names come second, so they never hide an exercise that really has that name.
+    for (const ex of library) {
+        for (const other of ex?.aka || []) {
+            const key = String(other).trim().toLowerCase();
+            if (key && !map.has(key)) map.set(key, ex);
+        }
+    }
     _index.set(library, { size: library.length, map });
     return map;
 }
 
-/** The library entry with this exact name (case-insensitive), or null. */
+/** The library entry with this name, or one of its other names (`aka`), in any case. Null when there's none. */
 function findInLibrary(name, library) {
     const key = String(name || '').trim().toLowerCase();
     if (!key) return null;
     return libraryIndex(library)?.get(key) || null;
+}
+
+const plain = (s) => String(s || '').toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+const singular = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+
+/**
+ * Does what someone typed match this exercise's name or one of its other
+ * names (`aka`)? Every word has to be in the same name, in any order and with
+ * words left out, so "smith bench press" finds Smith Machine Bench Press.
+ * Hyphens, spaces and apostrophes don't matter, so "push up" finds Push-Up.
+ * An empty search matches everything.
+ */
+function nameMatches(exercise, search) {
+    const term = plain(search);
+    if (!term) return true;
+    const joined = term.replace(/ /g, '');
+    const words = term.split(' ').map(singular);
+    return [exercise?.name || exercise?.machine, ...(exercise?.aka || [])].some((n) => {
+        const name = plain(n);
+        return words.every(w => name.includes(w)) || (joined.length >= 4 && name.replace(/ /g, '').includes(joined));
+    });
+}
+
+/** Every exercise name in these workouts, lowercase. */
+function namesDone(workouts) {
+    return new Set((workouts || []).flatMap(w => [...Object.values(w?.exerciseNames || {}), ...Object.values(w?.exercises || {}).map(e => e?.name || e?.machine)])
+        .filter(n => typeof n === 'string' && n).map(n => n.trim().toLowerCase()));
+}
+
+/**
+ * The list to show while someone browses. Less common exercises (`extra`) stay
+ * out until they search, ask for more, or have done one.
+ * @param {object[]} list
+ * @param {{search?:string, done?:Set<string>|null, all?:boolean}} o
+ */
+function usualExercises(list, { search = '', done = null, all = false } = {}) {
+    if (all || plain(search)) return list || [];
+    return (list || []).filter(e => !e?.extra || !!done?.has(String(e.name || e.machine || '').trim().toLowerCase()));
 }
 
 function asExercise(exerciseOrName) {
@@ -309,4 +356,4 @@ function movementChoices(bodyPart, current = null, { all = false } = {}) {
     return base;
 }
 
-module.exports = { BODY_PARTS, FOCUS_TAGS, BODY_PART_FOCUS, BODY_PART_ALIASES, PATTERN_BODY_PART, MOVEMENT_LABELS, BODY_PART_PATTERNS, movementLabel, normalizeBodyPart, focusTagForBodyPart, bodyPartFromName, findInLibrary, canonicalBodyPart, volumeGroup, DASHBOARD_BODY_PARTS, dashboardBodyPart, labelsFor, labelLine, mergeExerciseOverride, movementChoices };
+module.exports = { BODY_PARTS, FOCUS_TAGS, BODY_PART_FOCUS, BODY_PART_ALIASES, PATTERN_BODY_PART, MOVEMENT_LABELS, BODY_PART_PATTERNS, movementLabel, normalizeBodyPart, focusTagForBodyPart, bodyPartFromName, findInLibrary, nameMatches, namesDone, usualExercises, canonicalBodyPart, volumeGroup, DASHBOARD_BODY_PARTS, dashboardBodyPart, labelsFor, labelLine, mergeExerciseOverride, movementChoices };

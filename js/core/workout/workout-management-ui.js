@@ -26,7 +26,7 @@ export function initializeWorkoutManagement(appState) {
         const libraryModal = document.getElementById('exercise-library-section');
         if (libraryModal && (libraryModal.open || !libraryModal.classList.contains('hidden'))) {
             exerciseLibrary = await workoutManager.getExerciseLibrary();
-            filteredExercises = [...exerciseLibrary];
+            filteredExercises = workoutManager.searchExercises(exerciseLibrary, '');
             renderExerciseLibrary();
         }
     });
@@ -341,7 +341,7 @@ export async function openExerciseLibrary(_mode = 'template') {
         workoutManager.getUserLocations().catch(() => []),
     ]);
     exerciseLibrary = library;
-    filteredExercises = [...exerciseLibrary];
+    filteredExercises = workoutManager.searchExercises(exerciseLibrary, '');
 
     // Compute gym-suggested exercises (Phase 16.2)
     gymSuggestedExercises = [];
@@ -933,7 +933,7 @@ export async function createNewExercise(event) {
             const libraryModal = document.getElementById('exercise-library-section');
             if (libraryModal && (libraryModal.open || !libraryModal.classList.contains('hidden'))) {
                 exerciseLibrary = await workoutManager.getExerciseLibrary();
-                filteredExercises = [...exerciseLibrary];
+                filteredExercises = workoutManager.searchExercises(exerciseLibrary, '');
                 renderExerciseLibrary();
             }
         }

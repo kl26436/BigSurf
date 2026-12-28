@@ -13,7 +13,16 @@
     "sets": 4,
     "reps": 10,
     "weight": 110,
-    "video": "https://www.youtube.com/watch?v=5txUsGHzHAg"
+    "video": "https://www.youtube.com/watch?v=5txUsGHzHAg",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ],
+    "aka": [
+      "Converging Chest Press",
+      "Machine Chest Press",
+      "Chest Press Machine"
+    ]
   },
   {
     "name": "Incline Dumbbell Press",
@@ -30,7 +39,12 @@
     "sets": 4,
     "reps": 8,
     "weight": 45,
-    "video": "https://www.youtube.com/watch?v=ic1cwKHUy20"
+    "video": "https://www.youtube.com/watch?v=ic1cwKHUy20",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bench"
   },
   {
     "name": "Cable Crossover",
@@ -47,7 +61,11 @@
     "sets": 3,
     "reps": 12,
     "weight": 30,
-    "video": "https://www.youtube.com/watch?v=weoMtuCmUWY"
+    "video": "https://www.youtube.com/watch?v=weoMtuCmUWY",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Pec Deck",
@@ -63,7 +81,15 @@
     "sets": 3,
     "reps": 12,
     "weight": 70,
-    "video": "https://www.youtube.com/watch?v=y9NjJYEqkew"
+    "video": "https://www.youtube.com/watch?v=y9NjJYEqkew",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ],
+    "aka": [
+      "Machine Fly",
+      "Pec Fly Machine"
+    ]
   },
   {
     "name": "Lat Pulldown",
@@ -80,7 +106,9 @@
     "sets": 4,
     "reps": 10,
     "weight": 130,
-    "video": "https://www.youtube.com/watch?v=zHdWLkPnGZo"
+    "video": "https://www.youtube.com/watch?v=zHdWLkPnGZo",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Dumbbell Rows",
@@ -97,7 +125,12 @@
     "sets": 4,
     "reps": 10,
     "weight": 35,
-    "video": "https://www.youtube.com/watch?v=y_trUwTfV4w"
+    "video": "https://www.youtube.com/watch?v=y_trUwTfV4w",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "One-Arm Dumbbell Row"
+    ]
   },
   {
     "name": "Cable Rows",
@@ -108,13 +141,19 @@
       "back",
       "pull",
       "rows",
-      "cable"
+      "cable",
+      "compound"
     ],
     "pattern": "horizontal-pull",
     "sets": 4,
     "reps": 10,
     "weight": 100,
-    "video": "https://www.youtube.com/watch?v=OqbGi9kdoV8"
+    "video": "https://www.youtube.com/watch?v=OqbGi9kdoV8",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Seated Cable Row"
+    ]
   },
   {
     "name": "Leg Press",
@@ -131,7 +170,11 @@
     "sets": 4,
     "reps": 10,
     "weight": 300,
-    "video": "https://www.youtube.com/watch?v=7FIrHCAtXeI"
+    "video": "https://www.youtube.com/watch?v=7FIrHCAtXeI",
+    "learn": 1,
+    "joints": [
+      "knee"
+    ]
   },
   {
     "name": "Goblet Squats",
@@ -148,7 +191,11 @@
     "sets": 3,
     "reps": 12,
     "weight": 35,
-    "video": "https://www.youtube.com/watch?v=f-Vf2yRRqOg"
+    "video": "https://www.youtube.com/watch?v=f-Vf2yRRqOg",
+    "learn": 1,
+    "joints": [
+      "knee"
+    ]
   },
   {
     "name": "Leg Extension",
@@ -164,7 +211,11 @@
     "sets": 3,
     "reps": 12,
     "weight": 80,
-    "video": "https://www.youtube.com/watch?v=UmsMCd5CpO8"
+    "video": "https://www.youtube.com/watch?v=UmsMCd5CpO8",
+    "learn": 1,
+    "joints": [
+      "knee"
+    ]
   },
   {
     "name": "Leg Curl Machine",
@@ -180,7 +231,9 @@
     "sets": 4,
     "reps": 12,
     "weight": 80,
-    "video": "https://www.youtube.com/watch?v=DWXBfXopnnY"
+    "video": "https://www.youtube.com/watch?v=DWXBfXopnnY",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Shoulder Press Machine",
@@ -196,7 +249,11 @@
     "sets": 4,
     "reps": 10,
     "weight": 100,
-    "video": "https://www.youtube.com/watch?v=1408u-2SB9k"
+    "video": "https://www.youtube.com/watch?v=1408u-2SB9k",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Dumbbell Shoulder Press",
@@ -213,7 +270,11 @@
     "sets": 4,
     "reps": 10,
     "weight": 30,
-    "video": "https://www.youtube.com/watch?v=hOTABpGvhBc"
+    "video": "https://www.youtube.com/watch?v=hOTABpGvhBc",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Lateral Raise Machine",
@@ -229,7 +290,9 @@
     "sets": 3,
     "reps": 15,
     "weight": 30,
-    "video": "https://www.youtube.com/watch?v=mAFccjqRH9c"
+    "video": "https://www.youtube.com/watch?v=mAFccjqRH9c",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Cable Bicep Curl",
@@ -246,7 +309,9 @@
     "sets": 3,
     "reps": 15,
     "weight": 75,
-    "video": "https://www.youtube.com/watch?v=acNj8LwKntI"
+    "video": "https://www.youtube.com/watch?v=acNj8LwKntI",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Dumbbell Bicep Curls",
@@ -263,7 +328,13 @@
     "sets": 3,
     "reps": 12,
     "weight": 25,
-    "video": "https://www.youtube.com/watch?v=o82iPDGRBpk"
+    "video": "https://www.youtube.com/watch?v=o82iPDGRBpk",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Dumbbell Curl",
+      "Biceps Curl"
+    ]
   },
   {
     "name": "Triceps Pushdown",
@@ -280,7 +351,13 @@
     "sets": 3,
     "reps": 15,
     "weight": 60,
-    "video": "https://www.youtube.com/watch?v=blj-8JwcpgY"
+    "video": "https://www.youtube.com/watch?v=blj-8JwcpgY",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Tricep Pushdown",
+      "Cable Pushdown"
+    ]
   },
   {
     "name": "Dumbbell Tricep Extensions",
@@ -297,7 +374,11 @@
     "sets": 3,
     "reps": 12,
     "weight": 20,
-    "video": "https://www.youtube.com/shorts/8FNGBJUHfsA"
+    "video": "https://www.youtube.com/shorts/8FNGBJUHfsA",
+    "learn": 1,
+    "joints": [
+      "elbow"
+    ]
   },
   {
     "name": "Machine Crunch",
@@ -313,7 +394,12 @@
     "sets": 3,
     "reps": 15,
     "weight": 60,
-    "video": "https://www.youtube.com/watch?v=Svd95GUnLdk"
+    "video": "https://www.youtube.com/watch?v=Svd95GUnLdk",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Ab Crunch Machine"
+    ]
   },
   {
     "name": "Plank",
@@ -329,7 +415,9 @@
     "sets": 3,
     "reps": 1,
     "weight": 0,
-    "video": "https://www.youtube.com/watch?v=panatta-functional-training"
+    "video": "https://www.youtube.com/watch?v=panatta-functional-training",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Russian Twists",
@@ -345,7 +433,11 @@
     "sets": 3,
     "reps": 20,
     "weight": 0,
-    "video": "https://www.youtube.com/watch?v=KX-x26cpicA"
+    "video": "https://www.youtube.com/watch?v=KX-x26cpicA",
+    "learn": 1,
+    "joints": [
+      "lower back"
+    ]
   },
   {
     "name": "Calf Raise Machine",
@@ -361,7 +453,12 @@
     "sets": 3,
     "reps": 20,
     "weight": 90,
-    "video": "https://www.youtube.com/watch?v=Q1b92Nhw6kw"
+    "video": "https://www.youtube.com/watch?v=Q1b92Nhw6kw",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Standing Calf Raise Machine"
+    ]
   },
   {
     "name": "Cable Woodchoppers",
@@ -378,7 +475,9 @@
     "sets": 3,
     "reps": 12,
     "weight": 30,
-    "video": "https://www.youtube.com/watch?v=uRXPHp7SBnE"
+    "video": "https://www.youtube.com/watch?v=uRXPHp7SBnE",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Glute Kickbacks",
@@ -395,24 +494,9 @@
     "sets": 3,
     "reps": 15,
     "weight": 55,
-    "video": "https://www.youtube.com/watch?v=PECosfnmi7s"
-  },
-  {
-    "name": "Hanging Leg Raise / Cable Knee Tuck",
-    "machine": "Cable Knee Tuck",
-    "bodyPart": "Core",
-    "equipmentType": "Cable",
-    "tags": [
-      "core",
-      "abs",
-      "hip flexors",
-      "cable"
-    ],
-    "pattern": "trunk-flex",
-    "sets": 3,
-    "reps": 12,
-    "weight": 0,
-    "video": "https://www.youtube.com/watch?v=panatta-cable-knee-tuck"
+    "video": "https://www.youtube.com/watch?v=PECosfnmi7s",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Hip Abduction Machine",
@@ -428,7 +512,12 @@
     "sets": 3,
     "reps": 15,
     "weight": 55,
-    "video": "https://www.youtube.com/watch?v=X3rVBZH7vj8"
+    "video": "https://www.youtube.com/watch?v=X3rVBZH7vj8",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Abductor Machine"
+    ]
   },
   {
     "name": "Reverse Pec Deck",
@@ -444,7 +533,13 @@
     "sets": 3,
     "reps": 12,
     "weight": 60,
-    "video": "https://www.youtube.com/watch?v=y9NjJYEqkew"
+    "video": "https://www.youtube.com/watch?v=y9NjJYEqkew",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Rear Delt Machine",
+      "Reverse Fly Machine"
+    ]
   },
   {
     "name": "Romanian Deadlift (Cable or Machine)",
@@ -461,7 +556,11 @@
     "sets": 4,
     "reps": 10,
     "weight": 75,
-    "video": "https://www.youtube.com/watch?v=panatta-rdl-cable"
+    "video": "https://www.youtube.com/watch?v=panatta-rdl-cable",
+    "learn": 2,
+    "joints": [
+      "lower back"
+    ]
   },
   {
     "name": "Rope Face Pulls",
@@ -477,7 +576,9 @@
     "sets": 3,
     "reps": 12,
     "weight": 35,
-    "video": "https://www.youtube.com/watch?v=WY402J032uU"
+    "video": "https://www.youtube.com/watch?v=WY402J032uU",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Seated Row Machine",
@@ -493,7 +594,9 @@
     "sets": 4,
     "reps": 10,
     "weight": 130,
-    "video": "https://www.youtube.com/watch?v=OqbGi9kdoV8"
+    "video": "https://www.youtube.com/watch?v=OqbGi9kdoV8",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Side Planks",
@@ -509,23 +612,12 @@
     "sets": 3,
     "reps": 1,
     "weight": 0,
-    "video": "https://www.youtube.com/watch?v=zEThFlRGX0o"
-  },
-  {
-    "name": "Converging Chest Press",
-    "machine": "Converging Chest Press",
-    "bodyPart": "Chest",
-    "equipmentType": "Machine",
-    "tags": [
-      "chest",
-      "push",
-      "compound"
-    ],
-    "pattern": "horizontal-push",
-    "sets": 4,
-    "reps": 10,
-    "weight": 110,
-    "video": "https://www.youtube.com/watch?v=hs6f7qOai5g"
+    "video": "https://www.youtube.com/watch?v=zEThFlRGX0o",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Side Plank"
+    ]
   },
   {
     "name": "Decline Chest Press",
@@ -535,13 +627,18 @@
     "tags": [
       "chest",
       "push",
-      "lower chest"
+      "lower chest",
+      "compound"
     ],
     "pattern": "horizontal-push",
     "sets": 4,
     "reps": 10,
     "weight": 110,
-    "video": "https://www.youtube.com/watch?v=ks5lmpBzJlc"
+    "video": "https://www.youtube.com/watch?v=ks5lmpBzJlc",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Cable Chest Fly",
@@ -557,7 +654,11 @@
     "sets": 3,
     "reps": 12,
     "weight": 30,
-    "video": "https://www.youtube.com/watch?v=4mfLHnFL0Uw"
+    "video": "https://www.youtube.com/watch?v=4mfLHnFL0Uw",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Cable Straight Arm Pulldown",
@@ -574,7 +675,9 @@
     "sets": 3,
     "reps": 12,
     "weight": 50,
-    "video": "https://www.youtube.com/watch?v=G9uNaXGTJ4w"
+    "video": "https://www.youtube.com/watch?v=G9uNaXGTJ4w",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Assisted Pull-Up Machine",
@@ -590,7 +693,11 @@
     "sets": 3,
     "reps": 8,
     "weight": 100,
-    "video": "https://www.youtube.com/watch?v=acMgjzqo5AI"
+    "video": "https://www.youtube.com/watch?v=acMgjzqo5AI",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Cable Lateral Raise",
@@ -606,7 +713,9 @@
     "sets": 3,
     "reps": 15,
     "weight": 15,
-    "video": "https://www.youtube.com/watch?v=Z5FA9aq3L6A"
+    "video": "https://www.youtube.com/watch?v=Z5FA9aq3L6A",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Rear Delt Cable Fly",
@@ -622,7 +731,9 @@
     "sets": 3,
     "reps": 12,
     "weight": 20,
-    "video": "https://www.youtube.com/watch?v=er15V96hG5U"
+    "video": "https://www.youtube.com/watch?v=er15V96hG5U",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Rope Hammer Curl",
@@ -633,13 +744,16 @@
       "arms",
       "biceps",
       "hammer",
-      "cable"
+      "cable",
+      "isolation"
     ],
     "pattern": "elbow-flex",
     "sets": 3,
     "reps": 12,
     "weight": 50,
-    "video": "https://www.youtube.com/shorts/YC9QZiti-40"
+    "video": "https://www.youtube.com/shorts/YC9QZiti-40",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Straight Bar Triceps Pushdown",
@@ -650,13 +764,16 @@
       "arms",
       "triceps",
       "pushdown",
-      "cable"
+      "cable",
+      "isolation"
     ],
     "pattern": "elbow-ext",
     "sets": 3,
     "reps": 15,
     "weight": 60,
-    "video": "https://www.youtube.com/watch?v=4CuWVWlE15w"
+    "video": "https://www.youtube.com/watch?v=4CuWVWlE15w",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Standing Leg Curl Machine",
@@ -672,7 +789,9 @@
     "sets": 3,
     "reps": 12,
     "weight": 50,
-    "video": "https://www.youtube.com/watch?v=DWXBfXopnnY"
+    "video": "https://www.youtube.com/watch?v=DWXBfXopnnY",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Glute Kickback Machine",
@@ -689,7 +808,9 @@
     "sets": 3,
     "reps": 15,
     "weight": 60,
-    "video": "https://www.youtube.com/watch?v=WhtxQnm4254"
+    "video": "https://www.youtube.com/watch?v=WhtxQnm4254",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Incline Chest Press (Machine)",
@@ -707,7 +828,11 @@
     "reps": 10,
     "weight": 100,
     "video": "https://www.youtube.com/watch?v=Vvz1iys3IF8",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Flat Barbell Bench Press",
@@ -724,7 +849,12 @@
     "reps": 8,
     "weight": 135,
     "video": "https://www.youtube.com/watch?v=l25GN-4ejqM",
-    "difficulty": "hard"
+    "difficulty": "hard",
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "rack"
   },
   {
     "name": "Decline Dumbbell Press",
@@ -742,7 +872,12 @@
     "reps": 10,
     "weight": 45,
     "video": "https://www.youtube.com/watch?v=Pf1nDoqx_1Ao",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bench"
   },
   {
     "name": "Single Arm Cable Chest Press",
@@ -752,14 +887,19 @@
     "tags": [
       "chest",
       "push",
-      "unilateral"
+      "unilateral",
+      "compound"
     ],
     "pattern": "horizontal-push",
     "sets": 3,
     "reps": 12,
     "weight": 30,
     "video": "https://www.youtube.com/results?search_query=Single+Arm+Cable+Chest+Press+exercise+demo",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Barbell Bent-Over Row",
@@ -776,7 +916,14 @@
     "reps": 10,
     "weight": 115,
     "video": "https://www.youtube.com/watch?v=6FZHJGzMFEc",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 2,
+    "joints": [
+      "lower back"
+    ],
+    "aka": [
+      "Barbell Row"
+    ]
   },
   {
     "name": "Single Arm Cable Row",
@@ -786,14 +933,17 @@
     "tags": [
       "back",
       "rows",
-      "unilateral"
+      "unilateral",
+      "compound"
     ],
     "pattern": "horizontal-pull",
     "sets": 3,
     "reps": 12,
     "weight": 40,
     "video": "https://www.youtube.com/results?search_query=Single+Arm+Cable+Row+exercise+demo",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Chest-Supported T-Bar Row",
@@ -810,7 +960,9 @@
     "reps": 10,
     "weight": 90,
     "video": "https://www.youtube.com/watch?v=Q9hA8UneIzk",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Reverse Grip Lat Pulldown",
@@ -820,14 +972,19 @@
     "tags": [
       "back",
       "lats",
-      "pull"
+      "pull",
+      "compound"
     ],
     "pattern": "vertical-pull",
     "sets": 4,
     "reps": 10,
     "weight": 120,
     "video": "https://www.youtube.com/watch?v=SNiwpA13ZLU",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": [
+      "elbow"
+    ]
   },
   {
     "name": "Arnold Press",
@@ -844,7 +1001,11 @@
     "reps": 10,
     "weight": 30,
     "video": "https://www.youtube.com/shorts/6K_N9AGhItQo",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Upright Row (EZ Bar)",
@@ -861,7 +1022,11 @@
     "reps": 12,
     "weight": 65,
     "video": "https://www.youtube.com/watch?v=pNTPVN3FkSo",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ]
   },
   {
     "name": "Front Raise (Cable)",
@@ -878,7 +1043,9 @@
     "reps": 15,
     "weight": 20,
     "video": "https://www.youtube.com/watch?v=vtH93qBItdk",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Barbell Curl",
@@ -888,14 +1055,19 @@
     "tags": [
       "arms",
       "biceps",
-      "curl"
+      "curl",
+      "isolation"
     ],
     "pattern": "elbow-flex",
     "sets": 3,
     "reps": 12,
     "weight": 55,
     "video": "https://www.youtube.com/shorts/njzRGdW0PGk",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": [
+      "wrist"
+    ]
   },
   {
     "name": "Preacher Curl (EZ Bar)",
@@ -912,7 +1084,12 @@
     "reps": 12,
     "weight": 45,
     "video": "https://www.youtube.com/watch?v=Gydpcouclx8",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": [
+      "elbow"
+    ],
+    "setup": "bench"
   },
   {
     "name": "Cable Overhead Triceps Extension",
@@ -922,14 +1099,19 @@
     "tags": [
       "arms",
       "triceps",
-      "overhead"
+      "overhead",
+      "isolation"
     ],
     "pattern": "elbow-ext",
     "sets": 3,
     "reps": 15,
     "weight": 35,
     "video": "https://www.youtube.com/shorts/Q3bO1Fh4734",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "learn": 1,
+    "joints": [
+      "elbow"
+    ]
   },
   {
     "name": "Cable Triceps Kickbacks",
@@ -947,7 +1129,9 @@
     "reps": 15,
     "weight": 25,
     "video": "https://www.youtube.com/watch?v=ZvF4Oi_6Vtg",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Bulgarian Split Squat",
@@ -958,14 +1142,19 @@
       "legs",
       "glutes",
       "quads",
-      "unilateral"
+      "unilateral",
+      "compound"
     ],
     "pattern": "knee-dominant",
     "sets": 3,
     "reps": 10,
     "weight": 30,
     "video": "https://www.youtube.com/watch?v=Fmjj7wFJWRE",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 2,
+    "joints": [
+      "knee"
+    ]
   },
   {
     "name": "Barbell Romanian Deadlift",
@@ -976,14 +1165,22 @@
       "legs",
       "glutes",
       "hamstrings",
-      "hinge"
+      "hinge",
+      "compound"
     ],
     "pattern": "hip-dominant",
     "sets": 4,
     "reps": 10,
     "weight": 115,
     "video": "https://www.youtube.com/watch?v=hQgFixeXdZo",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 2,
+    "joints": [
+      "lower back"
+    ],
+    "aka": [
+      "Barbell RDL"
+    ]
   },
   {
     "name": "Smith Machine Squat",
@@ -1001,7 +1198,11 @@
     "reps": 10,
     "weight": 135,
     "video": "https://www.youtube.com/watch?v=ZNUpu3b8vcM",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": [
+      "knee"
+    ]
   },
   {
     "name": "Cable Glute Pull-Through",
@@ -1011,14 +1212,20 @@
     "tags": [
       "legs",
       "glutes",
-      "hinge"
+      "hinge",
+      "compound"
     ],
     "pattern": "hip-dominant",
     "sets": 3,
     "reps": 12,
     "weight": 45,
     "video": "https://www.youtube.com/watch?v=pv8e6OSyETE",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Cable Pull-Through"
+    ]
   },
   {
     "name": "Hanging Leg Raise",
@@ -1035,7 +1242,16 @@
     "reps": 12,
     "weight": 0,
     "video": "https://www.youtube.com/watch?v=_jLskVdzS4o",
-    "difficulty": "moderate"
+    "difficulty": "moderate",
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bar",
+    "aka": [
+      "Hanging Leg Raise / Cable Knee Tuck",
+      "Hanging Knee Raise"
+    ]
   },
   {
     "name": "Cable Crunch",
@@ -1052,7 +1268,9 @@
     "reps": 15,
     "weight": 45,
     "video": "https://www.youtube.com/shorts/M1HeORCwv8A",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Stability Ball Crunch",
@@ -1069,7 +1287,10 @@
     "reps": 20,
     "weight": 0,
     "video": "https://www.youtube.com/watch?v=n6oxd7JhwFM",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "learn": 1,
+    "joints": [],
+    "setup": "ball"
   },
   {
     "name": "Seated Leg Curl Machine",
@@ -1085,7 +1306,9 @@
     "sets": 4,
     "reps": 10,
     "weight": 80,
-    "video": "https://www.youtube.com/watch?v=DWXBfXopnnY"
+    "video": "https://www.youtube.com/watch?v=DWXBfXopnnY",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Hip Thrust Machine",
@@ -1101,7 +1324,9 @@
     "sets": 3,
     "reps": 12,
     "weight": 90,
-    "video": "https://www.youtube.com/watch?v=nME5wVVCfc4"
+    "video": "https://www.youtube.com/watch?v=nME5wVVCfc4",
+    "learn": 1,
+    "joints": []
   },
   {
     "name": "Back Extension Machine",
@@ -1118,7 +1343,11 @@
     "sets": 3,
     "reps": 12,
     "weight": 45,
-    "video": "https://www.youtube.com/watch?v=ENXyYltB7CM"
+    "video": "https://www.youtube.com/watch?v=ENXyYltB7CM",
+    "learn": 1,
+    "joints": [
+      "lower back"
+    ]
   },
   {
     "name": "Treadmill",
@@ -1213,5 +1442,1836 @@
     "reps": 1,
     "weight": 0,
     "video": ""
+  },
+  {
+    "name": "Dumbbell Bench Press",
+    "machine": "Dumbbell Bench Press",
+    "bodyPart": "Chest",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "chest",
+      "push",
+      "compound"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bench"
+  },
+  {
+    "name": "Dumbbell Floor Press",
+    "machine": "Dumbbell Floor Press",
+    "bodyPart": "Chest",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "chest",
+      "push",
+      "compound"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Barbell Incline Bench Press",
+    "machine": "Barbell Incline Bench Press",
+    "bodyPart": "Chest",
+    "equipmentType": "Barbell",
+    "tags": [
+      "chest",
+      "push",
+      "upper chest",
+      "compound"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "rack"
+  },
+  {
+    "name": "Smith Machine Bench Press",
+    "machine": "Smith Machine Bench Press",
+    "bodyPart": "Chest",
+    "equipmentType": "Machine",
+    "tags": [
+      "chest",
+      "push",
+      "compound"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bench"
+  },
+  {
+    "name": "Push-Up",
+    "machine": "Push-Up",
+    "bodyPart": "Chest",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "chest",
+      "push",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "wrist"
+    ]
+  },
+  {
+    "name": "Incline Push-Up",
+    "machine": "Incline Push-Up",
+    "bodyPart": "Chest",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "chest",
+      "push",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "wrist"
+    ]
+  },
+  {
+    "name": "Chest Dip",
+    "machine": "Chest Dip",
+    "bodyPart": "Chest",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "chest",
+      "push",
+      "lower chest",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "shoulder",
+      "elbow"
+    ],
+    "setup": "dip bars"
+  },
+  {
+    "name": "Dumbbell Fly",
+    "machine": "Dumbbell Fly",
+    "bodyPart": "Chest",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "chest",
+      "isolation",
+      "fly"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bench"
+  },
+  {
+    "name": "Low-to-High Cable Fly",
+    "machine": "Low-to-High Cable Fly",
+    "bodyPart": "Chest",
+    "equipmentType": "Cable",
+    "tags": [
+      "chest",
+      "upper chest",
+      "isolation",
+      "fly",
+      "cable"
+    ],
+    "pattern": "horizontal-push",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
+  },
+  {
+    "name": "Barbell Overhead Press",
+    "machine": "Barbell Overhead Press",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Barbell",
+    "tags": [
+      "shoulders",
+      "push",
+      "compound"
+    ],
+    "pattern": "vertical-push",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "shoulder",
+      "lower back"
+    ],
+    "setup": "rack",
+    "aka": [
+      "Military Press",
+      "OHP"
+    ]
+  },
+  {
+    "name": "Smith Machine Shoulder Press",
+    "machine": "Smith Machine Shoulder Press",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Machine",
+    "tags": [
+      "shoulders",
+      "push",
+      "compound"
+    ],
+    "pattern": "vertical-push",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bench"
+  },
+  {
+    "name": "Cable Shoulder Press",
+    "machine": "Cable Shoulder Press",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Cable",
+    "tags": [
+      "shoulders",
+      "push",
+      "compound",
+      "cable"
+    ],
+    "pattern": "vertical-push",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
+  },
+  {
+    "name": "Pike Push-Up",
+    "machine": "Pike Push-Up",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "shoulders",
+      "push",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "vertical-push",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "shoulder",
+      "wrist"
+    ]
+  },
+  {
+    "name": "One-Arm Dumbbell Shoulder Press",
+    "machine": "One-Arm Dumbbell Shoulder Press",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "shoulders",
+      "push",
+      "compound",
+      "unilateral"
+    ],
+    "pattern": "vertical-push",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
+  },
+  {
+    "name": "Chest-Supported Dumbbell Row",
+    "machine": "Chest-Supported Dumbbell Row",
+    "bodyPart": "Back",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "back",
+      "pull",
+      "rows",
+      "compound"
+    ],
+    "pattern": "horizontal-pull",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "bench"
+  },
+  {
+    "name": "Bent-Over Dumbbell Row",
+    "machine": "Bent-Over Dumbbell Row",
+    "bodyPart": "Back",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "back",
+      "pull",
+      "rows",
+      "compound"
+    ],
+    "pattern": "horizontal-pull",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "lower back"
+    ]
+  },
+  {
+    "name": "Inverted Row",
+    "machine": "Inverted Row",
+    "bodyPart": "Back",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "back",
+      "pull",
+      "rows",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "horizontal-pull",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "bar"
+  },
+  {
+    "name": "Pull-Up",
+    "machine": "Pull-Up",
+    "bodyPart": "Back",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "back",
+      "pull",
+      "lats",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "vertical-pull",
+    "sets": 3,
+    "reps": 6,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "shoulder",
+      "elbow"
+    ],
+    "setup": "bar"
+  },
+  {
+    "name": "Chin-Up",
+    "machine": "Chin-Up",
+    "bodyPart": "Back",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "back",
+      "pull",
+      "lats",
+      "biceps",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "vertical-pull",
+    "sets": 3,
+    "reps": 6,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "elbow"
+    ],
+    "setup": "bar"
+  },
+  {
+    "name": "Close-Grip Lat Pulldown",
+    "machine": "Close-Grip Lat Pulldown",
+    "bodyPart": "Back",
+    "equipmentType": "Cable",
+    "tags": [
+      "back",
+      "pull",
+      "lats",
+      "compound",
+      "cable"
+    ],
+    "pattern": "vertical-pull",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Single Arm Cable Pulldown",
+    "machine": "Single Arm Cable Pulldown",
+    "bodyPart": "Back",
+    "equipmentType": "Cable",
+    "tags": [
+      "back",
+      "pull",
+      "lats",
+      "unilateral",
+      "compound",
+      "cable"
+    ],
+    "pattern": "vertical-pull",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Pullover",
+    "machine": "Dumbbell Pullover",
+    "bodyPart": "Back",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "back",
+      "lats",
+      "isolation"
+    ],
+    "pattern": "vertical-pull",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "bench"
+  },
+  {
+    "name": "Barbell Back Squat",
+    "machine": "Barbell Back Squat",
+    "bodyPart": "Legs",
+    "equipmentType": "Barbell",
+    "tags": [
+      "legs",
+      "quads",
+      "glutes",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "knee",
+      "lower back"
+    ],
+    "setup": "rack"
+  },
+  {
+    "name": "Barbell Front Squat",
+    "machine": "Barbell Front Squat",
+    "bodyPart": "Legs",
+    "equipmentType": "Barbell",
+    "tags": [
+      "legs",
+      "quads",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "knee",
+      "wrist"
+    ],
+    "setup": "rack"
+  },
+  {
+    "name": "Hack Squat Machine",
+    "machine": "Hack Squat Machine",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "quads",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "knee"
+    ]
+  },
+  {
+    "name": "Single-Leg Leg Press",
+    "machine": "Single-Leg Leg Press",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "quads",
+      "glutes",
+      "unilateral",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "knee"
+    ]
+  },
+  {
+    "name": "Walking Lunge",
+    "machine": "Walking Lunge",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "legs",
+      "quads",
+      "glutes",
+      "unilateral",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "knee"
+    ]
+  },
+  {
+    "name": "Reverse Lunge",
+    "machine": "Reverse Lunge",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "legs",
+      "quads",
+      "glutes",
+      "unilateral",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Step-Up",
+    "machine": "Dumbbell Step-Up",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "legs",
+      "quads",
+      "glutes",
+      "unilateral",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "knee"
+    ]
+  },
+  {
+    "name": "Bodyweight Squat",
+    "machine": "Bodyweight Squat",
+    "bodyPart": "Legs",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "legs",
+      "quads",
+      "glutes",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Leg Curl",
+    "machine": "Dumbbell Leg Curl",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "legs",
+      "hamstrings",
+      "isolation"
+    ],
+    "pattern": "knee-flexion",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 2,
+    "joints": [],
+    "setup": "bench"
+  },
+  {
+    "name": "Lying Leg Curl Machine",
+    "machine": "Lying Leg Curl Machine",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "hamstrings",
+      "isolation"
+    ],
+    "pattern": "knee-flexion",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Cable Leg Curl",
+    "machine": "Cable Leg Curl",
+    "bodyPart": "Legs",
+    "equipmentType": "Cable",
+    "tags": [
+      "legs",
+      "hamstrings",
+      "isolation",
+      "cable"
+    ],
+    "pattern": "knee-flexion",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Sliding Leg Curl",
+    "machine": "Sliding Leg Curl",
+    "bodyPart": "Legs",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "legs",
+      "hamstrings",
+      "isolation",
+      "bodyweight"
+    ],
+    "pattern": "knee-flexion",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": []
+  },
+  {
+    "name": "Nordic Curl",
+    "machine": "Nordic Curl",
+    "bodyPart": "Legs",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "legs",
+      "hamstrings",
+      "isolation",
+      "bodyweight"
+    ],
+    "pattern": "knee-flexion",
+    "sets": 3,
+    "reps": 5,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "knee"
+    ]
+  },
+  {
+    "name": "Barbell Deadlift",
+    "machine": "Barbell Deadlift",
+    "bodyPart": "Legs",
+    "equipmentType": "Barbell",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "back",
+      "hinge",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 5,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "lower back"
+    ]
+  },
+  {
+    "name": "Trap Bar Deadlift",
+    "machine": "Trap Bar Deadlift",
+    "bodyPart": "Legs",
+    "equipmentType": "Barbell",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "hinge",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 6,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "lower back"
+    ],
+    "aka": [
+      "Hex Bar Deadlift"
+    ]
+  },
+  {
+    "name": "Dumbbell Romanian Deadlift",
+    "machine": "Dumbbell Romanian Deadlift",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "hamstrings",
+      "glutes",
+      "hinge",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "lower back"
+    ],
+    "aka": [
+      "Dumbbell RDL"
+    ]
+  },
+  {
+    "name": "Single-Leg Dumbbell Romanian Deadlift",
+    "machine": "Single-Leg Dumbbell Romanian Deadlift",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "hamstrings",
+      "glutes",
+      "hinge",
+      "unilateral",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": []
+  },
+  {
+    "name": "Barbell Hip Thrust",
+    "machine": "Barbell Hip Thrust",
+    "bodyPart": "Glutes",
+    "equipmentType": "Barbell",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": [],
+    "setup": "bench"
+  },
+  {
+    "name": "Dumbbell Hip Thrust",
+    "machine": "Dumbbell Hip Thrust",
+    "bodyPart": "Glutes",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Glute Bridge",
+    "machine": "Glute Bridge",
+    "bodyPart": "Glutes",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Single-Leg Glute Bridge",
+    "machine": "Single-Leg Glute Bridge",
+    "bodyPart": "Glutes",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "unilateral",
+      "compound",
+      "bodyweight"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Bodyweight Glute Kickback",
+    "machine": "Bodyweight Glute Kickback",
+    "bodyPart": "Glutes",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "glutes",
+      "isolation",
+      "kickback",
+      "bodyweight"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Seated Calf Raise Machine",
+    "machine": "Seated Calf Raise Machine",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "calves",
+      "isolation"
+    ],
+    "pattern": "calf",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Leg Press Calf Raise",
+    "machine": "Leg Press Calf Raise",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "calves",
+      "isolation"
+    ],
+    "pattern": "calf",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Smith Machine Calf Raise",
+    "machine": "Smith Machine Calf Raise",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "calves",
+      "isolation"
+    ],
+    "pattern": "calf",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Calf Raise",
+    "machine": "Dumbbell Calf Raise",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "legs",
+      "calves",
+      "isolation"
+    ],
+    "pattern": "calf",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Single-Leg Calf Raise",
+    "machine": "Single-Leg Calf Raise",
+    "bodyPart": "Legs",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "legs",
+      "calves",
+      "isolation",
+      "unilateral",
+      "bodyweight"
+    ],
+    "pattern": "calf",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Lateral Raise",
+    "machine": "Dumbbell Lateral Raise",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "shoulders",
+      "isolation",
+      "lateral delts"
+    ],
+    "pattern": "lateral-delt",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Leaning Dumbbell Lateral Raise",
+    "machine": "Leaning Dumbbell Lateral Raise",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "shoulders",
+      "isolation",
+      "lateral delts",
+      "unilateral"
+    ],
+    "pattern": "lateral-delt",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Front Raise",
+    "machine": "Dumbbell Front Raise",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "shoulders",
+      "isolation",
+      "front delts"
+    ],
+    "pattern": "lateral-delt",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Rear Delt Fly",
+    "machine": "Dumbbell Rear Delt Fly",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "shoulders",
+      "rear delts",
+      "isolation"
+    ],
+    "pattern": "rear-delt",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Chest-Supported Rear Delt Raise",
+    "machine": "Chest-Supported Rear Delt Raise",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "shoulders",
+      "rear delts",
+      "isolation"
+    ],
+    "pattern": "rear-delt",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "bench"
+  },
+  {
+    "name": "Prone Y Raise",
+    "machine": "Prone Y Raise",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "shoulders",
+      "rear delts",
+      "isolation",
+      "bodyweight"
+    ],
+    "pattern": "rear-delt",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Hammer Curl",
+    "machine": "Dumbbell Hammer Curl",
+    "bodyPart": "Arms",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "arms",
+      "biceps",
+      "hammer",
+      "isolation"
+    ],
+    "pattern": "elbow-flex",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Incline Dumbbell Curl",
+    "machine": "Incline Dumbbell Curl",
+    "bodyPart": "Arms",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "arms",
+      "biceps",
+      "isolation"
+    ],
+    "pattern": "elbow-flex",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "bench"
+  },
+  {
+    "name": "Concentration Curl",
+    "machine": "Concentration Curl",
+    "bodyPart": "Arms",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "arms",
+      "biceps",
+      "isolation",
+      "unilateral"
+    ],
+    "pattern": "elbow-flex",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Preacher Curl Machine",
+    "machine": "Preacher Curl Machine",
+    "bodyPart": "Arms",
+    "equipmentType": "Machine",
+    "tags": [
+      "arms",
+      "biceps",
+      "isolation"
+    ],
+    "pattern": "elbow-flex",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "EZ Bar Skull Crusher",
+    "machine": "EZ Bar Skull Crusher",
+    "bodyPart": "Arms",
+    "equipmentType": "Barbell",
+    "tags": [
+      "arms",
+      "triceps",
+      "isolation"
+    ],
+    "pattern": "elbow-ext",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "elbow"
+    ],
+    "setup": "bench",
+    "aka": [
+      "Lying Triceps Extension"
+    ]
+  },
+  {
+    "name": "Triceps Extension Machine",
+    "machine": "Triceps Extension Machine",
+    "bodyPart": "Arms",
+    "equipmentType": "Machine",
+    "tags": [
+      "arms",
+      "triceps",
+      "isolation"
+    ],
+    "pattern": "elbow-ext",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Close-Grip Bench Press",
+    "machine": "Close-Grip Bench Press",
+    "bodyPart": "Arms",
+    "equipmentType": "Barbell",
+    "tags": [
+      "arms",
+      "triceps",
+      "compound"
+    ],
+    "pattern": "elbow-ext",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "elbow",
+      "wrist"
+    ],
+    "setup": "rack"
+  },
+  {
+    "name": "Dumbbell Triceps Kickback",
+    "machine": "Dumbbell Triceps Kickback",
+    "bodyPart": "Arms",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "arms",
+      "triceps",
+      "isolation",
+      "kickback"
+    ],
+    "pattern": "elbow-ext",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Bench Dip",
+    "machine": "Bench Dip",
+    "bodyPart": "Arms",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "arms",
+      "triceps",
+      "isolation",
+      "bodyweight"
+    ],
+    "pattern": "elbow-ext",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ]
+  },
+  {
+    "name": "Diamond Push-Up",
+    "machine": "Diamond Push-Up",
+    "bodyPart": "Arms",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "arms",
+      "triceps",
+      "isolation",
+      "bodyweight"
+    ],
+    "pattern": "elbow-ext",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "elbow",
+      "wrist"
+    ]
+  },
+  {
+    "name": "Crunch",
+    "machine": "Crunch",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "abs",
+      "bodyweight"
+    ],
+    "pattern": "trunk-flex",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Reverse Crunch",
+    "machine": "Reverse Crunch",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "abs",
+      "bodyweight"
+    ],
+    "pattern": "trunk-flex",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Dead Bug",
+    "machine": "Dead Bug",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "abs",
+      "bodyweight"
+    ],
+    "pattern": "anti-extension",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Ab Wheel Rollout",
+    "machine": "Ab Wheel Rollout",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "abs",
+      "bodyweight"
+    ],
+    "pattern": "anti-extension",
+    "sets": 3,
+    "reps": 8,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "shoulder",
+      "lower back"
+    ],
+    "setup": "ab wheel"
+  },
+  {
+    "name": "Weighted Plank",
+    "machine": "Weighted Plank",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "isometric"
+    ],
+    "pattern": "anti-extension",
+    "sets": 3,
+    "reps": 1,
+    "weight": 0,
+    "learn": 2,
+    "joints": []
+  },
+  {
+    "name": "Pallof Press",
+    "machine": "Pallof Press",
+    "bodyPart": "Core",
+    "equipmentType": "Cable",
+    "tags": [
+      "core",
+      "obliques",
+      "cable"
+    ],
+    "pattern": "anti-rotation",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Suitcase Carry",
+    "machine": "Suitcase Carry",
+    "bodyPart": "Core",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "core",
+      "obliques",
+      "unilateral",
+      "isometric"
+    ],
+    "pattern": "anti-rotation",
+    "sets": 3,
+    "reps": 1,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Bird Dog",
+    "machine": "Bird Dog",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "lower back",
+      "bodyweight"
+    ],
+    "pattern": "trunk-ext",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Superman",
+    "machine": "Superman",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "lower back",
+      "bodyweight"
+    ],
+    "pattern": "trunk-ext",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Lower Back Machine",
+    "machine": "Lower Back Machine",
+    "bodyPart": "Lower Back",
+    "equipmentType": "Machine",
+    "tags": [
+      "lower back",
+      "isolation"
+    ],
+    "pattern": "trunk-ext",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "lower back"
+    ]
+  },
+  {
+    "name": "Cable Hip Abduction",
+    "machine": "Cable Hip Abduction",
+    "bodyPart": "Legs",
+    "equipmentType": "Cable",
+    "tags": [
+      "glutes",
+      "outer thigh",
+      "isolation",
+      "cable"
+    ],
+    "pattern": "abduction",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Side-Lying Hip Abduction",
+    "machine": "Side-Lying Hip Abduction",
+    "bodyPart": "Legs",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "glutes",
+      "outer thigh",
+      "isolation",
+      "bodyweight"
+    ],
+    "pattern": "abduction",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Hip Adduction Machine",
+    "machine": "Hip Adduction Machine",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "inner thigh",
+      "isolation"
+    ],
+    "pattern": "adduction",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "aka": [
+      "Adductor Machine"
+    ]
+  },
+  {
+    "name": "Copenhagen Plank",
+    "machine": "Copenhagen Plank",
+    "bodyPart": "Legs",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "legs",
+      "inner thigh",
+      "isolation",
+      "bodyweight",
+      "isometric"
+    ],
+    "pattern": "adduction",
+    "sets": 3,
+    "reps": 1,
+    "weight": 0,
+    "learn": 3,
+    "joints": []
+  },
+  {
+    "name": "Dumbbell Shrug",
+    "machine": "Dumbbell Shrug",
+    "bodyPart": "Back",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "back",
+      "traps",
+      "isolation"
+    ],
+    "pattern": "shrug",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Barbell Shrug",
+    "machine": "Barbell Shrug",
+    "bodyPart": "Back",
+    "equipmentType": "Barbell",
+    "tags": [
+      "back",
+      "traps",
+      "isolation"
+    ],
+    "pattern": "shrug",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "High Row Machine",
+    "machine": "High Row Machine",
+    "bodyPart": "Back",
+    "equipmentType": "Machine",
+    "tags": [
+      "back",
+      "pull",
+      "rows",
+      "compound"
+    ],
+    "pattern": "horizontal-pull",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "special machine"
+  },
+  {
+    "name": "Pullover Machine",
+    "machine": "Pullover Machine",
+    "bodyPart": "Back",
+    "equipmentType": "Machine",
+    "tags": [
+      "back",
+      "lats",
+      "isolation"
+    ],
+    "pattern": "vertical-pull",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder"
+    ],
+    "setup": "special machine"
+  },
+  {
+    "name": "Seated Dip Machine",
+    "machine": "Seated Dip Machine",
+    "bodyPart": "Arms",
+    "equipmentType": "Machine",
+    "tags": [
+      "arms",
+      "triceps",
+      "chest",
+      "compound"
+    ],
+    "pattern": "elbow-ext",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "shoulder",
+      "elbow"
+    ],
+    "setup": "special machine"
+  },
+  {
+    "name": "Belt Squat Machine",
+    "machine": "Belt Squat Machine",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "quads",
+      "glutes",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "knee"
+    ],
+    "setup": "special machine"
+  },
+  {
+    "name": "Pendulum Squat Machine",
+    "machine": "Pendulum Squat Machine",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "quads",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "knee"
+    ],
+    "setup": "special machine"
+  },
+  {
+    "name": "Barbell Sumo Deadlift",
+    "machine": "Barbell Sumo Deadlift",
+    "bodyPart": "Legs",
+    "equipmentType": "Barbell",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "back",
+      "hinge",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 5,
+    "weight": 0,
+    "learn": 3,
+    "joints": [
+      "lower back",
+      "hip"
+    ]
+  },
+  {
+    "name": "Dumbbell Lateral Lunge",
+    "machine": "Dumbbell Lateral Lunge",
+    "bodyPart": "Legs",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "legs",
+      "glutes",
+      "unilateral",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "knee",
+      "hip"
+    ]
+  },
+  {
+    "name": "Kettlebell Swing",
+    "machine": "Kettlebell Swing",
+    "bodyPart": "Legs",
+    "equipmentType": "Kettlebell",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "hinge",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 2,
+    "joints": [
+      "lower back"
+    ],
+    "setup": "kettlebell"
+  },
+  {
+    "name": "Smith Machine Hip Thrust",
+    "machine": "Smith Machine Hip Thrust",
+    "bodyPart": "Glutes",
+    "equipmentType": "Machine",
+    "tags": [
+      "glutes",
+      "hamstrings",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "bench"
+  },
+  {
+    "name": "Landmine Press",
+    "machine": "Landmine Press",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Barbell",
+    "tags": [
+      "shoulders",
+      "push",
+      "upper chest",
+      "compound"
+    ],
+    "pattern": "vertical-push",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "landmine"
+  },
+  {
+    "name": "Cable External Rotation",
+    "machine": "Cable External Rotation",
+    "bodyPart": "Shoulders",
+    "equipmentType": "Cable",
+    "tags": [
+      "shoulders",
+      "rotator cuff",
+      "unilateral",
+      "isolation",
+      "cable"
+    ],
+    "pattern": "rotator-cuff",
+    "sets": 3,
+    "reps": 15,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Captain's Chair Leg Raise",
+    "machine": "Captain's Chair Leg Raise",
+    "bodyPart": "Core",
+    "equipmentType": "Bodyweight",
+    "tags": [
+      "core",
+      "abs",
+      "hip flexors",
+      "bodyweight"
+    ],
+    "pattern": "trunk-flex",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "dip bars",
+    "aka": [
+      "Vertical Knee Raise"
+    ]
+  },
+  {
+    "name": "Dumbbell Farmer's Carry",
+    "machine": "Dumbbell Farmer's Carry",
+    "bodyPart": "Core",
+    "equipmentType": "Dumbbell",
+    "tags": [
+      "core",
+      "grip",
+      "traps",
+      "isometric"
+    ],
+    "pattern": "anti-extension",
+    "sets": 3,
+    "reps": 1,
+    "weight": 0,
+    "learn": 1,
+    "joints": []
+  },
+  {
+    "name": "Barbell Reverse Curl",
+    "machine": "Barbell Reverse Curl",
+    "bodyPart": "Arms",
+    "equipmentType": "Barbell",
+    "tags": [
+      "arms",
+      "forearms",
+      "biceps",
+      "isolation"
+    ],
+    "pattern": "elbow-flex",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "wrist"
+    ]
   }
 ]

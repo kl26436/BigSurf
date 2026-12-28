@@ -1027,7 +1027,7 @@ export function fillTemplateValues() {
                 plan.exercises.forEach((exercise) => {
                     exercise.sets = exercise.sets || 3;
                     exercise.reps = exercise.reps || 10;
-                    exercise.weight = exercise.weight || 50;
+                    exercise.weight = exercise.weight ?? 50; // 0 means no weight, not "unset"
                 });
             }
         });

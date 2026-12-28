@@ -114,7 +114,7 @@ describe('the editor sets the labels (LB-4)', () => {
         ui.openEditExerciseSection(ui.toLibraryRow(LIBRARY[5]));
         expect(document.querySelectorAll('#edit-ex-move-row [data-move]').length).toBe(2);
         ui.showAllExerciseMovements();
-        expect(document.querySelectorAll('#edit-ex-move-row [data-move]').length).toBe(20);
+        expect(document.querySelectorAll('#edit-ex-move-row [data-move]').length).toBe(21);
     });
 
     it('saving writes the picked pattern, the eight-part body part and the tags', async () => {
@@ -128,6 +128,27 @@ describe('the editor sets the labels (LB-4)', () => {
         expect(doc.pattern).toBe('hip-dominant');
         expect(doc.tags).toEqual(['lower back']);
         expect(doc).not.toHaveProperty('_view');
+    });
+
+    it('an empty weight box saves no weight, not 50', async () => {
+        const saved = () => [...store.entries()].find(([p]) => p.startsWith('users/u1/exerciseOverrides/'))[1].weight;
+        ui.openEditExerciseSection(ui.toLibraryRow(LIBRARY[1]));
+        document.getElementById('edit-exercise-weight').value = '';
+        await ui.saveExerciseFromSection();
+        expect(saved()).toBe(0);
+        ui.openEditExerciseSection({ ...ui.toLibraryRow(LIBRARY[1]), weight: 0 });
+        expect(document.getElementById('edit-exercise-weight').value).toBe('0');
+        document.getElementById('edit-exercise-weight').value = '45';
+        await ui.saveExerciseFromSection();
+        expect(saved()).toBe(45);
+    });
+
+    it('a row with no weight says sets and reps only', async () => {
+        const { getExerciseLibrary } = await import('../../js/core/data/exercise-library.js');
+        const card = (weight) => getExerciseLibrary(AppState)
+            .createExerciseCard({ name: 'Plank', sets: 3, reps: 30, weight }, 0).querySelector('.library-exercise-stats').textContent.trim();
+        expect(card(0)).toBe('3 sets × 30 reps');
+        expect(card(25)).toBe('3 sets × 30 reps @ 25 lbs');
     });
 
     it('labelFieldsForSave: no pick saves pattern null (inferred later), legacy parts fold', () => {

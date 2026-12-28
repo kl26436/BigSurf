@@ -1,5 +1,6 @@
 // Enhanced Exercise Library Module - core/exercise-library.js
 import { showNotification, escapeHtml, openModal, closeModal } from '../ui/ui-helpers.js';
+import { nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 
 export function getExerciseLibrary(appState) {
     let isOpen = false;
@@ -125,7 +126,7 @@ export function getExerciseLibrary(appState) {
             } catch (error) {
                 console.error('Error loading exercises:', error);
                 currentExercises = appState.exerciseDatabase || [];
-                filteredExercises = [...currentExercises];
+                filteredExercises = usualExercises(currentExercises, { done: namesDone(appState.workouts) });
                 this.setupEventHandlers();
             }
         },
@@ -135,11 +136,11 @@ export function getExerciseLibrary(appState) {
                 const { FirebaseWorkoutManager } = await import('./firebase-workout-manager.js');
                 const workoutManager = new FirebaseWorkoutManager(appState);
                 currentExercises = await workoutManager.getExerciseLibrary();
-                filteredExercises = [...currentExercises];
+                filteredExercises = usualExercises(currentExercises, { done: namesDone(appState.workouts) });
             } catch (error) {
                 console.error('Error loading exercises:', error);
                 currentExercises = appState.exerciseDatabase || [];
-                filteredExercises = [...currentExercises];
+                filteredExercises = usualExercises(currentExercises, { done: namesDone(appState.workouts) });
             }
         },
 
@@ -311,7 +312,7 @@ export function getExerciseLibrary(appState) {
                     ${exercise.isCustom ? ' • Custom' : ''}
                 </div>
                 <div class="library-exercise-stats">
-                    ${exercise.sets || 3} sets × ${exercise.reps || 10} reps @ ${exercise.weight || 50} lbs
+                    ${exercise.sets || 3} sets × ${exercise.reps || 10} reps${(exercise.weight ?? 50) > 0 ? ` @ ${exercise.weight ?? 50} lbs` : ''}
                 </div>
                 <div class="library-exercise-actions">
                     ${actionButton}
@@ -345,11 +346,11 @@ export function getExerciseLibrary(appState) {
             const bodyPartFilter = document.getElementById('body-part-filter')?.value || '';
             const equipmentFilter = document.getElementById('equipment-filter')?.value || '';
 
-            filteredExercises = currentExercises.filter((exercise) => {
+            filteredExercises = usualExercises(currentExercises, { search: searchQuery, done: namesDone(appState.workouts) }).filter((exercise) => {
                 // Text search
                 const matchesSearch =
                     !searchQuery ||
-                    exercise.name?.toLowerCase().includes(searchQuery) ||
+                    nameMatches(exercise, searchQuery) ||
                     exercise.machine?.toLowerCase().includes(searchQuery) ||
                     exercise.bodyPart?.toLowerCase().includes(searchQuery) ||
                     exercise.equipmentType?.toLowerCase().includes(searchQuery) ||
