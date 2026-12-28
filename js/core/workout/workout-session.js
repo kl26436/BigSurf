@@ -2,7 +2,7 @@
 // Handles workout session lifecycle: start, pause, complete, cancel, resume, edit
 
 import { AppState } from '../utils/app-state.js';
-import { showNotification, setHeaderMode, stopActiveWorkoutRestTimer, escapeAttr, escapeHtml, openModal, closeModal, formatSet, unitLabel, escapeJsArg } from '../ui/ui-helpers.js';
+import { showNotification, setHeaderMode, stopActiveWorkoutRestTimer, escapeHtml, openModal, closeModal, formatSet, unitLabel, escapeJsArg } from '../ui/ui-helpers.js';
 import { setBottomNavVisible, navigateTo, setWorkoutActiveState, enterSection } from '../ui/navigation.js';
 import { saveWorkoutData, clearLastSessionCache, historyChanged, loadAllWorkouts } from '../data/data-manager.js';
 import {
@@ -10,15 +10,14 @@ import {
     setSessionLocation,
     getSessionLocation,
     resetLocationState,
-    showLocationPrompt,
     updateLocationIndicator,
     getCurrentCoords,
     calculateDistance,
 } from '../features/location-service.js';
 import { renderActiveWorkout, renderAll, loadAutofillForAllExercises, openSharedEquipmentSheet, openSharedAddExerciseSheet } from './active-workout-ui.js';
 import { getEquipmentAtLocation, getExercisesAtLocation, checkTemplateCompatibility } from '../features/equipment-planner.js';
+import { decideGym } from '../features/gym-ask.js';
 import { haptic } from '../utils/haptics.js';
-import { Config } from '../utils/config.js';
 import { formatDuration } from '../utils/date-helpers.js';
 import { cancelRestNotification } from '../utils/push-notification-manager.js';
 import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
@@ -205,7 +204,7 @@ async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
     }
 
     // Detect location via GPS
-    await initializeWorkoutLocation();
+    const gymAsk = await initializeWorkoutLocation();
 
     // Find the workout plan (refresh from Firebase if not found in cache)
     let workout = AppState.workoutPlans.find(
@@ -267,6 +266,7 @@ async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
         exercises: {},
         version: '2.0',
         location: getSessionLocation() || null,
+        ...(gymAsk ? { gymAsk } : {}),
         templateId: workout.id || null,
         templateIsDefault: workout.isDefault || false,
     };
@@ -422,7 +422,7 @@ async function startFreestyleWorkoutNow(focus, seedExercises) {
         }
     }
 
-    await initializeWorkoutLocation();
+    const gymAsk = await initializeWorkoutLocation();
     clearLastSessionCache();
 
     const displayName = focus ? `Freestyle — ${focus}` : 'Freestyle';
@@ -443,6 +443,7 @@ async function startFreestyleWorkoutNow(focus, seedExercises) {
         exercises: {},
         version: '2.0',
         location: getSessionLocation() || null,
+        ...(gymAsk ? { gymAsk } : {}),
         templateId: null,
         templateIsDefault: false,
         isFreestyle: true,
@@ -632,6 +633,7 @@ async function completeWorkoutNow() {
     }
     // Where the lift screen was is in-progress state — a finished doc doesn't keep it.
     delete AppState.savedData.currentExerciseIdx;
+    delete AppState.savedData.gymAsk;
 
     // Fire-and-forget save — don't block UI on Firebase write
     saveWorkoutData(AppState).catch(err => {
@@ -2030,159 +2032,79 @@ export function updateWorkoutDuration() {
 // ===================================================================
 
 /**
- * Initialize location detection when starting a workout
- * Checks GPS, matches against saved locations, prompts for new location name if needed
+ * Work out which gym a new workout is at. Never opens anything and never waits
+ * for an answer: when it isn't sure, it returns the question and the lift
+ * screen asks it in a bar (features/gym-ask.js).
+ * @returns {Promise<{kind: 'which'|'confirm', latitude?: number, longitude?: number}|null>}
  */
 async function initializeWorkoutLocation() {
     try {
-        // Check if session location was already set (e.g., from Manage Locations page)
-        const existingSessionLocation = getSessionLocation();
-        if (existingSessionLocation) {
-            // Already have a location, update visit count and proceed
-            const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-            const workoutManager = new FirebaseWorkoutManager(AppState);
-            const savedLocations = await workoutManager.getUserLocations();
-            const existingLoc = savedLocations.find((loc) => loc.name === existingSessionLocation);
-            // Visit bookkeeping never holds up the start (it read-then-writes,
-            // which waits on the network on bad signal). It catches its own errors.
-            if (existingLoc) workoutManager.updateLocationVisit(existingLoc.id);
-            return;
-        }
-
-        // Reset any previous location state
-        resetLocationState();
-
-        // Get user's saved locations from Firebase
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
         const workoutManager = new FirebaseWorkoutManager(AppState);
         const savedLocations = await workoutManager.getUserLocations();
 
-        // Detect current GPS location and match against saved
-        const result = await detectLocation(savedLocations);
-
-        if (result.location) {
-            // Matched a known location — nearest is preselected so logging
-            // is never blocked on a location decision.
-            setSessionLocation(result.location.name);
-
-            // Trust the match silently only when GPS puts us close to exactly
-            // one saved gym. A single FAR match (150–500m) may really be an
-            // unsaved gym next door to a saved one — first workout at the
-            // Cosmopolitan with only Bellagio saved — so confirm instead of
-            // silently mis-tagging. Multiple close matches also confirm.
-            const matches = result.nearbyMatches || [];
-            const confident =
-                matches[0].distance <= Config.GPS_CONFIDENT_MATCH_METERS &&
-                (matches.length === 1 || matches[1].distance > Config.GPS_CONFIDENT_MATCH_METERS);
-
-            if (confident) {
-                workoutManager.updateLocationVisit(result.location.id); // not awaited — see above
-            } else {
-                showGymChooserSheet(matches, workoutManager);
-            }
-        } else if (result.isNew && result.coords) {
-            // At a new location - prompt user to name it
-            await promptForNewLocation(result.coords, workoutManager, savedLocations);
-        } else if (!result.coords) {
-            // No usable GPS (denied, timed out, or hopelessly inaccurate).
-            // Saved gyms get a tap-to-pick sheet — typing a name into a modal
-            // was a dead-end when the answer is almost always "one of these".
-            if (savedLocations.length > 0) {
-                showGymFallbackSheet(savedLocations, workoutManager);
-            } else {
-                await promptForLocationSelection(workoutManager, savedLocations);
-            }
+        // Already set (e.g. from the Gyms page): count the visit and go.
+        const existing = getSessionLocation();
+        if (existing) {
+            const loc = savedLocations.find((l) => l.name === existing);
+            // Visit bookkeeping never holds up the start (it read-then-writes,
+            // which waits on the network on bad signal). It catches its own errors.
+            if (loc) workoutManager.updateLocationVisit(loc.id);
+            return null;
         }
+
+        resetLocationState();
+        const settings = AppState.settings || {};
+        const detected = settings.autoDetectLocation === false ? {} : await detectLocation(savedLocations);
+        const { gym, ask } = decideGym(detected, {
+            hasSavedGyms: savedLocations.length > 0,
+            closed: settings.gymAskClosed,
+            closedWithoutGps: settings.gymAskClosedNoGps === true,
+        });
+        if (gym) {
+            setSessionLocation(gym.name);
+            // An unsure match counts as a visit once it's confirmed.
+            if (!ask) workoutManager.updateLocationVisit(gym.id); // not awaited, see above
+        }
+        return ask;
     } catch (error) {
         console.error('\u274C Error initializing workout location:', error);
         // Don't block workout start on location errors
+        return null;
     }
 }
 
 /**
- * Bottom sheet shown when GPS matches MORE THAN ONE saved gym (overlapping
- * radii). The nearest gym is already set as the session location, so this is
- * a confirm-or-correct affordance, not a blocker — dismissing keeps nearest.
- * Rendered through the sheet primitive (SH-3b); the tap handlers hang off
- * window directly so no new main.js export wiring is needed.
+ * Yes or × on the gym bar: stop asking, here and next time at this spot. The
+ * bar's own element goes; a full re-render would lose a number being typed.
  */
-function showGymChooserSheet(matches, workoutManager) {
-    const fmtDistance = (d) => (d < 1000 ? `${Math.round(d)} m away` : `${(d / 1000).toFixed(1)} km away`);
+export async function awCloseGymAsk() {
+    const ask = AppState.savedData?.gymAsk;
+    document.getElementById('aw-gym-ask')?.remove();
+    if (!ask) return;
+    delete AppState.savedData.gymAsk;
 
-    const pick = async (index) => {
-        const match = matches[index];
-        if (!match) return;
+    const { updateSetting } = await import('../ui/settings-ui.js');
+    if (ask.latitude != null) {
+        const spot = { latitude: ask.latitude, longitude: ask.longitude };
+        updateSetting('gymAskClosed', [...(AppState.settings?.gymAskClosed || []), spot].slice(-20));
+    } else {
+        updateSetting('gymAskClosedNoGps', true);
+    }
+    await saveWorkoutData(AppState);
 
-        setSessionLocation(match.name);
-        if (AppState.savedData) {
-            AppState.savedData.location = match.name;
-            await saveWorkoutData(AppState);
-        }
-        if (AppState.currentWorkout) refreshWorkoutForGym();
-
-        try {
-            if (match.id) await workoutManager.updateLocationVisit(match.id);
-        } catch (err) {
-            console.error('❌ Error updating location visit:', err);
-        }
-    };
-
-    // Every way out runs onClose exactly once. A button marks the sheet
-    // settled first; any other dismissal (backdrop, Escape, swipe-down,
-    // navigation) keeps the nearest gym — same as the old backdrop tap.
-    let settled = false;
-    const settle = () => {
-        settled = true;
-        closeSheet('gym-chooser-sheet');
-    };
-
-    // "None of these" — first time at a gym that neighbors a saved one.
-    // Opens the location selector, which has the new-gym name input; the
-    // nearest saved gym stays as the fallback if the user bails out.
-    window._bsGymSomewhereElse = () => {
-        settle();
-        changeWorkoutLocation();
-    };
-
-    window._bsPickDetectedGym = (index) => {
-        settle();
-        return pick(index);
-    };
-
-    const rows = matches.map((m, i) => `
-        <div class="js-row ${i === 0 ? 'current' : ''}" onclick="_bsPickDetectedGym(${i})">
-            <div class="js-row__icon js-row__icon--equip"><i class="fas fa-map-marker-alt"></i></div>
-            <div class="js-row__info">
-                <div class="js-row__name">${escapeHtml(m.name)}${i === 0 ? ' ✓' : ''}</div>
-                <div class="js-row__meta">${fmtDistance(m.distance)}${m.visitCount ? ` · ${m.visitCount} visits` : ''}</div>
-            </div>
-        </div>
-    `).join('');
-
-    // subtitle is plain text — the primitive escapes it.
-    const subtitle = matches.length > 1
-        ? 'More than one saved gym is nearby'
-        : `${matches[0].name} is ${fmtDistance(matches[0].distance)} — right one?`;
-
-    openSheet({
-        id: 'gym-chooser-sheet',
-        title: 'Which gym?',
-        subtitle,
-        bodyHTML: rows,
-        actions: [
-            { label: 'Somewhere else', onClick: '_bsGymSomewhereElse()' },
-            { label: `Keep ${escapeHtml(matches[0].name)}`, onClick: '_bsPickDetectedGym(0)', primary: true },
-        ],
-        onClose: () => {
-            delete window._bsPickDetectedGym;
-            delete window._bsGymSomewhereElse;
-            if (!settled) {
-                settled = true;
-                pick(0).catch(err => console.error('❌ Error keeping nearest gym:', err));
-            }
-        },
-    });
+    const gym = AppState.savedData?.location;
+    if (ask.kind !== 'confirm' || !gym) return;
+    try {
+        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+        const workoutManager = new FirebaseWorkoutManager(AppState);
+        const loc = (await workoutManager.getUserLocations()).find((l) => l.name === gym);
+        if (loc) await workoutManager.updateLocationVisit(loc.id);
+    } catch (err) {
+        console.error('❌ Error updating location visit:', err);
+    }
 }
+window.awCloseGymAsk = awCloseGymAsk;
 
 // ===================================================================
 // SUBSTITUTION SHEET ON START (Tier 3 Phase 4 / traveler-flow Step 4)
@@ -2447,165 +2369,6 @@ function applySessionSubstitutions(subs) {
     AppState.currentWorkout.exercises = exercises;
 }
 
-/**
- * Bottom sheet shown when GPS is unavailable (denied / timed out / too
- * inaccurate) but the user has saved gyms: "Couldn't find you — pick your
- * gym." Tap-first, non-blocking — dismissing starts the workout with no
- * location, and "New gym" falls through to the name prompt.
- * Rendered through the sheet primitive like showGymChooserSheet; handlers
- * hang off window so no main.js export wiring is needed. Every way out
- * (button, backdrop, Escape, swipe-down) closes the sheet, and onClose
- * drops the window handlers exactly once.
- */
-function showGymFallbackSheet(savedLocations, workoutManager) {
-    const close = () => closeSheet('gym-fallback-sheet');
-
-    window._bsFallbackSkip = () => close();
-
-    window._bsFallbackNewGym = () => {
-        close();
-        promptForLocationSelection(workoutManager, savedLocations);
-    };
-
-    window._bsPickFallbackGym = async (index) => {
-        const loc = savedLocations[index];
-        close();
-        if (!loc) return;
-
-        setSessionLocation(loc.name);
-        if (AppState.savedData) {
-            AppState.savedData.location = loc.name;
-            await saveWorkoutData(AppState);
-        }
-        if (AppState.currentWorkout) refreshWorkoutForGym();
-        updateLocationIndicator(loc.name);
-
-        try {
-            if (loc.id) await workoutManager.updateLocationVisit(loc.id);
-        } catch (err) {
-            console.error('❌ Error updating location visit:', err);
-        }
-    };
-
-    // savedLocations arrive sorted by last visit (getUserLocations orderBy),
-    // so the most likely gym is already on top.
-    const rows = savedLocations.map((loc, i) => `
-        <div class="js-row" onclick="_bsPickFallbackGym(${i})">
-            <div class="js-row__icon js-row__icon--equip"><i class="fas fa-map-marker-alt"></i></div>
-            <div class="js-row__info">
-                <div class="js-row__name">${escapeHtml(loc.name)}</div>
-                ${loc.cityState ? `<div class="js-row__meta">${escapeHtml(loc.cityState)}</div>` : ''}
-            </div>
-        </div>
-    `).join('');
-
-    openSheet({
-        id: 'gym-fallback-sheet',
-        title: "Couldn't find you",
-        subtitle: "Pick your gym — GPS isn't available",
-        bodyHTML: rows,
-        actions: [
-            { label: 'Skip', onClick: '_bsFallbackSkip()' },
-            { label: 'New gym', onClick: '_bsFallbackNewGym()' },
-        ],
-        onClose: () => {
-            delete window._bsPickFallbackGym;
-            delete window._bsFallbackNewGym;
-            delete window._bsFallbackSkip;
-        },
-    });
-}
-
-/**
- * Prompt user to name a new location (when GPS detected a new location)
- */
-function promptForNewLocation(coords, workoutManager, savedLocations) {
-    return new Promise((resolve) => {
-        // Populate datalist with existing locations for autocomplete
-        const datalist = document.getElementById('saved-locations-list');
-        if (datalist && savedLocations.length > 0) {
-            datalist.innerHTML = savedLocations.map((loc) => `<option value="${escapeAttr(loc.name)}">`).join('');
-        }
-
-        showLocationPrompt(
-            // On save
-            async (name) => {
-                try {
-                    // Check if this is an existing location name
-                    const existing = savedLocations.find((loc) => loc.name === name);
-
-                    if (existing) {
-                        setSessionLocation(name);
-                        await workoutManager.updateLocationVisit(existing.id);
-                    } else {
-                        // Create new location with GPS coordinates
-                        await workoutManager.saveLocation({
-                            name: name,
-                            latitude: coords.latitude,
-                            longitude: coords.longitude,
-                        });
-                        setSessionLocation(name);
-                    }
-
-                    // Removed notification - location indicator already shows
-                } catch (error) {
-                    console.error('\u274C Error saving location:', error);
-                }
-                resolve();
-            },
-            // On skip
-            () => {
-                resolve();
-            }
-        );
-    });
-}
-
-/**
- * Prompt user to select or enter a location (when no GPS available)
- */
-function promptForLocationSelection(workoutManager, savedLocations) {
-    return new Promise((resolve) => {
-        // Populate datalist with existing locations for autocomplete
-        const datalist = document.getElementById('saved-locations-list');
-        if (datalist && savedLocations.length > 0) {
-            datalist.innerHTML = savedLocations.map((loc) => `<option value="${escapeAttr(loc.name)}">`).join('');
-        }
-
-        showLocationPrompt(
-            // On save
-            async (name) => {
-                try {
-                    // Check if this is an existing location name
-                    const existing = savedLocations.find((loc) => loc.name === name);
-
-                    if (existing) {
-                        setSessionLocation(name);
-                        await workoutManager.updateLocationVisit(existing.id);
-                    } else {
-                        // Create new location without GPS coordinates
-                        await workoutManager.saveLocation({
-                            name: name,
-                            latitude: null,
-                            longitude: null,
-                        });
-                        setSessionLocation(name);
-                    }
-
-                    // Removed notification - location indicator already shows
-                } catch (error) {
-                    console.error('\u274C Error saving location:', error);
-                }
-                resolve();
-            },
-            // On skip
-            () => {
-                resolve();
-            }
-        );
-    });
-}
-
 // ===================================================================
 // WORKOUT LOCATION CHANGE (during active workout)
 // ===================================================================
@@ -2733,7 +2496,9 @@ export async function confirmWorkoutLocationChange() {
         try {
             const { workoutManager } = window._locationSelectorData || {};
             if (workoutManager) {
-                const coords = getCurrentCoords();
+                // After a reload the position only lives in the question itself.
+                const asked = AppState.savedData?.gymAsk;
+                const coords = getCurrentCoords() || (asked?.latitude != null ? asked : null);
                 await workoutManager.saveLocation({
                     name: newName,
                     latitude: coords?.latitude || null,
@@ -2765,6 +2530,7 @@ export async function confirmWorkoutLocationChange() {
         // Update saved workout data
         if (AppState.savedData) {
             AppState.savedData.location = locationName;
+            delete AppState.savedData.gymAsk;
             await saveWorkoutData(AppState);
         }
 

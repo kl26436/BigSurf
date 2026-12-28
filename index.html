@@ -144,6 +144,7 @@
         <link rel="modulepreload" href="js/core/features/add-as-you-go.js">
         <link rel="modulepreload" href="js/core/features/freestyle-memory.js">
         <link rel="modulepreload" href="js/core/workout/active-workout-ui.js">
+        <link rel="modulepreload" href="js/core/features/gym-ask.js">
         <link rel="modulepreload" href="js/core/workout/workout-session.js">
         <link rel="modulepreload" href="js/core/workout/workout-core.js">
         <link rel="modulepreload" href="js/core/features/coach-voice.js">
@@ -951,39 +952,6 @@
         <section id="edit-exercise-section" class="content-section pinned-header hidden">
             <!-- Populated by openEditExerciseSection() in exercise-manager-ui.js -->
         </section>
-
-        <!-- Location Prompt Modal (for naming new gym locations) -->
-        <dialog id="location-prompt-modal" class="modal">
-            <div class="modal-content modal-content-small">
-                <div class="modal-header">
-                    <h3><i class="fas fa-map-marker-alt"></i> New gym?</h3>
-                </div>
-                <div class="modal-body">
-                    <p class="location-prompt-text">You're somewhere new. What gym is this?</p>
-
-                    <div class="form-group">
-                        <input
-                            type="text"
-                            id="new-location-name"
-                            class="field-input"
-                            list="saved-locations-list"
-                            placeholder="e.g., Planet Fitness Downtown"
-                            autocomplete="off"
-                        />
-                        <datalist id="saved-locations-list">
-                            <!-- Populated dynamically with saved locations -->
-                        </datalist>
-                    </div>
-
-                    <div class="modal-actions">
-                        <button type="button" id="skip-location-btn" class="btn btn-secondary">Skip</button>
-                        <button type="button" id="save-location-btn" class="btn btn-primary">
-                            <i class="fas fa-check"></i> Save gym
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </dialog>
 
         <!-- Workout Location Selector Modal (for changing location during active workout) -->
         <dialog id="workout-location-selector-modal" class="modal">

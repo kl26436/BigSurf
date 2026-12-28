@@ -68,14 +68,56 @@
     line-height: 1.15;
 }
 .aw-title__loc {
+    position: relative;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-family: inherit;
     font-size: var(--font-2xs);
     font-weight: 500;
     color: var(--text-muted);
     margin-left: 4px;
+    cursor: pointer;
+}
+/* A finger-sized target without making the header taller. */
+.aw-title__loc::after {
+    content: '';
+    position: absolute;
+    inset: -12px -6px;
 }
 .aw-title__loc > i {
     font-size: var(--font-2xs);
     margin-right: 1px;
+}
+
+/* === GYM QUESTION === under the pills until it's answered or closed */
+.aw-gym-ask {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin: var(--space-12) 14px 0;
+    padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+}
+.aw-gym-ask > i { color: var(--primary); }
+.aw-gym-ask__text {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.aw-gym-ask__close {
+    width: var(--tap);
+    height: var(--tap);
+    flex-shrink: 0;
+    background: none;
+    border: 0;
+    color: var(--text-strong);
+    font-size: var(--font-md);
+    cursor: pointer;
 }
 
 /* === PROGRESS PILLS === */

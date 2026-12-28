@@ -49,12 +49,20 @@
 }
 /* Location Selector Modal */
 .location-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
     padding: var(--space-16);
     background: var(--bg-card);
     border-radius: var(--radius-sm);
     margin-bottom: var(--space-8);
     cursor: pointer;
     transition: background 0.2s;
+}
+.location-option-name { flex: 1; }
+.location-option-visits {
+    font-size: var(--font-sm);
+    color: var(--text-muted);
 }
 .location-option:hover {
     background: var(--bg-card-hi);

@@ -172,6 +172,7 @@ export function renderAll() {
     if (exerciseCount === 0) {
         container.innerHTML = `
             ${renderWorkoutHeader()}
+            ${renderGymAskBar()}
             <div class="aw-empty">
                 <div class="aw-empty__icon"><i class="fas fa-dumbbell"></i></div>
                 <div class="aw-empty__title">No exercises yet</div>
@@ -220,6 +221,7 @@ export function renderAll() {
     container.innerHTML = `
         ${renderWorkoutHeader()}
         ${renderProgressPills()}
+        ${renderGymAskBar()}
         ${renderRestTimerBanner()}
         <div class="aw-body">
             ${bodyContent}
@@ -242,6 +244,28 @@ export function renderAll() {
 // ===================================================================
 // HEADER
 // ===================================================================
+
+/**
+ * "Which gym is this?" under the pills. Asked at the start, never in the way of
+ * a set; stays until it's answered or closed (savedData.gymAsk).
+ */
+function renderGymAskBar() {
+    const ask = AppState.savedData?.gymAsk;
+    if (!ask) return '';
+    const gym = AppState.savedData.location;
+    const confirm = ask.kind === 'confirm' && gym;
+    const buttons = confirm
+        ? `<button type="button" class="btn btn-primary btn-small" onclick="awCloseGymAsk()">Yes</button>
+           <button type="button" class="btn btn-secondary btn-small" onclick="changeWorkoutLocation()">Change</button>`
+        : `<button type="button" class="btn btn-primary btn-small" onclick="changeWorkoutLocation()">${ask.latitude != null ? 'Add gym' : 'Choose'}</button>
+           <button type="button" class="aw-gym-ask__close" onclick="awCloseGymAsk()" aria-label="Don't ask here"><i class="fas fa-times" aria-hidden="true"></i></button>`;
+    return `
+        <div class="aw-gym-ask" id="aw-gym-ask" role="group" aria-label="Gym">
+            <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
+            <span class="aw-gym-ask__text">${confirm ? `Are you at ${escapeHtml(gym)}?` : 'Which gym is this?'}</span>
+            ${buttons}
+        </div>`;
+}
 
 function renderWorkoutHeader() {
     const workoutName = AppState.savedData?.workoutType || AppState.currentWorkout?.name || 'Workout';
@@ -273,7 +297,7 @@ function renderWorkoutHeader() {
                 <i class="fas fa-chevron-left"></i>
             </button>
             <div class="aw-title">
-                <div class="aw-title__name">${escapeHtml(workoutName)}${locName ? ` <span class="aw-title__loc"><i class="fas fa-map-marker-alt"></i> ${escapeHtml(locName)}</span>` : ''}</div>
+                <div class="aw-title__name">${escapeHtml(workoutName)}${locName ? ` <button type="button" class="aw-title__loc" onclick="changeWorkoutLocation()" aria-label="Change gym, now ${escapeAttr(locName)}"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> ${escapeHtml(locName)}</button>` : ''}</div>
                 <div class="aw-title__elapsed">${elapsed}</div>
                 ${exerciseCount > 0 ? `<div class="aw-title__meta">Exercise ${currentExerciseIdx + 1}/${exerciseCount}${programMeta}${intentMeta}</div>` : ''}
             </div>

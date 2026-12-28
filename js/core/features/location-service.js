@@ -1,7 +1,6 @@
 // Location Service Module
 // Handles GPS location detection and gym location management
 
-import { showNotification, openModal, closeModal } from '../ui/ui-helpers.js';
 import { Config, debugLog } from '../utils/config.js';
 
 // Default radius in meters for location matching
@@ -244,79 +243,6 @@ export function resetLocationState() {
 }
 
 /**
- * Show the location name prompt modal
- * @param {Function} onSave - Callback when location is saved
- * @param {Function} onSkip - Callback when user skips
- */
-export function showLocationPrompt(onSave, onSkip) {
-    const modal = document.getElementById('location-prompt-modal');
-    const input = document.getElementById('new-location-name');
-    const saveBtn = document.getElementById('save-location-btn');
-    const skipBtn = document.getElementById('skip-location-btn');
-
-    if (!modal) {
-        console.error('❌ Location prompt modal not found');
-        if (onSkip) onSkip();
-        return;
-    }
-
-    // Clear previous input
-    if (input) input.value = '';
-
-    // Show modal
-    openModal(modal);
-    if (input) input.focus();
-
-    // Handle save
-    const handleSave = () => {
-        const name = input?.value.trim();
-        if (!name) {
-            showNotification('Add a gym name', 'warning');
-            return;
-        }
-        closeModal(modal);
-        cleanup();
-        if (onSave) onSave(name);
-    };
-
-    // Handle skip
-    const handleSkip = () => {
-        closeModal(modal);
-        cleanup();
-        if (onSkip) onSkip();
-    };
-
-    // Handle enter key
-    const handleKeydown = (e) => {
-        if (e.key === 'Enter') {
-            handleSave();
-        } else if (e.key === 'Escape') {
-            handleSkip();
-        }
-    };
-
-    // Cleanup listeners
-    const cleanup = () => {
-        saveBtn?.removeEventListener('click', handleSave);
-        skipBtn?.removeEventListener('click', handleSkip);
-        input?.removeEventListener('keydown', handleKeydown);
-    };
-
-    // Add listeners
-    saveBtn?.addEventListener('click', handleSave);
-    skipBtn?.addEventListener('click', handleSkip);
-    input?.addEventListener('keydown', handleKeydown);
-}
-
-/**
- * Close the location prompt modal
- */
-export function closeLocationPrompt() {
-    const modal = document.getElementById('location-prompt-modal');
-    closeModal(modal);
-}
-
-/**
  * Update the location indicator in the workout header
  * @param {string | null} locationName
  */
@@ -349,7 +275,5 @@ export default {
     lockLocation,
     isLocationLocked,
     resetLocationState,
-    showLocationPrompt,
-    closeLocationPrompt,
     updateLocationIndicator,
 };

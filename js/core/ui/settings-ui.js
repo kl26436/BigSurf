@@ -82,6 +82,10 @@ const DEFAULT_SETTINGS = {
     // Meta
     hasCompletedOnboarding: false,
     seenTips: [],
+    // Where the "Which gym is this?" bar was closed: positions, newest 20. It
+    // doesn't ask again there. NoGps: closed with no position to remember.
+    gymAskClosed: [],
+    gymAskClosedNoGps: false,
     // How many times the freestyle "Save as workout" completion banner was
     // dismissed. After a few, the ask shrinks to a quiet one-line link — the
     // freestyler persona never converts, and a full banner forever reads as

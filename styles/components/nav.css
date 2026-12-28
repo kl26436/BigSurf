@@ -115,10 +115,4 @@
 }
 
 /* Location prompt text */
-.location-prompt-text {
-    font-size: var(--font-base);
-    color: var(--text-main);
-    margin-bottom: var(--space-16);
-}
-
 /* 32. The More menu is an openSheet() (js/core/ui/more-menu.js, UD-1). */
