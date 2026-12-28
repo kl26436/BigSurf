@@ -259,6 +259,37 @@ describe('a change is read the way it was meant', () => {
         const { change: again } = await talkTo();
         expect(legsAfter(again({ swaps: JSON.stringify([{ day: 'legs', in: 'Leg Extension', sets: 2 }]) })).at(-1)).toBe('Leg Extension');
     });
+    it('a trade that came through in pieces, the way it really did in the paid test', async () => {
+        const inPieces = [
+            { swaps: '\n<parameter name="day">legs', out: PENDULUM, in: SPLIT },
+            { swaps: '\n<parameter name="day">legs</parameter>\n<parameter name="out">Pendulum Squat Machine</parameter>\n<parameter name="in">Bulgarian Split Squat</parameter>\n' },
+            { day: 'legs', out: PENDULUM, in: SPLIT },
+            { swaps: '', out: PENDULUM, in: SPLIT },
+        ];
+        for (const input of inPieces) {
+            const { plan, change } = await talkTo();
+            const out = change(input);
+            expect(out.error).toBeUndefined();
+            expect(legsAfter(out)).toEqual(plan.days[2].exercises.map(e => (e.name === PENDULUM ? SPLIT : e.name)));
+        }
+    });
+    it('two trades in pieces are two trades', async () => {
+        const { plan, change } = await talkTo();
+        const out = change({ swaps: `<parameter name="day">legs</parameter><parameter name="out">${PENDULUM}</parameter><parameter name="in">${SPLIT}</parameter><parameter name="day">legs</parameter>`, out: 'Dumbbell Calf Raise' });
+        expect(legsAfter(out)).toEqual(plan.days[2].exercises.filter(e => e.name !== 'Dumbbell Calf Raise').map(e => (e.name === PENDULUM ? SPLIT : e.name)));
+    });
+    it('pieces that could mean two things are sent back, never guessed', async () => {
+        for (const input of [
+            { swaps: '<parameter name="out">Leg Press', out: PENDULUM, in: SPLIT }, // which one goes?
+            { swaps: 'swap the squat', out: PENDULUM, in: SPLIT },
+            { in: SPLIT }, // into which day?
+        ]) {
+            const { change } = await talkTo();
+            const { error, actionCard } = change(input);
+            expect(actionCard).toBeUndefined();
+            expect(error.message).toMatch(/^NOT DONE/);
+        }
+    });
     it('a trade for something that isn’t in the day says what is', async () => {
         const { change } = await talkTo();
         const { error } = change({ swaps: [{ day: 'legs', out: 'Hack Squat Machine', in: SPLIT }] });

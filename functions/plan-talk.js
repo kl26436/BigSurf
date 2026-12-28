@@ -301,6 +301,29 @@ function readList(v) {
 }
 const readOne = (v) => (typeof v === 'string' ? readList(v)?.[0] : v);
 
+const PIECES = ['day', 'out', 'in'];
+/**
+ * Trades that came through in pieces: some of it as tags in one text, the rest
+ * beside it. In the paid test that happened two times out of three. Null when
+ * it could mean more than one thing.
+ */
+function tradesInPieces(sent) {
+    const text = typeof sent.swaps === 'string' ? sent.swaps : '';
+    const tag = /<parameter name="(\w+)">([^<]*)/g;
+    if (text.replace(tag, '').replace(/<[^>]*>/g, '').trim()) return null;
+    const trades = [{}];
+    for (const [, key, said] of text.matchAll(tag)) {
+        if (!PIECES.includes(key)) return null;
+        if (key in trades.at(-1)) trades.push({});
+        trades.at(-1)[key] = said.trim();
+    }
+    for (const key of PIECES.filter(k => typeof sent[k] === 'string' && sent[k].trim())) {
+        if (key in trades.at(-1)) return null;
+        trades.at(-1)[key] = sent[key];
+    }
+    return trades.filter(t => t.out || t.in);
+}
+
 function readRange(v) {
     const got = typeof v === 'string' ? (v.match(/\d+/g) || []).map(Number) : v;
     return isRange(got) ? got : undefined;
@@ -316,7 +339,8 @@ function readChange(input, plan, { pool, library }) {
     const sent = readOne(input) || {};
     const problems = [];
     const read = (key) => {
-        const got = readList(sent[key]);
+        const whole = readList(sent[key]);
+        const got = key === 'swaps' && !whole?.length ? tradesInPieces(sent) : whole;
         if (!got) problems.push(`"${key}" couldn’t be read. Send it as a list.`);
         return got || [];
     };
@@ -349,7 +373,9 @@ function readChange(input, plan, { pool, library }) {
         return { ...rest, key: keyOf(d.key, order), ...(rows ? { exercises: rows.map(rowOf) } : {}) };
     });
     for (const w of read('swaps').map(readOne)) {
-        const key = keyOf(w?.day);
+        // Without a day it's the one that has what goes out, if there's only one.
+        const having = w?.day ? [] : plan.days.filter(d => d.exercises.some(r => same(r.name, w?.out)));
+        const key = having.length === 1 ? having[0].key : keyOf(w?.day);
         const was = plan.days.find(d => d.key === key);
         let day = days.find(d => d.key === key);
         if (!was && !day) { problems.push(`There’s no day with the key "${clean(w?.day, 24)}".`); continue; }
