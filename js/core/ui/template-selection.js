@@ -2,7 +2,7 @@
 // Handles template browsing, selection, and immediate usage
 
 import { AppState } from '../utils/app-state.js';
-import { getCategoryIcon, CATEGORY_COLORS } from '../utils/config.js';
+import { getCategoryIcon, CATEGORY_COLORS, debugLog } from '../utils/config.js';
 import { showNotification, escapeHtml, escapeAttr, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
@@ -724,9 +724,20 @@ async function setTemplateArchived(templateId, archived) {
     await saveTemplateInline(t, normalizeExercisesToArray(t.exercises));
 }
 
+/** A plan that runs in order would wait for a workout that's gone. True when it was in it. */
+async function takeOutOfPlan(templateId) {
+    try {
+        return await (await import('../features/order-actions.js')).dropFromOrder(templateId);
+    } catch (e) {
+        debugLog('plan: could not take out a removed workout', e);
+        return false;
+    }
+}
+
 export async function archiveTemplate(templateId) {
     await setTemplateArchived(templateId, true);
-    showNotification('Workout archived', 'success', 1500);
+    const planned = await takeOutOfPlan(templateId);
+    showNotification(planned ? 'Workout archived and taken out of your plan' : 'Workout archived', 'success', 1500);
     // Archived from the editor page → the workout left the main list, so return
     // to it; otherwise just re-render the list in place.
     if (activeEditorTemplateId === templateId) {
@@ -1889,7 +1900,8 @@ export async function deleteCustomTemplate(templateId) {
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
         const workoutManager = new FirebaseWorkoutManager(AppState);
         await workoutManager.deleteWorkoutTemplate(templateId);
-        showNotification('Workout deleted', 'success', 1500);
+        const planned = await takeOutOfPlan(templateId);
+        showNotification(planned ? 'Workout deleted and taken out of your plan' : 'Workout deleted', 'success', 1500);
     } catch (error) {
         console.error('Error deleting template:', error);
         if (removed && idx >= 0) {

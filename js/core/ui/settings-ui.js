@@ -7,6 +7,7 @@ import { buildLabel } from '../utils/app-update.js';
 import { showNotification, escapeHtml, escapeAttr, formatHeight, parseHeightToCm, escapeJsArg } from './ui-helpers.js';
 import { confirmSheet, promptSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
+import { once } from './busy.js';
 import { navigateTo, navigateBack } from './navigation.js';
 import { db, doc, setDoc, getDoc } from '../data/firebase-config.js';
 import { confirmDeleteAccount } from './delete-account.js';
@@ -15,6 +16,7 @@ import { isManualDeloadActive, manualDeloadEnd, MANUAL_DELOAD_WEIGHT_PCT, weekOv
 import { pickPrimaries, applyPrimaryChoice, PATTERN_LABELS } from '../features/progress-scoreboard.js';
 import { MAX_MAIN_LIFTS } from '../features/exercise-clock.js';
 import { inferPattern } from '../features/movement-patterns.js';
+import { isOrderPlan } from '../features/plan-days.js';
 import { isFCMAvailable, getPushSubscription, initializeFCM, scheduleRestNotification } from '../utils/push-notification-manager.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { getUnreadErrorCount } from '../utils/error-handler.js';
@@ -535,8 +537,8 @@ export function renderSettings() {
                 <div class="srow srow--clickable" onclick="openWeekPlanSheet()">
                     <div class="srow-icon ic-blue"><i class="fas fa-calendar-alt"></i></div>
                     <div class="srow-info">
-                        <div class="srow-name">Week plan</div>
-                        <div class="srow-desc">One workout per day — powers the dashboard's Today card</div>
+                        <div class="srow-name">${isOrderPlan(AppState._weekPlan) ? 'Your days' : 'Week plan'}</div>
+                        <div class="srow-desc">${isOrderPlan(AppState._weekPlan) ? `${AppState._weekPlan.order.length} days in order, then repeat` : 'One workout per day — powers the dashboard\'s Today card'}</div>
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
@@ -1176,19 +1178,25 @@ export function settingsProgramRowTap() {
     }
 }
 
-/** A plan that runs in order was made on a newer version than the one open here. */
-const ORDER_ELSEWHERE = 'Your plan runs in order now. Close Big Surf and open it again to change it';
+// The order being swapped for fixed days while the week plan sheet is open.
+let _orderToReplace = null;
 
-export async function openWeekPlanSheet() {
+/**
+ * Monday to Sunday. A plan that runs in order opens its own sheet instead,
+ * unless they've asked for fixed days (`replaceOrder`).
+ */
+export async function openWeekPlanSheet({ replaceOrder = false } = {}) {
     if (!AppState.currentUser) return;
-    const [{ DAY_KEYS, DAY_LABELS, loadWeekPlan, emptyWeekPlan }, { isOrderPlan }] = await Promise.all([import('../features/week-plan.js'), import('../features/plan-days.js')]);
-    const plan = (AppState._weekPlan !== undefined ? AppState._weekPlan : await loadWeekPlan()) || emptyWeekPlan();
-    if (isOrderPlan(plan)) { showNotification(ORDER_ELSEWHERE, 'info', 4000); return; }
+    const [{ DAY_KEYS, DAY_LABELS, loadWeekPlan, emptyWeekPlan }, { weekdaysFromOrder }] = await Promise.all([import('../features/week-plan.js'), import('../features/order-view.js')]);
+    const saved = AppState._weekPlan !== undefined ? AppState._weekPlan : await loadWeekPlan();
+    if (isOrderPlan(saved) && !replaceOrder) return (await import('./order-ui.js')).openOrderEditor();
+    _orderToReplace = isOrderPlan(saved) ? saved : null;
+    const plan = _orderToReplace ? weekdaysFromOrder(saved.order) : saved || emptyWeekPlan();
     const templates = (AppState.workoutPlans || []).filter(t => !t.archived && (t.name || t.day));
 
     // Seed empty days from template day chips (suggestedDays) — confirm, don't build.
     const seeded = { ...plan.days };
-    for (const d of DAY_KEYS) {
+    for (const d of _orderToReplace ? [] : DAY_KEYS) {
         if (seeded[d]) continue;
         const match = templates.find(t => Array.isArray(t.suggestedDays)
             && t.suggestedDays.includes(DAY_LABELS[d].toLowerCase()));
@@ -1201,12 +1209,16 @@ export async function openWeekPlanSheet() {
         ...templates.map(t => `<option value="${escapeAttr(t.id)}" ${selected === t.id ? 'selected' : ''}>${escapeHtml(t.name || t.day)}</option>`),
     ].join('');
 
+    const leftOut = (plan.left || []).map(id => templates.find(t => t.id === id)).filter(Boolean).map(t => t.name || t.day);
+    const listNames = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
     openSheet({
         id: 'week-plan-sheet',
         title: 'Week plan',
         subtitle: 'Missed days shift to your next open day — quietly',
         bodyClass: 'week-plan-editor',
         bodyHTML: `
+            ${leftOut.length ? `<div class="order-note order-note--problem">${escapeHtml(listNames(leftOut))} ${leftOut.length === 1 ? 'doesn’t' : 'don’t'} fit in seven days. Pick ${leftOut.length === 1 ? 'a day for it, or leave it' : 'days for them, or leave them'} out.</div>` : ''}
             ${DAY_KEYS.map(d => `
                 <div class="week-plan-editor__row">
                     <div class="week-plan-editor__day">${escapeHtml(DAY_LABELS[d])}</div>
@@ -1215,6 +1227,7 @@ export async function openWeekPlanSheet() {
                     </select>
                 </div>
             `).join('')}
+            <div id="order-switch"></div>
             ${!AppState._activeProgram ? `
                 <div class="week-plan-editor__coach" onclick="startProgramChat()" role="button" tabindex="0">
                     <i class="fas fa-flag-checkered"></i>
@@ -1226,22 +1239,65 @@ export async function openWeekPlanSheet() {
             { label: 'Save plan', onClick: 'saveWeekPlanFromSheet()', primary: true },
         ],
     });
+    if (_orderToReplace) return;
+    drawOrderSwitch();
+    document.getElementById('week-plan-sheet')?.addEventListener('change', drawOrderSwitch);
+}
+
+/** The days chosen in the open sheet, saved or not. */
+function sheetDays() {
+    const days = {};
+    const restDays = [];
+    document.querySelectorAll('#week-plan-sheet select[data-day]').forEach((sel) => {
+        days[sel.dataset.day] = sel.value === '__rest' ? null : sel.value || null;
+        if (sel.value === '__rest') restDays.push(sel.dataset.day);
+    });
+    return { days, restDays };
+}
+
+/** The other way to follow these days, once there are at least two to put in order. */
+async function drawOrderSwitch() {
+    const { days } = sheetDays();
+    let next = null;
+    if (Object.values(days).filter(Boolean).length > 1) {
+        const plan = await (await import('../features/order-actions.js')).orderFromDays(days);
+        next = (AppState.workoutPlans || []).find(t => t.id === plan.order[nextIn(plan)]);
+    }
+    const box = document.getElementById('order-switch');
+    if (!box) return;
+    box.innerHTML = next ? `
+        <div class="order-switch">
+            <div class="order-switch__title">Follow these in order instead</div>
+            <div class="order-note">Miss a day and the next one waits for you. Your order starts at ${escapeHtml(next.name || next.day)}, which is what’s due.</div>
+            <button type="button" class="btn btn-primary" onclick="followWeekInOrder()">Follow in order</button>
+        </div>` : '';
+}
+
+/** The first day of a fresh order that isn't rest or already done. */
+const nextIn = (plan) => plan.order.findIndex((v, i) => v !== 'rest' && !(plan.place?.done || []).includes(i));
+
+export async function followWeekInOrder() {
+    const { followInOrder, sameDaysEveryWeek } = await import('../features/order-actions.js');
+    const before = AppState._weekPlan;
+    return once('week-plan-save', async () => {
+        const ok = await followInOrder(sheetDays().days);
+        if (!ok) { showNotification("Couldn't save — try again", 'error'); return; }
+        closeWeekPlanSheet();
+        const undo = before?.days ? { label: 'Undo', onClick: () => sameDaysEveryWeek(before.days, before.restDays || []) } : null;
+        showNotification('Your plan runs in order now', 'success', 0, undo);
+    });
 }
 
 export async function saveWeekPlanFromSheet() {
-    const { DAY_KEYS, saveWeekPlan } = await import('../features/week-plan.js');
-    const days = {};
-    const restDays = [];
-    for (const d of DAY_KEYS) {
-        const sel = document.querySelector(`#week-plan-sheet select[data-day="${d}"]`);
-        const val = sel?.value || '';
-        if (val === '__rest') { days[d] = null; restDays.push(d); }
-        else days[d] = val || null;
-    }
-    const ok = await saveWeekPlan(days, restDays);
-    closeWeekPlanSheet();
-    if (!ok && AppState._weekPlan?.mode === 'order') { showNotification(ORDER_ELSEWHERE, 'info', 4000); return; }
-    showNotification(ok ? 'Week plan saved' : "Couldn't save — try again", ok ? 'success' : 'error');
+    const [{ saveWeekPlan }, { sameDaysEveryWeek, putBack }] = await Promise.all([import('../features/week-plan.js'), import('../features/order-actions.js')]);
+    const { days, restDays } = sheetDays();
+    const order = _orderToReplace;
+    return once('week-plan-save', async () => {
+        const ok = order ? await sameDaysEveryWeek(days, restDays) : await saveWeekPlan(days, restDays);
+        closeWeekPlanSheet();
+        if (!ok && !order && AppState._weekPlan?.mode === 'order') { showNotification('Your plan runs in order now, so this wasn’t saved', 'info', 4000); return; }
+        showNotification(ok ? 'Week plan saved' : "Couldn't save — try again", ok ? 'success' : 'error', 0, ok && order ? { label: 'Undo', onClick: () => putBack(order) } : null);
+    });
 }
 
 /** `immediate` (ai-coach-ui's startProgramChat passes true) skips the slide-out. */
@@ -1533,6 +1589,7 @@ window.openCoachMemorySheet = openCoachMemorySheet;
 window.deleteCoachFact = deleteCoachFact;
 window.closeCoachMemorySheet = closeCoachMemorySheet;
 window.openWeekPlanSheet = openWeekPlanSheet;
+window.followWeekInOrder = followWeekInOrder;
 window.settingsProgramRowTap = settingsProgramRowTap;
 window.saveWeekPlanFromSheet = saveWeekPlanFromSheet;
 window.closeWeekPlanSheet = closeWeekPlanSheet;

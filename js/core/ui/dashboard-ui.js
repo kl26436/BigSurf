@@ -16,6 +16,8 @@ import { loadAllWorkouts } from '../data/data-manager.js';
 import { getWorkoutCategory } from './template-selection.js';
 import { TrainingInsights } from '../features/training-insights.js';
 import { decideShowMachines } from './settings-ui.js';
+import { orderStripHTML, orderHeroActionsHTML, orderCalmHeroHTML, orderComingHTML } from './order-ui.js';
+import { orderView } from '../features/order-view.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { satisfiedDays, todayCard, weekDates, loadWeekPlan, currentWeekPlan, nextPlanned } from '../features/week-plan.js';
 import { buildWeekStrip, splitWorkoutTitle, heroStats, liftBadge, weeklyE1rmSeries } from '../features/home-model.js';
@@ -218,6 +220,8 @@ export async function renderDashboard() {
                 }),
                 done: weekCount, goal: Math.min(7, Math.max(1, weeklyGoal)),
                 streak: streakDays, lighter: detectDeloadWeek(allWorkouts),
+                // A plan that runs in order: where you are in it and the days that follow (order-ui.js).
+                inOrder: orderView(AppState._weekPlan, { workouts: allWorkouts, templates: AppState.templates, today: AppState.getTodayDateString() }),
             };
             container.innerHTML = `
                 ${renderActiveWorkoutPill()}
@@ -652,6 +656,7 @@ export function dashEnablePlan() {
  */
 function renderForToday(allWorkouts, week) {
     const dayName = getDayName();
+    const { inOrder } = week;
     // Phase 7 — archived workouts drop out of For Today ranking.
     const templates = (AppState.templates || []).filter(t => !t.archived);
 
@@ -699,7 +704,7 @@ function renderForToday(allWorkouts, week) {
         if (planned) {
             const heroEntry = ranked.find(r => r.template.id === planned.id)
                 || { template: planned, count: 0, score: 0, scheduled: true };
-            heroEntry.scheduled = true;
+            heroEntry.scheduled = !inOrder; // "Usually Tuesday" means nothing in an order
             visible = [heroEntry, ...visible.filter(r => r.template.id !== planned.id)].slice(0, 2);
         }
     }
@@ -718,6 +723,7 @@ function renderForToday(allWorkouts, week) {
     }
     if (!hero) {
         if (templates.length === 0) hero = renderCalmHero(week, 'empty', dayName);
+        else if (inOrder && (inOrder.kind !== 'workout' || !inOrder.next.template)) hero = orderCalmHeroHTML(inOrder, renderHeroHead(week), `${{ done: 'Done', rest: 'Rest day' }[inOrder.kind] || dayName} · ${weekCountText(week)}`);
         else if (planCard?.kind === 'rest') hero = renderCalmHero(week, 'rest', dayName);
         else if (planCard?.kind === 'done') hero = renderCalmHero(week, 'done', dayName);
         else if (visible.length === 0) hero = renderCalmHero(week, 'empty', dayName);
@@ -765,7 +771,8 @@ function renderForToday(allWorkouts, week) {
     const hints = setupRow || programRow;
     return `
         ${hero}
-        ${renderTodayTiles(next, lastDoneByType)}
+        ${renderTodayTiles(inOrder ? null : next, lastDoneByType)}
+        ${inOrder ? orderComingHTML(inOrder) : ''}
         <div class="row-card dash-all-workouts dash-rise" onclick="openWorkoutSelectorForDay('${escapeJsArg(dayName)}')" role="button" tabindex="0">
             <div class="row-card__icon"><i class="fas fa-list-ul" aria-hidden="true"></i></div>
             <div class="row-card__content"><div class="row-card__title">All workouts</div></div>
@@ -995,6 +1002,7 @@ function renderTodayHero({ template, scheduled, next }, week, dayName, lastDoneB
             <div class="dash-hero__eyebrow">${next ? 'Next up' : 'Up today'} · ${weekCountText(week)}</div>
             <div class="dash-hero__title">${escapeHtml(title)}</div>
             ${sub ? `<div class="dash-hero__sub">${escapeHtml(sub)}</div>` : ''}
+            ${week.inOrder ? orderStripHTML(week.inOrder) : ''}
             ${cautionHook}
             ${prHook}
             ${newTodayHTML(template, allWorkouts)}
@@ -1010,6 +1018,7 @@ function renderTodayHero({ template, scheduled, next }, week, dayName, lastDoneB
                     <i class="fas fa-robot" aria-hidden="true"></i>
                 </button>
             </div>
+            ${week.inOrder ? orderHeroActionsHTML() : ''}
             ${footText ? `<div class="dash-hero__foot">${target ? '<i class="fas fa-flag-checkered" aria-hidden="true"></i>' : ''}${escapeHtml(footText)}</div>` : ''}
         </div>
     `;

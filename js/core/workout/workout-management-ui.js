@@ -270,6 +270,9 @@ export async function deleteTemplate(templateId, isDefault = false) {
 
             // Reload AppState so the workout-selector picks up the change.
             AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
+            // A plan that runs in order would wait for it for ever.
+            const { dropFromOrder } = await import('../features/order-actions.js');
+            if (await dropFromOrder(templateId)) showNotification('Workout deleted and taken out of your plan', 'success');
         } catch (error) {
             console.error(`❌ Error deleting template:`, error);
             showNotification("Couldn't delete workout — try again", 'error');

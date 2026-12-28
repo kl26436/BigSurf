@@ -138,6 +138,15 @@ export function planPlace(plan, workouts = [], templates = []) {
     return { done, last, rounds, missed, log };
 }
 
+/**
+ * Every finished workout of the plan, whenever it was done. `planPlace` counts
+ * from `place`, which moves up on each edit and each Sunday, so its log can't
+ * say what was done before that.
+ */
+function doneLog(plan, workouts, templates) {
+    return eventsOf({ ...plan, place: null, skips: [] }, workouts, templates);
+}
+
 /** Rest days written straight after a place in the order (wrapping round the end). */
 function restsAfter(order, index) {
     let n = 0;
@@ -199,13 +208,13 @@ export function planAhead(plan, { workouts = [], templates = [], today, count = 
 export function weekViewOf(plan, { workouts = [], templates = [], today } = {}) {
     if (!isOrderPlan(plan)) return plan || null;
     const monday = addDaysTo(today, -weekdayIndex(today));
-    const { log } = planPlace(plan, workouts, templates);
+    const log = doneLog(plan, workouts, templates);
     const ahead = planAhead(plan, { workouts, templates, today, count: 8 });
     const days = {};
     const restDays = [];
     WEEKDAYS.forEach((key, i) => {
         const date = addDaysTo(monday, i);
-        const did = log.find(e => e.type === 'done' && e.date === date);
+        const did = log.find(e => e.date === date);
         const due = ahead.days.find(d => d.date === date);
         days[key] = did ? did.id : (date >= today && due && isWorkout(due.templateId) ? due.templateId : null);
         if (!did && date >= today && due && due.templateId === REST) restDays.push(key);
@@ -216,8 +225,9 @@ export function weekViewOf(plan, { workouts = [], templates = [], today } = {}) 
 /** Dated days from `from` to `to`, past ones from the log and later ones from the order. */
 export function orderDaysBetween(plan, { workouts = [], templates = [], today, from, to } = {}) {
     const { log } = planPlace(plan, workouts, templates);
-    const past = log.filter(e => e.type === 'done' && e.date >= from && e.date <= to)
-        .map(e => ({ date: e.date, index: e.index, templateId: e.id, status: 'done', workoutId: e.workoutId }));
+    const placeOf = (e) => log.find(x => x.type === 'done' && x.at === e.at && x.id === e.id)?.index ?? null;
+    const past = doneLog(plan, workouts, templates).filter(e => e.date >= from && e.date <= to)
+        .map(e => ({ date: e.date, index: placeOf(e), templateId: e.id, status: 'done', workoutId: e.workoutId }));
     const span = daysBetweenDates(today, to);
     if (span < 0) return past;
     const ahead = planAhead(plan, { workouts, templates, today, count: span + 1 }).days
@@ -237,10 +247,13 @@ export function startOrder(order, { nextIndex = null, today, nowIso, last = null
 }
 
 /** A weekday plan as an order: Monday to Sunday, open days as rest, starting at what's due. */
-export function orderFromWeekdays(plan, { satisfied = new Set(), today, nowIso } = {}) {
+export function orderFromWeekdays(plan, { satisfied = new Set(), today, nowIso, last = null } = {}) {
     const order = WEEKDAYS.map(d => (isWorkout(plan?.days?.[d]) ? plan.days[d] : REST));
     const due = WEEKDAYS.findIndex((d, i) => isWorkout(order[i]) && !satisfied.has(d));
-    return startOrder(order, { nextIndex: due >= 0 ? due : null, today, nowIso });
+    const out = startOrder(order, { nextIndex: due >= 0 ? due : null, today, nowIso, last });
+    // Trained out of turn this week (Wednesday's before Tuesday's): that's done too.
+    if (due >= 0) out.place.done = WEEKDAYS.map((d, i) => i).filter(i => isWorkout(order[i]) && satisfied.has(WEEKDAYS[i]));
+    return out;
 }
 
 /**

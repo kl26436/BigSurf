@@ -22,6 +22,8 @@ import { standIns } from '../features/exercise-pool.js';
 import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
 import { currentWeekPlan } from '../features/week-plan.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
+import { orderView } from '../features/order-view.js';
+import { orderDaysHTML } from './order-ui.js';
 import { drawPlanChanges, rulesFor } from './plan-changes-ui.js';
 import { weekOverrideOf } from '../features/session-intent.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -31,6 +33,7 @@ import { once } from './busy.js';
 
 let _tl = null;    // the timeline on screen
 let _ctx = null;   // the data it was built from
+let _order = null; // the days of a plan that runs in order, or null
 
 export function openBlockPage() {
     navigateTo('plan');
@@ -85,6 +88,7 @@ export async function renderBlockPage() {
         _ctx = await loadContext();
         if (!_ctx.plan && !_ctx.programs.length && !planTemplateIds(_ctx.weekPlan).length) { container.innerHTML = emptyHTML(); return; }
         _tl = buildPlanTimeline({ ..._ctx, plates: plates(_ctx.unit) });
+        _order = orderView(_ctx.weekPlan, _ctx);
         container.innerHTML = planHTML(_tl, _ctx);
         drawPlanChanges(_ctx, renderBlockPage); // fills its two spots when ready
         if (_pendingRotate) {
@@ -144,7 +148,7 @@ function noticeHTML(tl, ctx) {
         return `
             <div class="hero-card plan-notice">
                 <div class="plan-notice__title">Turn on your plan</div>
-                <div class="plan-notice__text">Your week plan repeats as it is. Turn on your plan and the weeks fill in with targets — three build weeks, then a lighter one.</div>
+                <div class="plan-notice__text">${isOrderPlan(ctx.weekPlan) ? 'Your days repeat as they are.' : 'Your week plan repeats as it is.'} Turn on your plan and the weeks fill in with targets — three build weeks, then a lighter one.</div>
                 <div class="plan-notice__actions"><button class="btn btn-primary btn-sm" onclick="planEnable()">Turn it on</button></div>
             </div>`;
     }
@@ -233,9 +237,11 @@ function planHTML(tl, ctx) {
             </div>` : ''}
             ${noticeHTML(tl, ctx)}
             <div id="plan-changes"></div>
-            ${rest.slice(0, 1).map(x => weekHTML(x.w, x.i)).join('')}
+            ${_order ? orderDaysHTML(_order) : rest.slice(0, 1).map(x => weekHTML(x.w, x.i)).join('')}
             <div id="plan-stays"></div>
-            ${rest.slice(1).map(x => weekHTML(x.w, x.i)).join('')}
+            ${_order
+        ? `<details class="plan-past"><summary>Week by week</summary>${rest.map(x => weekHTML(x.w, x.i)).join('')}</details>`
+        : rest.slice(1).map(x => weekHTML(x.w, x.i)).join('')}
             ${past.length ? `<details class="plan-past"><summary>Earlier weeks (${past.length})</summary>${past.map(x => weekHTML(x.w, x.i)).join('')}</details>` : ''}
             ${why ? `<details class="block-rationale__more plan-why"><summary>Why this plan</summary>${why}</details>` : ''}
             <div class="block-actions">
@@ -320,7 +326,18 @@ export function closeBlockSession({ immediate = false } = {}) {
     closeSheet(BLOCK_SESSION_SHEET_ID, { immediate: immediate === true });
 }
 
-export function openBlockSession(weekIdx, cellIdx) {
+/** A day in the order's list: the same sheet, with "Make it next" when it isn't. */
+export function openOrderDay(i) {
+    const d = _order?.days?.[i];
+    if (!d?.template) return;
+    for (const [w, week] of (_tl?.weeks || []).entries()) {
+        const c = week.days.findIndex(x => x.date === d.date && x.templateId === d.template.id && x.status !== 'done');
+        if (c >= 0) { openBlockSession(w, c, { orderIndex: d.index === _order.next.index ? null : d.index }); return; }
+    }
+    window.editTemplate?.(d.template.id);
+}
+
+export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
     const w = _tl?.weeks?.[weekIdx];
     const cell = w?.days?.[cellIdx];
     if (!cell || !_ctx) return;
@@ -373,7 +390,9 @@ export function openBlockSession(weekIdx, cellIdx) {
                     <p class="empty-state-hint">Add some in your workouts and their targets show up here.</p>
                 </div>`,
         actions: [
-            { label: 'Close', onClick: 'closeBlockSession()' },
+            orderIndex == null
+                ? { label: 'Close', onClick: 'closeBlockSession()' }
+                : { label: 'Make it next', onClick: `closeBlockSession(); orderMakeNext(${Number(orderIndex)})` },
             // TP-4 — a session built for the plan can be kept in the user's own list.
             ...(template?.planOwned ? [{ label: 'Save to my workouts', onClick: `closeBlockSession(); saveSessionToMyWorkouts('${escapeJsArg(template.id)}')` }] : []),
             ...(primaryAction ? [primaryAction] : []),
@@ -734,6 +753,7 @@ async function saveSessionToMyWorkoutsNow(templateId) {
 if (typeof window !== 'undefined') {
     window.openBlockPage = openBlockPage;
     window.openBlockSession = openBlockSession;
+    window.openOrderDay = openOrderDay;
     window.closeBlockSession = closeBlockSession;
     window.blockAdjustWeek = blockAdjustWeek;
     window.blockSwapAccessory = blockSwapAccessory;

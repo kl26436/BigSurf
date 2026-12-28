@@ -1,0 +1,69 @@
+// The rule that keeps an old copy of the app from wiping a plan that runs in
+// order. The text check always runs. The real check needs the Firestore
+// emulator (never the live project):
+//   firebase emulators:start --only firestore --project demo-bigsurf
+//   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx vitest run tests/unit/firestore-rules.test.js
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
+const host = process.env.FIRESTORE_EMULATOR_HOST;
+
+describe('firestore.rules', () => {
+    it('people read and write only their own data, and a write can’t lose an order', () => {
+        expect(rules).toMatch(/match \/users\/\{userId\}\/\{document=\*\*\} \{\s*allow read: if isOwner\(userId\);\s*allow write: if isOwner\(userId\) && !losesOrder\(document\);\s*\}/);
+        expect(rules).toMatch(/document == path\('preferences\/weekPlan'\)/);
+    });
+});
+
+describe.runIf(host)('firestore.rules in the emulator', () => {
+    const project = 'demo-bigsurf-rules';
+    const docs = `http://${host}/v1/projects/${project}/databases/(default)/documents`;
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const as = (uid) => ({ Authorization: `Bearer ${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: uid, user_id: uid, iat: 1, exp: 4102444800, aud: project, iss: `https://securetoken.google.com/${project}` })}.` });
+    const admin = { Authorization: 'Bearer owner' };
+    const value = (v) => (v === null ? { nullValue: null } : Array.isArray(v) ? { arrayValue: { values: v.map(value) } }
+        : typeof v === 'object' ? { mapValue: { fields: fieldsOf(v) } } : { stringValue: String(v) });
+    const fieldsOf = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, value(v)]));
+    const PLAN = 'users/ann/preferences/weekPlan';
+    const set = async (path, data, who, only = null) => (await fetch(`${docs}/${path}${only ? `?${only.map(f => `updateMask.fieldPaths=${f}`).join('&')}` : ''}`, { method: 'PATCH', headers: { ...who, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: fieldsOf(data) }) })).status;
+    const del = async (path, who) => (await fetch(`${docs}/${path}`, { method: 'DELETE', headers: who })).status;
+    const get = async (path, who) => (await fetch(`${docs}/${path}`, { headers: who })).status;
+    const ORDER = { mode: 'order', order: ['push', 'rest'], restedOn: null };
+    const OLD_WEEK = { days: { mon: 'push' }, restDays: ['sun'], updatedAt: 'x' };
+
+    beforeAll(async () => {
+        const r = await fetch(`http://${host}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: rules }] } }) });
+        expect(r.status).toBe(200);
+    });
+    beforeEach(async () => { await del(PLAN, admin); });
+
+    it('an old copy of the app can’t overwrite or delete an order', async () => {
+        await set(PLAN, ORDER, admin);
+        expect(await set(PLAN, OLD_WEEK, as('ann'))).toBe(403);
+        expect(await del(PLAN, as('ann'))).toBe(403);
+        expect(await get(PLAN, as('ann'))).toBe(200);
+    });
+    it('the app can change an order, rest, and choose fixed days', async () => {
+        await set(PLAN, ORDER, admin);
+        expect(await set(PLAN, { ...ORDER, order: ['pull'] }, as('ann'))).toBe(200);
+        expect(await set(PLAN, { restedOn: '2027-01-06' }, as('ann'), ['restedOn'])).toBe(200);
+        expect(await set(PLAN, { ...OLD_WEEK, mode: 'week' }, as('ann'))).toBe(200);
+        // From there, both old and new copies carry on as before.
+        expect(await set(PLAN, OLD_WEEK, as('ann'))).toBe(200);
+        expect(await del(PLAN, as('ann'))).toBe(200);
+    });
+    it('everything else is as it was: a first plan, a weekday plan, other records, other people', async () => {
+        expect(await set(PLAN, OLD_WEEK, as('ann'))).toBe(200);
+        expect(await set(PLAN, ORDER, as('ann'))).toBe(200);
+        expect(await set('users/ann/workouts/w1', { mode: 'order' }, as('ann'))).toBe(200);
+        expect(await set('users/ann/workouts/w1', { date: 'x' }, as('ann'))).toBe(200);
+        expect(await del('users/ann/workouts/w1', as('ann'))).toBe(200);
+        expect(await set('users/ann/preferences/settings', { unit: 'kg' }, as('ann'))).toBe(200);
+        for (const who of [as('bob'), {}]) {
+            expect(await get(PLAN, who)).toBe(403);
+            expect(await set(PLAN, ORDER, who)).toBe(403);
+            expect(await del(PLAN, who)).toBe(403);
+        }
+    });
+});

@@ -210,27 +210,43 @@ export async function loadWeekPlan() {
     }
 }
 
+/** The plan, and the weeks running on it when there are any: one write, so they can't disagree. */
+async function writePlan(fb, saved, programId, shape) {
+    const uid = AppState.currentUser.uid;
+    const ref = fb.doc(fb.db, 'users', uid, 'preferences', 'weekPlan');
+    if (!programId) return fb.setDoc(ref, saved);
+    const batch = fb.writeBatch(fb.db);
+    batch.set(ref, saved);
+    batch.update(fb.doc(fb.db, 'users', uid, 'programs', programId), { ...shape, lastUpdated: saved.updatedAt });
+    return batch.commit();
+}
+
 /**
  * Save Monday to Sunday. This writes the whole record, so it refuses when the
  * saved plan runs in order: a phone that opened before the order was made
  * would wipe it. The saved record is read first, not trusted from memory.
+ * `replaceOrder` is someone choosing fixed days over their order. Only then is
+ * the record marked `mode: 'week'`, which is how firestore.rules tells that
+ * choice from an old copy of the app writing over an order it can't see.
  */
-export async function saveWeekPlan(days, restDays = []) {
+export async function saveWeekPlan(days, restDays = [], { replaceOrder = false, programId = null } = {}) {
     if (!AppState.currentUser) return false;
     try {
-        const { db, doc, getDoc, setDoc } = await import('../data/firebase-config.js');
+        const fb = await import('../data/firebase-config.js');
+        const { db, doc, getDoc } = fb;
         const ref = doc(db, 'users', AppState.currentUser.uid, 'preferences', 'weekPlan');
         let saved = AppState._weekPlan || null;
         try {
             const snap = await getDoc(ref);
             saved = snap.exists() ? snap.data() : null;
         } catch { /* offline and never read here: what's in memory is all there is */ }
-        if (isOrderPlan(saved)) {
+        if (isOrderPlan(saved) && !replaceOrder) {
             AppState._weekPlan = saved;
             return false;
         }
-        const plan = { days, restDays, updatedAt: new Date().toISOString() };
-        await setDoc(ref, plan);
+        const plan = { ...(replaceOrder ? { mode: 'week' } : {}), days, restDays, updatedAt: new Date().toISOString() };
+        const split = Object.fromEntries(DAY_KEYS.map(d => [d, days[d] || null]));
+        await writePlan(fb, plan, replaceOrder ? programId : null, { split, order: null });
         AppState._weekPlan = plan;
         return true;
     } catch (e) {
@@ -240,15 +256,30 @@ export async function saveWeekPlan(days, restDays = []) {
 }
 
 /** Save a plan that runs in order (made by startOrder / orderFromWeekdays in plan-days.js). */
-export async function saveOrder(plan) {
+export async function saveOrder(plan, { programId = null } = {}) {
     if (!AppState.currentUser || !isOrderPlan(plan)) return false;
     try {
-        const { db, doc, setDoc } = await import('../data/firebase-config.js');
+        const fb = await import('../data/firebase-config.js');
         // Only what's stored: never the week view's own fields.
         const { mode, order, place, skips = [], restedOn = null } = plan;
         const saved = { mode, order, place, skips, restedOn, updatedAt: new Date().toISOString() };
-        await setDoc(doc(db, 'users', AppState.currentUser.uid, 'preferences', 'weekPlan'), saved);
+        await writePlan(fb, saved, programId, { order, split: {} });
         AppState._weekPlan = saved;
+        return true;
+    } catch (e) {
+        console.error('❌ Plan save failed:', e);
+        return false;
+    }
+}
+
+/** Change only `skips` or `restedOn` of an order, so nothing else can go back to an older copy. */
+export async function patchOrder(patch) {
+    if (!AppState.currentUser || !isOrderPlan(AppState._weekPlan)) return false;
+    try {
+        const { db, doc, updateDoc } = await import('../data/firebase-config.js');
+        const change = { ...patch, updatedAt: new Date().toISOString() };
+        await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'preferences', 'weekPlan'), change);
+        AppState._weekPlan = { ...AppState._weekPlan, ...change };
         return true;
     } catch (e) {
         console.error('❌ Plan save failed:', e);

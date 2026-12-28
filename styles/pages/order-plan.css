@@ -1,0 +1,139 @@
+/* ===========================================
+   A PLAN THAT RUNS IN ORDER
+   Home's strip and "What's coming", the Plan page's list of days, today's
+   choices, and the sheet that changes the order (js/core/ui/order-ui.js).
+   Colors come from the .cat-txt-* classes; a rest day is .cat-txt-none.
+   =========================================== */
+
+.cat-txt-none { color: var(--border-medium); }
+
+/* Home: one mark per day, today's picked out */
+.order-where {
+    display: flex;
+    align-items: center;
+    gap: var(--space-10);
+    margin-top: var(--space-12);
+}
+.order-strip {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+.order-strip__day {
+    flex: 1;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+    opacity: 0.5;
+}
+.order-strip__day.is-here {
+    height: 10px;
+    opacity: 1;
+}
+.order-strip__txt {
+    flex-shrink: 0;
+    font-size: var(--font-xs);
+    font-weight: 700;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+.order-actions { margin-top: var(--space-8); }
+
+.order-note {
+    margin-top: var(--space-4);
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.order-note--problem { color: var(--warning); }
+
+/* A list of days: what's coming, the whole round, the workout picker, the
+   editor. Each is a flat .row-card; only what's different is here. */
+.order-list { display: flex; flex-direction: column; }
+.order-day {
+    width: 100%;
+    min-height: var(--tap);
+    gap: var(--space-12);
+    padding: var(--space-8) 0;
+    font: inherit;
+    text-align: left;
+}
+button.order-day { cursor: pointer; }
+.order-day .row-card__title,
+.order-day .row-card__detail,
+.order-edit__here { display: block; }
+.order-day .row-card__title { font-size: var(--font-base); overflow-wrap: anywhere; }
+.order-day .row-card__detail { font-size: var(--font-xs); color: var(--text-secondary); }
+.order-day .row-card__action { font-size: var(--font-xs); }
+.order-day.is-today .row-card__detail { color: var(--primary); font-weight: 700; }
+.order-day__color {
+    width: 8px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+}
+
+/* Today's choices */
+.order-choices { display: flex; flex-direction: column; gap: var(--space-8); }
+.order-choice {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-12);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.order-choice:active { background: var(--bg-card-hover); }
+.order-choice__title { font-size: var(--font-base); font-weight: 700; color: var(--text-strong); }
+.order-choice__line { font-size: var(--font-sm); line-height: 1.4; color: var(--text-secondary); }
+
+/* Change the order */
+.order-edit { margin-top: var(--space-8); border-top: 1px solid var(--border-subtle); }
+.order-edit__day { gap: var(--space-8); padding: var(--space-6) 0; }
+.order-edit__here { font-size: var(--font-xs); font-weight: 700; color: var(--highlight-warm); }
+.order-edit__btn {
+    width: var(--tap);
+    height: var(--tap);
+    flex-shrink: 0;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    background: var(--bg-card-hi);
+    color: var(--text-main);
+    font-size: var(--font-sm);
+    cursor: pointer;
+}
+.order-edit__btn:active { background: var(--bg-card-hover); }
+.order-edit__btn[disabled] { opacity: 0.35; cursor: default; }
+.order-edit__add { display: flex; gap: var(--space-8); margin-top: var(--space-12); }
+.order-edit__add .btn { flex: 1; background: var(--bg-card-hi); border: 1px solid var(--border-light); }
+.order-edit__week {
+    display: block;
+    width: 100%;
+    min-height: var(--tap);
+    margin-top: var(--space-8);
+    border: none;
+    background: transparent;
+    color: var(--primary);
+    font: inherit;
+    font-size: var(--font-sm);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* The switch, in the week plan sheet */
+.order-switch {
+    margin-top: var(--space-8);
+    padding: var(--space-12);
+    border: 1px solid var(--primary-border);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+}
+.order-switch__title { font-size: var(--font-base); font-weight: 700; color: var(--text-strong); }
+.order-switch .btn { width: 100%; margin-top: var(--space-10); }
