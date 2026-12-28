@@ -19,6 +19,7 @@ const SECTION_IDS = [
     'workout-editor-section',
     'ready-workouts-section',
     'own-week-section',
+    'hand-plan-section',
     'active-workout',
     'workout-history-section',
     'history-search-section',
@@ -353,6 +354,10 @@ function routeToView(view) {
             showOwnWeekView();
             break;
 
+        case 'hand-plan':
+            showHandPlanView();
+            break;
+
         case 'metric-detail':
             showMetricDetail();
             break;
@@ -613,6 +618,13 @@ async function showOwnWeekView() {
     setBottomNavVisible(true);
     updateBottomNavActive('dashboard');
     await (await import('./own-week-ui.js')).renderOwnWeek();
+}
+
+async function showHandPlanView() {
+    document.getElementById('hand-plan-section')?.classList.remove('hidden');
+    setBottomNavVisible(true);
+    updateBottomNavActive('dashboard');
+    await (await import('./hand-plan-ui.js')).renderHandPlan();
 }
 
 async function showMuscleGroupDetailView() {

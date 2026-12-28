@@ -482,7 +482,7 @@ function typesScreen() {
         title: 'Every type', subtitle: 'The ones you can’t pick say why',
         bodyHTML: `<div class="order-list">${rows.join('')}
             <button type="button" class="row-card row-card--flat order-day" onclick="planStartOwn()">
-                <span class="row-card__content"><span class="row-card__title">Build my own</span><span class="row-card__detail">Put your saved workouts on the days you want</span></span>
+                <span class="row-card__content"><span class="row-card__title">Build my own</span><span class="row-card__detail">Pick the workouts and the days yourself</span></span>
                 <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
             </button></div>`,
         actions: [{ label: 'Back', onClick: "planStartBack('choices')" }],
@@ -491,7 +491,7 @@ function typesScreen() {
 
 export function planStartOwn() {
     closeSheet(SHEET, { immediate: true });
-    window.openWeekPlanSheet?.();
+    window.openHandPlan();
 }
 
 // ── The plan, day by day ─────────────────────────────────────────────
@@ -813,7 +813,7 @@ const NOT_USED = { running: RUNNING, used: 'You’re already on this plan', 'sig
  * Save it, set what they told us along with it, and offer the way back.
  * @returns {Promise<boolean>} is it their plan now
  */
-async function startPlan(draft, { workouts, gym, settings, hadPlan }) {
+export async function startPlan(draft, { workouts, gym, settings, hadPlan }) {
     const { usePlan, goBackToOldPlan } = await import('../features/plan-use.js');
     let r;
     try {
@@ -921,6 +921,7 @@ export async function planGoBack(beforeId) {
     const { confirmSheet } = await import('./confirm-sheet.js');
     const yes = await confirmSheet({ title: 'Go back to your old plan?', message: 'Its days and workouts come back. What you’ve logged stays in History.', confirmLabel: 'Go back to it', cancelLabel: 'Keep this plan' });
     if (!yes) return undefined;
+    window.closePlanMenu?.(); // it lists the plan they're leaving
     const { goBackToOldPlan } = await import('../features/plan-use.js');
     return bringBack(() => goBackToOldPlan(beforeId), 'Your old plan is back');
 }

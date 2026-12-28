@@ -83,6 +83,7 @@ export function satisfiedDays(plan, weekWorkouts = [], templates = []) {
  *   missed workout shifts to the next OPEN day (no planned template, not a
  *   rest day, not already consumed) at or after today; if none exists it
  *   drops (weekly review mentions it once — nothing here notifies).
+ * - A day before the plan began (`daysFrom`) wasn't missed.
  * - Never double-books: one template per effective day.
  * - A week someone set themselves (`byHand`, from currentWeekPlan) moves
  *   nothing: Home offers the missed one instead (own-week.js#missedDay).
@@ -105,8 +106,10 @@ export function reflowWeek(plan, satisfied, today = new Date()) {
 
     // Collect missed (before today, planned, unsatisfied), in day order.
     const missed = [];
+    const dates = weekDates(today);
     for (let i = 0; i < todayIdx; i++) {
         const key = DAY_KEYS[i];
+        if (plan?.daysFrom && dates[key] < plan.daysFrom) continue;
         if (days[key] && !satisfied.has(key)) missed.push(days[key]);
     }
 
@@ -268,7 +271,7 @@ export async function saveWeekPlan(days, restDays = [], { replaceOrder = false, 
             AppState._weekPlan = saved;
             return false;
         }
-        const plan = { ...(replaceOrder ? { mode: 'week' } : {}), days, restDays, updatedAt: new Date().toISOString() };
+        const plan = { ...(replaceOrder ? { mode: 'week' } : {}), days, restDays, ...(saved?.daysFrom && !isOrderPlan(saved) ? { daysFrom: saved.daysFrom } : {}), updatedAt: new Date().toISOString() };
         const split = Object.fromEntries(DAY_KEYS.map(d => [d, days[d] || null]));
         await writePlan(fb, plan, replaceOrder ? programId : null, { split, order: null });
         AppState._weekPlan = plan;

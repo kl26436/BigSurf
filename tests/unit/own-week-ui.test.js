@@ -84,7 +84,7 @@ describe('the page', () => {
         expect(text.slice(-3)).toEqual(['Pick a ready-made workout', 'Build it myself', 'Rest day']);
         expect(text).toEqual(expect.arrayContaining(['Push', 'Pull']));
         window.ownWeekReady('tue', 'Legs');
-        expect(own.pickingFor()).toEqual({ key: 'tue', part: 'Legs' });
+        expect(own.pickingFor()).toMatchObject({ label: 'Tuesday', part: 'Legs', page: 'own-week' });
         expect(went.at(-1)[0]).toBe('ready-workouts');
     });
 

@@ -43,6 +43,13 @@ export async function latestDraft() {
     return d ? { ...d.data(), id: d.id } : null;
 }
 
+/** The plan they're building by hand, used or not; null when there is none. */
+export async function readHandPlan() {
+    return uid() ? dataOf(await getDoc(at('preferences', 'handPlan'))) : null;
+}
+
+export const saveHandPlan = (plan) => setDoc(at('preferences', 'handPlan'), { ...plan, updatedAt: new Date().toISOString() });
+
 /** Something changed while looking it over, so "yes, use it" in the chat means this version. */
 export const saveDraftDays = (id, days, order) => setDoc(at('planDrafts', id), { days, order }, { mergeFields: ['days', 'order'] });
 
@@ -80,7 +87,8 @@ export async function usePlan(draft, { workouts = [], gym = null, weeklyGoal = n
     batch.set(at('plan', 'current'), w.plan, whole(w.plan));
     batch.set(at('programs', w.program.id), w.program.data);
     for (const p of now.active) batch.update(at('programs', p.id), { active: false, state: 'superseded', endedOn: today, lastUpdated: nowIso });
-    batch.set(at('planBefore', w.before.id), { ...w.before.data, weeklyGoal, ...(saved ? { draftId: draft.id } : {}) });
+    batch.set(at('planBefore', w.before.id), { ...w.before.data, weeklyGoal, ...(saved ? { draftId: draft.id } : {}), ...(draft.byHand ? { byHand: true } : {}) });
+    if (draft.byHand) batch.set(at('preferences', 'handPlan'), { usedAt: nowIso }, { merge: true });
     if (saved) batch.set(at('planDrafts', draft.id), { usedAt: nowIso, beforeId: w.before.id }, { merge: true });
     if (gym?.locationId) batch.set(at('locations', gym.locationId), { equipmentLevel: gym.level }, { merge: true });
     await batch.commit();
@@ -90,7 +98,7 @@ export async function usePlan(draft, { workouts = [], gym = null, weeklyGoal = n
     const place = gym && (AppState._cachedLocations || []).find(l => l.id === gym.locationId);
     if (place) place.equipmentLevel = gym.level;
     tellScreens();
-    return { ok: true, beforeId: w.before.id, startsTomorrow: trainedToday };
+    return { ok: true, beforeId: w.before.id, startsTomorrow: trainedToday && !draft.weekdays };
 }
 
 /** The plan this one took over from, while it can still be brought back; else null. */
@@ -126,6 +134,7 @@ export async function goBackToOldPlan(beforeId) {
     if (known.has(b.activate)) batch.update(at('programs', b.activate), { active: true, state: 'active', endedOn: null, lastUpdated: nowIso });
     for (const [id, change] of mark) batch.update(at('workoutTemplates', id), change);
     if (before.draftId) batch.set(at('planDrafts', before.draftId), { usedAt: null, beforeId: null }, { merge: true }); // they can still change their mind again
+    if (before.byHand) batch.set(at('preferences', 'handPlan'), { usedAt: null }, { merge: true }); // still there to go on with
     await batch.commit();
 
     AppState._weekPlan = b.weekPlan;

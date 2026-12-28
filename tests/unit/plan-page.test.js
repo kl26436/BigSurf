@@ -197,11 +197,11 @@ describe('Plan page', () => {
         expect(coach.compareDocumentPosition(root.querySelector('.plan-row')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(root.querySelector('[onclick="openPlanMenu()"]')).not.toBeNull();
         const choices = () => { openPlanMenu(); return [...document.querySelectorAll('#plan-menu .row-card__title')].map(b => b.textContent); };
-        expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Focus on a muscle', 'Change your days', 'Try a different plan', 'Plan settings']);
+        expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Focus on a muscle', 'Change your days', 'Try a different plan', 'Build your own plan', 'Plan settings']);
         expect(document.getElementById('plan-menu').textContent).toContain('What stays the same and why');
         h.plan = null;
         await renderBlockPage();
-        expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Change your days', 'Try a different plan']);
+        expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Change your days', 'Try a different plan', 'Build your own plan']);
     });
 
     it('talking about the plan opens it with the trainer, or the coach when there’s no workout in it to talk about', async () => {

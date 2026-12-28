@@ -483,6 +483,22 @@
                     <div class="content-section-body" id="own-week-content"></div>
                 </section>
 
+                <!-- A plan built by hand beside the running one. Filled by hand-plan-ui.js -->
+                <section id="hand-plan-section" class="content-section pinned-header hidden">
+                    <div class="page-header">
+                        <div class="page-header__left">
+                            <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <div class="page-header__title-group">
+                                <div class="page-header__title">Your new plan</div>
+                                <div class="page-header__subtitle" id="hand-plan-sub"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="content-section-body" id="hand-plan-content"></div>
+                </section>
+
                 <!-- Active Workout -->
                 <section id="active-workout" class="content-section hidden">
                     <!-- V2 wizard UI — rendered dynamically by active-workout-ui.js -->

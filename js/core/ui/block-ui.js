@@ -99,6 +99,7 @@ export async function renderBlockPage() {
         showBar(container);
         drawPlanChanges(_ctx, renderBlockPage); // fills its spots when ready
         drawNext();
+        drawByHand();
         if (_pendingRotate) {
             const r = _pendingRotate;
             _pendingRotate = null;
@@ -117,6 +118,16 @@ export async function renderBlockPage() {
 function drawNext() {
     if (_ctx.plan) import('./plan-next-ui.js').then(m => m.drawPlanNext(_ctx)).catch((e) => debugLog('plan: what comes next not drawn', e));
 }
+
+/** The way back to a plan they started building and haven't used. */
+async function drawByHand() {
+    const line = await (await import('./hand-plan-ui.js')).unfinishedLine();
+    const spot = document.getElementById('plan-by-hand');
+    if (spot) spot.innerHTML = line ? row('Carry on with your new plan', line, 'openHandPlan()') : '';
+}
+
+/** Days they set themselves have "Change your days", which does the same without a second plan. */
+const ctxIsTheirs = () => _ctx.weekPlan?.byHand === true;
 
 function headerHTML(title, subtitle) {
     return `
@@ -274,7 +285,8 @@ function planHTML(tl, ctx) {
                 <div id="plan-new"></div>
                 ${tl.goalsStrip.map(g => row(`Goal: ${g.name}`, g.statusLabel, 'openGoalsPage()')).join('')}
                 ${e ? row(e.name, e.weeks ? `In ${e.weeks} week${e.weeks === 1 ? '' : 's'}` : 'This week', 'openGoalsPage()') : ''}
-                ${row('Change something', 'Swap, go lighter, focus, or a different plan', 'openPlanMenu()')}
+                <div id="plan-by-hand"></div>
+                ${row('Change something', 'Swap, go lighter, try another plan or build one', 'openPlanMenu()')}
             </div>
         </div>`;
 }
@@ -316,6 +328,7 @@ export function openPlanMenu() {
             ${plan && !plan.paused && !focusOn(plan.focus, today) ? go('Focus on a muscle', 'A bit extra for one or two, for a few weeks', 'openFocusSheet()') : ''}
             ${isOrderPlan(weekPlan) ? go('Change the order', 'Move, add or remove days', 'openOrderEditor()') : go('Change your days', trainingDaysText(), 'openOwnWeek()')}
             ${go('Try a different plan', 'See three that suit you. Yours is kept', "openPlanStart('plan')")}
+            ${ctxIsTheirs() ? '' : go('Build your own plan', 'From an empty week or a copy of this one. Yours is kept', 'openHandPlan()')}
             <div id="plan-go-back"></div>
             ${plan ? go('Plan settings', 'Pause it, or change how often a lighter week comes', 'openPlanSettings()') : ''}
             ${why ? `<details class="plan-past plan-why"><summary>Why this plan</summary>${why}</details>` : ''}
@@ -801,6 +814,7 @@ if (typeof window !== 'undefined') {
     window.planEnable = planEnable;
     window.planResume = planResume;
     // Loaded when it's opened; it then puts its own handlers on window.
+    window.openHandPlan = async () => (await import('./hand-plan-ui.js')).openHandPlan();
     window.openPlanStart = async (from) => (await import('./plan-start-ui.js')).openPlanStart(from);
     window.openFocusSheet = async () => (await import('./plan-next-ui.js')).openFocusSheet();
     window.openPlanSettings = openPlanSettings;

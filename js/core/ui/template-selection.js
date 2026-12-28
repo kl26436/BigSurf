@@ -23,7 +23,7 @@ import { machinePrompt } from '../features/machine-display.js';
 import { workoutsList, lastSessionOf } from '../features/workouts-list.js';
 import { currentWeekPlan, DAY_KEYS, DAY_LABELS } from '../features/week-plan.js';
 import { dayNames, daysOf } from '../features/own-week.js';
-import { pickingFor, placeOnDay, readWeek, stopPicking, toggleDayOf, weekIsTheirs, weekNow } from './own-week-ui.js';
+import { pickingFor, readWeek, stopPicking, toggleDayOf, weekIsTheirs, weekNow } from './own-week-ui.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
 import { applyChange, holdChange } from '../features/exercise-clock.js';
@@ -170,6 +170,10 @@ let activeEditorTemplateId = null;
 let readyMade = null;
 const READY_ID = 'ready-made';
 
+/** A workout of a plan they're still building, while it's on the page. */
+let draftWorkout = null;
+const DRAFT_ID = 'plan-draft';
+
 /** Phase 7 — session-level cache for last-session lookups so re-renders of the
  *  selector don't re-hit Firestore. Key = `${exerciseName}__${equipment}`.
  *  Cleared by clearSelectorCache (every history change). */
@@ -200,7 +204,7 @@ async function getLastSessionForExercise(exerciseName, equipment = null) {
 /** All loaded templates (cached for inline editor access) */
 let loadedTemplates = [];
 
-const templateOf = (id) => (readyMade && id === READY_ID ? readyMade : loadedTemplates.find(t => t._id === id));
+const templateOf = (id) => (readyMade && id === READY_ID ? readyMade : draftWorkout && id === DRAFT_ID ? draftWorkout : loadedTemplates.find(t => t._id === id));
 
 /**
  * Two things other screens count on having once the workouts list has opened:
@@ -728,8 +732,18 @@ export function showReadyWorkout(ready) {
     showWorkoutEditor(READY_ID);
 }
 
+/**
+ * A workout in a plan they're still building (hand-plan-ui.js). It isn't one of
+ * their saved workouts: every change goes to `save`, and nowhere else.
+ * @param {{name: string, category: string, exercises: Array, daysHTML: () => string, save: (change: object) => Promise<boolean>}} draft
+ */
+export function showDraftWorkout(draft) {
+    draftWorkout = { _id: DRAFT_ID, _name: draft.name, name: draft.name, category: draft.category, exercises: draft.exercises, _draft: draft };
+    showWorkoutEditor(DRAFT_ID);
+}
+
 /** Push, pull, legs or core: where most of the sets go. */
-function categoryOfRows(rows) {
+export function categoryOfRows(rows) {
     const group = { chest: 'push', shoulders: 'push', triceps: 'push', back: 'pull', biceps: 'pull', quads: 'legs', hamstrings: 'legs', glutes: 'legs', calves: 'legs', core: 'core' };
     const totals = {};
     for (const [m, n] of setsByMuscle(rows, AppState.exerciseDatabase || [])) totals[group[m]] = (totals[group[m]] || 0) + n;
@@ -773,17 +787,19 @@ function saveReadyMade({ thenPlan = false } = {}) {
 
 /** A ready-made workout picked for a day of their week: saved, on that day, and back to the week. */
 function putReadyOnDay() {
-    const { key } = pickingFor() || {};
-    if (!key || !readyMade?.exercises.length) return null;
+    const day = pickingFor();
+    if (!day || !readyMade?.exercises.length) return null;
     return once('save-ready-made', async () => {
-        const made = await saveNewWorkout(readyMade.exercises, () => fullName({ name: readyMade._name, level: readyMade._ready.level }, takenNames()), readyMade.category);
-        if (!made) return;
-        placeOnDay(key, made);
+        const name = fullName({ name: readyMade._name, level: readyMade._ready.level }, takenNames());
+        if (!(await day.put({ name, category: readyMade.category, exercises: readyMade.exercises }))) return;
         activeEditorTemplateId = null;
         forgetPage('ready-workouts');
-        window.navigateTo('own-week', { replace: true });
+        window.navigateTo(day.page, { replace: true });
     });
 }
+
+/** Library exercises or finished rows, as a workout keeps them. */
+export const rowsFrom = (exercises) => exercises.map(e => (e.sets ? e : rowFromLibrary(e)));
 
 /**
  * A new saved workout from library exercises or finished rows.
@@ -792,7 +808,7 @@ function putReadyOnDay() {
  * @returns {Promise<string|null>} its id, or null when it wasn't saved
  */
 export async function saveNewWorkout(exercises, nameIt, category = null) {
-    const rows = exercises.map(e => (e.sets ? e : rowFromLibrary(e)));
+    const rows = rowsFrom(exercises);
     const fresh = { _id: `workout_${Date.now()}`, _name: nameIt(rows), category: category || categoryOfRows(rows), suggestedDays: [] };
     return (await saveTemplateInline(fresh, rows)) ? fresh._id : null;
 }
@@ -910,11 +926,12 @@ function renderWorkoutEditorPage(template) {
     const templateName = template._name;
     const rows = normalizeExercisesToArray(template.exercises);
     const ready = template._ready;
+    const draft = template._draft;
     const id = escapeAttr(templateId);
 
     // Archive suggestion (Phase 7): a workout untouched for 60+ days is clutter —
     // offer to tuck it away. Only when it has been done at least once.
-    const lastW = ready ? null : getLastWorkoutForTemplate(templateName, templateId);
+    const lastW = ready || draft ? null : getLastWorkoutForTemplate(templateName, templateId);
     let archiveSuggestion = '';
     if (!template.archived && lastW?.date) {
         const days = Math.floor((Date.now() - new Date(lastW.date + 'T00:00:00').getTime()) / 86400000);
@@ -928,7 +945,7 @@ function renderWorkoutEditorPage(template) {
         }
     }
 
-    const beside = planLine(templateId);
+    const beside = draft ? '' : planLine(templateId);
     const forDay = ready ? pickingFor() : null;
     return `
         <div class="page-header page-header--editor">
@@ -941,14 +958,15 @@ function renderWorkoutEditorPage(template) {
                        value="${escapeAttr(templateName)}" aria-label="Workout name" />`}
                 <div class="we-subtitle">${escapeHtml(editorSubtitle(template))}</div>
             </div>
+            ${draft ? '' : `
             <div class="page-header__actions" data-stop-propagation>
                 <button type="button" class="page-header__icon-btn" data-action="${ready ? 'openReadyMenu' : 'openWorkoutSettings'}" data-template-id="${id}"
                         aria-label="${ready ? 'Save this workout' : weekIsTheirs() ? 'Type, copy or delete' : 'Day, type, copy or delete'}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
-            </div>
+            </div>`}
         </div>
 
         <div class="we-body" data-stop-propagation>
-            ${!ready && !template.archived && weekIsTheirs() ? daysHTML(templateId) : ''}
+            ${draft ? draft.daysHTML() : !ready && !template.archived && weekIsTheirs() ? daysHTML(templateId) : ''}
             ${ready ? `
             <div class="segmented ready-level" role="group" aria-label="How hard">${ready.levels.map(l => `
                 <button type="button" class="${l.key === ready.level ? 'active' : ''}" aria-pressed="${l.key === ready.level}" ${l.there ? '' : 'disabled'}
@@ -973,7 +991,8 @@ function renderWorkoutEditorPage(template) {
         <div class="we-start-bar" data-stop-propagation>
             ${beside && !forDay ? `<p class="we-plan-line">${escapeHtml(beside)}</p>` : ''}
             ${forDay ? `
-            <button class="btn btn-primary btn-lg btn-block" data-action="putReadyOnDay" ${rows.length ? '' : 'disabled'}>Put it on ${DAY_LABELS[forDay.key]}</button>` : `
+            <button class="btn btn-primary btn-lg btn-block" data-action="putReadyOnDay" ${rows.length ? '' : 'disabled'}>Put it on ${escapeHtml(forDay.label)}</button>` : draft ? `
+            <button class="btn btn-primary btn-lg btn-block" onclick="closeWorkoutEditor()">Back to your new plan</button>` : `
             <button class="btn btn-primary btn-lg btn-block" data-action="${ready ? 'startReadyMade' : 'startTemplateRow'}" data-workout="${escapeAttr(templateName)}" data-template-id="${id}">
                 <i class="fas fa-play"></i> Start workout
             </button>`}
@@ -1055,7 +1074,8 @@ const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')}
 function editorSubtitle(template) {
     const n = normalizeExercisesToArray(template.exercises).length;
     const count = n ? `${n} exercise${n === 1 ? '' : 's'}` : '';
-    if (template._ready) return `${count}, about ${minutesOf(template.exercises)} min`;
+    if (template._draft && !n) return '';
+    if (template._ready || template._draft) return `${count}, about ${minutesOf(template.exercises)} min`;
     const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory });
     const planned = planDaysOf(template._id, weekPlan);
     const usual = deriveUsuallyDays(template._name);
@@ -1290,7 +1310,7 @@ function exerciseSheetHTML(ex, { templateId, index }) {
             ${history ? `
             <div class="te-sheet__history">
                 <span>${escapeHtml(history)}</span>
-                <button type="button" class="btn-text-small" data-action="${takesTurns ? 'removeTemplateAlternate' : 'putBackExercise'}" ${at}>${takesTurns ? 'Stop alternating' : 'Put it back'}</button>
+                ${takesTurns || !templateOf(templateId)._draft ? `<button type="button" class="btn-text-small" data-action="${takesTurns ? 'removeTemplateAlternate' : 'putBackExercise'}" ${at}>${takesTurns ? 'Stop alternating' : 'Put it back'}</button>` : ''}
             </div>` : ''}
             ${gymLines(ex).map(g => `
             <div class="te-sheet__history">
@@ -1350,7 +1370,7 @@ function useSimilar(pick) {
                 const next = applyChange(row, { from, fromEquipment: row.equipment || null, why: 'you picked it', to: to.name, equipment: to.equipment, equipmentId: to.equipmentId,
                     bodyPart: to.bodyPart, equipmentType: to.equipmentType, ...holdChange(row, to, AppState.exerciseDatabase || []) }, { today: AppState.getTodayDateString() });
                 // A ready-made workout isn't theirs yet, so it has no "was".
-                if (template._ready) for (const k of ['rotatedFrom', 'rotatedFromEquipment', 'rotatedAt', 'rotatedWhy']) delete next[k];
+                if (template._ready || template._draft) for (const k of ['rotatedFrom', 'rotatedFromEquipment', 'rotatedAt', 'rotatedWhy']) delete next[k];
                 const changed = rows.map((r, i) => (i === index ? next : r));
                 if (!(await saveTemplateInline(template, changed))) return;
                 template.exercises = changed;
@@ -1594,6 +1614,10 @@ async function saveTemplateInline(template, exercises) {
         // Not theirs until they save it: it only changes on the page.
         Object.assign(template, { exercises, _changed: true });
         return true;
+    }
+    if (template._draft) {
+        Object.assign(template, { exercises });
+        return template._draft.save({ name: template._name, category: template.category, exercises });
     }
     try {
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');

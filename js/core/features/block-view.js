@@ -152,6 +152,8 @@ export function buildBlockModel({
         const inWeek = done.filter(x => x.date >= wStart && x.date <= wEnd)
             .sort((a, b) => a.date.localeCompare(b.date));
         const used = new Set();
+        // A plan with fixed days that began mid-week: the days before that were never planned.
+        const planned = (c) => c.status !== 'missed' || !program.daysFrom || c.date >= program.daysFrom;
         const cells = order ? orderCells(wStart, wEnd) : splitDays.map((sd) => {
             const date = addDays(wStart, (DAY_KEYS.indexOf(sd.day) - startIdx + 7) % 7);
             const tpl = byId.get(sd.templateId);
@@ -169,7 +171,7 @@ export function buildBlockModel({
                 day: sd.day, dayLabel: sd.label, date, templateId: sd.templateId, name: sd.name,
                 status, workoutId: match?.id || null, doneOn: match?.date || null, primary,
             };
-        });
+        }).filter(planned);
         const ovActive = override && [0, 1, 2, 3, 4, 5, 6].some(i => isManualDeloadActive(override, addDays(wStart, i)));
         weekRows.push({
             week: w,

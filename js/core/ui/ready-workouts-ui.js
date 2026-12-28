@@ -16,7 +16,7 @@ import { avoidFor, poolFor } from '../features/plan-pool.js';
 import { answersFrom } from '../features/program-catalog.js';
 import { toldLevel } from '../features/plan-start.js';
 import { GEAR, LEVELS, MINUTES, PARTS, loggedRows, readyList, readyPool, readyWorkout } from '../features/ready-workouts.js';
-import { currentWeekPlan, DAY_LABELS } from '../features/week-plan.js';
+import { currentWeekPlan } from '../features/week-plan.js';
 import { workoutsList } from '../features/workouts-list.js';
 import { normalizeExercisesToArray } from '../utils/template-helpers.js';
 
@@ -77,7 +77,7 @@ export async function renderReadyWorkouts({ keep = false } = {}) {
     // Opened from a day in their week: it's for that day.
     const forDay = pickingFor();
     const title = document.getElementById('ready-workouts-title');
-    if (title) title.textContent = forDay ? `For ${DAY_LABELS[forDay.key]}` : 'Ready-made workouts';
+    if (title) title.textContent = forDay ? `For ${forDay.label}` : 'Ready-made workouts';
     try {
         _ctx = await loadContext();
         _pick = _pick || { ...firstPick(_ctx), ...(forDay?.part ? { part: forDay.part } : {}) };

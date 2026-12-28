@@ -90,10 +90,17 @@ export const setDaysOf = (id, keys) => saveWeek(withDays(weekNow(), id, keys));
 
 // ── The page ─────────────────────────────────────────────────────────
 
-let _forDay = null; // the day a ready-made workout is being picked for: { key, part }
+// The day a ready-made workout is being picked for: { label, part, put, page }.
+// `put` takes the workout, `page` is where to go back to.
+let _forDay = null;
 
 export const pickingFor = () => _forDay;
 export const stopPicking = () => { _forDay = null; };
+/** Open the ready-made workouts for a day. */
+export function pickReady(day) {
+    _forDay = day;
+    window.navigateTo('ready-workouts');
+}
 
 /** Their week, or whatever sets the days for a plan the app made. */
 export async function openOwnWeek() {
@@ -152,14 +159,14 @@ function dayRow(key, week, all, isToday) {
 // ── One day ──────────────────────────────────────────────────────────
 
 const DAY_SHEET = 'own-day-sheet';
-const choice = (title, line, call) => `
+export const choice = (title, line, call) => `
     <button type="button" class="order-choice" onclick="${call}">
         <span class="order-choice__title">${escapeHtml(title)}</span><span class="order-choice__line">${escapeHtml(line)}</span>
     </button>`;
 
 /** Their own workouts: the ones they meant for this day, then the latest. Built-in ones are under ready-made. */
-function mineFor(key) {
-    const meant = (t) => (t.suggestedDays || []).includes(DAY_LABELS[key].toLowerCase());
+export function mineFor(key) {
+    const meant = (t) => Boolean(key) && (t.suggestedDays || []).includes(DAY_LABELS[key].toLowerCase());
     return workouts().filter(t => !t.archived && !t.isDefault && normalizeExercisesToArray(t.exercises).length)
         .sort((a, b) => meant(b) - meant(a) || String(b.lastUsedDate || b.lastUpdated || '').localeCompare(String(a.lastUsedDate || a.lastUpdated || '')));
 }
@@ -206,8 +213,14 @@ function ownDaySet(key, value) {
 /** The ready-made page, for this day. Its workout page then says "Put it on Monday". */
 function ownWeekReady(key, part = '') {
     closeSheet(DAY_SHEET, { immediate: true });
-    _forDay = { key, part };
-    window.navigateTo('ready-workouts');
+    pickReady({
+        label: DAY_LABELS[key], part, page: 'own-week',
+        put: async ({ name, category, exercises }) => {
+            const made = await (await import('./template-selection.js')).saveNewWorkout(exercises, () => name, category);
+            if (made) placeOnDay(key, made);
+            return Boolean(made);
+        },
+    });
 }
 
 /** Pick exercises, and it's a workout on that day: named, saved, and open to change. */

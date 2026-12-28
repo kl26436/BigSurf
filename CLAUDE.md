@@ -248,6 +248,8 @@ The editor page (in `template-selection.js`: `renderWorkoutEditorPage`) reuses t
 
 **A week someone sets themselves** is the saved week plan, same shape. `isOwnWeek` (week-plan.js) says whose it is: never a plan in order, one with a running program, or one holding `planOwned` workouts. `currentWeekPlan()` marks it `byHand` (never saved): then a missed day is offered on Home, not moved, and an open day stays open. Every day is kept there and nowhere else: change it through own-week-ui.js, not `suggestedDays` (which only seeds a first week). [completion-week.js](js/core/workout/completion-week.js) asks "Do this every Monday?" after a workout.
 
+**A plan built by hand while one is running** ([hand-plan.js](js/core/features/hand-plan.js), hand-plan-ui.js) is a draft in `preferences/handPlan` with copies of its workouts inside it. Nothing there may write to `workoutTemplates` or `preferences/weekPlan`: only "Use this plan" does, through `usePlan()`, which keeps the plan before. The workout page edits a draft's workout through `showDraftWorkout({ save })`. `daysFrom` on a weekday plan and its program is the day it began: earlier days that week weren't missed.
+
 The rules and exercise lists are in [ready-workouts.js](js/core/features/ready-workouts.js) (pure, tested): 19 kinds × easy/medium/hard × 20/30/45/60 minutes × gym/dumbbells/no equipment. An exercise never goes above its level's `learn`. `openReadyWorkout(kind, level, minutes, gear)` opens one on the one-workout page as an unsaved draft (`readyMade`); nothing is saved until "Save to my workouts". Starting one passes `workout` to `startWorkout`, so its session has `templateId: null` and the plan stays as it is.
 
 ### Modifying Firebase schema
