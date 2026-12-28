@@ -9,6 +9,7 @@ import {
 import { chartTrend } from '../features/charts/chart-trend.js';
 import { renderRangeFilter, DEFAULT_RANGE, persistRange, rangeLabel } from '../features/metrics/range-filter.js';
 import { detectPlateaus } from '../features/training-insights.js';
+import { findInLibrary } from '../features/exercise-taxonomy.js';
 import { hydrateGuideSection } from './exercise-guide-ui.js';
 
 const BP_ICONS = {
@@ -115,6 +116,7 @@ export function renderExerciseDetail(exerciseName) {
                     <div class="d-subtitle">${subtitleParts.join(' · ')}</div>
                 </div>
             </div>
+            ${findInLibrary(exerciseName, AppState.exerciseDatabase) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="editExerciseNamed('${escapeJsArg(exerciseName)}')">Edit</button>` : ''}
         </div>
         <div class="d-content">
             ${renderMachinePills(equipCounts)}

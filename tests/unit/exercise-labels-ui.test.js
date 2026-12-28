@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 // LB-3 / LB-4 — the exercise library and editor show and set the labels:
 // the picker filters through the one classifier (Glutes and Lower Back are
-// reachable, stored "Calves" shows under Legs), a Movement strip filters by
-// pattern, the card reads "Legs · Hinge · Machine", and the editor's
-// Movement / Focus chips save `pattern` and tags.
+// reachable, stored "Calves" shows under Legs), Movement filters by pattern,
+// and the editor's Movement / Focus chips save `pattern` and tags.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -80,11 +79,6 @@ describe('library rows and the picker filter (LB-3)', () => {
         expect(names(ui.filterLibraryExercises(legs, { pattern: 'hip-dominant' }))).toEqual(['Barbell Romanian Deadlift']);
         // Search finds by movement word too.
         expect(names(ui.filterLibraryExercises(rows(), { search: 'deadlift' }))).toContain('Hip Thrust Machine');
-    });
-
-    it('the card meta reads body part · movement · equipment type', () => {
-        expect(ui.libraryCardMeta(ui.toLibraryRow(LIBRARY[0]))).toBe('Glutes · Hip thrust & deadlift · Machine');
-        expect(ui.libraryCardMeta(ui.toLibraryRow(LIBRARY[2]))).toBe('Legs · Calf · Machine');
     });
 });
 

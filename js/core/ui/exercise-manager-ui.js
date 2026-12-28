@@ -2,19 +2,22 @@
 // Handles the integrated exercise manager modal
 
 import { AppState } from '../utils/app-state.js';
-import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from './ui-helpers.js';
+import { showNotification, escapeHtml, escapeAttr, formatSet, openModal, closeModal, escapeJsArg } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { countReassignmentImpact, reassignEquipment, loadAllWorkouts } from '../data/data-manager.js';
-import { setBottomNavVisible, enterSection, navigateBack, showExerciseDetail } from './navigation.js';
-import { getExerciseName, formatBodyPart } from '../utils/workout-helpers.js';
+import { setBottomNavVisible, enterSection, forgetPage, isGoingBack, navigateBack, showExerciseDetail } from './navigation.js';
+import { muscleLabel } from './exercise-guide-ui.js';
+import { exerciseGridHtml, exerciseTileHtml, holdHintHtml } from './exercise-grid.js';
+import { openSheet, closeSheet } from './sheet.js';
+import { getExerciseName } from '../utils/workout-helpers.js';
 import {
     BODY_PARTS as TAXONOMY_BODY_PARTS, BODY_PART_FOCUS, FOCUS_TAGS,
-    canonicalBodyPart, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises, isLessCommon, likeLine,
+    canonicalBodyPart, findInLibrary, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises, isLessCommon, likeLine,
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
-import { guideNameMatches } from '../features/exercise-guides.js';
-import { usedOutsideLibrary } from '../features/used-exercises.js';
+import { guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
+import { usedOutsideLibrary, loggedExercises } from '../features/used-exercises.js';
 
 let allExercises = [];
 let filteredExercises = [];
@@ -24,10 +27,9 @@ let selectedEquipmentId = null;
 let selectedEquipmentData = null;
 let editingEquipmentData = null; // For equipment editor modal
 let editingEquipmentLocations = []; // Locations being edited
-let currentBodyPartFilter = ''; // Current body part category selected
+let currentBodyPartFilter = ''; // The muscle chip that's on ('' = all)
 let currentEquipmentFilter = ''; // Current equipment filter
 let exerciseGridDelegationSetup = false;
-let exerciseUsageCounts = null; // Cache: exercise name → usage count
 
 // Edit-section chip state (Phase F §1 rewrite — replaces <select> dropdowns)
 let selectedBodyPart = 'Chest';
@@ -42,6 +44,8 @@ let showAllMovements = false;
 let currentPatternFilter = ''; // Movement filter in the library list
 let showLessCommon = false; // "Show more exercises" was tapped since the page opened
 let lessCommonLeft = 0; // how many this filter leaves out
+let movementOptions = []; // what the filter sheet offers
+let equipmentChoices = [];
 
 // LB-3 — the eight body parts from the one taxonomy. Calves / Abs are focus
 // tags under Legs / Core now, not body parts of their own.
@@ -70,12 +74,6 @@ const equipmentIcons = {
     Bodyweight: 'fa-person',
     default: 'fa-dumbbell',
 };
-const TINTED_TYPES = new Set(['Barbell', 'Dumbbell', 'Machine', 'Plate-Loaded', 'Selectorized', 'Cable', 'Bench', 'Rack', 'Cardio', 'Bodyweight']);
-/** "Plate-Loaded" → "plate-loaded"; unknown types tint as other. */
-function equipmentTypeSlug(type) {
-    return TINTED_TYPES.has(type) ? type.toLowerCase() : 'other';
-}
-
 // Get icon class for equipment type
 function getEquipmentIcon(equipmentType) {
     return equipmentIcons[equipmentType] || equipmentIcons['default'];
@@ -118,144 +116,90 @@ export function openExerciseManager() {
             }
         }
 
-        // Show category view by default
-        showCategoryView();
+        // Back from an exercise: the search and the filters stay as they were.
+        if (!isGoingBack()) resetFilters();
+        renderMuscleChips();
         loadExercises();
     }
 }
 
-// Show category grid view (entry page)
-export function showCategoryView() {
-    const categoryView = document.getElementById('exercise-category-view');
-    const listView = document.getElementById('exercise-list-view');
+const listBody = () => document.getElementById('exercise-manager-grid')?.closest('.content-section-body');
 
-    if (categoryView) categoryView.classList.remove('hidden');
-    if (listView) listView.classList.add('hidden');
-
-    // Reset filters
+function resetFilters() {
     currentBodyPartFilter = '';
     currentEquipmentFilter = '';
     currentPatternFilter = '';
     showLessCommon = false;
+    const input = document.getElementById('exercise-search-input');
+    if (input) input.value = '';
+}
 
-    // Clear both search boxes: a search left in the list's box would filter
-    // the next body part too.
-    for (const id of ['exercise-search-input', 'exercise-list-search-input']) {
-        const input = document.getElementById(id);
-        if (input) input.value = '';
+const MUSCLE_CHIPS = ['', ...TAXONOMY_BODY_PARTS];
+
+function renderMuscleChips() {
+    const strip = document.getElementById('exercise-muscle-chips');
+    if (!strip) return;
+    if (!strip.childElementCount) {
+        strip.innerHTML = MUSCLE_CHIPS.map(m =>
+            `<button type="button" class="chip chip--sm" data-muscle="${m}" onclick="selectBodyPartCategory('${m}')">${m || 'All'}</button>`).join('');
+    }
+    for (const chip of strip.children) {
+        const on = chip.dataset.muscle === currentBodyPartFilter;
+        chip.classList.toggle('active', on);
+        chip.setAttribute('aria-pressed', String(on));
     }
 }
 
-// Select a body part category and show exercise list
+/** A muscle chip tap ('' = all). */
 export function selectBodyPartCategory(bodyPart) {
-    currentBodyPartFilter = bodyPart;
-    currentEquipmentFilter = '';
-    currentPatternFilter = '';
-
-    // Update title
-    const title = document.getElementById('exercise-list-title');
-    if (title) {
-        title.textContent = bodyPart ? `${formatBodyPart(bodyPart)} exercises` : 'All exercises';
-    }
-
-    // Reset equipment filter pills
-    const pills = document.querySelectorAll('.equipment-filter-pills .chip');
-    pills.forEach((pill) => {
-        pill.classList.toggle('active', pill.dataset.equipment === '');
-    });
-
-    // Show list view
-    const categoryView = document.getElementById('exercise-category-view');
-    const listView = document.getElementById('exercise-list-view');
-
-    if (categoryView) categoryView.classList.add('hidden');
-    if (listView) listView.classList.remove('hidden');
-
-    // Filter and render exercises
+    currentBodyPartFilter = bodyPart || '';
+    renderMuscleChips();
     filterAndRenderExercises();
 }
 
-// Filter by equipment type (from pills)
+/** Filter by equipment type ('' = any). */
 export function filterByEquipment(equipmentType) {
-    currentEquipmentFilter = equipmentType;
-
-    // Update pill active states
-    const pills = document.querySelectorAll('.equipment-filter-pills .chip');
-    pills.forEach((pill) => {
-        pill.classList.toggle('active', pill.dataset.equipment === equipmentType);
-    });
-
+    currentEquipmentFilter = currentEquipmentFilter === equipmentType ? '' : (equipmentType || '');
     filterAndRenderExercises();
-}
-
-// Handle search from category view (shows all matching exercises)
-export function handleExerciseSearch() {
-    const searchInput = document.getElementById('exercise-search-input');
-    const searchTerm = searchInput?.value.trim();
-
-    if (searchTerm && searchTerm.length >= 2) {
-        // Switch to list view with search results
-        currentBodyPartFilter = '';
-        currentEquipmentFilter = '';
-        currentPatternFilter = '';
-
-        const title = document.getElementById('exercise-list-title');
-        if (title) title.textContent = 'Search results';
-
-        const categoryView = document.getElementById('exercise-category-view');
-        const listView = document.getElementById('exercise-list-view');
-
-        if (categoryView) categoryView.classList.add('hidden');
-        if (listView) listView.classList.remove('hidden');
-
-        // Show the list view search bar and copy search term
-        const listSearchDiv = document.getElementById('exercise-list-search');
-        const listSearchInput = document.getElementById('exercise-list-search-input');
-        if (listSearchDiv) listSearchDiv.classList.remove('hidden');
-        if (listSearchInput) {
-            listSearchInput.value = searchTerm;
-            listSearchInput.focus();
-        }
-
-        filterAndRenderExercises(searchTerm);
-    }
+    renderFilterSheet();
 }
 
 // Filter and render exercises based on current filters
-function filterAndRenderExercises(searchTerm = '', { keepPlace = false } = {}) {
-    // Get search term from list view search if not provided
-    if (!searchTerm) {
-        const listSearchInput = document.getElementById('exercise-list-search-input');
-        searchTerm = listSearchInput?.value.toLowerCase() || '';
-    } else {
-        searchTerm = searchTerm.toLowerCase();
-    }
-
+function filterAndRenderExercises({ keepPlace = false } = {}) {
+    const searchTerm = document.getElementById('exercise-search-input')?.value.trim().toLowerCase() || '';
     const done = namesDone(AppState.workouts);
-    const all = filterLibraryExercises(searchTerm ? allExercises : browsable(allExercises), {
-        search: searchTerm, bodyPart: currentBodyPartFilter, equipmentType: currentEquipmentFilter, done, all: true,
-    });
     // Browsing leaves the less common ones out until someone asks for them.
-    const base = searchTerm || showLessCommon ? all : usualExercises(all, { done });
-    // The Movement strip offers what this body part / search actually has;
-    // a stale pick (no longer present) falls back to all.
-    const movements = movementsPresent(base);
-    if (currentPatternFilter && !movements.includes(currentPatternFilter)) currentPatternFilter = '';
-    filteredExercises = filterLibraryExercises(base, { pattern: currentPatternFilter, all: true });
-    lessCommonLeft = filterLibraryExercises(all, { pattern: currentPatternFilter, all: true }).length - filteredExercises.length;
+    const usual = (list) => (searchTerm || showLessCommon ? list : usualExercises(list, { done }));
 
-    renderMovementFilterChips(movements);
-    renderExercises();
+    const inMuscle = filterLibraryExercises(searchTerm ? allExercises : browsable(allExercises), {
+        search: searchTerm, bodyPart: currentBodyPartFilter, all: true,
+    });
+    // The filter sheet offers what this muscle and search have. A pick that's
+    // no longer among them falls back to all.
+    equipmentChoices = equipmentPresent(usual(inMuscle));
+    if (currentEquipmentFilter && !equipmentChoices.includes(currentEquipmentFilter)) currentEquipmentFilter = '';
+    const all = filterLibraryExercises(inMuscle, { equipmentType: currentEquipmentFilter, all: true });
+    movementOptions = movementsPresent(usual(all));
+    if (currentPatternFilter && !movementOptions.includes(currentPatternFilter)) currentPatternFilter = '';
+    const matching = filterLibraryExercises(all, { pattern: currentPatternFilter, all: true });
+    filteredExercises = usual(matching);
+    lessCommonLeft = matching.length - filteredExercises.length;
+
+    const filtersOn = !!(currentEquipmentFilter || currentPatternFilter);
+    const button = document.getElementById('exercise-filter-btn');
+    button?.classList.toggle('has-filter', filtersOn);
+    button?.setAttribute('aria-label', filtersOn ? 'Filters, on' : 'Filters');
+    renderExercises(searchTerm);
     // A changed filter/search is a new result set — jump back to the top so
     // the user isn't stranded mid-scroll over unrelated results.
-    if (!keepPlace) document.getElementById('exercise-manager-grid')?.closest('.content-section-body')?.scrollTo?.(0, 0);
+    if (!keepPlace) listBody()?.scrollTo?.(0, 0);
 }
 
 /**
  * LB-3/LB-4 — the library list filter. Body part goes through the one
  * classifier (`canonicalBody`, set in loadExercises), never raw string
  * equality: a stored "Calves" shows under Legs, "Lower Back" under Back,
- * Glutes has its own card. Search also matches the movement ("hinge").
+ * Glutes has its own chip. Search also matches the movement ("hinge").
  * @param {object[]} list - library rows as loadExercises maps them
  * @param {{search?:string, bodyPart?:string, equipmentType?:string, pattern?:string}} f
  */
@@ -283,34 +227,80 @@ export function movementsPresent(list) {
     return PATTERNS.filter((p) => present.has(p));
 }
 
-/** Movement chip strip over the library list (hidden when there's nothing to choose). */
-function renderMovementFilterChips(movements) {
-    const strip = document.getElementById('exercise-movement-chips');
-    if (!strip) return;
-    if (movements.length < 2) {
-        strip.classList.add('hidden');
-        strip.innerHTML = '';
-        return;
-    }
-    strip.classList.remove('hidden');
-    const chip = (value, label) => `
-        <button type="button" class="chip chip--sm${currentPatternFilter === value ? ' active' : ''}"
-                aria-pressed="${currentPatternFilter === value}"
-                onclick="filterByMovement('${escapeJsArg(value)}')">${escapeHtml(label)}</button>`;
-    strip.innerHTML = chip('', 'All movements') + movements.map((p) => chip(p, movementLabel(p))).join('');
+/** The equipment types present in a list, in the editor's order. */
+function equipmentPresent(list) {
+    const present = new Set(list.map(ex => ex.equipmentType).filter(Boolean));
+    return [...EQUIPMENT_TYPES.filter(t => present.has(t)), ...[...present].filter(t => !EQUIPMENT_TYPES.includes(t)).sort()];
+}
+
+const FILTER_SHEET_ID = 'exercise-filter-sheet';
+let filterSheet = null;
+
+/** Movement and equipment, for when the muscle and a search aren't enough. */
+export function openExerciseFilters() {
+    filterSheet = openSheet({
+        id: FILTER_SHEET_ID, title: 'Filters', bodyHTML: filterSheetBodyHTML(), footerHTML: filterSheetFooterHTML(),
+        onClose: () => { filterSheet = null; },
+    });
+}
+
+export function closeExerciseFilters() {
+    closeSheet(FILTER_SHEET_ID);
+}
+
+export function clearExerciseFilters() {
+    currentEquipmentFilter = '';
+    currentPatternFilter = '';
+    filterAndRenderExercises();
+    renderFilterSheet();
+}
+
+function filterSheetBodyHTML() {
+    const chip = (handler, on, value, label) => `
+        <button type="button" class="chip chip--sm${on ? ' active' : ''}" aria-pressed="${on}"
+                onclick="${handler}('${escapeJsArg(value)}')">${escapeHtml(label)}</button>`;
+    const group = (title, handler, current, options) => `
+        <div class="group-label">${title}</div>
+        <div class="chips exercise-filter-chips">
+            ${chip(handler, !current, '', 'Any')}${options.map(([v, label]) => chip(handler, current === v, v, label)).join('')}
+        </div>`;
+    return group('Movement', 'filterByMovement', currentPatternFilter, movementOptions.map(p => [p, movementLabel(p)]))
+        + group('Equipment', 'filterByEquipment', currentEquipmentFilter, equipmentChoices.map(t => [t, t]));
+}
+
+function filterSheetFooterHTML() {
+    const n = filteredExercises.length;
+    const none = !currentEquipmentFilter && !currentPatternFilter;
+    return `
+        <button type="button" class="btn btn-secondary" onclick="clearExerciseFilters()" ${none ? 'disabled' : ''}>Clear</button>
+        <button type="button" class="btn btn-primary exercise-filter-done" onclick="closeExerciseFilters()">Show ${n} exercise${n === 1 ? '' : 's'}</button>`;
+}
+
+/** After a pick, if the sheet is up. */
+function renderFilterSheet() {
+    filterSheet?.setBody(filterSheetBodyHTML());
+    filterSheet?.setFooter(filterSheetFooterHTML());
 }
 
 /** "Show more exercises" at the end of the list. */
 export function showLessCommonExercises() {
     showLessCommon = true;
-    filterAndRenderExercises('', { keepPlace: true });
+    filterAndRenderExercises({ keepPlace: true });
 }
 window.showLessCommonExercises = showLessCommonExercises;
 
-/** Movement filter tap ('' = all). */
+/** Movement filter tap ('' = any). */
 export function filterByMovement(pattern) {
     currentPatternFilter = currentPatternFilter === pattern ? '' : (pattern || '');
     filterAndRenderExercises();
+    renderFilterSheet();
+}
+
+/** Nothing matched inside the filters: look everywhere, with the same search. */
+export function searchAllExercises() {
+    currentBodyPartFilter = '';
+    renderMuscleChips();
+    clearExerciseFilters();
 }
 
 // Close exercise manager section. SH-6 — back goes where you came from (the
@@ -318,26 +308,6 @@ export function filterByMovement(pattern) {
 export function closeExerciseManager() {
     window.editingFromActiveWorkout = false;
     navigateBack();
-}
-
-// Build exercise usage cache from workout history
-async function buildUsageCache() {
-    if (exerciseUsageCounts) return; // Already built
-    exerciseUsageCounts = {};
-    try {
-        if (!workoutManager) workoutManager = new FirebaseWorkoutManager(AppState);
-        const workouts = await workoutManager.getUserWorkouts();
-        workouts.forEach(w => {
-            if (w.exercises) {
-                Object.values(w.exercises).forEach(ex => {
-                    const name = ex.name || '';
-                    if (name) exerciseUsageCounts[name] = (exerciseUsageCounts[name] || 0) + 1;
-                });
-            }
-        });
-    } catch {
-        // Silently fail — usage counts are cosmetic
-    }
 }
 
 /**
@@ -374,13 +344,6 @@ export function toLibraryRow(exercise) {
     return row;
 }
 
-/** "Legs · Hip thrust & deadlift · Machine" — the library card's meta line. */
-export function libraryCardMeta(row) {
-    const view = row._view || {};
-    return [view.bodyPart || formatBodyPart(row.bodyPart), view.movement !== view.bodyPart ? view.movement : '', row.equipmentType]
-        .filter(Boolean).join(' · ');
-}
-
 /** Browsing shows what's in a saved workout; a name that's only in the log comes up when searched for. */
 const browsable = (rows) => rows.filter(r => r.usedIn !== 'log');
 
@@ -395,9 +358,6 @@ async function loadExercises() {
         workoutManager = new FirebaseWorkoutManager(AppState);
     }
 
-    // Build usage cache in parallel (non-blocking)
-    buildUsageCache();
-
     if (!AppState.exerciseDatabase || AppState.exerciseDatabase.length === 0) {
         allExercises = [];
         filteredExercises = [];
@@ -406,37 +366,50 @@ async function loadExercises() {
     }
 
     allExercises = libraryRows();
+    filterAndRenderExercises({ keepPlace: true });
 
-    filteredExercises = filterLibraryExercises(browsable(allExercises), { done: namesDone(AppState.workouts) });
-    renderExercises();
-
-    // Opened before Home had read the log: add the exercises that are only in it.
-    if (!AppState.workouts?.length) {
-        const workouts = await loadAllWorkouts(AppState);
-        if (!workouts?.length) return;
+    // The muscle pictures, and the log if Home hasn't read it yet: how often
+    // each one was done, and the exercises that are only in it.
+    const hadPictures = !!document.querySelector('#exercise-manager-grid .ex-tile__pic img');
+    const [pictures, workouts] = await Promise.all([
+        hadPictures ? false : loadGuideIndex(),
+        AppState.workouts?.length ? null : loadAllWorkouts(AppState),
+    ]);
+    if (workouts?.length) {
         AppState.workouts = workouts;
         allExercises = libraryRows();
-        filterAndRenderExercises();
     }
+    if (pictures || workouts?.length) filterAndRenderExercises({ keepPlace: true });
 }
 
-// Render exercises to grid (new card design)
-function renderExercises() {
+const isFavorite = (name) => (window.exerciseLibrary?.isFavorite?.(name) ? 1 : 0);
+
+/** One picture: what you did last time, or the muscle it trains. */
+function exerciseTile(exercise, logged) {
+    const muscle = muscleLabel(exercise.name, exercise._view?.bodyPart);
+    const line = logged?.top ? formatSet(logged.top, AppState.globalUnit || 'lbs', { effort: false }) : likeLine(exercise) || muscle;
+    return exerciseTileHtml(exercise.name, {
+        line,
+        attrs: `data-action="exerciseCardClick" data-exercise-id="${escapeAttr(exercise.id)}"`,
+        badge: isFavorite(exercise.name) ? '<i class="fas fa-star ex-tile__fav" role="img" aria-label="Favorite"></i>' : '',
+    });
+}
+
+// Render exercises to grid: the ones you do, most often first, then the rest A to Z.
+function renderExercises(searchTerm = '') {
     const grid = document.getElementById('exercise-manager-grid');
     if (!grid) return;
 
     const more = lessCommonLeft > 0
         ? `<button type="button" class="btn btn-secondary btn-full" onclick="showLessCommonExercises()">Show more exercises (${lessCommonLeft})</button>`
         : '';
-    if (filteredExercises.length === 0 && more) {
-        grid.innerHTML = more;
-        return;
-    }
     if (filteredExercises.length === 0) {
-        grid.innerHTML = `
+        const narrowed = currentBodyPartFilter || currentEquipmentFilter || currentPatternFilter;
+        grid.innerHTML = more || `
             <div class="exercise-empty-state">
                 <i class="fas fa-dumbbell"></i>
                 <p>No exercises found</p>
+                ${narrowed ? '<button class="btn btn-secondary btn-sm" onclick="searchAllExercises()">Look in all exercises</button>' : ''}
                 <button class="btn btn-secondary btn-sm" onclick="showAddExerciseModal()">
                     <i class="fas fa-plus"></i> Add exercise
                 </button>
@@ -445,76 +418,30 @@ function renderExercises() {
         return;
     }
 
-    // Sort by relevance: favorites first, then usage count, the less common ones last, then alphabetical
+    const log = loggedExercises(AppState.exerciseDatabase, AppState.workouts);
+    const logOf = (ex) => log.get(ex.name.trim().toLowerCase());
+    const timesOf = (ex) => logOf(ex)?.times || 0;
     const done = namesDone(AppState.workouts);
-    const isFav = (name) => window.exerciseLibrary?.isFavorite?.(name) ? 1 : 0;
-    const sortedExercises = [...filteredExercises].sort((a, b) => {
-        const aFav = isFav(a.name);
-        const bFav = isFav(b.name);
-        if (aFav !== bFav) return bFav - aFav;
-
-        const aCount = exerciseUsageCounts?.[a.name] || 0;
-        const bCount = exerciseUsageCounts?.[b.name] || 0;
-        if (aCount !== bCount) return bCount - aCount;
-
-        return Number(isLessCommon(a, done)) - Number(isLessCommon(b, done)) || a.name.localeCompare(b.name);
-    });
-
-    // Render exercise cards (flat list, no grouping in list view)
-    grid.innerHTML = sortedExercises
-        .map((exercise) => {
-            const iconClass = getEquipmentIcon(exercise.equipmentType);
-            const eid = escapeAttr(exercise.id);
-            const fav = isFav(exercise.name)
-                ? '<i class="fas fa-star exercise-card-fav" role="img" aria-label="Favorite"></i>'
-                : '';
-            const usageCount = exerciseUsageCounts?.[exercise.name] || 0;
-            const usageBadge = usageCount > 0
-                ? `<span class="exercise-usage-badge">&times;${usageCount}</span>`
-                : '';
-            // Origin badge — surface the Custom/Edited distinction that was only
-            // visible in delete-confirm copy before. Defaults get no badge
-            // (they're the norm; a badge on every row would be noise).
-            const originBadge = exercise.isCustom
-                ? '<span class="exercise-card-badge exercise-card-badge--custom">Custom</span>'
-                : exercise.isOverride
-                    ? '<span class="exercise-card-badge exercise-card-badge--edited">Edited</span>'
-                    : exercise.usedIn
-                        ? '<span class="exercise-card-badge exercise-card-badge--custom">In your workouts</span>'
-                        : '';
-
-            return `
-            <div class="exercise-card-new" data-action="exerciseCardClick" data-exercise-id="${eid}">
-                <div class="exercise-card-icon exercise-card-icon--${equipmentTypeSlug(exercise.equipmentType)}">
-                    <i class="fas ${iconClass}" aria-hidden="true"></i>
-                </div>
-                <div class="exercise-card-info">
-                    <span class="exercise-card-name">${escapeHtml(exercise.name)}${fav}</span>
-                    <span class="exercise-card-meta">${escapeHtml(libraryCardMeta(exercise))}</span>
-                    ${likeLine(exercise) ? `<span class="exercise-card-meta">${escapeHtml(likeLine(exercise))}</span>` : ''}
-                </div>
-                ${originBadge}
-                ${usageBadge}
-                <i class="fas fa-chevron-right exercise-card-chev" aria-hidden="true"></i>
-            </div>
-        `;
-        })
-        .join('') + more;
+    const sorted = [...filteredExercises].sort((a, b) => isFavorite(b.name) - isFavorite(a.name)
+        || timesOf(b) - timesOf(a)
+        || Number(isLessCommon(a, done)) - Number(isLessCommon(b, done))
+        || a.name.localeCompare(b.name));
+    const group = (title, list) => (list.length
+        ? `${title ? `<div class="group-label">${title}</div>` : ''}${exerciseGridHtml(list.map(ex => exerciseTile(ex, logOf(ex))))}`
+        : '');
+    const yours = searchTerm ? [] : sorted.filter(timesOf);
+    grid.innerHTML = holdHintHtml(sorted.map(ex => ex.name)) + (yours.length
+        ? group('Ones you do', yours) + group('All the others', sorted.filter(ex => !timesOf(ex)))
+        : group('', sorted)) + more;
 }
 
-// The whole card opens the editor. (The redundant "Edit" button and a
-// never-set `window.selectExerciseCallback` add-to-workout branch were removed
-// — adding to a workout goes through openSharedAddExerciseSheet, not here.)
+/** A tap on a picture opens that exercise's page. Editing has its own button there. */
 export function handleExerciseCardClick(exerciseId) {
-    // One that isn't in the list has nothing to edit: open its page, with its history.
-    const used = allExercises.find(ex => ex.id === exerciseId && ex.usedIn);
-    if (used) { showExerciseDetail(used.name); return; }
-    editExercise(exerciseId);
+    const exercise = allExercises.find(ex => ex.id === exerciseId);
+    if (exercise) showExerciseDetail(exercise.name);
 }
 
-// Typing in the list's search box. Only that box counts: the first page's box
-// still holds the letters that opened the list, so clearing this one would
-// keep filtering by them.
+// Typing in the search box.
 export function filterExerciseLibrary() {
     filterAndRenderExercises();
 }
@@ -1229,6 +1156,16 @@ export function closeAddExerciseModal() {
     }
 }
 
+/** Edit, on an exercise's own page. That page can be open without the library having been. */
+export function editExerciseNamed(name) {
+    const inLibrary = findInLibrary(name, AppState.exerciseDatabase);
+    if (!inLibrary) return;
+    allExercises = libraryRows();
+    const called = getExerciseName(inLibrary);
+    openEditExerciseSection(allExercises.find(ex => ex.name === called && !ex.usedIn) || null);
+}
+window.editExerciseNamed = editExerciseNamed;
+
 // Edit exercise - opens full-screen edit section
 export function editExercise(exerciseId) {
     const exercise = allExercises.find((ex) => ex.id === exerciseId);
@@ -1420,7 +1357,8 @@ export async function deleteExerciseFromSection() {
             AppState.exerciseDatabase = await workoutManager.getExerciseLibrary();
             await loadExercises();
 
-            // Close the edit section and return to exercise manager
+            // Its page has nothing to show once it's hidden or deleted: go back past it.
+            if (!exercise.isOverride) forgetPage('exercise-detail');
             closeEditExerciseSection();
         } catch (error) {
             console.error('❌ Error deleting exercise:', error);
@@ -1504,7 +1442,8 @@ export async function saveExerciseFromSection() {
         const oldName = currentEditingExercise?.name || currentEditingExercise?.machine;
         const newName = formData.name;
 
-        // Close section and return to exercise manager
+        // Back to its page (or the library), under the new name.
+        if (isEditing && AppState.activeExercise === oldName) AppState.activeExercise = newName;
         closeEditExerciseSection();
 
         // Refresh AppState exercise database
@@ -2155,6 +2094,10 @@ export function closeReassignModal() {
 // LB-3/LB-4 — handlers rendered only by this module's own templates (the
 // edit page's Focus / Movement chips, the library's Movement strip).
 window.filterByMovement = filterByMovement;
+window.openExerciseFilters = openExerciseFilters;
+window.closeExerciseFilters = closeExerciseFilters;
+window.clearExerciseFilters = clearExerciseFilters;
+window.searchAllExercises = searchAllExercises;
 window.toggleExerciseFocusTag = toggleExerciseFocusTag;
 window.setExerciseMovement = setExerciseMovement;
 window.showAllExerciseMovements = showAllExerciseMovements;

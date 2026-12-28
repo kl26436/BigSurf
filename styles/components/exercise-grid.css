@@ -1,0 +1,75 @@
+/* Exercises as pictures, two across. Markup and press-and-hold: js/core/ui/exercise-grid.js */
+
+.ex-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-16) var(--space-12);
+    margin-bottom: var(--space-16);
+}
+@media (min-width: 700px) {
+    .ex-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+}
+.ex-tile { position: relative; }
+.ex-tile__open {
+    display: block;
+    width: 100%;
+    padding: 0;
+    background: none;
+    border: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ex-tile__pic {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: var(--bg-card);
+    /* Holding it plays the clip: no text selection, no "save image" menu. */
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.ex-tile__pic img,
+.ex-tile__pic video {
+    grid-area: 1 / 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+}
+.ex-tile__pic > i { font-size: var(--font-xl); color: var(--text-muted); }
+.ex-tile__open:active .ex-tile__pic:not(.is-playing) { opacity: 0.8; }
+.ex-tile__fav {
+    position: absolute;
+    top: var(--space-8);
+    left: var(--space-8);
+    font-size: var(--font-sm);
+    color: var(--badge-gold);
+}
+.ex-tile__name {
+    display: block;
+    margin-top: var(--space-8);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-strong);
+}
+.ex-tile__line {
+    display: block;
+    margin-top: var(--space-2);
+    font-size: var(--font-xs);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.ex-hold-hint {
+    margin: 0 0 var(--space-12);
+    font-size: var(--font-xs);
+    color: var(--text-muted);
+}

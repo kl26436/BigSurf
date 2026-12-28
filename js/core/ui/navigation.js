@@ -73,6 +73,7 @@ function sectionOf(view) {
     return SECTION_IDS.includes(`${view}-section`) ? `${view}-section` : view;
 }
 let skipStackPush = false;
+let goingBack = false;
 
 // ===================================================================
 // SCREEN STACK FEEL (Pocket Inventory Landing v2 §5)
@@ -193,6 +194,12 @@ export function enterSection(view, { replace = false } = {}) {
     backGuard.sync();
 }
 
+/** Take a page off the top of the back stack: what it showed is gone. */
+export function forgetPage(view) {
+    const top = navStack[navStack.length - 1];
+    if (top && sectionOf(top) === sectionOf(view)) navStack.pop();
+}
+
 /** The back stack, oldest first (tests / ?debug). */
 export function navStackSnapshot() {
     return [...navStack];
@@ -210,6 +217,9 @@ export function navigateBack() {
         skipStackPush = false;
     }
 }
+
+/** True while a Back is opening its page: the page keeps the search and filters it had. */
+export const isGoingBack = () => goingBack;
 
 function getCurrentView() {
     return SECTION_IDS
@@ -269,7 +279,9 @@ export function navigateTo(view, { replace = false } = {}) {
         });
 
         // Route to appropriate view
+        goingBack = isBack;
         routeToView(view);
+        goingBack = false;
         backGuard.sync();
 
         const shown = getCurrentView() || sectionOf(view);

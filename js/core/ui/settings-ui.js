@@ -51,6 +51,7 @@ const DEFAULT_SETTINGS = {
     // Active-workout autofill hint ("Pre-filled from last session…") is shown
     // once per user, ever — flipped true the first time it renders.
     autofillHintSeen: false,
+    holdHintSeen: false, // "Hold a picture to see it move"
 
     // Goals
     weeklyGoal: 5,

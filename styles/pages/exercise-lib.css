@@ -86,17 +86,8 @@
 /* ===========================================
    23. EXERCISE MANAGER & LIBRARY
    =========================================== */
-.exercise-library-view {
-    padding: var(--space-16);
-}
-.exercise-library-header {
-    margin-bottom: var(--space-16);
-}
 .exercise-library-controls {
     margin-bottom: var(--space-16);
-}
-.exercise-search-row {
-    margin-bottom: var(--space-12);
 }
 .search-container {
     margin-bottom: var(--space-12);
@@ -108,120 +99,69 @@
     margin-bottom: var(--space-12);
 }
 
-/* Category Grid */
-.category-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-12);
+/* The Exercises page: search, filters and muscles stay put, the list scrolls. */
+.exercise-list-top {
+    flex-shrink: 0;
+    padding: var(--space-12) var(--pad-page) 0;
 }
-.category-card {
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    padding: var(--space-20) var(--space-12);
-    text-align: center;
-    cursor: pointer;
-    border: 1px solid var(--border);
-    transition: all 0.2s;
-}
-.category-card:hover {
-    border-color: var(--primary);
-    background: var(--bg-card-hi);
-}
-.category-icon {
-    font-size: var(--font-xl);
-    color: var(--primary);
-    margin-bottom: var(--space-8);
-    display: block;
-}
-.category-name {
-    font-weight: 600;
-    font-size: var(--font-sm);
-}
-
-/* Exercise List View */
-.exercise-list-header {
+.exercise-search-bar {
     display: flex;
     align-items: center;
-    gap: var(--space-12);
-    min-height: 52px;
-    padding: var(--space-8) var(--pad-page);
-    background: var(--bg-app);
-    flex-shrink: 0;
+    gap: var(--space-8);
+    margin-bottom: var(--space-12);
 }
-.exlib-back-btn {
+.exercise-search-bar .field-search {
+    flex: 1;
+    min-width: 0;
+}
+.exercise-filter-btn {
+    position: relative;
+    flex-shrink: 0;
     width: var(--tap);
     height: var(--tap);
     background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-main);
+    border: 1px solid var(--border-subtle);
+    border-radius: 50%;
+    color: var(--text-secondary);
     cursor: pointer;
 }
-.exercise-list-title {
-    font-size: var(--font-lg);
-    margin: 0;
+/* A filter is on. */
+.exercise-filter-btn.has-filter {
+    border-color: var(--primary-border);
+    color: var(--primary);
 }
-.exercise-list-search {
-    margin-bottom: var(--space-12);
+.exercise-filter-btn.has-filter::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
 }
-.exercise-list-container {
-    -webkit-overflow-scrolling: touch; /* iOS momentum scrolling (was in reset.css) */
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
+.exercise-filter-done {
+    flex: 1;
 }
-.exercise-list-footer {
-    position: sticky;
-    bottom: 0;
-    padding: var(--space-16) 0;
-    background: linear-gradient(transparent, var(--bg-app) 20%);
+.exercise-filter-chips {
+    flex-wrap: wrap;
+}
+.exercise-list-container .group-label:first-child {
+    margin-top: 0;
 }
 /* Keyboard up: the space above it goes to the results. The bottom bar is
-   behind the keyboard, so nothing is kept free for it, and the title row and
-   filters step aside. Keyed to .kb-open, not :focus, so nothing moves under
-   the finger while a result is being tapped (same reason as sheet.css). */
+   behind the keyboard, so nothing is kept free for it, and the muscles step
+   aside. Keyed to .kb-open, not :focus, so nothing moves under the finger
+   while a result is being tapped (same reason as sheet.css). */
 .kb-open #exercise-manager-section.pinned-header,
 .kb-open #equipment-library-section.pinned-header {
     padding-bottom: var(--kb-inset, 0px);
 }
-.kb-open #exercise-list-view .exercise-list-header,
-.kb-open #exercise-list-view .exercise-movement-chips,
-.kb-open #exercise-list-view .equipment-filter-pills {
+.kb-open #exercise-muscle-chips {
     display: none;
 }
 .kb-open #exercise-manager-section .content-section-body {
     padding-top: 0;
-}
-.kb-open #exercise-list-view {
-    padding-top: var(--space-8);
-}
-/* Equipment Filter Pills */
-.equipment-filter-pills {
-    display: flex;
-    gap: var(--space-8);
-    overflow-x: auto;
-    min-height: 44px;
-    padding: var(--space-4) var(--pad-page) var(--space-8);
-    background: var(--bg-app);
-    flex-shrink: 0;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-}
-
-/* LB-4 — Movement filter strip above the equipment pills (chips from chips.css) */
-.exercise-movement-chips {
-    flex-shrink: 0;
-    padding: var(--space-4) var(--pad-page) 0;
-    scrollbar-width: none;
-}
-
-/* ===========================================
-   WORKOUT LIBRARY (Category Grid + List View)
-   =========================================== */
-.workout-list-container {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-10);
 }
 
 /* ===========================================
@@ -704,100 +644,6 @@
     background: var(--border);
 }
 
-/* ===========================================
-   31. EXERCISE LIBRARY CARDS (Apple-style flat)
-   =========================================== */
-/* Pocket Inventory parity: the dense row the Equipment library uses — a
-   32px type-tinted tile, tighter padding, 14px radius. */
-.exercise-card-new {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    min-height: var(--tap);
-    padding: var(--space-10) var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-14);
-    margin-bottom: var(--space-8);
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-}
-.exercise-card-new::before {
-    display: none;
-}
-.exercise-card-new:active {
-    background: var(--bg-card-hi);
-}
-.exercise-card-icon {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--primary-bg);
-    border-radius: var(--radius-8);
-    color: var(--primary);
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
-/* Tinted by the exercise's equipment type — the Equipment library's colors. */
-.exercise-card-icon--plate-loaded { color: var(--equip-plate-loaded); background: var(--equip-plate-loaded-bg); }
-.exercise-card-icon--selectorized { color: var(--equip-selectorized); background: var(--equip-selectorized-bg); }
-.exercise-card-icon--machine      { color: var(--equip-machine);      background: var(--equip-machine-bg); }
-.exercise-card-icon--barbell      { color: var(--equip-barbell);      background: var(--equip-barbell-bg); }
-.exercise-card-icon--dumbbell     { color: var(--equip-dumbbell);     background: var(--equip-dumbbell-bg); }
-.exercise-card-icon--cable        { color: var(--equip-cable);        background: var(--equip-cable-bg); }
-.exercise-card-icon--bench        { color: var(--equip-bench);        background: var(--equip-bench-bg); }
-.exercise-card-icon--rack         { color: var(--equip-rack);         background: var(--equip-rack-bg); }
-.exercise-card-icon--cardio       { color: var(--equip-cardio);       background: var(--equip-cardio-bg); }
-.exercise-card-icon--bodyweight   { color: var(--equip-bodyweight);   background: var(--equip-bodyweight-bg); }
-.exercise-card-icon--other        { color: var(--equip-other);        background: var(--equip-other-bg); }
-.exercise-card-fav {
-    margin-left: var(--space-6);
-    font-size: var(--font-2xs);
-    color: var(--badge-gold);
-    vertical-align: 1px;
-}
-.exercise-card-info {
-    flex: 1;
-    min-width: 0;
-}
-.exercise-card-name {
-    display: block;
-    font-weight: 600;
-    color: var(--text-strong);
-    font-size: var(--font-base);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-/* .exercise-card-meta consolidated below (§9a). Keep as a single declaration. */
-
-/* Origin badge (Custom / Edited) + tap-affordance chevron. The whole card
-   opens the editor now, so the standalone Edit button was removed. */
-.exercise-card-badge {
-    flex-shrink: 0;
-    padding: var(--space-2) var(--space-8);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    letter-spacing: 0.02em;
-}
-.exercise-card-badge--custom {
-    background: var(--primary-bg);
-    color: var(--primary);
-}
-.exercise-card-badge--edited {
-    background: var(--warning-bg);
-    color: var(--warning);
-}
-.exercise-card-chev {
-    flex-shrink: 0;
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-}
-
 /* Quick Add Chips (recent exercises) */
 .quick-add-section {
     padding: var(--space-12) var(--space-16);
@@ -940,26 +786,6 @@
    SECTION 9: EXERCISE LIBRARY POLISH
    =========================================== */
 
-/* 9a: Exercise usage badge */
-.exercise-usage-badge {
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    color: var(--text-muted);
-    background: var(--border-light);
-    padding: var(--space-2) var(--space-6);
-    border-radius: var(--radius-pill);
-    flex-shrink: 0;
-    margin-right: var(--space-8);
-}
-
-/* 9a: Exercise card meta line (body part + equipment type) */
-.exercise-card-meta {
-    display: block;
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: var(--space-2);
-}
-
 /* 9b: Tighten category group spacing */
 .exercise-group-header,
 .exercise-category-title {
@@ -971,9 +797,6 @@
     padding: var(--space-16) 0 var(--space-8);
     margin: 0;
     border-bottom: 1px solid var(--border-subtle);
-}
-.exercise-card-new:last-child {
-    margin-bottom: 0;
 }
 
 /* 9c: Quick Add chip styling */

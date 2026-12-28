@@ -187,6 +187,7 @@
         <link rel="modulepreload" href="js/core/ui/workout-history-ui.js">
         <link rel="modulepreload" href="js/core/workout/edit-history-inline.js">
         <link rel="modulepreload" href="js/core/features/manual-workout.js">
+        <link rel="modulepreload" href="js/core/ui/exercise-grid.js">
         <link rel="modulepreload" href="js/core/features/used-exercises.js">
         <link rel="modulepreload" href="js/core/ui/exercise-manager-ui.js">
         <link rel="modulepreload" href="js/core/features/location-ui.js">
@@ -873,118 +874,30 @@
                 </button>
             </div>
 
-            <!-- Scrollable content -->
+            <!-- Search, filters and muscles stay put; the list under them scrolls -->
+            <div class="exercise-list-top">
+                <div class="exercise-search-bar">
+                    <div class="field-search">
+                        <i class="fas fa-search"></i>
+                        <input
+                            type="text"
+                            id="exercise-search-input"
+                            aria-label="Search exercises"
+                            placeholder="Search exercises"
+                            oninput="filterExerciseLibrary()"
+                        />
+                    </div>
+                    <button type="button" class="exercise-filter-btn" id="exercise-filter-btn" onclick="openExerciseFilters()" aria-label="Filters" aria-haspopup="dialog">
+                        <i class="fas fa-sliders" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <!-- Filled by exercise-manager-ui.js -->
+                <div id="exercise-muscle-chips" class="chips" role="group" aria-label="Muscle"></div>
+            </div>
+
             <div class="content-section-body">
-
-            <!-- View 1: Category Grid (Entry Page) -->
-            <div id="exercise-category-view" class="exercise-library-view">
-                <!-- Header with search only -->
-                <div class="exercise-library-header">
-                    <div class="exercise-search-row">
-                        <div class="field-search">
-                            <i class="fas fa-search"></i>
-                            <input
-                                type="text"
-                                id="exercise-search-input"
-                                placeholder="Search exercises"
-                                oninput="handleExerciseSearch()"
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Category Grid -->
-                <div class="category-grid">
-                    <div class="category-card" onclick="selectBodyPartCategory('Chest')">
-                        <i class="fas fa-dumbbell category-icon"></i>
-                        <span class="category-name">Chest</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('Back')">
-                        <i class="fas fa-arrows-up-down category-icon"></i>
-                        <span class="category-name">Back</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('Legs')">
-                        <i class="fas fa-person-walking category-icon"></i>
-                        <span class="category-name">Legs</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('Glutes')">
-                        <i class="fas fa-person-running category-icon"></i>
-                        <span class="category-name">Glutes</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('Shoulders')">
-                        <i class="fas fa-expand category-icon"></i>
-                        <span class="category-name">Shoulders</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('Arms')">
-                        <i class="fas fa-hand-fist category-icon"></i>
-                        <span class="category-name">Arms</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('Core')">
-                        <i class="fas fa-circle-dot category-icon"></i>
-                        <span class="category-name">Core</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('Cardio')">
-                        <i class="fas fa-heart-pulse category-icon"></i>
-                        <span class="category-name">Cardio</span>
-                    </div>
-                    <div class="category-card" onclick="selectBodyPartCategory('')">
-                        <i class="fas fa-border-all category-icon"></i>
-                        <span class="category-name">All</span>
-                    </div>
-                </div>
+                <div id="exercise-manager-grid" class="exercise-list-container"></div>
             </div>
-
-            <!-- View 2: Exercise List (After selecting category) -->
-            <div id="exercise-list-view" class="exercise-library-view hidden">
-                <!-- Header with back and title -->
-                <div class="exercise-list-header">
-                    <button class="exlib-back-btn" aria-label="Go back" onclick="showCategoryView()">
-                        <i class="fas fa-arrow-left"></i>
-                    </button>
-                    <h2 id="exercise-list-title" class="exercise-list-title">Exercises</h2>
-                </div>
-
-                <!-- Search bar (always visible) -->
-                <div id="exercise-list-search" class="exercise-list-search field-search">
-                    <i class="fas fa-search"></i>
-                    <input
-                        type="text"
-                        id="exercise-list-search-input"
-                        placeholder="Search exercises…"
-                        oninput="filterExerciseLibrary()"
-                    />
-                </div>
-
-                <!-- LB-4: Movement filter (Hinge, Squat, Curl…) — rendered by exercise-manager-ui.js -->
-                <div id="exercise-movement-chips" class="chips exercise-movement-chips hidden" aria-label="Filter by movement"></div>
-
-                <!-- Equipment Filter Pills -->
-                <div class="equipment-filter-pills">
-                    <button class="chip chip--sm active" data-equipment="" onclick="filterByEquipment('')">All</button>
-                    <button class="chip chip--sm" data-equipment="Dumbbell" onclick="filterByEquipment('Dumbbell')">
-                        Dumbbell
-                    </button>
-                    <button class="chip chip--sm" data-equipment="Barbell" onclick="filterByEquipment('Barbell')">
-                        Barbell
-                    </button>
-                    <button class="chip chip--sm" data-equipment="Machine" onclick="filterByEquipment('Machine')">
-                        Machine
-                    </button>
-                    <button class="chip chip--sm" data-equipment="Cable" onclick="filterByEquipment('Cable')">
-                        Cable
-                    </button>
-                    <button class="chip chip--sm" data-equipment="Bodyweight" onclick="filterByEquipment('Bodyweight')">
-                        Bodyweight
-                    </button>
-                </div>
-
-                <!-- Exercise List -->
-                <div id="exercise-manager-grid" class="exercise-list-container">
-                    <!-- Exercises will be loaded here -->
-                </div>
-            </div>
-
-            </div><!-- /.content-section-body -->
         </section>
 
         <!-- Edit Exercise Section (Full Screen, Phase F §1 spec-aligned) -->

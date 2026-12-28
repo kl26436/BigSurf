@@ -245,10 +245,8 @@ import {
     closeReassignModal,
     editEquipmentExerciseVideo,
     // New category grid functions
-    showCategoryView,
     selectBodyPartCategory,
     filterByEquipment,
-    handleExerciseSearch,
     handleExerciseCardClick,
 } from './core/ui/exercise-manager-ui.js';
 
@@ -621,10 +619,8 @@ window.commitReassignment = commitReassignment;
 window.closeReassignModal = closeReassignModal;
 window.editEquipmentExerciseVideo = editEquipmentExerciseVideo;
 // New category grid functions
-window.showCategoryView = showCategoryView;
 window.selectBodyPartCategory = selectBodyPartCategory;
 window.filterByEquipment = filterByEquipment;
-window.handleExerciseSearch = handleExerciseSearch;
 window.handleExerciseCardClick = handleExerciseCardClick;
 
 // Location Selector Functions
