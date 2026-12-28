@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planLibraryAdditions, libraryId } from '../../scripts/lib/library-additions-plan.mjs';
+import { planLibraryAdditions, planExtrasRemoval, libraryId } from '../../scripts/lib/library-additions-plan.mjs';
 import seed from '../../data/exercises.json';
 
 const plan = (live) => planLibraryAdditions({ clientLib: seed, serverLib: seed, live });
@@ -21,6 +21,16 @@ describe('adding exercises to the live library', () => {
         expect(plan([old, { id: 's1', name: 'Seated Chest Press' }]).retire).toEqual([{ id: 'c1', name: 'Converging Chest Press', into: 'Seated Chest Press' }]);
         expect(plan([old]).retire).toEqual([]);
         expect(plan([{ ...old, retiredInto: 'Seated Chest Press' }, { id: 's1', name: 'Seated Chest Press' }]).retire).toEqual([]);
+    });
+    it('takes out only the less common ones it added, and puts them back the same', () => {
+        const live = seed.map(e => ({ id: libraryId(e.name), ...e, isDefault: true }));
+        const own = { id: 'mine', name: 'Zottman Curl', extra: true, isDefault: true };
+        const gone = planExtrasRemoval({ clientLib: seed, live: [...live, own] });
+        expect(gone).toHaveLength(92);
+        expect(gone.map(g => g.id)).not.toContain('mine');
+        expect(gone.map(g => g.name)).not.toContain('Leg Press');
+        const left = live.filter(d => !gone.some(g => g.id === d.id));
+        expect(plan(left).create.map(e => e.name).sort()).toEqual(gone.map(g => g.name).sort());
     });
     it('refuses when the two library files disagree, and ids are unique', () => {
         expect(planLibraryAdditions({ clientLib: seed, serverLib: seed.slice(1), live: [] }).refused).toBeTruthy();

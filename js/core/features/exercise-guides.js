@@ -3,7 +3,8 @@
 // The animation, steps and common mistakes for a built-in exercise. They come
 // from a licensed pack, so the text and the files live in Firebase and never in
 // this repo (which is public):
-//   exerciseGuides/_index  one read: every exercise's picture, clip and other names
+//   exerciseGuides/_index  one read: every exercise's picture, clip and other names,
+//                          and one figure per muscle for the small pictures
 //   exerciseGuides/<id>    one exercise's steps, mistakes and muscles
 // Written by scripts/load-exercise-guides.mjs. Read-only here.
 //
@@ -18,6 +19,7 @@ import { exerciseNameMatches } from '../utils/workout-helpers.js';
 
 const GUIDE_TTL_MS = 24 * 60 * 60 * 1000; // the content only changes when the loader runs
 const cache = makeSessionCache({ ttlMs: GUIDE_TTL_MS });
+let muscles = {}; // figure key → picture URL
 let index = null; // Map: lowercase exercise name → { id, name, still, thumb, clip, names }
 
 const keyOf = (name) => String(name || '').trim().toLowerCase();
@@ -35,6 +37,7 @@ export async function loadGuideIndex() {
     try {
         const data = await cache.get('_index', uid, () => readGuideDoc('_index'));
         index = new Map((data?.guides || []).map(g => [keyOf(g.name), g]));
+        muscles = data?.muscles || {};
         return index.size > 0;
     } catch {
         return false; // the pictures are an extra; the next call tries again
@@ -44,6 +47,11 @@ export async function loadGuideIndex() {
 /** What the index says about an exercise, or null. Sync, for use while rendering. */
 export function guideFor(exerciseName) {
     return index?.get(keyOf(exerciseName)) || null;
+}
+
+/** The figure with this muscle lit (muscle-map.js), or ''. Sync, like guideFor. */
+export function musclePicture(figure) {
+    return muscles[figure] || '';
 }
 
 /** Does the search match one of the exercise's other names? ("DB chest fly" → Dumbbell Fly) */
@@ -70,4 +78,5 @@ export async function loadGuide(exerciseName) {
 export function clearGuideCache() {
     cache.clear();
     index = null;
+    muscles = {};
 }

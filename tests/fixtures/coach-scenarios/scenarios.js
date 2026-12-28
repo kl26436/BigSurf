@@ -305,6 +305,23 @@ export function buildScenarios() {
         });
     }
 
+    // The less common exercises and the short extras.
+    {
+        const user = baseUser({ today: FRI });
+        user.workouts = pplHistory({ today: FRI });
+        list.push({
+            id: 'time-left-one-extra', title: 'Ten minutes left → one short extra, with a reason',
+            mode: 'chat', question: 'I have ten minutes left after leg day. Anything worth adding?', user,
+            expect: { kind: 'action', maxWords: 120, mustCall: ['get_add_ons'], mustNotCall: ['update_workout_template', 'replace_day'] },
+        });
+        const live = liveSession(user, { templateId: 'legs', current: 1, doneSets: { 1: [set(310, 10)] } });
+        list.push({
+            id: 'live-one-extra', title: 'Live: what else can I do?',
+            mode: 'live', question: 'What else can I do to finish?', user, live,
+            expect: { ...LIVE, mustCall: ['get_add_ons'], mustCallAny: ['propose_add_exercise'] },
+        });
+    }
+
     // 20 — AU-4: pain mid-set → skip or swap, and remember it.
     {
         const user = baseUser({ today: FRI });

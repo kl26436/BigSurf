@@ -5,7 +5,8 @@ import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, formatSet, escapeJsArg } from '../ui/ui-helpers.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.js';
-import { nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
+import { findInLibrary, isLessCommon, likeLine, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
+import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
 import { getCategoryIcon, Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
 import { buildExerciseSessions, computeOverloadNudge, progressionTarget, weightIncrement, deloadNudgeText } from '../features/progression.js';
@@ -17,7 +18,7 @@ import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
-import { guideThumbHtml } from '../ui/exercise-guide-ui.js';
+import { guideThumbHtml, muscleLabel } from '../ui/exercise-guide-ui.js';
 import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
@@ -40,7 +41,7 @@ import { weekKindLabel } from '../features/plain-language.js';
 import { footerMode, matchesFocus, isFocus } from '../features/add-as-you-go.js';
 import { loadPainNotes, painNotesNow, toAskAbout } from '../features/pain-notes.js';
 import { nameInPlan } from '../features/session-swap.js';
-import { machineLineState, machinePrompt, freeWeightOf, machineTypeLabel } from '../features/machine-display.js';
+import { machineLineState, machinePrompt, freeWeightOf, machineTypeLabel, needsNoMachine } from '../features/machine-display.js';
 import { freestyleFocusOf } from '../features/freestyle-memory.js';
 
 // ===================================================================
@@ -232,6 +233,7 @@ export function renderAll() {
         ${renderRestAlertAsk()}
         <div class="aw-body">
             ${bodyContent}
+            ${renderSomethingExtra()}
         </div>
         ${renderFooter()}
     `;
@@ -729,15 +731,18 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
     }
 }
 
-/** The still that stands in for the category icon; tapping it opens the guide. '' = keep the icon. */
+/** The muscle picture in place of the category icon; tapping it opens the guide. '' = keep the icon. */
 function heroPicHtml(exName, idx) {
-    const guide = guideFor(exName);
-    const pic = guide?.thumb || guide?.still;
-    if (!pic) return '';
-    return `
-        <button type="button" class="guide-thumb" onclick="awShowGuide(${idx})" aria-label="How to do ${escapeAttr(exName)}">
-            <img src="${escapeAttr(pic)}" alt="" width="48" height="48">
-        </button>`;
+    return guideThumbHtml(exName, { onclick: `awShowGuide(${idx})`, play: true });
+}
+
+/** An add-exercise row's text: the name, the muscle it trains, and a line about it if there is one. */
+function addRowTextHtml(name, bodyPart, line = '') {
+    return `<span class="aw-add-ex-row__text">
+                <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
+                <span class="aw-add-ex-row__muscle">${escapeHtml(muscleLabel(name, bodyPart))}</span>
+                ${line ? `<span class="aw-add-ex-row__like">${escapeHtml(line)}</span>` : ''}
+            </span>`;
 }
 
 /** The guide for the lift on screen, with a tab for the machine picked for it. */
@@ -767,6 +772,7 @@ async function hydrateHeroPic(exName, idx) {
 function renderExerciseView(exercise, idx, savedEx) {
     hydrateHeroPic(getExerciseName(exercise), idx);
     const category = getCategory(exercise);
+    const muscle = muscleLabel(getExerciseName(exercise), exercise.bodyPart);
     const iconClass = getCategoryIcon(exercise.category || category) || 'fas fa-dumbbell';
     const exName = getExerciseName(exercise);
     const targetSets = exercise.sets || 3;
@@ -853,7 +859,7 @@ function renderExerciseView(exercise, idx, savedEx) {
                 <div class="aw-hero__pic" data-guide-hero="${escapeAttr(exName)}">${heroPicHtml(exName, idx) || `<div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>`}</div>
                 <div class="aw-hero__name">
                     <div class="aw-hero__title">${escapeHtml(exName)}</div>
-                    <div class="aw-hero__sub">${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
+                    <div class="aw-hero__sub">${muscle ? `<span class="aw-hero__muscle">${escapeHtml(muscle)}</span> · ` : ''}${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
                 </div>
                 ${platesBtn}
                 <button class="aw-hero__more" onclick="awToggleExerciseMenu(${idx})" aria-label="Edit exercise" title="Edit exercise"><i class="fas fa-cog"></i></button>
@@ -897,6 +903,7 @@ function renderEquipLine(equipmentName, idx, equipmentId = null) {
         showAlways: AppState.settings?.showMachineAlways === true,
     });
     if (state.kind === 'hidden') return '';
+    if (state.kind === 'choose' && needsNoMachine(AppState.currentWorkout?.exercises?.[idx], AppState.exerciseDatabase)) return '';
     let baseWeightStr = '';
     if (eq?.baseWeight) {
         const bwUnit = eq.baseWeightUnit || 'lb';
@@ -1185,10 +1192,12 @@ function newExerciseNote(exercise, idx) {
             <div class="aw-last__info">First time here. Pick a weight you could lift 2 or 3 more times.</div>
         </div>`;
     }
+    const lib = findInLibrary(getExerciseName(exercise), AppState.exerciseDatabase || []);
+    const like = lib?.extra ? lib.like : '';
     return `
         <div class="aw-last aw-last--new">
             <i class="fas fa-seedling" aria-hidden="true"></i>
-            <div class="aw-last__info">New for you. Start light and stop with two or three left in the tank.</div>
+            <div class="aw-last__info">New for you${like ? `, like ${escapeHtml(like)}` : ''}. Start light and stop with two or three left in the tank.</div>
         </div>`;
 }
 
@@ -3776,19 +3785,117 @@ const isCalled = (ex, text) => [ex.name || ex.machine, ...(ex.aka || [])].some(n
  */
 export function filterAddExerciseList(library, filter = 'All', search = '') {
     const q = String(search || '').trim().toLowerCase();
+    const done = namesDone(AppState.workouts);
     if (!q) {
-        const usual = usualExercises(library, { done: namesDone(AppState.workouts) });
+        const usual = usualExercises(library, { done });
         return filter === 'All' ? usual : usual.filter(ex => inAddFilter(ex, filter));
     }
     const rank = (ex) => {
         if (isCalled(ex, q)) return 0;
-        return filter !== 'All' && inAddFilter(ex, filter) ? 1 : 2;
+        return (filter !== 'All' && inAddFilter(ex, filter) ? 1 : 2) + (isLessCommon(ex, done) ? 2 : 0);
     };
     return library
         .filter(ex => exerciseNameMatches(ex, q) || nameMatches(ex, q) || guideNameMatches(ex, q))
         .map((ex, i) => ({ ex, i, r: rank(ex) }))
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(x => x.ex);
+}
+
+let _showLessCommon = false; // "Show more exercises" was tapped since this sheet opened
+
+/** The less common ones, after everything else: a button with how many, then the rows. */
+function lessCommonHTML(library, filter, search, rowOf) {
+    if (String(search || '').trim()) return '';
+    const done = namesDone(AppState.workouts);
+    const rest = library.filter(ex => isLessCommon(ex, done) && (filter === 'All' || inAddFilter(ex, filter)));
+    if (!rest.length) return '';
+    return _showLessCommon
+        ? `<div class="aw-add-ex-group">Less common</div>${rest.map(rowOf).join('')}`
+        : `<button type="button" class="btn btn-secondary btn-full aw-add-ex-more" onclick="awShowLessCommon()">Show more exercises (${rest.length})</button>`;
+}
+
+export function awShowLessCommon() {
+    _showLessCommon = true;
+    updateAddExerciseList();
+    updateSharedAddListInPlace();
+}
+window.awShowLessCommon = awShowLessCommon;
+
+/** The name in an add list, with what a less common one is like. */
+function addRowNameHTML(ex) {
+    return addRowTextHtml(ex.name || ex.machine || 'Unknown', ex.bodyPart, likeLine(ex));
+}
+
+// ── Something extra (something-extra.js) ─────────────────────────────
+
+let _extras = { key: null, picks: null }; // picks: null while looking
+
+/** Look once per set of exercises; the screen draws again when there's an answer. */
+function extrasNow() {
+    if (!planDone()) return null;
+    const key = extrasKey();
+    if (_extras.key !== key) {
+        _extras = { key, picks: null };
+        findExtras().catch((e) => { console.error('❌ Something extra failed:', e); return []; }).then((picks) => {
+            if (_extras.key !== key) return;
+            _extras.picks = picks;
+            if (picks.length && document.getElementById('aw-something-extra')) renderSomethingExtraInPlace();
+            updateAddExerciseList();
+        });
+    }
+    return _extras.picks;
+}
+
+const somethingExtraHTML = (picks) => (picks?.length ? `
+        <button type="button" class="aw-swap-pick" onclick="awAddExercise()">
+            <span class="js-row__info">
+                <span class="js-row__name">Got a few minutes?</span>
+                <span class="js-row__meta">${escapeHtml(`${picks[0].name}, ${extraDose(picks[0])}. ${picks[0].why || ''}`.trim())}</span>
+            </span>
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+        </button>` : '');
+
+/** Under the last exercise, once every planned one is done. */
+function renderSomethingExtra() {
+    const picks = extrasNow();
+    return planDone() ? `<div id="aw-something-extra" class="aw-something-extra">${somethingExtraHTML(picks)}</div>` : '';
+}
+
+function renderSomethingExtraInPlace() {
+    const el = document.getElementById('aw-something-extra');
+    if (el) el.innerHTML = somethingExtraHTML(_extras.picks);
+}
+
+/** The first rows of Add exercise, once every planned one is done. */
+function extraRowsHTML() {
+    const picks = extrasNow();
+    if (!picks?.length) return '';
+    return `<div class="aw-add-ex-group">Something extra</div>${picks.map((p, i) => `
+        <div class="aw-add-ex-row" onclick="awAddExtra(${i})">
+            ${guideThumbHtml(p.name)}
+            ${addRowTextHtml(p.name, p.bodyPart, [extraDose(p), p.equipment, p.why].filter(Boolean).join(' · '))}
+        </div>`).join('')}<div class="aw-add-ex-group">All exercises</div>`;
+}
+
+/** Add one for today. The saved workout stays as it is. */
+export function awAddExtra(i) {
+    const pick = _extras.picks?.[i];
+    if (!pick) return;
+    awCloseSheet();
+    addExtraToday(pick);
+    showNotification(`${pick.name} added for today. Your saved workout stays the same`, 'success');
+}
+window.awAddExtra = awAddExtra;
+
+/** @param {object} pick - { name, sets, reps, equipment?, equipmentId? } */
+export function addExtraToday(pick) {
+    AppState.currentWorkout.exercises.push(extraRow(pick));
+    const idx = AppState.currentWorkout.exercises.length - 1;
+    AppState.savedData.exercises[`exercise_${idx}`] = { sets: [], ...(pick.equipment ? { equipment: pick.equipment, equipmentId: pick.equipmentId || null } : {}) };
+    loadAutofillForExercise(idx, { reseed: true, trigger: 'insert' });
+    debouncedSaveWorkoutData(AppState);
+    awJumpTo(idx);
+    return idx;
 }
 
 /** A body-part chip, or the Push/Pull this workout was started with. */
@@ -3835,6 +3942,7 @@ export function awAddExercise(seedFilter = null) {
         addExerciseFilter = validSeed;
     }
     addExerciseSearch = '';
+    _showLessCommon = false;
 
     // Freestyle memory (lazy) — a RESUMED freestyle session reaches this sheet
     // without startFreestyleWorkout's precompute. Hydrate once in the
@@ -3914,26 +4022,24 @@ function buildAddExerciseListHTML() {
         if (recent.length) {
             recentHTML = `<div class="aw-add-ex-group">Recent</div>`
                 + recent.map(r => `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(r.name)}')">
-                    ${guideThumbHtml(r.name)}
-                    <span class="aw-add-ex-row__name">${escapeHtml(r.name)}</span>
-                    <span class="aw-add-ex-row__cat">${escapeHtml(r.bodyPart || '')}</span>
+                    ${guideThumbHtml(r.name, { bodyPart: r.bodyPart || undefined })}
+                    ${addRowTextHtml(r.name, r.bodyPart)}
                 </div>`).join('')
                 + `<div class="aw-add-ex-group">All exercises</div>`;
         }
     }
 
-    const rowsHTML = filtered.slice(0, 50).map(ex => {
+    const rowOf = (ex) => {
         const name = ex.name || ex.machine || 'Unknown';
-        const cat = ex.bodyPart || '';
         return `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name)}
-            <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
-            <span class="aw-add-ex-row__cat">${escapeHtml(cat)}</span>
+            ${guideThumbHtml(name, { bodyPart: ex.bodyPart || '' })}
+            ${addRowNameHTML(ex)}
         </div>`;
-    }).join('');
+    };
 
-    return recentHTML + rowsHTML
+    return (trimmed ? '' : extraRowsHTML()) + recentHTML + filtered.slice(0, 50).map(rowOf).join('')
         + (filtered.length > 50 ? `<div class="aw-add-ex-truncated">Showing 50 of ${filtered.length} — refine your search</div>` : '')
+        + lessCommonHTML(library, addExerciseFilter, addExerciseSearch, rowOf)
         // Under the matches: on top, a half-typed "Ex" was the first thing to tap.
         + createRowHTML
         + (filtered.length === 0 && !createRowHTML && !recentHTML ? '<div class="aw-add-ex-empty">No exercises found</div>' : '');
@@ -4096,6 +4202,7 @@ export function openSharedAddExerciseSheet({ targetWorkoutLabel, alreadyAdded, o
     awCloseMenus();
     _sharedAddSearch = '';
     _sharedAddFilter = 'All';
+    _showLessCommon = false;
     const addedSet = new Set((alreadyAdded || []).map(n => (n || '').toLowerCase()).filter(Boolean));
     _sharedAddExerciseContext = {
         title: title || 'Add exercise',
@@ -4157,15 +4264,14 @@ function renderSharedAddListBody() {
         const isAdded = ctx.alreadyAdded.has(name.toLowerCase());
         if (isAdded) {
             return `<div class="aw-add-ex-row aw-add-ex-row--added">
-                ${guideThumbHtml(name)}
-                <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
+                ${guideThumbHtml(name, { bodyPart: cat })}
+                ${addRowNameHTML(ex)}
                 <span class="aw-add-ex-row__cat">Added</span>
             </div>`;
         }
         return `<div class="aw-add-ex-row" onclick="awSharedAddInsert('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name)}
-            <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
-            <span class="aw-add-ex-row__cat">${escapeHtml(cat)}</span>
+            ${guideThumbHtml(name, { bodyPart: cat })}
+            ${addRowNameHTML(ex)}
         </div>`;
     };
 
@@ -4185,6 +4291,7 @@ function renderSharedAddListBody() {
     const truncated = filtered.length > 50
         ? `<div class="aw-add-ex-truncated">Showing 50 of ${filtered.length} — refine your search</div>`
         : '';
+    const more = lessCommonHTML(withWorkoutOnlyExercises(AppState.exerciseDatabase || []), _sharedAddFilter, _sharedAddSearch, renderRow);
 
     // "Create [query]" row whenever a query is typed and the caller supports
     // creation — not only on zero results. Gating it on an empty result set
@@ -4202,7 +4309,7 @@ function renderSharedAddListBody() {
         ? '<div class="aw-add-ex-empty">No exercises found</div>'
         : '';
 
-    return rowsHtml + truncated + empty + createRow;
+    return rowsHtml + truncated + empty + createRow + more;
 }
 
 function updateSharedAddListInPlace() {

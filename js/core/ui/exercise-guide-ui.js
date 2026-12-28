@@ -6,23 +6,46 @@
 // The clip has no browser controls on purpose: those can include a download
 // button, and the license doesn't allow one.
 
+import { AppState } from '../utils/app-state.js';
+import { muscleFor } from '../features/muscle-map.js';
 import { openSheet, sheetById } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg } from './ui-helpers.js';
-import { guideFor, loadGuide, loadGuideIndex } from '../features/exercise-guides.js';
+import { guideFor, loadGuide, loadGuideIndex, musclePicture } from '../features/exercise-guides.js';
 import { resolveFormVideo, videoPlayerHtml } from '../workout/form-video.js';
 
 const SHEET_ID = 'exercise-guide-sheet';
 
-/** The picture for a list row. '' when the exercise has none, so the row looks as it does today. */
-export function guideThumbHtml(exerciseName) {
+/** What the exercise trains, for the line under its name: "Rear shoulders", else its body part. */
+export function muscleLabel(exerciseName, bodyPart = '') {
+    return muscleFor(exerciseName, bodyPart)?.label || bodyPart || '';
+}
+
+/**
+ * The small picture beside an exercise: a figure with its muscle lit. Every
+ * exercise for a muscle shares one figure, because a still of each exercise was
+ * too busy to read at 48 px. Cardio, and a database without the figures yet, show
+ * the guide's own picture. It opens the guide when there is one, else it's only a
+ * picture. '' when there is nothing to show.
+ * @param {string} exerciseName
+ * @param {{bodyPart?: string, onclick?: string, play?: boolean}} [opts] - play: mark that a clip is behind it
+ */
+export function guideThumbHtml(exerciseName, { bodyPart, onclick, play = false } = {}) {
     const guide = guideFor(exerciseName);
-    const pic = guide?.thumb || guide?.still;
-    if (!pic) return '';
+    const muscle = muscleFor(exerciseName, bodyPart ?? bodyPartOf(exerciseName));
+    const src = (muscle && musclePicture(muscle.figure)) || guide?.thumb || guide?.still;
+    if (!src) return '';
+    const pic = `<img src="${escapeAttr(src)}" alt="" loading="lazy" width="48" height="48">`;
+    if (!guide) return `<span class="guide-thumb guide-thumb--static">${pic}</span>`;
     return `
-        <button type="button" class="guide-thumb" onclick="event.stopPropagation(); showExerciseGuide('${escapeJsArg(exerciseName)}')"
+        <button type="button" class="guide-thumb" onclick="${onclick || `event.stopPropagation(); showExerciseGuide('${escapeJsArg(exerciseName)}')`}"
                 aria-label="How to do ${escapeAttr(exerciseName)}">
-            <img src="${escapeAttr(pic)}" alt="" loading="lazy" width="48" height="48">
+            ${pic}${play && guide.clip ? '<span class="guide-thumb__play" aria-hidden="true"><i class="fas fa-play"></i></span>' : ''}
         </button>`;
+}
+
+function bodyPartOf(exerciseName) {
+    const key = String(exerciseName || '').trim().toLowerCase();
+    return (AppState.exerciseDatabase || []).find(e => (e.name || e.machine || '').trim().toLowerCase() === key)?.bodyPart || '';
 }
 
 function clipHtml(guide) {

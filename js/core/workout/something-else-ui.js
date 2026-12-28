@@ -13,12 +13,13 @@ import { openSheet, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
 import { loggedMachine } from '../data/equipment-row.js';
 import { rowName } from '../features/exercise-pool.js';
+import { findInLibrary } from '../features/exercise-taxonomy.js';
 import { recentlyOut, extrasFor } from '../features/exercise-clock.js';
 import { painStep, PAIN } from '../features/program-path.js';
 import { noteHurt, forgetHurt, answerNextDay, painNotesNow, toAskAbout } from '../features/pain-notes.js';
 import { REASONS, WHY, changesPlan, nameInPlan, turnsPartner, somethingElse, switchLine, standInRow, lastBestSet } from '../features/session-swap.js';
 import { saveWorkoutData } from '../data/data-manager.js';
-import { renderActiveWorkout, savedWorkoutNow, savedRowOf, swapInSession, awReplaceExercise, awNextExercise, awFinishWorkout } from './active-workout-ui.js';
+import { renderActiveWorkout, savedWorkoutNow, savedRowOf, swapInSession, awReplaceExercise, awSelectEquipment, awNextExercise, awFinishWorkout } from './active-workout-ui.js';
 
 const SHEET_ID = 'aw-swap-sheet';
 const lc = (s) => String(s || '').trim().toLowerCase();
@@ -69,7 +70,8 @@ export async function openSomethingElse(idx, { hurt = null } = {}) {
 /** Bored of it or it hurts goes in the plan too, unless this is only standing in for today. */
 const byDefault = (s) => !!s.planRow && !s.standingIn && changesPlan(s.reason);
 
-async function loadRules(s) {
+/** What fits this person at the gym they're in now. */
+export async function rulesHere() {
     const [{ rulesFor }, { loadPlan }, { loadAllWorkouts }] = await Promise.all([
         import('../ui/plan-changes-ui.js'), import('../features/plan.js'), import('../data/data-manager.js'),
     ]);
@@ -77,7 +79,12 @@ async function loadRules(s) {
     const today = AppState.getTodayDateString();
     const workouts = (all || []).filter(w => w?.completedAt && !w.cancelledAt);
     const rules = await rulesFor({ plan, weekPlan: AppState._weekPlan || null, templates: AppState.workoutPlans || [], workouts, today }, { location: gymNow() });
-    return { ...rules, extras: extrasFor(rules.variety, rules.maxLearn), justOut: recentlyOut(s.planRow || {}, { log: rules.log, today }) };
+    return { ...rules, plan };
+}
+
+async function loadRules(s) {
+    const rules = await rulesHere();
+    return { ...rules, extras: extrasFor(rules.variety, rules.maxLearn), justOut: recentlyOut(s.planRow || {}, { log: rules.log, today: rules.today }) };
 }
 
 function pickOptions() {
@@ -101,7 +108,7 @@ function optionRow(s, o, i) {
     const unit = AppState.globalUnit || 'lbs';
     const here = lastBestSet(s.rules.workouts, o.name, o.equipment);
     const last = here ? `Last time ${formatSet(here, unit, { effort: false })}`
-        : lastBestSet(s.rules.workouts, o.name) ? 'New machine for you. Start light' : 'New for you. Start light';
+        : lastBestSet(s.rules.workouts, o.name) ? 'New machine for you. Start light' : `New for you${o.extra && o.like ? `, like ${o.like}` : ''}. Start light`;
     const why = o.usual ? 'What your plan has' : o.turns ? `Takes turns with ${s.name}` : null;
     return `
         <button type="button" class="aw-swap-pick" onclick="awSwapPick(${i})">
@@ -310,6 +317,38 @@ export async function pickSomethingElse(s, option) {
     const said = forGood && !plan ? `${option.name} for today. Couldn't change your plan, so try that on the Plan page`
         : plan ? `${option.name} is in, and in your plan too` : planRow && !option.usual ? `${option.name} for today` : `${option.name} is in`;
     showNotification(said, forGood && !plan ? 'warning' : 'success', null, { label: 'Undo', onClick: undo });
+}
+
+/**
+ * A swap the coach suggested and the person applied: today only.
+ * @param {number} idx
+ * @param {{name: string, equipment?: string|null}} to
+ * @returns {Promise<{name: string, kept: number}|null>} kept: sets already done on the one it replaces
+ */
+export async function swapForToday(idx, { name, equipment = null }) {
+    const exercise = AppState.currentWorkout?.exercises?.[idx];
+    if (!exercise || !name) return null;
+    const known = findInLibrary(name, AppState.exerciseDatabase || []);
+    const to = known ? rowName(known) : name;
+    const kept = (AppState.savedData.exercises?.[`exercise_${idx}`]?.sets || []).filter(x => x?.completed).length;
+    const machine = equipment ? machineCalled(equipment) : null;
+    if (lc(to) === lc(rowName(exercise)) && !kept) {
+        // The same exercise on another machine.
+        if (!equipment) return null;
+        await awSelectEquipment(idx, machine?.name || equipment, machine?.id || null);
+        return { name: `${to} on ${machine?.name || equipment}`, kept };
+    }
+    await pickSomethingElse({
+        exercise, name: rowName(exercise), planRow: savedRowOf(exercise), saved: savedWorkoutNow(), reason: 'busy', inPlan: false,
+        standingIn: typeof exercise._inPlanAs === 'string' ? exercise._inPlanAs : null,
+    }, { name: to, equipment: machine?.name || equipment, equipmentId: machine?.id || null });
+    return { name: to, kept };
+}
+
+/** Two gyms can have a machine with the same name: the one here first. */
+function machineCalled(name) {
+    const same = (AppState._cachedEquipment || []).filter(e => lc(e?.name) === lc(name));
+    return same.find(e => (e.locations || []).some(l => lc(l) === lc(gymNow()))) || same[0] || null;
 }
 
 /** The saved workout, through the same writes as the Plan page. Returns what undoes it. */

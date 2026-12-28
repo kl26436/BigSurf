@@ -8,7 +8,7 @@
 // and nothing mutates without a tap.
 //
 // The active workout is client-owned state; applies route through the SAME
-// exported mutation paths the wizard uses (awInsertExercise/awSelectEquipment/
+// exported mutation paths the wizard uses (awInsertExercise/swapForToday/
 // savedData writes + debouncedSaveWorkoutData) — never a parallel write path.
 
 import { AppState } from '../utils/app-state.js';
@@ -19,10 +19,11 @@ import { findBestMatch } from './fuzzy-match.js';
 import { debouncedSaveWorkoutData } from '../data/data-manager.js';
 import {
     renderActiveWorkout,
+    addExtraToday,
     awInsertExercise,
-    awSelectEquipment,
     removeExerciseAt,
 } from '../workout/workout-core.js';
+import { planDone } from '../workout/something-extra.js';
 import { micButtonHtml, ttsToggleHtml, speakCoachAnswer, stopSpeaking } from './coach-voice.js';
 import { buildLiveSessionLine, buildLiveWorkoutContext } from './coach-live-context.js';
 import { openSheet, closeSheet } from '../ui/sheet.js';
@@ -401,7 +402,7 @@ export function dismissLiveProposal(id) {
     document.getElementById(id)?.remove();
 }
 
-export function applyLiveProposal(id) {
+export async function applyLiveProposal(id) {
     const p = _pendingProposals.get(id);
     if (!p) return;
     // AP-23g — ending the session hands over to the normal finish flow
@@ -414,9 +415,10 @@ export function applyLiveProposal(id) {
         return;
     }
     let confirmMsg = null;
+    _pendingProposals.delete(id); // a second tap while it's working does nothing
     try {
         if (p.kind === 'next_target') confirmMsg = applyNextTarget(p);
-        else if (p.kind === 'swap') confirmMsg = applySwap(p);
+        else if (p.kind === 'swap') confirmMsg = await applySwap(p);
         else if (p.kind === 'add_exercise') confirmMsg = applyAddExercise(p);
         else if (p.kind === 'rest') confirmMsg = applyRest(p);
         else if (p.kind === 'skip_exercise') confirmMsg = applySkip(p);
@@ -424,6 +426,7 @@ export function applyLiveProposal(id) {
         console.error('❌ Apply proposal failed:', e);
     }
     if (!confirmMsg) {
+        _pendingProposals.set(id, p);
         showNotification("Couldn't apply — do it manually", 'warning');
         return;
     }
@@ -478,34 +481,20 @@ export function applyNextTarget(p) {
     return `Applied — ${p.exercise} next set: ${[p.weight != null ? `${p.weight} ${AppState.globalUnit || 'lbs'}` : null, p.reps != null ? `${p.reps} reps` : null].filter(Boolean).join(' × ')}.`;
 }
 
-function applySwap(p) {
+/** Same path as Swap exercise in the ⋮ menu: today only, sets already done stay, with an Undo. */
+async function applySwap(p) {
     const idx = findExerciseIdx(p.fromExercise);
     if (idx === -1) return null;
-    const key = `exercise_${idx}`;
-    const saved = AppState.savedData.exercises?.[key];
-    const hasCompletedSets = (saved?.sets || []).some(s => s?.completed);
-
-    if (hasCompletedSets) {
-        // Work already logged on the old exercise — keep it (history integrity)
-        // and add the replacement after it.
-        awInsertExercise(p.toExercise);
-        const newIdx = AppState.currentWorkout.exercises.length - 1;
-        if (p.equipment) awSelectEquipment(newIdx, p.equipment);
-        return `Added ${p.toExercise} — ${p.fromExercise}'s logged sets stay.`;
-    }
-
-    // Nothing logged → swap in place.
-    const ex = AppState.currentWorkout.exercises[idx];
-    if (ex.machine) ex.machine = p.toExercise; else ex.name = p.toExercise;
-    ex.equipment = p.equipment || null;
-    ex.equipmentId = null; // stale id must not survive a swap
-    if (saved) { saved.equipment = p.equipment || null; saved.equipmentId = null; }
-    if (p.equipment) awSelectEquipment(idx, p.equipment);
-    return `Swapped to ${p.toExercise}.`;
+    const { swapForToday } = await import('../workout/something-else-ui.js');
+    const done = await swapForToday(idx, { name: p.toExercise, equipment: p.equipment || null });
+    if (!done) return null;
+    return done.kept ? `${done.name} is in. The sets you did on ${p.fromExercise} stay.` : `Swapped to ${done.name}.`;
 }
 
 function applyAddExercise(p) {
-    awInsertExercise(p.exercise);
+    // Everything planned is done: this one's for today, and the saved workout stays as it is.
+    if (planDone()) addExtraToday({ name: p.exercise, sets: p.sets || 2, reps: p.reps || 12 });
+    else awInsertExercise(p.exercise);
     const idx = AppState.currentWorkout.exercises.length - 1;
     const ex = AppState.currentWorkout.exercises[idx];
     if (p.sets) ex.sets = p.sets;

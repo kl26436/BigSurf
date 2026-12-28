@@ -358,15 +358,15 @@ describe('planner tools (AP-23)', () => {
         const out = await exec(fakeAdminDb(seed())).get_rotation_candidates({ exercise: 'Back Extension' });
         expect(out.location).toBe('Downtown');
         expect(out.pattern).toBe('hip-dominant'); // AU-13: back extension is a hinge
-        expect(out.candidates[0]).toMatchObject({ name: 'Reverse Hyper', reason: 'idle since 2026-07', tier: 1 });
+        expect(out.candidates[0]).toMatchObject({ name: 'Reverse Hyper', reason: 'never done', tier: 1 });
         // TP-7 — an unmapped machine is never a reason to offer nothing.
         expect(out.candidates.slice(1).map(c => [c.name, c.tier])).toEqual([
-            ['Hyperextension', 2], ['Dumbbell Romanian Deadlift', 3], ['Cable Glute Pull-Through', 3], ['Hip Thrust Machine', 3],
+            ['Reverse Hyperextension', 3], ['Hyperextension', 2], ['Dumbbell Romanian Deadlift', 3], ['Cable Glute Pull-Through', 3],
         ]);
         expect(out.note).toBeUndefined();
         expect(out.heldPrimaries.map(h => h.name)).toEqual(['Bench Press', 'Squat']);
         const uptown = await exec(fakeAdminDb(seed())).get_rotation_candidates({ exercise: 'Back Extension', location: 'Uptown' });
-        expect(uptown.candidates[0]).toMatchObject({ name: 'Hyperextension', reason: 'never used', tier: 1 });
+        expect(uptown.candidates[0]).toMatchObject({ name: 'Hyperextension', reason: 'never done', tier: 1 });
     });
 
     it('get_rotation_candidates: nothing mapped here says so, and still offers the movement; no input is an error', async () => {

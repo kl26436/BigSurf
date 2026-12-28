@@ -36,8 +36,8 @@ describe('search', () => {
     });
     // Dec 27: "nothing comes up for smith bench press"
     it.each([['add-exercise list', addList], ['exercise library', library], ['add list while lifting', liftSheet]])('%s finds a name when a word is left out or out of order', (_, search) => {
-        expect(search('smith bench press')).toEqual(['Smith Machine Bench Press']);
-        expect(search('press bench smith')).toEqual(['Smith Machine Bench Press']);
+        expect(search('smith bench press')).toEqual(['Smith Machine Bench Press', 'Smith Machine Incline Bench Press']);
+        expect(search('press bench smith')).toEqual(['Smith Machine Bench Press', 'Smith Machine Incline Bench Press']);
         expect(search('smith bench deadlift')).toEqual([]);
     });
     it('still finds by body part and equipment, and an empty search shows everything', () => {

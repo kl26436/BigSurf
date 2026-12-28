@@ -47,6 +47,7 @@ const MIRRORS = [
     ['js/core/features/plan-pool.js', 'functions/plan-pool.js'],
     ['js/core/features/program-catalog.js', 'functions/program-catalog.js'],
     ['js/core/features/program-path.js', 'functions/program-path.js'],
+    ['js/core/features/add-ons.js', 'functions/add-ons.js'],
 ];
 
 describe('functions/ mirrors of pure client modules', () => {

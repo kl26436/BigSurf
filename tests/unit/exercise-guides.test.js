@@ -14,7 +14,7 @@ vi.mock('../../js/core/workout/form-video.js', async (orig) => ({ ...(await orig
 import { AppState } from '../../js/core/utils/app-state.js';
 import { clearGuideCache, guideFor, guideNameMatches, loadGuideIndex } from '../../js/core/features/exercise-guides.js';
 import {
-    closeExerciseGuide, guideTextHtml, guideThumbHtml, hydrateGuideSection, setGuideTab, showExerciseGuide, toggleGuideClip,
+    closeExerciseGuide, guideTextHtml, guideThumbHtml, hydrateGuideSection, muscleLabel, setGuideTab, showExerciseGuide, toggleGuideClip,
 } from '../../js/core/ui/exercise-guide-ui.js';
 
 const CLIP = 'https://firebasestorage.googleapis.com/v0/b/x/o/exercise-media%2Fa.mp4?alt=media&token=t';
@@ -85,6 +85,43 @@ describe('the picture on a row', () => {
         await flush();
         expect(added).not.toHaveBeenCalled();
         expect(sheet().textContent).toContain("Farmer's Lift");
+    });
+});
+
+describe('one figure per muscle', () => {
+    beforeEach(async () => {
+        store.set('exerciseGuides/_index', {
+            muscles: { shins: 'https://x.test/shins.webp', lats: 'https://x.test/lats.webp' },
+            guides: [
+                { id: 'toe-raise', name: 'Toe Raise', still: 'https://x.test/a.webp', thumb: 'https://x.test/lit.webp', clip: CLIP, names: [] },
+                { id: 'rower', name: 'Rowing Machine', still: 'https://x.test/r.webp', clip: CLIP, names: [] },
+            ],
+        });
+        await loadGuideIndex();
+    });
+
+    it('is the picture for every exercise that trains it, with its own still only as a fallback', () => {
+        expect(guideThumbHtml('Toe Raise')).toContain('src="https://x.test/shins.webp"');
+        expect(guideThumbHtml('Rowing Machine')).toContain('src="https://x.test/r.webp"');
+    });
+
+    it('is only a picture, not a button, on an exercise with no guide', () => {
+        const html = guideThumbHtml('My Lat Pulldown');
+        expect(html).toContain('lats.webp');
+        expect(html).not.toContain('<button');
+        expect(guideThumbHtml('Something odd')).toBe('');
+        expect(guideThumbHtml('My Calf Raise')).toBe(''); // that figure isn't loaded
+    });
+
+    it('marks the clip on the lift screen only', () => {
+        expect(guideThumbHtml('Toe Raise')).not.toContain('guide-thumb__play');
+        expect(guideThumbHtml('Toe Raise', { play: true, onclick: 'awShowGuide(0)' })).toMatch(/onclick="awShowGuide\(0\)"[\s\S]*guide-thumb__play/);
+    });
+
+    it('names the muscle, else the body part', () => {
+        expect(muscleLabel('Cable Rear Delt Fly', 'Shoulders')).toBe('Rear shoulders');
+        expect(muscleLabel('Treadmill', 'Cardio')).toBe('Cardio');
+        expect(muscleLabel('Something odd')).toBe('');
     });
 });
 

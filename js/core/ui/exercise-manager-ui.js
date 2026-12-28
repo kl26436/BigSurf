@@ -10,7 +10,7 @@ import { setBottomNavVisible, enterSection, navigateBack, showExerciseDetail } f
 import { getExerciseName, formatBodyPart } from '../utils/workout-helpers.js';
 import {
     BODY_PARTS as TAXONOMY_BODY_PARTS, BODY_PART_FOCUS, FOCUS_TAGS,
-    canonicalBodyPart, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises,
+    canonicalBodyPart, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises, isLessCommon, likeLine,
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
 import { guideNameMatches } from '../features/exercise-guides.js';
@@ -40,6 +40,8 @@ let selectedTags = [];
 let selectedPattern = null;
 let showAllMovements = false;
 let currentPatternFilter = ''; // Movement filter in the library list
+let showLessCommon = false; // "Show more exercises" was tapped since the page opened
+let lessCommonLeft = 0; // how many this filter leaves out
 
 // LB-3 — the eight body parts from the one taxonomy. Calves / Abs are focus
 // tags under Legs / Core now, not body parts of their own.
@@ -49,7 +51,7 @@ const BODY_PART_CHIP_CLASS = {
 };
 const BODY_PARTS = TAXONOMY_BODY_PARTS.map((value) => ({ value, chipClass: BODY_PART_CHIP_CLASS[value] || '' }));
 
-const EQUIPMENT_TYPES = ['Machine', 'Cable', 'Dumbbell', 'Barbell', 'Kettlebell', 'Bodyweight'];
+const EQUIPMENT_TYPES = ['Machine', 'Cable', 'Dumbbell', 'Barbell', 'Kettlebell', 'Band', 'Bodyweight'];
 
 // Equipment type to icon mapping — the same glyphs the Equipment library
 // uses, so a row reads the same in both libraries (Pocket Inventory).
@@ -61,6 +63,7 @@ const equipmentIcons = {
     Selectorized: 'fa-th-list',
     Cable: 'fa-link',
     Kettlebell: 'fa-weight-hanging',
+    Band: 'fa-ring',
     Bench: 'fa-couch',
     Rack: 'fa-archway',
     Cardio: 'fa-heart-pulse',
@@ -133,6 +136,7 @@ export function showCategoryView() {
     currentBodyPartFilter = '';
     currentEquipmentFilter = '';
     currentPatternFilter = '';
+    showLessCommon = false;
 
     // Clear search
     const searchInput = document.getElementById('exercise-search-input');
@@ -215,7 +219,7 @@ export function handleExerciseSearch() {
 }
 
 // Filter and render exercises based on current filters
-function filterAndRenderExercises(searchTerm = '') {
+function filterAndRenderExercises(searchTerm = '', { keepPlace = false } = {}) {
     // Get search term from list view search if not provided
     if (!searchTerm) {
         const listSearchInput = document.getElementById('exercise-list-search-input');
@@ -224,20 +228,24 @@ function filterAndRenderExercises(searchTerm = '') {
         searchTerm = searchTerm.toLowerCase();
     }
 
-    const base = filterLibraryExercises(searchTerm ? allExercises : browsable(allExercises), {
-        search: searchTerm, bodyPart: currentBodyPartFilter, equipmentType: currentEquipmentFilter, done: namesDone(AppState.workouts),
+    const done = namesDone(AppState.workouts);
+    const all = filterLibraryExercises(searchTerm ? allExercises : browsable(allExercises), {
+        search: searchTerm, bodyPart: currentBodyPartFilter, equipmentType: currentEquipmentFilter, done, all: true,
     });
+    // Browsing leaves the less common ones out until someone asks for them.
+    const base = searchTerm || showLessCommon ? all : usualExercises(all, { done });
     // The Movement strip offers what this body part / search actually has;
     // a stale pick (no longer present) falls back to all.
     const movements = movementsPresent(base);
     if (currentPatternFilter && !movements.includes(currentPatternFilter)) currentPatternFilter = '';
     filteredExercises = filterLibraryExercises(base, { pattern: currentPatternFilter, all: true });
+    lessCommonLeft = filterLibraryExercises(all, { pattern: currentPatternFilter, all: true }).length - filteredExercises.length;
 
     renderMovementFilterChips(movements);
     renderExercises();
     // A changed filter/search is a new result set — jump back to the top so
     // the user isn't stranded mid-scroll over unrelated results.
-    document.getElementById('exercise-manager-grid')?.closest('.content-section-body')?.scrollTo?.(0, 0);
+    if (!keepPlace) document.getElementById('exercise-manager-grid')?.closest('.content-section-body')?.scrollTo?.(0, 0);
 }
 
 /**
@@ -288,6 +296,13 @@ function renderMovementFilterChips(movements) {
                 onclick="filterByMovement('${escapeJsArg(value)}')">${escapeHtml(label)}</button>`;
     strip.innerHTML = chip('', 'All movements') + movements.map((p) => chip(p, movementLabel(p))).join('');
 }
+
+/** "Show more exercises" at the end of the list. */
+export function showLessCommonExercises() {
+    showLessCommon = true;
+    filterAndRenderExercises('', { keepPlace: true });
+}
+window.showLessCommonExercises = showLessCommonExercises;
 
 /** Movement filter tap ('' = all). */
 export function filterByMovement(pattern) {
@@ -340,7 +355,7 @@ export function toLibraryRow(exercise) {
         reps: exercise.reps || 10,
         weight: exercise.weight ?? 50,
         ...(exercise.aka ? { aka: exercise.aka } : {}),
-        ...(exercise.extra ? { extra: true } : {}),
+        ...(exercise.extra ? { extra: true, ...(exercise.like ? { like: exercise.like } : {}) } : {}),
         video: exercise.video || '',
         tags: Array.isArray(exercise.tags) ? [...exercise.tags] : [],
         pattern: PATTERNS.includes(exercise.pattern) ? exercise.pattern : null,
@@ -407,6 +422,13 @@ function renderExercises() {
     const grid = document.getElementById('exercise-manager-grid');
     if (!grid) return;
 
+    const more = lessCommonLeft > 0
+        ? `<button type="button" class="btn btn-secondary btn-full" onclick="showLessCommonExercises()">Show more exercises (${lessCommonLeft})</button>`
+        : '';
+    if (filteredExercises.length === 0 && more) {
+        grid.innerHTML = more;
+        return;
+    }
     if (filteredExercises.length === 0) {
         grid.innerHTML = `
             <div class="exercise-empty-state">
@@ -420,7 +442,8 @@ function renderExercises() {
         return;
     }
 
-    // Sort by relevance: favorites first, then usage count, then alphabetical
+    // Sort by relevance: favorites first, then usage count, the less common ones last, then alphabetical
+    const done = namesDone(AppState.workouts);
     const isFav = (name) => window.exerciseLibrary?.isFavorite?.(name) ? 1 : 0;
     const sortedExercises = [...filteredExercises].sort((a, b) => {
         const aFav = isFav(a.name);
@@ -431,7 +454,7 @@ function renderExercises() {
         const bCount = exerciseUsageCounts?.[b.name] || 0;
         if (aCount !== bCount) return bCount - aCount;
 
-        return a.name.localeCompare(b.name);
+        return Number(isLessCommon(a, done)) - Number(isLessCommon(b, done)) || a.name.localeCompare(b.name);
     });
 
     // Render exercise cards (flat list, no grouping in list view)
@@ -465,6 +488,7 @@ function renderExercises() {
                 <div class="exercise-card-info">
                     <span class="exercise-card-name">${escapeHtml(exercise.name)}${fav}</span>
                     <span class="exercise-card-meta">${escapeHtml(libraryCardMeta(exercise))}</span>
+                    ${likeLine(exercise) ? `<span class="exercise-card-meta">${escapeHtml(likeLine(exercise))}</span>` : ''}
                 </div>
                 ${originBadge}
                 ${usageBadge}
@@ -472,7 +496,7 @@ function renderExercises() {
             </div>
         `;
         })
-        .join('');
+        .join('') + more;
 }
 
 // The whole card opens the editor. (The redundant "Edit" button and a

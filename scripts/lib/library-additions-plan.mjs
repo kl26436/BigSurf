@@ -29,5 +29,15 @@ export function planLibraryAdditions({ clientLib, serverLib, live }) {
     return { create, label, retire, same };
 }
 
+/**
+ * Taking the less common ones out of the LIVE library again: only documents the
+ * script itself added (its id, still marked `extra`). Nothing in anyone's
+ * workouts points at these documents, so logged sets keep their names.
+ */
+export function planExtrasRemoval({ clientLib, live }) {
+    const ours = new Set(clientLib.filter(e => e.extra).map(e => libraryId(e.name)));
+    return live.filter(d => ours.has(d.id) && d.extra === true && d.isDefault === true).map(d => ({ id: d.id, name: d.name || d.machine }));
+}
+
 /** A readable id that can't collide with one Firestore made up. */
 export const libraryId = (name) => `lib_${lc(name).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;

@@ -18,6 +18,13 @@ export function freeWeightOf(exercise, library = []) {
     return type === 'barbell' || type === 'dumbbell' ? type : null;
 }
 
+/** Bodyweight and band exercises have no machine to ask about. */
+export function needsNoMachine(exercise, library = []) {
+    const name = String(exercise?.name || exercise?.machine || '').toLowerCase();
+    const type = exercise?.equipmentType || (library || []).find((e) => String(e.name || e.machine || '').toLowerCase() === name)?.equipmentType;
+    return ['bodyweight', 'band'].includes(String(type || '').toLowerCase());
+}
+
 /**
  * The words that offer the picker when nothing is picked.
  * `line` is the question on the exercise, `link` the quiet way in from a menu
