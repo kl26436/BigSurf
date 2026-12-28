@@ -13,10 +13,11 @@
 import admin from 'firebase-admin';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { planNameMoves } from './lib/exercise-name-moves.mjs';
+import { projectFromKey } from './lib/projects.mjs';
 
 if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) { console.error('Set GOOGLE_APPLICATION_CREDENTIALS to a service-account key path first.'); process.exit(1); }
 const apply = process.argv.includes('--apply');
-admin.initializeApp({ projectId: 'workout-tracker-b94b6' });
+admin.initializeApp({ projectId: projectFromKey() });
 const db = admin.firestore();
 const COLLECTIONS = ['workouts', 'workoutTemplates', 'equipment', 'stats', 'exerciseOverrides', 'hiddenExercises'];
 

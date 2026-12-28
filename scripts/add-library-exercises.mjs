@@ -12,10 +12,11 @@
 import admin from 'firebase-admin';
 import { readFileSync } from 'node:fs';
 import { planLibraryAdditions, planExtrasRemoval, libraryId } from './lib/library-additions-plan.mjs';
+import { projectFromKey } from './lib/projects.mjs';
 
 if (!process.env.GOOGLE_APPLICATION_CREDENTIALS) { console.error('Set GOOGLE_APPLICATION_CREDENTIALS to a service-account key path first.'); process.exit(1); }
 const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
-admin.initializeApp({ projectId: 'workout-tracker-b94b6' });
+admin.initializeApp({ projectId: projectFromKey() });
 const db = admin.firestore();
 const live = (await db.collection('exercises').get()).docs.filter(d => d.id !== 'default').map(d => ({ id: d.id, ...d.data() }));
 if (process.argv.includes('--remove-extras')) {

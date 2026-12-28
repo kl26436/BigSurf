@@ -12,8 +12,9 @@
 // the label on docs this script set (it stamps `sessionLabelSetBy`).
 
 import admin from 'firebase-admin';
+import { projectFromKey } from './lib/projects.mjs';
 
-const PROJECT_ID = 'workout-tracker-b94b6';
+const PROJECT_ID = projectFromKey();
 const args = process.argv.slice(2);
 const flags = new Set(args.filter(a => a.startsWith('--')));
 const [arg, from, to] = args.filter(a => !a.startsWith('--'));

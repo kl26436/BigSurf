@@ -11,3 +11,7 @@ afterAll(() => vi.dynamicImportSettled(), 60000);
 // jsdom has no scrolling. The lift screen scrolls a frame after it's drawn,
 // which some files now live long enough to see.
 if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ||= () => {};
+
+// Tests check the live setup. jsdom's address is http://localhost, which is the
+// test copy once one is connected (js/core/data/firebase-projects.js).
+vi.mock('../../js/core/data/test-copy.js', () => ({ TEST_COPY: null }));

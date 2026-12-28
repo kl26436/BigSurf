@@ -38,7 +38,7 @@ export function withPublicKey(text, publicKey) {
 
 /** Sends the private key to the Firebase CLI on standard input. True if it was saved. */
 function saveSecret(privateKey) {
-    const r = spawnSync('firebase functions:secrets:set VAPID_PRIVATE_KEY --data-file -', {
+    const r = spawnSync('firebase functions:secrets:set VAPID_PRIVATE_KEY --data-file - --project workout-tracker-b94b6', {
         cwd: ROOT, shell: true, input: privateKey, stdio: ['pipe', 'inherit', 'inherit'],
     });
     return r.status === 0;

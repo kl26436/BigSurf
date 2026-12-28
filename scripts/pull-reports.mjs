@@ -12,6 +12,7 @@
 import admin from 'firebase-admin';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { filesFor } from './lib/report-files.mjs';
+import { projectFromKey } from './lib/projects.mjs';
 
 const OUT = 'backups/problem-reports';
 
@@ -25,7 +26,7 @@ if (days !== null && !(days > 0)) {
     process.exit(1);
 }
 
-admin.initializeApp({ projectId: 'workout-tracker-b94b6' });
+admin.initializeApp({ projectId: projectFromKey() });
 const snap = await admin.firestore().collection('errorLogs').where('kind', '==', 'problem-report').get();
 const since = days ? new Date(Date.now() - days * 86400000).toISOString() : '';
 const reports = snap.docs.map((d) => ({ ...d.data(), id: d.id })).filter((r) => String(r.sentAt) >= since);

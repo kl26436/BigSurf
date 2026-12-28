@@ -16,6 +16,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fieldsOf, planMerge, planUndo, undoText, unpack } from './lib/merge-equipment-plan.mjs';
+import { projectFromKey } from './lib/projects.mjs';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
@@ -43,7 +44,7 @@ if (backupFile) {
         process.exit(1);
     }
     admin = (await import('firebase-admin')).default;
-    admin.initializeApp({ projectId: 'workout-tracker-b94b6' });
+    admin.initializeApp({ projectId: projectFromKey() });
     db = admin.firestore();
     uid = who.includes('@') ? (await admin.auth().getUserByEmail(who)).uid : who;
     user = db.collection('users').doc(uid);

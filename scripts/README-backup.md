@@ -62,8 +62,8 @@ Then `restore` as above (`check` is only for daily backups).
 
 # One account to a file on this PC (before a data script)
 
-`dev` (bigsurf-dev) and `prod` (workout-tracker-b94b6) share **one** Firestore, so
-these operate on the real database. Use before any data migration.
+These work on the project your key belongs to, and print which one. With the live
+key that's the real database. Use before any data migration.
 
 ## One-time setup
 1. Firebase console → Project settings → **Service accounts** → **Generate new private key** → save the JSON.

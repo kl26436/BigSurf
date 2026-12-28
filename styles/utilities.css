@@ -413,3 +413,21 @@ body.page-locked {
 .page-lock-frozen {
     overflow: hidden !important;
 }
+
+/* The test copy says so on every screen (js/core/data/firebase-projects.js). */
+html[data-copy='test'] body::after {
+    content: 'TEST COPY';
+    position: fixed;
+    top: var(--bs-space-layout-safeTop);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0 8px;
+    border-radius: 0 0 6px 6px;
+    background: var(--warning-moderate);
+    color: var(--bg-app);
+    font-size: var(--font-2xs);
+    font-weight: 700;
+    line-height: 14px;
+    pointer-events: none;
+    z-index: calc(var(--z-toast) + 600); /* over the splash and the full-screen pickers */
+}

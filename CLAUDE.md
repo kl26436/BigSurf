@@ -554,9 +554,15 @@ The user thinks "workouts." Keep "template" as a code-side concept; never expose
 
 ## Deployment
 
-The app has two Firebase Hosting targets:
+Two Firebase projects, so a try-out can't touch real data:
 
-- `dev` → `bigsurf-dev` — no-cache headers, used for verification before prod
+- **Test copy** (the `test` project in `.firebaserc`, also the default): its own database, sign-in, functions, storage and notification key. `dev` hosting goes here, with no-cache headers. The app shows TEST COPY at the top.
+- **Live** (`workout-tracker-b94b6`): bigsurf.fit. Changed only through `scripts/deploy-live.mjs`; `scripts/deploy-guard.mjs` runs before every deploy and stops the rest.
+
+If `js/core/data/test-copy.js` says `null`, the test copy isn't connected yet: dev and live still share one database and one set of functions, and the guard is off.
+
+The page picks its project by its address (`js/core/data/firebase-projects.js`): the test site and anything over plain http (a local server) use the test copy, everything else is live. Never put a project id or bucket name anywhere else in `js/` or `functions/`.
+
 - `prod` → `workout-tracker-b94b6` — **`no-cache` on JS/CSS + `index.html`** (changed 2026-07 from 1-year `max-age`). With no build step / content-hashed filenames, the old 1-year cache pinned stale modules on users' devices after every deploy (each module caches independently; only `index.html` was fresh), so a shipped fix could silently not reach users until a hard-refresh. `no-cache` means "revalidate before use" — the browser sends a conditional request and gets a cheap `304` when unchanged, so deploys propagate immediately at the cost of a small revalidation round-trip per file per cold load.
 
 **Always deploy to `dev` first, never directly to `prod`.** Note: switching to `no-cache` only affects *future* fetches — files a user already has under the old 1-year `max-age` stay pinned until that entry expires or they hard-refresh once.
@@ -565,12 +571,19 @@ The app has two Firebase Hosting targets:
 # Regenerate the modulepreload block first (a test fails if it's stale)
 npm run build:preload
 
-# Verify a change
+# To the test copy (no --project: it's the default)
+firebase deploy --only firestore     # rules and indexes, when they changed
+firebase deploy --only functions     # when functions/ changed
 firebase deploy --only hosting:dev
 
-# Promote to prod ONLY after verifying on dev
-firebase deploy --only hosting:prod
+# To live, ONLY on Kevin's go. The first run says what would change and prints the second.
+node scripts/deploy-live.mjs hosting functions
+node scripts/deploy-live.mjs hosting functions --go <commit>
 ```
+
+`deploy-live.mjs` wants a clean tree, a pushed commit, and that same commit on the test site. Don't pass `--go` or `--untested`, or set `BIGSURF_LIVE_COMMIT`, unless Kevin said to go live.
+
+Data scripts work on the project their key belongs to and print which one. Try one on the test copy first, with `GOOGLE_APPLICATION_CREDENTIALS` set to the test key. `scripts/fill-test-copy.mjs` puts fresh data in the test copy; it only reads live.
 
 Each hosting deploy runs `scripts/stamp-version.mjs` first (firebase.json `predeploy`), which writes `version.json` (git commit + time, not committed). The build shows at the bottom of Settings, and a page left open compares it to the server's when you come back (`js/core/utils/app-update.js`). The same script writes `app-files.json`, every file of the build: the service worker puts all of them in one cache per build, and a launch opens that when it's the live build or nothing answers within 3 seconds. One launch runs on one build, never a mix; don't add per-file timeouts.
 
@@ -578,7 +591,7 @@ Each hosting deploy runs `scripts/stamp-version.mjs` first (firebase.json `prede
 
 **After changing a completed workout, call `historyChanged(AppState)`** (data-manager.js): it drops every cached copy and refills `AppState.workouts`, which the exercise, muscle and machine pages read.
 
-Bare `firebase deploy` or `firebase deploy --only hosting` deploys BOTH targets — don't use those forms.
+Bare `firebase deploy` and `firebase deploy --only hosting` stop with an error, because the test project has no `prod` target. Name the part you want.
 
 ## Quality Checks Before Declaring Work Done
 

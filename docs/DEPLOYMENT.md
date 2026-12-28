@@ -1,5 +1,7 @@
 # Firebase Hosting Deployment Guide
 
+> The current way to deploy (test copy first, live through `scripts/deploy-live.mjs`) is in `CLAUDE.md` under Deployment. The rest of this page is the original first-time setup.
+
 ## Prerequisites
 
 ### 1. Install Node.js

@@ -5,8 +5,8 @@
 // exerciseOverrides, hiddenExercises, …) plus the user doc to a timestamped
 // JSON file under ./backups/. Pair with restore-user-data.mjs to write it back.
 //
-// IMPORTANT: dev (bigsurf-dev) and prod share ONE Firestore (workout-tracker-b94b6),
-// so this backs up the real database.
+// Works on the project your key belongs to, and prints which: with the live key
+// that's the real database.
 //
 // Setup (one-time): download a service-account key from the Firebase console
 //   (Project settings → Service accounts → Generate new private key), then:
@@ -19,8 +19,9 @@
 
 import admin from 'firebase-admin';
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { projectFromKey } from './lib/projects.mjs';
 
-const PROJECT_ID = 'workout-tracker-b94b6';
+const PROJECT_ID = projectFromKey();
 
 const arg = process.argv[2];
 if (!arg) {

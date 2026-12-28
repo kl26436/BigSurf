@@ -89,7 +89,9 @@ async function enforceAiDailyLimit(userId, kind, maxPerDay) {
 // Public key is also in push-notification-manager.js on the client. The
 // PRIVATE key lives in Secret Manager as VAPID_PRIVATE_KEY. Replace the two
 // together, only with scripts/new-push-key.mjs.
+// The test copy has its own pair, from functions/.env.<its project>.
 const VAPID_PUBLIC_KEY = 'BLUjGlf4QsWEQw2wGe9pYNt0O2LbM0Uux0NgrwhuEecBLJcjWPVbZEho0klQzRbQT06g7g9U3ICNQtDjyGO5UGk';
+const PUSH_KEY = process.env.TEST_COPY_PUSH_KEY || VAPID_PUBLIC_KEY;
 const vapidPrivateKey = defineSecret('VAPID_PRIVATE_KEY');
 
 // web-push is configured LAZILY: secret values are only readable at runtime
@@ -99,12 +101,12 @@ const vapidPrivateKey = defineSecret('VAPID_PRIVATE_KEY');
 let _vapidConfigured = false;
 function ensureVapidConfigured() {
     if (_vapidConfigured) return;
-    if (!isKeyPair(VAPID_PUBLIC_KEY, vapidPrivateKey.value())) {
+    if (!isKeyPair(PUSH_KEY, vapidPrivateKey.value())) {
         console.error('❌ PUSH KEY MISMATCH: VAPID_PRIVATE_KEY does not belong to VAPID_PUBLIC_KEY, so no notification will arrive. Were functions deployed from an old branch?');
     }
     webpush.setVapidDetails(
         'mailto:support@bigsurf.app',
-        VAPID_PUBLIC_KEY,
+        PUSH_KEY,
         vapidPrivateKey.value()
     );
     _vapidConfigured = true;
@@ -2287,9 +2289,8 @@ exports.deleteAccount = functions.runWith({
         throw new functions.https.HttpsError('unauthenticated', 'Sign in to delete your account');
     }
     const uid = context.auth.uid;
-    // The admin account owns the global catalogs and is the day-to-day test
-    // account on a project shared by dev and prod hosting — one mis-tap would
-    // erase it. Delete it from the console if that's ever really wanted.
+    // The admin account owns the global catalogs and is used every day:
+    // one mis-tap would erase it. Delete it from the console if that's ever really wanted.
     if (uid === ADMIN_UID) {
         throw new functions.https.HttpsError('failed-precondition', 'The admin account can\'t be deleted from the app');
     }

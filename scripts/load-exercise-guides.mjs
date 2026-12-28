@@ -24,8 +24,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planGuideLoad } from './lib/guide-load-plan.mjs';
+import { projectFromKey } from './lib/projects.mjs';
 
-const PROJECT_ID = 'workout-tracker-b94b6';
+const PROJECT_ID = projectFromKey();
 const BUCKET = `${PROJECT_ID}.firebasestorage.app`;
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');

@@ -16,8 +16,9 @@
 import admin from 'firebase-admin';
 import { readFileSync } from 'node:fs';
 import { planPatternFixes } from './lib/pattern-fix-plan.mjs';
+import { projectFromKey } from './lib/projects.mjs';
 
-const PROJECT_ID = 'workout-tracker-b94b6';
+const PROJECT_ID = projectFromKey();
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const who = args.find(a => !a.startsWith('--'));

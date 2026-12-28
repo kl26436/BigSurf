@@ -2,6 +2,7 @@
 // Connects to Withings API via Cloud Functions for body weight data
 
 import { functions, httpsCallable } from '../data/firebase-config.js';
+import { testCopy } from '../data/firebase-projects.js';
 import { AppState } from '../utils/app-state.js';
 import { showNotification } from '../ui/ui-helpers.js';
 
@@ -19,6 +20,11 @@ const WITHINGS_CLIENT_ID = '332086edb8febf30285cb268783ae86686a2253dd2c2883f6859
 export async function connectWithings() {
     if (!AppState.currentUser) {
         showNotification('Sign in to continue', 'warning');
+        return;
+    }
+
+    if (testCopy()) {
+        showNotification('Withings is off on the test copy', 'info');
         return;
     }
 

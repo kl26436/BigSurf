@@ -15,8 +15,9 @@ import admin from 'firebase-admin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { readFileSync } from 'node:fs';
 import { unpack } from './lib/person-restore.mjs';
+import { projectFromKey } from './lib/projects.mjs';
 
-const PROJECT_ID = 'workout-tracker-b94b6';
+const PROJECT_ID = projectFromKey();
 
 const file = process.argv[2];
 const apply = process.argv.includes('--apply');

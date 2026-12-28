@@ -3,7 +3,7 @@
     {
       "target": "prod",
       "public": ".",
-      "predeploy": ["node scripts/stamp-version.mjs"],
+      "predeploy": ["node scripts/deploy-guard.mjs prod", "node scripts/stamp-version.mjs"],
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -85,7 +85,7 @@
     {
       "target": "dev",
       "public": ".",
-      "predeploy": ["node scripts/stamp-version.mjs"],
+      "predeploy": ["node scripts/deploy-guard.mjs dev", "node scripts/stamp-version.mjs"],
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -122,6 +122,15 @@
         }
       ],
       "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex"
+            }
+          ]
+        },
         {
           "source": "/",
           "headers": [
@@ -163,13 +172,16 @@
   ],
   "firestore": {
     "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
+    "indexes": "firestore.indexes.json",
+    "predeploy": ["node scripts/deploy-guard.mjs firestore"]
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "storage.rules",
+    "predeploy": ["node scripts/deploy-guard.mjs storage"]
   },
   "functions": {
     "source": "functions",
-    "runtime": "nodejs22"
+    "runtime": "nodejs22",
+    "predeploy": ["node scripts/deploy-guard.mjs functions"]
   }
 }

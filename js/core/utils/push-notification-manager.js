@@ -6,6 +6,7 @@
  */
 
 import { functions, auth, httpsCallable } from '../data/firebase-config.js';
+import { testCopy } from '../data/firebase-projects.js';
 import { debugLog } from './config.js';
 import { AppState } from './app-state.js';
 
@@ -16,10 +17,11 @@ let pushSubscription = null;
 let swRegistration = null;
 
 /**
- * VAPID public key for Web Push
+ * VAPID public key for Web Push. The test copy has its own pair, so it can't send to live phones.
  * Generated using web-push library
  */
 const VAPID_PUBLIC_KEY = 'BLUjGlf4QsWEQw2wGe9pYNt0O2LbM0Uux0NgrwhuEecBLJcjWPVbZEho0klQzRbQT06g7g9U3ICNQtDjyGO5UGk';
+const PUSH_KEY = testCopy()?.vapidPublicKey || VAPID_PUBLIC_KEY;
 
 /**
  * Convert VAPID key from base64 to Uint8Array (required for Web Push API)
@@ -116,7 +118,7 @@ export async function initializeFCM({ ask = true } = {}) {
             // Keep the existing subscription only if it was made with the
             // current key; otherwise replace it (see ensureSubscription).
             const { subscription, isNew } = await ensureSubscription(
-                swRegistration.pushManager, urlBase64ToUint8Array(VAPID_PUBLIC_KEY));
+                swRegistration.pushManager, urlBase64ToUint8Array(PUSH_KEY));
             pushSubscription = subscription;
             debugLog(isNew ? '✅ New push subscription created' : '✅ Existing push subscription found');
 
@@ -199,7 +201,7 @@ export async function scheduleRestNotification(delaySeconds, exerciseName) {
                 const existing = await reg.pushManager.getSubscription();
                 // One made with an older key can't receive anything; initializeFCM
                 // replaces it, so don't schedule against it here.
-                if (existing && subscriptionUsesKey(existing, urlBase64ToUint8Array(VAPID_PUBLIC_KEY))) {
+                if (existing && subscriptionUsesKey(existing, urlBase64ToUint8Array(PUSH_KEY))) {
                     pushSubscription = existing;
                     debugLog('🔄 Recovered push subscription from SW');
                 }
