@@ -115,7 +115,7 @@
 .equip-row__icon--machine      { color: var(--equip-machine);      background: var(--equip-machine-bg); }
 .equip-row__icon--barbell      { color: var(--equip-barbell);      background: var(--equip-barbell-bg); }
 .equip-row__icon--dumbbell     { color: var(--equip-dumbbell);     background: var(--equip-dumbbell-bg); }
-.equip-row__icon--cable        { color: var(--equip-cable);        background: var(--equip-cable-bg); }
+.equip-row__icon--cable        { color: var(--equip-cable-text);        background: var(--equip-cable-bg); }
 .equip-row__icon--bench        { color: var(--equip-bench);        background: var(--equip-bench-bg); }
 .equip-row__icon--rack         { color: var(--equip-rack);         background: var(--equip-rack-bg); }
 .equip-row__icon--cardio       { color: var(--equip-cardio);       background: var(--equip-cardio-bg); }

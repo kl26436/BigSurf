@@ -104,9 +104,7 @@
     overflow: hidden;
     margin-top: var(--space-8);
 }
-/* Landing v2 — the hero's bar is 8px with a legend; a list row's is 4px, no legend. */
 .gym-card__mix--hero { height: 8px; margin-top: 0; }
-.gym-card__mix--thin { height: 4px; margin-top: var(--space-10); }
 .gym-card__mix-seg { opacity: 0.85; }
 .gym-card__mix-seg--plate-loaded  { background: var(--equip-plate-loaded); }
 .gym-card__mix-seg--selectorized  { background: var(--equip-selectorized); }
@@ -210,27 +208,63 @@
 }
 
 /* ==========================================================================
-   Gym detail screen — body-part chip strip + grouped compact rows.
+   Machine lists — All machines, and one gym's page.
    ========================================================================== */
-.gym-detail__chips {
-    padding: var(--space-8) var(--pad-page-compact);
-    position: sticky;
-    top: 0;
-    background: var(--bg-surface);
-    z-index: var(--z-sticky);
-    border-bottom: 1px solid var(--border-subtle);
+.machine-muscles {
+    padding: var(--space-12) 0 var(--space-4);
 }
-.gym-detail__chips .chip__count {
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    color: var(--text-muted);
-    margin-left: var(--space-4);
-    font-variant-numeric: tabular-nums;
+.machine-list {
+    padding-bottom: var(--space-16);
 }
-.gym-detail__chips .chip.active .chip__count {
+.machine-list__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    min-height: var(--tap);
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+.machine-list__gym {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+    min-height: var(--tap);
+    padding: 0;
+    background: none;
+    border: none;
     color: var(--primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
 }
-
+.machine-list__gym span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.machine-list__top + .group-label {
+    margin-top: 0;
+}
+.machine-line {
+    width: 100%;
+    padding: var(--space-12) var(--space-16);
+    color: var(--text-muted);
+    font: inherit;
+    text-align: left;
+}
+.machine-line .row-card__title,
+.machine-line .row-card__subtitle {
+    display: block;
+}
+.machine-line .row-card__title {
+    font-size: var(--font-base);
+}
+.machine-line .row-card__subtitle {
+    margin-top: var(--space-2);
+    font-size: var(--font-xs);
+}
 
 /* ==========================================================================
    Machine-detail stat grid + tag row (Pocket Inventory restyle).

@@ -137,6 +137,6 @@ describe('Tidy up', () => {
         expect(tidy.open).toBe(false);
         expect(tidy.querySelector('summary').textContent).toBe('Tidy up (1)');
         expect(tidy.textContent).toContain('Mystery');
-        expect(document.getElementById('equipment-library-content').lastElementChild).toBe(tidy);
+        expect(document.getElementById('equip-lib-list-wrap').lastElementChild).toBe(tidy);
     });
 });

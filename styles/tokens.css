@@ -197,6 +197,7 @@
     --equip-dumbbell: #d9a74a;
     --equip-dumbbell-bg: rgba(217, 167, 74, 0.15);
     --equip-cable: #7b4ad9;
+    --equip-cable-text: #A283EC; /* small text and icons on the tint: 4.5 to 1 */
     --equip-cable-bg: rgba(123, 74, 217, 0.15);
     --equip-bench: #4ad9a7;
     --equip-bench-bg: rgba(74, 217, 167, 0.15);

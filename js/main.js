@@ -18,7 +18,6 @@ import { toggleLibrarySwitcher, pickLibrary } from './core/ui/library-switcher.j
 import {
     openEquipmentLibrary, openEquipmentDetail, backToEquipmentList,
     filterEquipmentByLocation, filterEquipmentBySearch,
-    toggleEquipmentExercise,
     assignExerciseToEquipment, filterAssignList, confirmAssignExercise, unassignExercise,
     saveEquipmentExerciseVideoFromLib, deleteEquipmentFromLibrary,
     saveEquipmentNotes, showAddEquipmentFlow, confirmAddEquipment,
@@ -924,7 +923,6 @@ window.openEquipmentDetail = openEquipmentDetail;
 window.backToEquipmentList = backToEquipmentList;
 window.filterEquipmentByLocation = filterEquipmentByLocation;
 window.filterEquipmentBySearch = filterEquipmentBySearch;
-window.toggleEquipmentExercise = toggleEquipmentExercise;
 window.assignExerciseToEquipment = assignExerciseToEquipment;
 window.filterAssignList = filterAssignList;
 window.confirmAssignExercise = confirmAssignExercise;

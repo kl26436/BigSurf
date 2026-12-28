@@ -4,6 +4,7 @@
 import { AppState } from '../utils/app-state.js';
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
 import { formatRelative } from '../utils/date-helpers.js';
+import { groupMachines, machineMuscles, machinesAtGym, searchMachines } from '../features/machines-list.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
 import { navigateBack } from './navigation.js';
@@ -51,7 +52,8 @@ function deriveLocationIdsFromNames(names) {
     }
     return [...new Set(ids)];
 }
-let currentLocationFilter = null;
+let currentLocationFilter = null; // All machines: one gym's
+let currentMuscleFilter = '';     // All machines: one muscle's
 let currentSearchTerm = '';
 
 // Pocket Inventory redesign — three-tab IA on the Equipment Library landing.
@@ -65,7 +67,7 @@ let currentTab = 'gyms';
 // `currentGymDetail` is { name, id } where id may be null for derived gyms
 // (a gym name that only appears on equipment.locations[] with no doc).
 let currentGymDetail = null;
-let currentBpFilter = 'All';
+let currentBpFilter = '';
 
 // Brand catalog drill-down — { slug, name } when active, null otherwise.
 // Renders inside the Catalog tab when set; back returns to the tab.
@@ -153,29 +155,6 @@ const BODY_PART_ORDER = [...BODY_PARTS, 'Multi-Use'];
  */
 function exerciseBodyPartGroup(exerciseName) {
     return canonicalBodyPart(exerciseName, { library: AppState.exerciseDatabase || [] }) || 'Multi-Use';
-}
-
-/**
- * Build Body Part → Exercise → Equipment[] hierarchy.
- * Inverts the equipment.exerciseTypes array to group by exercise first.
- */
-function buildEquipmentHierarchy(equipment) {
-    const exerciseToEquipment = {};
-    for (const equip of equipment) {
-        const exercises = equip.exerciseTypes || [];
-        for (const exName of exercises) {
-            if (!exerciseToEquipment[exName]) exerciseToEquipment[exName] = [];
-            exerciseToEquipment[exName].push(equip);
-        }
-    }
-
-    const hierarchy = {};
-    for (const [exName, equips] of Object.entries(exerciseToEquipment)) {
-        const bodyPart = exerciseBodyPartGroup(exName);
-        if (!hierarchy[bodyPart]) hierarchy[bodyPart] = {};
-        hierarchy[bodyPart][exName] = equips;
-    }
-    return hierarchy;
 }
 
 // ===================================================================
@@ -918,6 +897,7 @@ function playRise(container, selector) {
 // tapped card's rect. The card is noted on the way down (capture phase runs
 // before the card's own onclick), so openGymDetail knows where it came from.
 let _gymOrigin = null;      // DOMRect of the tapped gym card | null
+let _listScrollTop = 0;     // the machine list's scroll, restored on Back from a machine
 let _landingScrollTop = 0;  // the landing's scroll, restored on Back
 if (typeof document !== 'undefined') {
     document.addEventListener('click', (e) => {
@@ -974,7 +954,7 @@ function restoreLibraryHeader() {
  */
 function renderGymDetail(container) {
     const { name, id } = currentGymDetail;
-    const items = gatherGymEquipment(name, id);
+    const items = machinesAtGym(allEquipment, { name, id });
 
     // Page header mutation: back button returns to My gyms tab; Add button
     // will open the Quick-add sheet (Phase 2 step 7). Until then it's a stub.
@@ -983,7 +963,7 @@ function renderGymDetail(container) {
     if (header) {
         const machineCount = items.length;
         const brandSet = new Set();
-        items.forEach((it) => { if (it.brand) brandSet.add(it.brand); });
+        items.forEach((it) => { if (it.brand && it.brand !== 'Unknown') brandSet.add(it.brand); });
         const lastVisit = currentGymDetail.lastVisit
             ? `· ${formatRelative(currentGymDetail.lastVisit, { dense: true })}`
             : '';
@@ -1005,26 +985,6 @@ function renderGymDetail(container) {
         header.dataset.mutated = '1';
     }
 
-    // Body-part chip strip — counts per body part across this gym's items.
-    const bpCounts = countByBodyPart(items);
-    const bpChips = ['All', ...BODY_PART_ORDER].filter((bp) => bp === 'All' || bpCounts[bp]);
-    const chipStripHTML = `
-        <div class="chips gym-detail__chips">
-            ${bpChips.map((bp) => {
-                const isActive = currentBpFilter === bp;
-                const count = bp === 'All' ? items.length : (bpCounts[bp] || 0);
-                return `
-                    <button class="chip${isActive ? ' active' : ''}"
-                            onclick="setGymBpFilter('${escapeJsArg(bp)}')"
-                            aria-pressed="${isActive}">
-                        ${escapeHtml(bp)}
-                        <span class="chip__count">${count}</span>
-                    </button>
-                `;
-            }).join('')}
-        </div>
-    `;
-
     const detailsHTML = id ? `
         <button type="button" class="row-card eq-gym-details" onclick="openGymDetails('${escapeJsArg(id)}')">
             <div class="row-card__icon"><i class="fas fa-location-dot"></i></div>
@@ -1034,157 +994,86 @@ function renderGymDetail(container) {
             </div>
             <i class="fas fa-chevron-right eq-discover__chev"></i>
         </button>` : '';
-    const topHTML = detailsHTML + chipStripHTML;
 
-    // Apply body-part filter
-    const filtered = currentBpFilter === 'All'
-        ? items
-        : items.filter((it) => (it.bodyPart || 'Multi-Use') === currentBpFilter);
-
-    // Empty state when filter yields nothing. The all-filter blank slate is
-    // the make-or-break moment for a new gym — give it real starting points
-    // (catalog quick-add, clone another gym) instead of a bare hint.
-    if (filtered.length === 0) {
-        const isAllEmpty = currentBpFilter === 'All';
-        const sourceGyms = isAllEmpty ? gymsWithEquipment(name) : [];
-        container.innerHTML = topHTML + `
+    // The blank slate is the make-or-break moment for a new gym — give it real
+    // starting points (catalog quick-add, clone another gym), not a bare hint.
+    if (items.length === 0) {
+        const sourceGyms = gymsWithEquipment(name);
+        container.innerHTML = detailsHTML + `
             <div class="empty-state-compact">
                 <i class="fas fa-wrench"></i>
-                <p>${isAllEmpty ? 'No equipment yet' : `No equipment for ${currentBpFilter} yet`}</p>
-                <p class="empty-state-hint">${isAllEmpty ? 'Add machines as you use them, or start from another gym.' : 'Try another body part or add more equipment'}</p>
-                ${isAllEmpty ? `
-                    <div class="empty-state-actions">
-                        <button class="btn btn-primary btn-small" onclick="openQuickAddSheet('${escapeJsArg(name)}')">
-                            <i class="fas fa-plus"></i> Add from catalog
+                <p>No equipment yet</p>
+                <p class="empty-state-hint">Add machines as you use them, or start from another gym.</p>
+                <div class="empty-state-actions">
+                    <button class="btn btn-primary btn-small" onclick="openQuickAddSheet('${escapeJsArg(name)}')">
+                        <i class="fas fa-plus"></i> Add from catalog
+                    </button>
+                    ${sourceGyms.length > 0 ? `
+                        <button class="btn btn-secondary btn-small" onclick="openCopyFromGymSheet('${escapeJsArg(name)}')">
+                            <i class="fas fa-copy"></i> Copy from another gym
                         </button>
-                        ${sourceGyms.length > 0 ? `
-                            <button class="btn btn-secondary btn-small" onclick="openCopyFromGymSheet('${escapeJsArg(name)}')">
-                                <i class="fas fa-copy"></i> Copy from another gym
-                            </button>
-                        ` : ''}
-                    </div>
-                ` : ''}
+                    ` : ''}
+                </div>
             </div>
         `;
         return;
     }
 
-    // Group by body part for rendering
-    const grouped = new Map();
-    for (const it of filtered) {
-        const bp = it.bodyPart || 'Multi-Use';
-        if (!grouped.has(bp)) grouped.set(bp, []);
-        grouped.get(bp).push(it);
-    }
-    const orderedBPs = BODY_PART_ORDER.filter((bp) => grouped.has(bp));
-
-    const groupsHTML = orderedBPs.map((bp) => {
-        const config = BODY_PART_CONFIG[bp] || BODY_PART_CONFIG['Multi-Use'];
-        const rows = grouped.get(bp).map(renderGymDetailRow).join('');
-        return `
-            <div class="group-label group-label--band">
-                <i class="${config.icon}"></i>
-                <span class="group-label__name">${escapeHtml(bp)}</span>
-                <span class="group-label__count">${grouped.get(bp).length}</span>
-            </div>
-            ${rows}
-        `;
-    }).join('');
-
-    container.innerHTML = topHTML + `<div class="equip-lib-list">${groupsHTML}</div>`;
+    if (currentBpFilter && !musclesPresent(items).includes(currentBpFilter)) currentBpFilter = '';
+    container.innerHTML = detailsHTML + muscleChipsHTML(items, currentBpFilter, 'setGymBpFilter')
+        + `<div class="machine-list" id="gym-machine-list">${gymMachineListHTML(items)}</div>`;
 }
 
-/**
- * Render a single compact row for the gym detail page. Uses the 4-column grid
- * (icon | info | type-pill | last-used) from .equip-row--compact.
- */
-function renderGymDetailRow(item) {
-    const typeInfo = EQUIPMENT_TYPE_ICONS[item.type] || EQUIPMENT_TYPE_ICONS.Other;
-    const typeColorClass = `equip-row__icon--${slugType(item.type)}`;
-    const metaParts = [item.brand, item.line].filter(Boolean).join(' · ');
-    const onclickRef = item.source === 'legacy'
-        ? `openEquipmentDetail('${escapeJsArg(item.id)}')`
-        : `openCatalogMachine('${escapeJsArg(item.id)}')`;
-    return `
-        <div class="row-card row-card--flat equip-row equip-row--compact" onclick="${onclickRef}">
-            <div class="equip-row__icon ${typeColorClass}">
-                <i class="fas ${typeInfo.icon}"></i>
-            </div>
-            <div class="equip-row__info">
-                <div class="equip-row__name">${escapeHtml(item.name)}</div>
-                ${metaParts ? `<div class="equip-row__meta">${escapeHtml(metaParts)}</div>` : ''}
-            </div>
-            <span class="equip-row__type-pill ${typeColorClass}">${escapeHtml(item.type || 'Other')}</span>
-            <span class="equip-row__last">${item.lastUsed ? formatRelative(item.lastUsed, { dense: true }) : ''}</span>
-        </div>
-    `;
+function gymMachineListHTML(items) {
+    const { groups, count } = groupMachines(items, { muscleOf: exerciseBodyPartGroup, order: BODY_PART_ORDER, muscle: currentBpFilter, atGym: true });
+    return (currentBpFilter ? `<div class="machine-list__top">${machineCountText(count, currentBpFilter)}</div>` : '')
+        + machineGroupsHTML(groups, !currentBpFilter);
 }
 
-/**
- * Build the item list for a gym from the equipment collection — the single
- * source of truth (Phase 8b step 4). A machine is included if it's tagged to
- * this gym by stable id (locationIds[]) or name (locations[]), deduped by
- * normalized function-name.
- */
-function gatherGymEquipment(gymName, locationId) {
-    const items = [];
-    // Tracks normalized function-names already emitted so we don't double-render.
-    const seen = new Set();
-    const norm = (s) => (s || '').toLowerCase().trim().replace(/\s+/g, ' ');
+// ===================================================================
+// MACHINE ROWS — the same on All machines and on a gym's page
+// ===================================================================
 
-    // Single source of truth: the equipment collection. A machine is at this gym
-    // if its stable locationIds[] includes this gym's id, OR (fallback) its
-    // locations[] names include the gym name (Phase 8b step 4 — the old catalog-
-    // refs-on-the-location-doc half + its render-time healing were removed; every
-    // catalog machine is already an equipment doc, verified GAP=0 before deletion).
-    for (const eq of allEquipment) {
-        const atGym = (eq.locations || []).includes(gymName)
-            || (locationId && Array.isArray(eq.locationIds) && eq.locationIds.includes(locationId));
-        if (!atGym) continue;
-        const fnName = eq.function || eq.name || '—';
-        const key = norm(fnName);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        items.push({
-            id: eq.id,
-            name: fnName,
-            brand: eq.brand && eq.brand !== 'Unknown' ? eq.brand : null,
-            line: eq.line || null,
-            type: eq.equipmentType || 'Other',
-            bodyPart: inferBodyPartFromEquipment(eq),
-            lastUsed: eq.lastUsed || null,
-            source: 'legacy',
-        });
-    }
+/** The muscles these machines are for, in the usual order. */
+function musclesPresent(machines) {
+    const present = new Set(machines.flatMap((m) => machineMuscles(m, exerciseBodyPartGroup)));
+    return BODY_PART_ORDER.filter((m) => present.has(m));
+}
 
-    // Sort within each body part: brand → name
-    items.sort((a, b) => {
-        const bpCmp = (a.bodyPart || '').localeCompare(b.bodyPart || '');
-        if (bpCmp !== 0) return bpCmp;
-        const brCmp = (a.brand || '').localeCompare(b.brand || '');
-        if (brCmp !== 0) return brCmp;
-        return a.name.localeCompare(b.name);
+function muscleChipsHTML(machines, current, handler) {
+    const muscles = musclesPresent(machines);
+    if (muscles.length < 2) return '';
+    const chip = (value, label) => `
+        <button type="button" class="chip chip--sm${current === value ? ' active' : ''}" data-muscle="${escapeAttr(value)}"
+                aria-pressed="${current === value}" onclick="${handler}('${escapeJsArg(value)}')">${escapeHtml(label)}</button>`;
+    return `<div class="chips machine-muscles" role="group" aria-label="Muscle">${chip('', 'All')}${muscles.map((m) => chip(m, m)).join('')}</div>`;
+}
+
+/** Mark the picked chip where it is, so the strip doesn't jump back to its start. */
+function markMuscleChip(current) {
+    document.querySelectorAll('.machine-muscles .chip').forEach((chip) => {
+        const on = chip.dataset.muscle === current;
+        chip.classList.toggle('active', on);
+        chip.setAttribute('aria-pressed', String(on));
     });
-
-    return items;
 }
 
-/**
- * Determine an equipment record's primary body part. Uses the first exercise
- * type as a hint (via exerciseBodyPartGroup) and falls back to Multi-Use.
- */
-function inferBodyPartFromEquipment(eq) {
-    if (Array.isArray(eq.exerciseTypes) && eq.exerciseTypes.length > 0) {
-        return exerciseBodyPartGroup(eq.exerciseTypes[0]);
-    }
-    return 'Multi-Use';
+const machineCountText = (n, muscle) => `${n} ${muscle ? `${muscle.toLowerCase()} ` : ''}machine${n === 1 ? '' : 's'}`;
+
+function machineGroupsHTML(groups, titled) {
+    return groups.map(({ muscle, rows }) => `
+        ${titled ? `<div class="group-label">${escapeHtml(muscle)}</div>` : ''}
+        <div class="group">${rows.map((m) => `
+            <button type="button" class="row-card row-card--flat machine-line" onclick="openEquipmentDetail('${escapeJsArg(m.id)}')">
+                <span class="row-card__content">
+                    <span class="row-card__title">${escapeHtml(m.name)}</span>
+                    ${m.about ? `<span class="row-card__subtitle">${escapeHtml(m.about)}</span>` : ''}
+                </span>
+                <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>`).join('')}
+        </div>`).join('');
 }
 
-/**
- * Build the canonical display name for a catalog machine. Same format the
- * Add-equipment flow uses so promoted records and manually-added records
- * collide on name in getOrCreateEquipment's fuzzy match.
- */
 /**
  * Suggest exerciseTypes for a machine name from the in-memory exercise
  * library. Conservative by design — see machine-exercise-matcher.js.
@@ -1278,18 +1167,6 @@ async function refreshEquipmentCaches() {
 }
 
 /**
- * Count items per body part. Returns a plain object keyed by body part name.
- */
-function countByBodyPart(items) {
-    const counts = {};
-    for (const it of items) {
-        const bp = it.bodyPart || 'Multi-Use';
-        counts[bp] = (counts[bp] || 0) + 1;
-    }
-    return counts;
-}
-
-/**
  * After a render that includes gym cards, walk all `.gym-card__mix-seg`
  * elements and set their flex-grow from `data-mix-flex`. Truly-dynamic styling
  * is allowed via element.style.* per CLAUDE.md design rule #8.
@@ -1310,6 +1187,9 @@ export function openGymsAndMachines() {
     currentTab = 'gyms';
     currentGymDetail = null;
     currentBrandCatalog = null;
+    currentSearchTerm = '';
+    currentLocationFilter = null;
+    currentMuscleFilter = '';
     window.navigateTo('equipment');
 }
 
@@ -1341,7 +1221,7 @@ export function openGymDetail(locationIdOrNull, fallbackName) {
         id: loc?.id || null,
         lastVisit: loc?.lastVisit || null,
     };
-    currentBpFilter = 'All';
+    currentBpFilter = '';
     renderEquipmentLibrary();
     if (content) content.scrollTop = 0;
     animateGymDetailIn();
@@ -1352,7 +1232,7 @@ export function openGymDetail(locationIdOrNull, fallbackName) {
  */
 export function closeGymDetail() {
     currentGymDetail = null;
-    currentBpFilter = 'All';
+    currentBpFilter = '';
     currentTab = 'gyms';
     renderEquipmentLibrary();
     // Back lands where you left the list, not at the top.
@@ -1366,7 +1246,10 @@ export function closeGymDetail() {
 export function setGymBpFilter(bp) {
     if (bp === currentBpFilter) return;
     currentBpFilter = bp;
-    renderEquipmentLibrary();
+    const list = document.getElementById('gym-machine-list');
+    if (!list || !currentGymDetail) { renderEquipmentLibrary(); return; }
+    markMuscleChip(bp);
+    list.innerHTML = gymMachineListHTML(machinesAtGym(allEquipment, currentGymDetail));
 }
 
 /**
@@ -2176,7 +2059,8 @@ async function commitCopyFromGym(sourceGym, targetGym) {
     }
 }
 
-export function openGymPickerSheet({ title, subtitle, gyms, currentGym, onSelect }) {
+/** `allLabel` puts a choice for every gym on top; it picks ''. */
+export function openGymPickerSheet({ title, subtitle, gyms, currentGym, allLabel = '', onSelect }) {
     // Re-opening replaces an open picker in place (no onClose), so setting
     // the callback first is safe.
     gymPickerOnSelect = onSelect;
@@ -2188,14 +2072,14 @@ export function openGymPickerSheet({ title, subtitle, gyms, currentGym, onSelect
         return a.localeCompare(b);
     });
 
-    const rowsHTML = sorted.map((g) => {
-        const isHere = g === currentGym;
+    const rowsHTML = [...(allLabel ? [''] : []), ...sorted].map((g) => {
+        const isHere = !!g && g === currentGym;
         return `
             <div class="qa-row${isHere ? ' is-checked' : ''}" onclick="commitGymPick('${escapeJsArg(g)}')" role="button">
                 <span></span>
                 <span class="qa-row__icon equip-row__icon--machine"><i class="fas fa-map-marker-alt"></i></span>
                 <div class="qa-row__info">
-                    <div class="qa-row__name">${escapeHtml(g)}${isHere ? '<span class="gym-card__here-pill">Here</span>' : ''}</div>
+                    <div class="qa-row__name">${escapeHtml(g || allLabel)}${isHere ? '<span class="gym-card__here-pill">Here</span>' : ''}</div>
                 </div>
                 <i class="fas fa-chevron-right" aria-hidden="true"></i>
             </div>
@@ -2367,7 +2251,7 @@ function renderMyGymsTab() {
 }
 
 /** Type-mix bar: one segment per equipment type, sized by its count. */
-function gymMixBarHTML(gym, modifier) {
+function gymMixBarHTML(gym) {
     // Mix segments carry their proportion as a data attribute. Inline `style=`
     // would blow the design-audit budget; instead applyGymMixBarFlex() walks
     // the rendered DOM and sets `element.style.flexGrow` (allowed per the
@@ -2377,7 +2261,7 @@ function gymMixBarHTML(gym, modifier) {
             `<div class="gym-card__mix-seg gym-card__mix-seg--${slugType(m.type)}" data-mix-flex="${m.count}"></div>`
         ).join('')
         : '<div class="gym-card__mix-seg gym-card__mix-seg--other" data-mix-flex="1"></div>';
-    return `<div class="gym-card__mix gym-card__mix--${modifier}" aria-hidden="true">${segs}</div>`;
+    return `<div class="gym-card__mix gym-card__mix--hero" aria-hidden="true">${segs}</div>`;
 }
 
 /**
@@ -2406,7 +2290,7 @@ function renderGymHero(gym) {
                 <span class="gym-hero__count-label">machine${gym.count === 1 ? '' : 's'}</span>
                 ${gym.lastVisit ? `<span class="gym-hero__visited">Visited ${escapeHtml(formatRelative(gym.lastVisit))}</span>` : ''}
             </div>
-            ${gymMixBarHTML(gym, 'hero')}
+            ${gymMixBarHTML(gym)}
             <div class="gym-card__legend gym-hero__legend">${legend}</div>
             <div class="gym-hero__actions">
                 <button class="gym-hero__action" onclick="event.stopPropagation(); openGymDetail(${openArg})">View machines</button>
@@ -2491,25 +2375,8 @@ function computeGymStats() {
         const loc = locByName.get(name);
         const gymId = loc?.id || null;
 
-        // Single source of truth: equipment docs at this gym, by stable id OR
-        // (fallback) name. The old separate `location.equipment[]` catalog-ref
-        // count was ADDED on top of this, double-counting any machine present in
-        // both — removed (Phase 8b step 4; every catalog machine is an equipment
-        // doc, so A alone is the true count).
-        const rawAtGym = allEquipment.filter((e) =>
-            (e.locations || []).includes(name)
-            || (gymId && Array.isArray(e.locationIds) && e.locationIds.includes(gymId))
-        );
-        // Dedupe by the SAME normalized function-name rule gatherGymEquipment
-        // uses for the gym-detail list — otherwise a duplicate doc makes the
-        // card say 12 while the list shows 11.
-        const seenFn = new Set();
-        const atGym = rawAtGym.filter((e) => {
-            const key = (e.function || e.name || '—').toLowerCase().trim().replace(/\s+/g, ' ');
-            if (seenFn.has(key)) return false;
-            seenFn.add(key);
-            return true;
-        });
+        // The same rule as the gym's own page, so the card and the list agree.
+        const atGym = machinesAtGym(allEquipment, { name, id: gymId });
 
         const typeCounts = new Map();
         const bump = (type) => {
@@ -2549,7 +2416,7 @@ function computeGymStats() {
 
 /**
  * One gym in the list (Landing v2 §2): name + meta, the machine count with
- * its label, a thin type-mix bar. The legend lives on the hero.
+ * its label.
  */
 function renderGymCard(gym) {
     // Only include parts we actually have — never fall back to a "no address"
@@ -2576,79 +2443,60 @@ function renderGymCard(gym) {
                 </span>
                 <i class="fas fa-chevron-right gym-card__chev" aria-hidden="true"></i>
             </div>
-            ${gymMixBarHTML(gym, 'thin')}
         </button>
     `;
 }
 
-/**
- * Render the Library tab — search + (existing) location filter + body-part-grouped
- * compact rows.
- */
+/** All machines: a row of muscles, then the list. */
 function renderLibraryTab() {
-    // Collect all locations for filter pills (legacy filter — kept for now)
-    const locationSet = new Set();
-    allEquipment.forEach((eq) => {
-        (eq.locations || []).forEach((l) => locationSet.add(l));
-    });
-    const locations = Array.from(locationSet).sort();
+    if (currentMuscleFilter && !musclesPresent(allEquipment).includes(currentMuscleFilter)) currentMuscleFilter = '';
+    return muscleChipsHTML(allEquipment, currentMuscleFilter, 'filterEquipmentByMuscle')
+        + `<div class="machine-list" id="equip-lib-list-wrap">${libraryListHTML()}</div>`;
+}
 
-    // Apply search filter
-    let filtered = allEquipment;
-    if (currentSearchTerm) {
-        const term = currentSearchTerm.toLowerCase();
-        filtered = filtered.filter((eq) =>
-            eq.name?.toLowerCase().includes(term) ||
-            eq.brand?.toLowerCase().includes(term) ||
-            eq.line?.toLowerCase().includes(term) ||
-            eq.function?.toLowerCase().includes(term) ||
-            eq.equipmentType?.toLowerCase().includes(term) ||
-            (eq.exerciseTypes || []).some((t) => t.toLowerCase().includes(term))
-        );
-    }
-    if (currentLocationFilter) {
-        filtered = filtered.filter((eq) =>
-            (eq.locations || []).includes(currentLocationFilter)
-        );
-    }
-
-    // The search toggle must always be present — someone with no saved gyms
-    // still needs to search their equipment. Only the location filter pills
-    // are gated on having locations.
-    const filterHTML = `
-        <div class="equip-filter-row">
-            ${locations.length > 0 ? `
-            <div class="equip-location-pills">
-                <button class="chip chip--sm ${!currentLocationFilter ? 'active' : ''}"
-                        onclick="filterEquipmentByLocation(null)">All gyms</button>
-                ${locations.map((loc) => `
-                    <button class="chip chip--sm ${currentLocationFilter === loc ? 'active' : ''}"
-                            onclick="filterEquipmentByLocation('${escapeJsArg(loc)}')">${escapeHtml(loc)}</button>
-                `).join('')}
-            </div>` : ''}
-        </div>
-    `;
-
-    let listHTML;
-    if (filtered.length === 0) {
-        listHTML = currentSearchTerm ? searchAddRowHTML() : `
+/** What the search, gym and muscle leave, with how many and the gym menu above it. */
+function libraryListHTML() {
+    if (!allEquipment.length && !currentSearchTerm) {
+        return `
             <div class="empty-state-compact">
                 <i class="fas fa-wrench"></i>
-                <p>No equipment yet</p>
+                <p>No machines yet</p>
                 <p class="empty-state-hint">Machines are saved as you log sets on them — or type one in the search to add it.</p>
-            </div>
-        `;
-    } else {
-        listHTML = searchAddRowHTML() + renderBodyPartView(filtered);
+            </div>`;
     }
+    const gyms = [...new Set(allEquipment.flatMap((eq) => eq.locations || []))].filter(Boolean);
+    if (currentLocationFilter && !gyms.includes(currentLocationFilter)) currentLocationFilter = null;
 
-    // Tidy up — last, and only on the unfiltered list; a search or gym
-    // filter means the user is looking for something specific.
-    const tidyHTML = (!currentSearchTerm && !currentLocationFilter) ? renderTidyUp() : '';
+    let machines = searchMachines(allEquipment, currentSearchTerm);
+    if (currentLocationFilter) machines = machinesAtGym(machines, { name: currentLocationFilter });
+    // With nothing picked, the ones without an exercise are under Tidy up at the end.
+    const everything = !currentSearchTerm && !currentLocationFilter && !currentMuscleFilter;
+    if (everything) machines = machines.filter((eq) => eq.exerciseTypes?.length);
 
-    return filterHTML +
-        `<div class="equip-lib-list equip-lib-list--compact" id="equip-lib-list-wrap">${listHTML}</div>` + tidyHTML;
+    const { groups, count } = groupMachines(machines, {
+        muscleOf: exerciseBodyPartGroup, order: BODY_PART_ORDER, muscle: currentMuscleFilter, atGym: !!currentLocationFilter,
+    });
+    const gymMenu = gyms.length > 1 ? `
+        <button type="button" class="machine-list__gym" onclick="openMachineGymMenu()" aria-haspopup="dialog">
+            <span>${escapeHtml(currentLocationFilter || 'All gyms')}</span> <i class="fas fa-chevron-down" aria-hidden="true"></i>
+        </button>` : '';
+    return searchAddRowHTML()
+        + `<div class="machine-list__top"><span>${machineCountText(count, currentMuscleFilter)}</span>${gymMenu}</div>`
+        + machineGroupsHTML(groups, !currentMuscleFilter && !currentSearchTerm)
+        + (everything ? renderTidyUp() : '');
 }
+
+/** "All gyms": pick one, or all of them again. */
+export function openMachineGymMenu() {
+    openGymPickerSheet({
+        title: 'Show machines at',
+        gyms: [...new Set(allEquipment.flatMap((eq) => eq.locations || []))].filter(Boolean),
+        currentGym: getSessionLocation(),
+        allLabel: 'All gyms',
+        onSelect: (gym) => filterEquipmentByLocation(gym || null),
+    });
+}
+if (typeof window !== 'undefined') window.openMachineGymMenu = openMachineGymMenu;
 
 /**
  * Machines no exercise is linked to, folded away at the end of the list. They
@@ -2920,161 +2768,13 @@ export function computeEquipmentDetailStats(equipment) {
     };
 }
 
-/**
- * Re-render JUST the results list (not the search bar) using the current
- * filters. Used by search/location filtering to avoid blowing away the
- * focused input.
- */
+/** Redraw the list and leave the search field alone, so the phone's keyboard stays up. */
 function renderEquipmentLibraryList() {
     const wrap = document.getElementById('equip-lib-list-wrap');
-    if (!wrap) {
-        // Fallback to full render if the slot doesn't exist yet
-        renderEquipmentLibrary();
-        return;
-    }
-
-    let filtered = allEquipment;
-    if (currentSearchTerm) {
-        const term = currentSearchTerm.toLowerCase();
-        filtered = filtered.filter(eq =>
-            eq.name?.toLowerCase().includes(term) ||
-            eq.brand?.toLowerCase().includes(term) ||
-            eq.line?.toLowerCase().includes(term) ||
-            eq.function?.toLowerCase().includes(term) ||
-            eq.equipmentType?.toLowerCase().includes(term) ||
-            (eq.exerciseTypes || []).some(t => t.toLowerCase().includes(term))
-        );
-    }
-    if (currentLocationFilter) {
-        filtered = filtered.filter(eq =>
-            (eq.locations || []).includes(currentLocationFilter)
-        );
-    }
-
-    let html;
-    if (filtered.length === 0) {
-        html = currentSearchTerm ? searchAddRowHTML() : `
-            <div class="empty-state-compact">
-                <i class="fas fa-wrench"></i>
-                <p>No machines yet</p>
-                <p class="empty-state-hint">Machines are saved as you log sets on them — or type one in the search to add it.</p>
-            </div>
-        `;
-    } else {
-        html = searchAddRowHTML() + renderBodyPartView(filtered);
-    }
-
-    wrap.innerHTML = html;
+    if (!wrap) { renderEquipmentLibrary(); return; }
+    wrap.innerHTML = libraryListHTML();
 }
 
-/**
- * Render the "By Body Part" view — the equipment library's only grouping.
- * Groups by exercise body part, then by exercise name, then lists equipment.
- */
-function renderBodyPartView(filtered) {
-    const hierarchy = buildEquipmentHierarchy(filtered);
-    let html = '';
-    let hasAnyExercise = false;
-
-    for (const bodyPart of BODY_PART_ORDER) {
-        const exercises = hierarchy[bodyPart];
-        if (!exercises) continue;
-        hasAnyExercise = true;
-
-        const exerciseNames = Object.keys(exercises).sort();
-        const totalEquipment = exerciseNames.reduce((sum, ex) => sum + exercises[ex].length, 0);
-        const config = BODY_PART_CONFIG[bodyPart];
-
-        html += `
-            <div class="group-label group-label--band">
-                <div class="group-label__name">
-                    <i class="${config.icon}"></i>
-                    <span>${bodyPart}</span>
-                </div>
-                <span class="group-label__count">${exerciseNames.length} exercise${exerciseNames.length !== 1 ? 's' : ''} · ${totalEquipment} machine${totalEquipment !== 1 ? 's' : ''}</span>
-            </div>
-        `;
-
-        for (const exName of exerciseNames) {
-            const equips = exercises[exName];
-            const equipId = exName.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase();
-
-            html += `
-                <div class="equip-detail-ex-row" onclick="toggleEquipmentExercise('${equipId}')">
-                    <div class="equip-detail-ex-row__name">${escapeHtml(exName)}</div>
-                    <div class="equip-detail-ex-row__meta">
-                        <span class="equip-detail-ex-row__count">${equips.length}</span>
-                        <i class="fas fa-chevron-down equip-exercise-chevron" id="chevron-${equipId}"></i>
-                    </div>
-                </div>
-                <div class="equip-nested-list hidden" id="equip-list-${equipId}">
-            `;
-
-            for (const equip of equips) {
-                const locationNames = (equip.locations || []).join(', ') || '';
-                const subtitleParts = [equip.brand, equip.line, locationNames].filter(Boolean);
-                const subtitle = subtitleParts.join(' · ');
-
-                html += `
-                    <div class="row-card equip-nested-item" onclick="event.stopPropagation(); openEquipmentDetail('${escapeJsArg(equip.id)}')">
-                        <div class="equip-nested-item__info">
-                            <span class="row-card__title">${escapeHtml(equip.name)}</span>
-                            ${subtitle ? `<span class="row-card__subtitle">${escapeHtml(subtitle)}</span>` : ''}
-                        </div>
-                        <div class="row-card__action"><i class="fas fa-chevron-right"></i></div>
-                    </div>
-                `;
-            }
-
-            html += `</div>`; // close equip-nested-list
-        }
-    }
-
-    // Equipment with no exercise associations
-    const unlinked = filtered.filter(eq => !eq.exerciseTypes || eq.exerciseTypes.length === 0);
-    if (unlinked.length > 0) {
-        html += `
-            <div class="group-label group-label--band">
-                <div class="group-label__name">
-                    <i class="fas fa-unlink"></i>
-                    <span>Unlinked</span>
-                </div>
-                <span class="group-label__count">${unlinked.length} machine${unlinked.length !== 1 ? 's' : ''}</span>
-            </div>
-        `;
-        for (const equip of unlinked) {
-            const locationNames = (equip.locations || []).join(', ') || '';
-            const subtitleParts = [equip.brand, equip.line, locationNames].filter(Boolean);
-            const subtitle = subtitleParts.join(' · ');
-
-            html += `
-                <div class="row-card equip-nested-item" onclick="openEquipmentDetail('${escapeJsArg(equip.id)}')">
-                    <div class="equip-nested-item__info">
-                        <span class="row-card__title">${escapeHtml(equip.name)}</span>
-                        ${subtitle ? `<span class="row-card__subtitle">${escapeHtml(subtitle)}</span>` : ''}
-                    </div>
-                    <div class="row-card__action"><i class="fas fa-chevron-right"></i></div>
-                </div>
-            `;
-        }
-    }
-
-    if (!hasAnyExercise && unlinked.length === 0) {
-        html = `
-            <div class="empty-state-compact">
-                <i class="fas fa-wrench"></i>
-                <p>No equipment found</p>
-                <p class="empty-state-hint">Equipment is auto-saved when you use it in a workout</p>
-            </div>
-        `;
-    }
-
-    return html;
-}
-
-/**
- * Toggle search bar visibility
- */
 /** The add plan for what's typed in the search (the workout picker's planner). */
 function planSearchAdd() {
     return planInlineEquipment({
@@ -3124,33 +2824,18 @@ export function addMachineFromSearch() {
 }
 if (typeof window !== 'undefined') window.addMachineFromSearch = addMachineFromSearch;
 
-/**
- * Toggle exercise expand/collapse in the hierarchy
- */
-export function toggleEquipmentExercise(equipId) {
-    const list = document.getElementById(`equip-list-${equipId}`);
-    const chevron = document.getElementById(`chevron-${equipId}`);
-    if (!list) return;
-
-    const willOpen = list.classList.contains('hidden');
-    list.classList.toggle('hidden');
-    if (chevron) chevron.classList.toggle('equip-exercise-chevron--open', willOpen);
-}
-
 export function filterEquipmentByLocation(location) {
     currentLocationFilter = location;
-    // Re-render only the results list — the location pills row is static
-    // and doesn't need to be rebuilt for a filter change.
     renderEquipmentLibraryList();
-    // Update the active state on the pill row in place.
-    document.querySelectorAll('.equip-location-pills .chip').forEach(btn => {
-        btn.classList.remove('active');
-    });
-    const target = location
-        ? document.querySelector(`.equip-location-pills [onclick*="'${location.replace(/'/g, "\\'")}"]`)
-        : document.querySelector('.equip-location-pills .chip:first-child');
-    if (target) target.classList.add('active');
 }
+
+/** A muscle chip on All machines ('' = all). */
+export function filterEquipmentByMuscle(muscle) {
+    currentMuscleFilter = muscle || '';
+    markMuscleChip(currentMuscleFilter);
+    renderEquipmentLibraryList();
+}
+if (typeof window !== 'undefined') window.filterEquipmentByMuscle = filterEquipmentByMuscle;
 
 export function filterEquipmentBySearch(term) {
     currentSearchTerm = term;
@@ -3227,7 +2912,10 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
 
     // Preserve scroll across in-place re-renders so a sheet save doesn't fling
     // the page back to the top — the old full-innerHTML reset's worst tic.
-    const prevScroll = container.scrollTop;
+    // A machine opened from a list starts at its top, and Back returns to the row.
+    const shown = container.querySelector('.equipment-detail');
+    if (!shown) _listScrollTop = container.scrollTop;
+    const prevScroll = shown?.dataset.equipmentId === equipmentId ? container.scrollTop : 0;
 
     // PR in the user's display unit, honestly labeled — the raw stored number
     // could be kg shown to an lbs user with no unit at all.
@@ -3352,7 +3040,7 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
         </div>
     `;
 
-    if (prevScroll) container.scrollTop = prevScroll;
+    container.scrollTop = prevScroll;
     hydrateGuidePics(container);
 }
 
@@ -3602,6 +3290,8 @@ function restoreEquipmentLibraryListView() {
     restoreLibraryHeader();
 
     renderEquipmentLibrary();
+    const content = document.getElementById('equipment-library-content');
+    if (content) content.scrollTop = _listScrollTop;
 }
 
 // ===================================================================

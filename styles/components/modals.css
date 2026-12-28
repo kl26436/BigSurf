@@ -582,61 +582,6 @@ dialog.modal:not([open]) {
 .equip-lib-list {
     padding: 0 var(--pad-page);
 }
-/* ===========================================
-   EQUIPMENT LIBRARY — Body Part → Exercise → Equipment Hierarchy
-   =========================================== */
-
-/* Filter row with location pills */
-.equip-filter-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    padding: var(--space-6) var(--pad-page);
-}
-.equip-location-pills {
-    display: flex;
-    gap: var(--space-6);
-    overflow-x: auto;
-    scrollbar-width: none;
-    flex: 1;
-}
-.equip-location-pills::-webkit-scrollbar { display: none; }
-
-
-
-.equip-exercise-chevron {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    transition: transform 0.2s ease;
-}
-.equip-exercise-chevron--open { transform: rotate(180deg); }
-
-/* Nested equipment list under an exercise */
-.equip-nested-list {
-    background: var(--bg-card);
-    border-bottom: 1px solid var(--border-subtle);
-}
-.equip-nested-item {
-    margin: 0;
-    padding: var(--space-10) var(--space-16) var(--space-10) var(--space-32);
-    border-bottom: 1px solid var(--border-subtle);
-    border-radius: 0;
-    cursor: pointer;
-}
-.equip-nested-item:last-child {
-    border-bottom: none;
-}
-.equip-nested-item:active {
-    background: var(--bg-card-hi);
-}
-.equip-nested-item__info {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    flex: 1;
-    min-width: 0;
-}
-
 /* Equipment detail page */
 .equipment-detail {
     padding: var(--pad-page);
