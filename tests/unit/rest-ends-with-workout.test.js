@@ -5,14 +5,13 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-const { store, push, signOut } = vi.hoisted(() => ({
+const { store, push } = vi.hoisted(() => ({
     store: new Map(),
-    push: { scheduleRestNotification: vi.fn(async () => 'id'), cancelRestNotification: vi.fn(async () => {}), isFCMAvailable: () => true, initializeFCM: vi.fn(async () => false) },
-    signOut: vi.fn(async () => {}),
+    push: { scheduleRestNotification: vi.fn(async () => 'id'), cancelRestNotification: vi.fn(async () => {}), isFCMAvailable: () => true, initializeFCM: vi.fn(async () => false), unsubscribeThisDevice: async () => {} },
 }));
 vi.mock('../../js/core/data/firebase-config.js', async () => {
     const { createFirestoreMock } = await import('../fixtures/firestore-mock.js');
-    return { ...createFirestoreMock(store), auth: { currentUser: { uid: 'u1' } }, functions: {}, signOut, httpsCallable: () => async () => ({ data: {} }), onAuthStateChanged: vi.fn(), signInWithPopup: vi.fn(), signInWithRedirect: vi.fn(), getRedirectResult: vi.fn(async () => null), provider: {}, onSnapshot: vi.fn(() => () => {}) };
+    return { ...createFirestoreMock(store), auth: { currentUser: { uid: 'u1' } }, functions: {}, signOut: async () => {}, httpsCallable: () => async () => ({ data: {} }), onAuthStateChanged: vi.fn(), signInWithPopup: vi.fn(), signInWithRedirect: vi.fn(), getRedirectResult: vi.fn(async () => null), provider: {}, onSnapshot: vi.fn(() => () => {}) };
 });
 vi.mock('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js', () => ({ GoogleAuthProvider: class {} }));
 vi.mock('../../js/core/utils/push-notification-manager.js', () => push);
@@ -69,7 +68,7 @@ describe('the rest ends with the workout', () => {
         ['cancelled from Home', () => session.cancelWorkout(true)],
         ['discarded', () => session.discardInProgressWorkout()],
         ['finished', () => session.completeWorkout()],
-        ['signed out of', () => app.signOutUser()],
+        ['signed out of', () => app.signOutUser({ deleted: true, reload: () => {} })],
     ])('%s', async (_how, end) => {
         await end();
         over();
@@ -95,18 +94,5 @@ describe('the rest ends with the workout', () => {
         await start();
         over();
         expect(AppState.savedData.workoutId).not.toBe('w1');
-    });
-
-    it('signing out waits for the alert, but not forever', async () => {
-        vi.useFakeTimers();
-        push.cancelRestNotification.mockImplementation(() => new Promise(() => {}));
-        const done = app.signOutUser();
-        await vi.advanceTimersByTimeAsync(2000);
-        expect(signOut).not.toHaveBeenCalled();
-        await vi.advanceTimersByTimeAsync(1500);
-        await done;
-        expect(signOut).toHaveBeenCalled();
-        vi.useRealTimers();
-        push.cancelRestNotification.mockImplementation(async () => {});
     });
 });

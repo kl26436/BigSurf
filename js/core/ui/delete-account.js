@@ -153,7 +153,7 @@ export async function confirmDeleteAccount({ clearCache = clearDeviceCache, relo
         // The Auth user is already gone server-side; signing out clears the
         // local session and shows the signed-out screen.
         const { signOutUser } = await import('../app-initialization.js');
-        await signOutUser();
+        await signOutUser({ deleted: true, reload: () => {} }); // the cache goes first
         await clearCache();
         reload();
     } finally {

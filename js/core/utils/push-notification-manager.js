@@ -295,6 +295,15 @@ if (typeof window !== 'undefined') {
     window.addEventListener?.('online', () => { if (_cancelled) cancelRestNotification(); });
 }
 
+/** Signing out: this device gets no more messages for them. Signing in makes a new subscription. */
+export async function unsubscribeThisDevice() {
+    // getRegistration, not ready: with no service worker, ready never answers.
+    const reg = swRegistration || await navigator.serviceWorker?.getRegistration?.();
+    const existing = await reg?.pushManager?.getSubscription();
+    if (existing) await existing.unsubscribe();
+    pushSubscription = null;
+}
+
 /**
  * Check if push notifications are available and initialized
  */

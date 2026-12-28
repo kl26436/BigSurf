@@ -655,6 +655,13 @@ export async function deleteLocation(locationId) {
 // Firestore write fires.
 let _pendingLocationDelete = null;
 
+/** Signing out: a deleted gym that still has its Undo is deleted now. */
+export async function finishGymDelete() {
+    if (!_pendingLocationDelete) return;
+    clearTimeout(_pendingLocationDelete.timeoutId);
+    await _pendingLocationDelete.commit();
+}
+
 function showLocationUndoToast(location, originalIndex) {
     // Tear down any existing undo toast — if the user is rapid-firing
     // deletes, only the most recent one gets the undo affordance. The EARLIER

@@ -8,6 +8,7 @@ import {
     getRedirectResult,
     signOut,
     db,
+    firestoreCacheMode,
     doc,
     getDoc,
     setDoc,
@@ -33,6 +34,7 @@ export function showLoadingScreen(message = 'Initializing…') {
     if (loadingScreen) {
         loadingScreen.classList.remove('hidden');
         loadingScreen.style.opacity = '1';
+        loadingScreen.style.display = ''; // hideLoadingScreen sets none
     }
 
     if (loadingMessage && message) {
@@ -445,71 +447,82 @@ export async function signIn() {
     }
 }
 
-export async function signOutUser() {
+const FIRESTORE_SDK_URL = 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+const reloadPage = () => window.location.reload();
+const atMost = (ms, job) => Promise.race([Promise.resolve(job).catch(() => false), new Promise(r => setTimeout(() => r(false), ms))]);
+
+/** Everything typed a moment ago gets saved while it's still theirs. False when some of it hasn't reached the server. */
+async function saveBeforeSigningOut() {
+    await atMost(3000, import('./features/location-ui.js').then(m => m.finishGymDelete()));
+    // Edits wait up to 0.8 seconds for the next keystroke before they're saved.
+    await new Promise(r => setTimeout(r, 1000));
+    return atMost(4000, import(FIRESTORE_SDK_URL).then(({ waitForPendingWrites }) => waitForPendingWrites(db)).then(() => true));
+}
+
+/**
+ * Sign out, then load the page again. Around 150 places in the app remember
+ * something in memory (the page that was open, machines, the week, settings on
+ * their way out), and the next person to sign in here saw some of it and could
+ * save it into their own account (Dec 2026). A fresh page has none of it, and
+ * opens on Home.
+ * @param {{deleted?: boolean, reload?: () => void}} [opts] - deleted: the
+ *   account is gone, so there's nothing left to save
+ */
+export async function signOutUser({ deleted = false, reload = reloadPage } = {}) {
+    if (manualSignOut) return;
+    manualSignOut = true; // the auth listener leaves this one alone
     try {
-        // Set flag BEFORE calling signOut to prevent auth listener from running
-        manualSignOut = true;
-        // PF-3 — the next account's first dashboard paint shows the skeleton, not ours.
-        document.getElementById('dashboard-content')?.removeAttribute('data-rendered');
-        import('./data/server-sync.js').then(({ stopWatchingServerWrites }) => stopWatchingServerWrites()).catch(() => {});
-
-        // Hide all content sections
-        const sections = [
-            'workout-selector',
-            'active-workout',
-            'workout-history-section',
-            'exercise-manager-section',
-            'dashboard',
-            'muscle-group-detail-section',
-            'exercise-detail-section',
-            'composition-detail-section',
-        ];
-
-        sections.forEach((sectionId) => {
-            const section = document.getElementById(sectionId);
-            if (section) section.classList.add('hidden');
-        });
-
-        // Hide the header auth section and show proper loading screen
-        const authSection = document.getElementById('auth-section');
-        if (authSection) authSection.classList.add('hidden');
-
-        // Show loading screen with sign-in prompt (same as fresh page load)
-        const loadingScreen = document.getElementById('loading-screen');
-        if (loadingScreen) {
-            loadingScreen.classList.remove('hidden');
-            loadingScreen.style.opacity = '1';
-        }
-
-        showSignInPrompt();
-
+        AppState.stopRest?.();
+        showLoadingScreen('Signing out…');
         // While still signed in: the server only takes a cancel from its owner.
         // Not for long, so no signal can't hold up signing out.
-        AppState.stopRest?.();
-        const { cancelRestNotification } = await import('./utils/push-notification-manager.js');
-        await Promise.race([cancelRestNotification(), new Promise(r => setTimeout(r, 3000))]);
+        const { cancelRestNotification, unsubscribeThisDevice } = await import('./utils/push-notification-manager.js');
+        const [, saved] = await Promise.all([atMost(3000, cancelRestNotification()), deleted || saveBeforeSigningOut()]);
 
-        // NOW sign out (auth listener will skip UI updates due to flag)
+        // Normally the phone keeps what wasn't sent, for when they're back.
+        // In a browser that can't, it would be lost.
+        if (!saved && firestoreCacheMode !== 'persistent') {
+            hideLoadingScreen();
+            const { confirmSheet } = await import('./ui/confirm-sheet.js');
+            const leave = await confirmSheet({
+                title: 'Sign out and lose your last changes?',
+                message: "They haven't been saved yet, because there's no connection.",
+                confirmLabel: 'Sign out',
+                cancelLabel: 'Stay signed in',
+                destructive: true,
+            });
+            if (!leave) { manualSignOut = false; return; }
+            showLoadingScreen('Signing out…');
+        }
+
+        // Or this person's messages keep coming to a phone someone else uses now.
+        await atMost(2000, unsubscribeThisDevice());
+        const { stopWatchingServerWrites } = await import('./data/server-sync.js');
+        stopWatchingServerWrites();
+        ['withings_pending_code', 'withings_pending_origin'].forEach(k => sessionStorage.removeItem(k));
+
         await signOut(auth);
-
-        // Clear app state completely
-        AppState.currentUser = null;
-        AppState.currentWorkout = null;
-        AppState.savedData = {};
-        AppState.workoutStartTime = null;
-        AppState.workoutPauseStartTime = null;
-        AppState.totalPausedTime = 0;
-        window.inProgressWorkout = null;
-
-        // Reset flag after a delay to allow auth state change to complete
-        setTimeout(() => {
-            manualSignOut = false;
-        }, 500);
+        AppState.currentUser = null; // nothing still running can save from here on
+        reload();
     } catch (error) {
         console.error('Sign-out error:', error);
-        showNotification('Error signing out', 'error');
         manualSignOut = false;
+        hideLoadingScreen();
+        showNotification("Couldn't sign out — try again", 'error');
     }
+}
+
+/** Whose page this is, from the first sign-in until it's loaded again. */
+let pageBelongsTo = null;
+
+/** Signed out or in as someone else in another tab: this page still holds the first person's data. */
+function startOverFor(user, reload = reloadPage) {
+    if (!pageBelongsTo || pageBelongsTo === user?.uid) return false;
+    if (manualSignOut) return true; // signOutUser is on it
+    AppState.currentUser = null;
+    showLoadingScreen('Loading…');
+    reload();
+    return true;
 }
 
 export function showUserInfo(user) {
@@ -601,7 +614,9 @@ export function setupAuthenticationListener() {
         });
 
     onAuthStateChanged(auth, async (user) => {
+        if (startOverFor(user)) return;
         if (user) {
+            pageBelongsTo = user.uid;
             AppState.currentUser = user;
 
             // Update UI
@@ -734,11 +749,6 @@ export function setupAuthenticationListener() {
             }
         } else {
             AppState.currentUser = null;
-
-            // If this is a manual sign-out, don't run this code (it's already handled)
-            if (manualSignOut) {
-                return;
-            }
 
             // Hide all content sections
             const sections = [
