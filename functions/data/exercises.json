@@ -2956,7 +2956,9 @@
     "reps": 1,
     "weight": 0,
     "learn": 3,
-    "joints": []
+    "joints": [
+      "knee"
+    ]
   },
   {
     "name": "Dumbbell Shrug",

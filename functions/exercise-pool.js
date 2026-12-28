@@ -156,6 +156,9 @@ function doneIndex(workouts = []) {
     return out;
 }
 
+/** What someone looked up that a machine does, where the library has the exercise. */
+const usesOf = (doc, lookup) => (doc.uses || []).filter(u => u?.pattern && lookup(u.exercise));
+
 /**
  * @param {object} args
  * @param {Array} args.library - built-in + custom exercises
@@ -191,15 +194,28 @@ function buildPool({ library = [], equipment = [], location = null, level = null
             times: d?.times || 0, last: d?.last || null, regular: (d?.lately || 0) >= REGULAR.times,
         });
     };
+    // Once someone looked up what a machine does for a movement, an old link or
+    // a session logged under another name isn't an option of its own: a cable
+    // raise on a lateral raise machine, or the same crunch under a second name.
+    // Doing it there a few times says it is.
+    const fitsMachine = (name, doc, pattern) => {
+        const known = usesOf(doc, lookup).filter(u => u.pattern === pattern).map(u => lookup(u.exercise));
+        const ex = lookup(name);
+        if (!known.length || known.includes(ex) || (done.get(optionKey(name, doc.name))?.times || 0) >= 3) return true;
+        return Boolean(ex) && known.some(k => lc(k.equipmentType) === lc(ex.equipmentType));
+    };
     for (const doc of here) {
         // `uses`, where someone looked the machine up, can say it does two
         // movements (a leg press is also a calf raise), so it needs no second
         // guess. A use the library doesn't have is left out.
-        const uses = (doc.uses || []).filter(u => u?.pattern && lookup(u.exercise));
+        const uses = usesOf(doc, lookup);
         for (const u of uses) add(lookup(u.exercise).name, doc, u.pattern, 'machine');
         const patterns = patternsForEquipment(doc, lookup).filter(p => uses.some(u => u.pattern === p) || plausible(doc, p));
         const linked = (doc.exerciseTypes || []).filter(n => patterns.includes(inferPattern(lookup(n) || { name: n }, { equipment: doc })));
-        for (const n of linked) add(lookup(n)?.name || n, doc, inferPattern(lookup(n) || { name: n }, { equipment: doc }), 'machine');
+        for (const n of linked) {
+            const pattern = inferPattern(lookup(n) || { name: n }, { equipment: doc });
+            if (fitsMachine(n, doc, pattern)) add(lookup(n)?.name || n, doc, pattern, 'machine');
+        }
         if (!uses.length && !linked.length && patterns.length === 1) add(doc.name, doc, patterns[0], 'machine');
     }
     // What they've actually done on a machine here counts too, linked or not,
@@ -208,7 +224,7 @@ function buildPool({ library = [], equipment = [], location = null, level = null
     for (const [key, d] of done) {
         const doc = d.equipment && !key.endsWith('|*') ? hereByName.get(lc(d.equipment)) : null;
         const pattern = doc && inferPattern(lookup(d.name) || { name: d.name }, { equipment: doc });
-        if (pattern && patternsForEquipment(doc, lookup).includes(pattern) && (d.times >= 3 || plausible(doc, pattern))) add(lookup(d.name)?.name || d.name, doc, pattern, 'machine');
+        if (pattern && patternsForEquipment(doc, lookup).includes(pattern) && (d.times >= 3 || plausible(doc, pattern)) && fitsMachine(d.name, doc, pattern)) add(lookup(d.name)?.name || d.name, doc, pattern, 'machine');
     }
     const machineNames = new Set([...out.values()].map(o => lc(o.name)));
     for (const [key, d] of done) {
