@@ -70,7 +70,7 @@ export async function selectTemplate(templateId, isDefault = false) {
 
         // Import and use startWorkout function (dynamic import to avoid circular dependency)
         const { startWorkout } = await import('../workout/workout-core.js');
-        await startWorkout(selectedTemplate.day || selectedTemplate.name || templateId);
+        await startWorkout(selectedTemplate.day || selectedTemplate.name || templateId, { templateId: selectedTemplate.id });
     } catch (error) {
         console.error('Error selecting template:', error);
         showNotification("Couldn't start workout", 'error');
@@ -364,7 +364,7 @@ function renderPlanGroup(container, allTemplates) {
                 </div>
                 ${x.template.planOwned ? `<button class="ws-plan-row__save" data-action="savePlanSession" data-template-id="${escapeAttr(x.template.id)}" aria-label="${escapeAttr(`Save ${name} to my workouts`)}"><i class="fas fa-bookmark" aria-hidden="true"></i></button>` : ''}
                 <div class="template-row__start">
-                    <button class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(name)}" aria-label="${escapeAttr(`Start ${name}`)}">
+                    <button class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(name)}" data-template-id="${escapeAttr(x.template.id)}" aria-label="${escapeAttr(`Start ${name}`)}">
                         <i class="fas fa-play"></i>
                     </button>
                 </div>
@@ -781,7 +781,7 @@ function renderSuggestedForToday(templates, isFiltered) {
     const dayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow];
     return `
         <div class="tpl-suggested" data-stop-propagation
-             data-action="startTemplateRow" data-workout="${escapeAttr(name)}" role="button">
+             data-action="startTemplateRow" data-workout="${escapeAttr(name)}" data-template-id="${escapeAttr(top.template._id || '')}" role="button">
             <i class="fas fa-calendar-check tpl-suggested__icon"></i>
             <div class="tpl-suggested__text">Suggested for ${dayName}: <strong>${escapeHtml(name)}</strong></div>
             <span class="tpl-suggested__go"><i class="fas fa-play"></i></span>
@@ -814,7 +814,7 @@ function renderSingleTemplateRow(template) {
             </div>
             <i class="fas fa-chevron-right template-row__chev" aria-hidden="true"></i>
             <div class="template-row__start">
-                <button class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(templateName)}" aria-label="Start ${escapeAttr(templateName)}">
+                <button class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(templateName)}" data-template-id="${escapeAttr(templateId)}" aria-label="Start ${escapeAttr(templateName)}">
                     <i class="fas fa-play"></i>
                 </button>
             </div>
@@ -972,7 +972,7 @@ function renderWorkoutEditorPage(template) {
         </div>
 
         <div class="we-start-bar" data-stop-propagation>
-            <button class="we-start-btn" data-action="startTemplateRow" data-workout="${escapeAttr(templateName)}">
+            <button class="we-start-btn" data-action="startTemplateRow" data-workout="${escapeAttr(templateName)}" data-template-id="${escapeAttr(templateId)}">
                 <i class="fas fa-play"></i> Start workout
             </button>
         </div>
@@ -1576,7 +1576,7 @@ function setupSelectorDelegation(container) {
 
             if (action === 'startTemplateRow') {
                 const workoutName = actionEl.dataset.workout;
-                if (workoutName) window.startWorkout(workoutName);
+                if (workoutName) window.startWorkout(workoutName, { templateId });
             } else if (action === 'moveExerciseUp') {
                 moveTemplateExerciseInline(templateId, index, 'up');
             } else if (action === 'moveExerciseDown') {
@@ -1662,7 +1662,7 @@ function setupSelectorDelegation(container) {
         if (startBtn) {
             e.stopPropagation();
             const workoutName = startBtn.dataset.workout;
-            if (workoutName) window.startWorkout(workoutName);
+            if (workoutName) window.startWorkout(workoutName, { templateId: startBtn.dataset.templateId });
             return;
         }
 

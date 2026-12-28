@@ -753,6 +753,7 @@ function renderOnboarding() {
             <div class="group-label">How do you want to start?</div>
             <div class="onb-options">
                 ${choice('own', 'fa-plus', 'I know what I’m doing today', 'Start now and add exercises as you go')}
+                ${choice('plan', 'fa-calendar-check', 'Make me a plan', 'A few questions, then pick from three')}
                 ${choice('ready', 'fa-list-ul', 'Show me a workout', 'Pick a ready-made one and follow along')}
             </div>
         </div>
@@ -804,6 +805,7 @@ export async function completeOnboarding(how) {
     document.getElementById('onboarding-overlay')?.remove();
     if (how === 'own') await window.startFreestyleWorkout();
     else if (how === 'ready') navigateTo('workout-selector');
+    else if (how === 'plan') await window.openPlanStart('setup');
 }
 
 /** Run setup again from Settings. Keeps every other setting as it is. */

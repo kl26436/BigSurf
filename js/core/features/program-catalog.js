@@ -249,7 +249,7 @@ export function prescribe(slotKey, { goal = 'both', experience = 'some', lead = 
 const SLOT_BIG = new Set(['horizontal-push', 'vertical-push', 'horizontal-pull', 'vertical-pull', 'knee-dominant', 'hip-dominant']);
 
 /** Bodyweight work can't be loaded down to a low range, and a hold has no reps to range over. */
-function repsFor(o, range) {
+export function repsFor(o, range) {
     if (o.hold) return { reps: 1, progression: 'hold' };
     const r = String(o.equipmentType).toLowerCase() === 'bodyweight' ? (o.learn > 2 ? [5, 10] : [8, 15]) : range;
     return { reps: r[1], repRange: r };
@@ -260,17 +260,19 @@ const slotFits = (slot, o) => o.pattern === slot.p && o.compound === slot.c && (
 /**
  * Best exercise for a slot. A lift they already do comes first in a lead slot,
  * so its history carries over; elsewhere something known to be here, simple
- * enough, and not used in the plan yet.
+ * enough, and not used in the plan yet. `stale`: what they've done long enough
+ * that it was about to change anyway, so a new plan starts with something else.
  */
-function pickFor(slot, pool, { used, machines, avoid, maxLearn, lead, light = false, mains, experience, best = [], easy }) {
+function pickFor(slot, pool, { used, machines, avoid, maxLearn, lead, light = false, mains, stale, experience, best = [], easy }) {
     const options = pool.filter(o => slotFits(slot, o) && !used.has(o.name.toLowerCase()) && (easy || !o.easyBodyweight) && allowed(o, { avoid, maxLearn }));
     const place = (o) => { const i = best.indexOf(o.name); return i < 0 ? best.length : i; };
     const score = (o) => [
         mains.has(o.name.toLowerCase()) === light ? 1 : 0, // their own main lifts stay, but not on a day of higher reps
-        lead && experience !== 'new' && o.times >= 4 ? 0 : 1,
+        lead && experience !== 'new' && o.times >= 4 && !stale.has(o.name.toLowerCase()) ? 0 : 1,
         lead ? place(o) : 0,
         o.learn > 2 && !o.times ? 1 : 0,                 // hard ones only when they lead, or are already theirs
         o.easyBodyweight ? 1 : 0,
+        !lead && stale.has(o.name.toLowerCase()) ? 1 : 0,
         o.source === 'library' ? 1 : 0,
         o.equipment && machines.has(o.equipment) ? 1 : 0,
         experience === 'new' ? o.learn : 0,
@@ -286,7 +288,7 @@ function pickFor(slot, pool, { used, machines, avoid, maxLearn, lead, light = fa
  * @returns {{programId, name, order: string[], days: Array<{key, name, exercises: Array}>, gaps: Array}}
  *   gaps: slots nothing at this gym could fill
  */
-export function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experience = 'some', pool = [], avoid = null, mains = [] } = {}) {
+export function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experience = 'some', pool = [], avoid = null, mains = [], stale = [] } = {}) {
     const program = PROGRAMS[id];
     const order = orderFor(id, days);
     if (!program || !order) return null;
@@ -301,6 +303,7 @@ export function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experi
     // With no machines or cables around, push-ups and bridges are the plan, not a step down.
     const noStack = !pool.some(o => /machine|cable/i.test(o.equipmentType || '') || o.equipment);
     const mainSet = new Set(mains.map(n => n.toLowerCase()));
+    const staleSet = new Set(stale.map(n => n.toLowerCase()).filter(n => !mainSet.has(n)));
     const gaps = [];
     const built = Object.fromEntries(keys.map(k => [k, []]));
     // Leads first across the whole plan, so a favourite lands where it matters.
@@ -319,7 +322,7 @@ export function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experi
             // day; then the nearest movement that trains the same area.
             const today = new Set(built[k].map(r => r.name.toLowerCase()));
             const tryKeys = [slotKey, ...(INSTEAD[slotKey] || [])];
-            const how = { machines, avoid, maxLearn, lead, light: Boolean(day.light), mains: mainSet, experience, best: experience === 'new' ? [] : (LEADS[day.strong || goal === 'strength' ? 'strength' : 'muscle'][slotKey] || []) };
+            const how = { machines, avoid, maxLearn, lead, light: Boolean(day.light), mains: mainSet, stale: staleSet, experience, best: experience === 'new' ? [] : (LEADS[day.strong || goal === 'strength' ? 'strength' : 'muscle'][slotKey] || []) };
             let o = null;
             for (const from of [usual, wider]) {
                 for (const easy of noStack ? [true] : [false, true]) {

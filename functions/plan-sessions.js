@@ -29,6 +29,23 @@ const PLAN_ID = 'current';
 
 const isPlanOwned = (t) => !!t?.planOwned;
 
+/**
+ * The saved workout someone means by a name or an id. Two can share a name: a
+ * plan from the app has its own "Push" beside theirs, and an older copy stays
+ * archived. An id is exact; a name means the plan's, then an active one.
+ * @param {Array} templates
+ * @param {string} key - id, name or `day`
+ * @param {{weekPlan?: object|null}} [opts]
+ */
+function findWorkout(templates = [], key, { weekPlan = null } = {}) {
+    const list = templates || [];
+    const exact = key ? list.find(t => t.id === key) : null;
+    if (exact || !key) return exact;
+    const named = list.filter(t => t.day === key || t.name === key);
+    const inPlan = new Set(planTemplateIds(weekPlan));
+    return named.find(t => !t.archived && inPlan.has(t.id)) || named.find(t => !t.archived) || named[0] || null;
+}
+
 /** The Workouts list: the user's own active workouts; plan sessions and archived ones apart. */
 function splitTemplatesForList(templates = []) {
     const list = templates || [];
@@ -130,4 +147,4 @@ function groupMyWorkouts(templates = [], { splitIds = [], lastUsed = () => null,
     return { recent, older };
 }
 
-module.exports = { PLAN_ID, isPlanOwned, splitTemplatesForList, planWeekSessions, cloneForMyWorkouts, planTemplatesToArchive, formatPlanSessionsContext, groupMyWorkouts };
+module.exports = { PLAN_ID, isPlanOwned, findWorkout, splitTemplatesForList, planWeekSessions, cloneForMyWorkouts, planTemplatesToArchive, formatPlanSessionsContext, groupMyWorkouts };

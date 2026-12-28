@@ -57,6 +57,15 @@ describe('cadence and projection', () => {
         const runs = programRuns([wave1, { ...wave1, id: 'p2', startDate: '2026-10-19', weeks: 4 }]);
         expect(runs.map(r => [r.program.id, r.start, r.end])).toEqual([['p1', '2026-09-28', '2026-10-18'], ['p2', '2026-10-19', '2026-11-15']]);
     });
+
+    it('a plan they moved on from keeps the weeks it finished and gives up the rest', () => {
+        const left = (endedOn) => programRuns([{ ...wave1, state: 'superseded', endedOn }]).map(r => [r.start, r.end]);
+        expect(left('2026-10-14')).toEqual([['2026-09-28', '2026-10-11']]); // a Wednesday: two weeks done
+        expect(left('2026-09-30')).toEqual([]);                             // left in its first week
+        // Tried another plan on Tuesday and went back the same day: the first one's weeks are all there again.
+        const tried = { ...wave1, id: 'p2', startDate: '2026-10-05', state: 'superseded', endedOn: '2026-10-06' };
+        expect(programRuns([wave1, tried]).map(r => [r.program.id, r.end])).toEqual([['p1', programRuns([wave1])[0].end]]);
+    });
 });
 
 describe('buildPlanTimeline', () => {

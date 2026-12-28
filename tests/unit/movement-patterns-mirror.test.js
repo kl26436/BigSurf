@@ -48,6 +48,10 @@ const MIRRORS = [
     ['js/core/features/program-catalog.js', 'functions/program-catalog.js'],
     ['js/core/features/program-path.js', 'functions/program-path.js'],
     ['js/core/features/add-ons.js', 'functions/add-ons.js'],
+    ['js/core/features/program-path.js', 'functions/program-path.js'],
+    ['js/core/features/plan-check.js', 'functions/plan-check.js'],
+    ['js/core/features/plan-fit.js', 'functions/plan-fit.js'],
+    ['js/core/features/plan-apply.js', 'functions/plan-apply.js'],
 ];
 
 describe('functions/ mirrors of pure client modules', () => {

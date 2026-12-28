@@ -155,16 +155,29 @@ describe('Plan page', () => {
         expect(h.saved).toHaveLength(1);
     });
 
-    it('TP-6 d: this week comes first, earlier weeks fold below, three actions, settings behind the gear', async () => {
+    it('TP-6 d: this week comes first, earlier weeks fold below, four actions, settings behind the gear', async () => {
         await renderBlockPage();
         const root = document.getElementById('block-content');
         const firstWeek = root.querySelector('.block-week');
         const past = root.querySelector('.plan-past');
         expect(firstWeek.compareDocumentPosition(past) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(root.querySelector('[onclick="openPlanSettings()"]')).not.toBeNull();
-        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Change my plan']);
+        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Try a different plan', 'Change my plan']);
         expect(text()).not.toMatch(/\bwaves?\b/i);
         expect(text()).toContain('Why this plan');
+    });
+
+    it('with nothing planned, it offers the questions; a plan taken back counts as nothing', async () => {
+        const had = [h.plan, h.programs, h.AppState._weekPlan];
+        h.AppState._weekPlan = { mode: 'week', days: {}, restDays: [] };
+        for (const [plan, programs] of [[null, []], [{ name: 'Full body', paused: true }, [{ id: 'x', state: 'superseded', startDate: '2026-10-05', weeks: 4 }]]]) {
+            h.plan = plan; h.programs = programs;
+            await renderBlockPage();
+            expect(text()).toContain('No plan yet');
+            expect(document.querySelector('#block-content .btn-primary').textContent).toBe('Make me a plan');
+            expect(text()).toContain('Talk it through with the coach');
+        }
+        [h.plan, h.programs, h.AppState._weekPlan] = had;
     });
 
     it('TP-6 a: the swap choice is a setting with a date, not a button that does nothing', async () => {

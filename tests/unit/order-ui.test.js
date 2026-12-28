@@ -85,7 +85,7 @@ describe('Not today', () => {
         window.startWorkout = vi.fn();
         await ui.orderTrainAnyway();
         expect(h.store.get(P).restedOn).toBeNull();
-        expect(window.startWorkout).toHaveBeenCalledWith('Back of legs <b>');
+        expect(window.startWorkout).toHaveBeenCalledWith('Back of legs <b>', { templateId: 'legs' });
     });
 });
 

@@ -11,6 +11,8 @@
 const { buildPool, soreJoints } = require('./exercise-pool');
 const { usualGym, gymLevel, EQUIPMENT_LEVELS } = require('./gym-profile');
 
+const lc = (s) => String(s || '').trim().toLowerCase();
+
 /**
  * @param {object} data - { workouts, equipment, locations, library, plan }
  * @param {{today:string, location?:string|null, gear?:string[]|null}} at - location: another gym than the usual · gear: told just now, before it's saved
@@ -22,10 +24,11 @@ function poolFor(data, { today, location: at = null, gear = null }) {
     const asked = data.plan?.answers?.gymLevel;
     const mapped = location ? (data.equipment || []).filter(e => (e.locations || []).includes(location)).length : 0;
     const level = !location && EQUIPMENT_LEVELS.includes(asked) ? asked : gymLevel(places.find(l => l.name === location), mapped);
-    return { location, level, pool: buildPool({ library: data.library, equipment: data.equipment, location, level, workouts: data.workouts, gear: gear || data.plan?.answers?.gear || [] }) };
+    const pool = buildPool({ library: data.library, equipment: data.equipment, location, level, workouts: data.workouts, gear: gear || data.plan?.answers?.gear || [] });
+    // A home gym is taken to have dumbbells, unless they said it doesn't.
+    const without = level === 'home' && data.plan?.answers?.noDumbbells === true;
+    return { location, level, pool: without ? pool.filter(o => lc(o.equipmentType) !== 'dumbbell') : pool };
 }
-
-const lc = (s) => String(s || '').trim().toLowerCase();
 
 /** Exercises never to suggest: the ones that hurt (plan/notes) and any the coach was told to leave out (plan/current). */
 function leftOut(notes, plan) {

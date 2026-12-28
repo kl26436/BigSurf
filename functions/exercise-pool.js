@@ -105,7 +105,7 @@ const plausible = (doc, pattern) => {
 const MUSCLES = ['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'biceps', 'triceps', 'calves', 'core'];
 
 /** Gear a level can't be assumed to have even though it has the implement. An empty list: only at a gym where it's saved, or once they've done it. */
-const SETUP_AT = { rack: ['full', 'standard'], bench: ['full', 'standard', 'hotel'], bar: ['full', 'standard'], 'dip bars': ['full', 'standard'], 'trap bar': ['full'], 'special machine': [], landmine: [], kettlebell: [], band: [] };
+const SETUP_AT = { rack: ['full', 'standard'], bench: ['full', 'standard', 'hotel'], bar: ['full', 'standard'], 'dip bars': ['full', 'standard'], ball: ['full', 'standard', 'hotel'], 'ab wheel': ['full', 'standard'], 'trap bar': ['full'], 'special machine': [], landmine: [], kettlebell: [], band: [] };
 /** Saving one of these at a gym is enough: no one links "Resistance Bands" to every band exercise by hand. */
 const GEAR_NAMES = [[/\bbands?\b/, 'band'], [/kettlebell/, 'kettlebell'], [/landmine/, 'landmine'], [/(trap|hex) bar/, 'trap bar'], [/(stability|swiss|exercise) ball/, 'ball']];
 const gearIn = (docs) => docs.flatMap(d => GEAR_NAMES.filter(([re]) => re.test(lc(d.name))).map(([, g]) => g));

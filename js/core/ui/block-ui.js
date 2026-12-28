@@ -86,11 +86,14 @@ export async function renderBlockPage() {
     container.innerHTML = '<div class="skeleton skeleton-card dash-skel--hero"></div>';
     try {
         _ctx = await loadContext();
-        if (!_ctx.plan && !_ctx.programs.length && !planTemplateIds(_ctx.weekPlan).length) { container.innerHTML = emptyHTML(); return; }
+        const nothingOn = !planTemplateIds(_ctx.weekPlan).length && (!_ctx.plan || _ctx.plan.paused === true)
+            && !_ctx.programs.some(p => p.state !== 'superseded');
+        if (nothingOn) { container.innerHTML = emptyHTML(); return; }
         _tl = buildPlanTimeline({ ..._ctx, plates: plates(_ctx.unit) });
         _order = orderView(_ctx.weekPlan, _ctx);
         container.innerHTML = planHTML(_tl, _ctx);
         drawPlanChanges(_ctx, renderBlockPage); // fills its two spots when ready
+        if (_ctx.plan?.beforeId) import('./plan-start-ui.js').then(m => m.drawGoBack(_ctx.plan)).catch((e) => debugLog('plan: go back not drawn', e));
         if (_pendingRotate) {
             const r = _pendingRotate;
             _pendingRotate = null;
@@ -126,8 +129,11 @@ function emptyHTML() {
             <div class="empty-state">
                 <div class="empty-state-icon"><i class="fas fa-flag-checkered"></i></div>
                 <div class="empty-state-title">No plan yet</div>
-                <div class="empty-state-description">Plan the next few weeks with the coach — every week, day and target shows up here, and it keeps going on its own.</div>
-                <button class="btn btn-primary" onclick="startProgramChat()">Build my plan</button>
+                <div class="empty-state-description">Five quick questions and you’ll have one. Every day shows up here, and it keeps going on its own.</div>
+                <div class="empty-state-actions empty-state-actions--wide">
+                    <button class="btn btn-primary btn-block" onclick="openPlanStart('plan')">Make me a plan</button>
+                    <button class="btn btn-secondary btn-block" onclick="startProgramChat()">Talk it through with the coach</button>
+                </div>
             </div>
         </div>`;
 }
@@ -247,8 +253,10 @@ function planHTML(tl, ctx) {
             <div class="block-actions">
                 <button class="chip chip--sm" onclick="blockAdjustWeek()"><i class="fas fa-feather" aria-hidden="true"></i> Lighter week</button>
                 <button class="chip chip--sm" onclick="openStays()"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Change an exercise</button>
+                <button class="chip chip--sm" onclick="openPlanStart('plan')"><i class="fas fa-shuffle" aria-hidden="true"></i> Try a different plan</button>
                 <button class="chip chip--sm" onclick="blockDiscuss()"><i class="fas fa-comment" aria-hidden="true"></i> Change my plan</button>
             </div>
+            <div id="plan-go-back"></div>
         </div>`;
 }
 
@@ -762,6 +770,8 @@ if (typeof window !== 'undefined') {
     window.blockStartSession = blockStartSession;
     window.planEnable = planEnable;
     window.planResume = planResume;
+    // Loaded when it's opened; it then puts its own handlers on window.
+    window.openPlanStart = async (from) => (await import('./plan-start-ui.js')).openPlanStart(from);
     window.openPlanSettings = openPlanSettings;
     window.closePlanSettings = closePlanSettings;
     window.planSettingPick = planSettingPick;

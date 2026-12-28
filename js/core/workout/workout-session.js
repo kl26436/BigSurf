@@ -26,6 +26,7 @@ import { getSessionIntent, weekOverrideOf } from '../features/session-intent.js'
 import { stripSessionFields, templateSetCount, lastWorkingSet, normalizeExercisesToArray } from '../utils/template-helpers.js';
 import { setRowEquipment, loggedMachine, completedTemplateRows, machineChanges } from '../data/equipment-row.js';
 import { namesAsPlanned } from '../features/session-swap.js';
+import { findWorkout } from '../features/plan-sessions.js';
 
 // ===================================================================
 // TEMPLATE CHANGE DETECTION
@@ -125,11 +126,14 @@ async function stampSessionIntent({ freestyle = false } = {}) {
  * a second Start tap in that window ran a second start over the same session,
  * so every exercise autofilled twice and the week's set change landed twice.
  */
-export async function startWorkout(workoutType, { planWeek = true } = {}) {
-    return (await once('start-workout', () => startWorkoutNow(workoutType, { planWeek }))) === true;
+export async function startWorkout(workoutType, { planWeek = true, templateId = null } = {}) {
+    return (await once('start-workout', () => startWorkoutNow(workoutType, { planWeek, templateId }))) === true;
 }
 
-async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
+/** A plan's workout and one of their own can share a name (plan-sessions.js). */
+const savedWorkout = (key) => findWorkout(AppState.workoutPlans, key, { weekPlan: AppState._weekPlan });
+
+async function startWorkoutNow(workoutType, { planWeek = true, templateId = null } = {}) {
     if (!AppState.currentUser) {
         showNotification('Sign in to start a workout', 'warning');
         return;
@@ -174,9 +178,7 @@ async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
                 // session (e.g. its name isn't a saved template), rebuild the
                 // in-progress state from the doc here so Continue works.
                 if (!window.inProgressWorkout) {
-                    const plan = (AppState.workoutPlans || []).find(
-                        (p) => p.day === todaysWorkout.workoutType || p.name === todaysWorkout.workoutType || p.id === todaysWorkout.workoutType
-                    );
+                    const plan = savedWorkout(todaysWorkout.templateId) || savedWorkout(todaysWorkout.workoutType);
                     const original = todaysWorkout.originalWorkout || plan || null;
                     if (original && Array.isArray(original.exercises)) {
                         window.inProgressWorkout = { ...todaysWorkout, originalWorkout: original };
@@ -208,9 +210,7 @@ async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
     const gymAsk = await initializeWorkoutLocation();
 
     // Find the workout plan (refresh from Firebase if not found in cache)
-    let workout = AppState.workoutPlans.find(
-        (plan) => plan.day === workoutType || plan.name === workoutType || plan.id === workoutType
-    );
+    let workout = savedWorkout(templateId) || savedWorkout(workoutType);
 
     // If not found in cache, try refreshing from Firebase
     if (!workout) {
@@ -218,9 +218,7 @@ async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
         const workoutManager = new FirebaseWorkoutManager(AppState);
         AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
 
-        workout = AppState.workoutPlans.find(
-            (plan) => plan.day === workoutType || plan.name === workoutType || plan.id === workoutType
-        );
+        workout = savedWorkout(templateId) || savedWorkout(workoutType);
     }
 
     if (!workout) {
@@ -329,7 +327,7 @@ async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
 async function archiveOneOffTemplate(workoutType) {
     try {
         if (!workoutType || !AppState.currentUser) return;
-        const t = (AppState.workoutPlans || []).find(p => (p.name || p.day) === workoutType);
+        const t = savedWorkout(AppState.savedData?.templateId) || savedWorkout(workoutType);
         if (!t?.id || t.kind !== 'oneOff' || t.archived) return;
         const { db, doc, setDoc } = await import('../data/firebase-config.js');
         await setDoc(doc(db, 'users', AppState.currentUser.uid, 'workoutTemplates', t.id),
@@ -344,7 +342,7 @@ async function archiveOneOffTemplate(workoutType) {
 async function bumpTemplateUsage(workoutType) {
     try {
         if (!workoutType || !AppState.currentUser) return;
-        const t = (AppState.workoutPlans || []).find(p => (p.name || p.day) === workoutType);
+        const t = savedWorkout(AppState.savedData?.templateId) || savedWorkout(workoutType);
         // Built-in starters aren't the user's: writing a use count under a
         // starter's id created a nameless doc in their own workouts, and
         // that hid all six starters the next day (Dec 2026).

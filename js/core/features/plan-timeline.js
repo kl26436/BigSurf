@@ -103,13 +103,20 @@ function programEnd(p) {
     return addDays(p.startDate, Math.max(1, Number(p.weeks) || 1) * 7 - 1);
 }
 
+/** The last day a program counts for. One they moved on from keeps only the weeks it finished. */
+function lastDay(p) {
+    const on = p.state === 'superseded' ? p.endedOn || p.lastUpdated : null;
+    const left = on ? addDays(mondayOf(String(on).slice(0, 10)), -1) : null;
+    return left && left < programEnd(p) ? left : programEnd(p);
+}
+
 /** Programs that actually ran, in order, each cut off where the next one started. */
 export function programRuns(programs = []) {
-    const list = (programs || []).filter(p => p?.startDate && Number(p.weeks) > 0)
+    const list = (programs || []).filter(p => p?.startDate && Number(p.weeks) > 0 && lastDay(p) >= p.startDate)
         .sort((a, b) => a.startDate.localeCompare(b.startDate) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
     return list.map((p, i) => {
         const next = list[i + 1];
-        const end = programEnd(p);
+        const end = lastDay(p);
         return { program: p, start: p.startDate, end: next && next.startDate <= end ? addDays(next.startDate, -1) : end };
     }).filter(r => r.end >= r.start);
 }

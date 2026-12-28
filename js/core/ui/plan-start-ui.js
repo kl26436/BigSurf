@@ -1,0 +1,468 @@
+// Get a plan from a few questions: how you train, three types to pick from,
+// the plan day by day, and Use this plan. Opened from the Plan page, Home and
+// the setup screen. What's asked, offered and checked is worked out in
+// features/plan-start.js; features/plan-use.js saves it.
+
+import { AppState } from '../utils/app-state.js';
+import { debugLog } from '../utils/config.js';
+import {
+    firstAnswers, gymQuestion, rulesFrom, threeChoices, everyType, draftOf, restChoices, withOrder, swapOptions, swapIn,
+    byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, trainedOn, DAY_CHOICES, MINUTE_CHOICES, BRING_UP, JOINTS, GYM_SIZES, HOME_GEAR,
+} from '../features/plan-start.js';
+import { NEW_LIFTER_WEEKS, MINUTES_PER_SET, PROGRAMS } from '../features/program-catalog.js';
+import { LEVEL_LABELS } from '../features/gym-profile.js';
+import { mainLiftsOf, planChanges } from '../features/exercise-clock.js';
+import { VARIETY_CHOICES, groupSlots } from '../features/change-words.js';
+import { colorOf } from '../features/order-view.js';
+import { planTemplateIds } from '../features/plan-days.js';
+import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
+import { openSheet, closeSheet, sheetById } from './sheet.js';
+import { once } from './busy.js';
+
+const SHEET = 'plan-start';
+const SWAP = 'plan-start-swap';
+let _s = null; // { from, data, notes, settings, today, gym, answers, step, rules, found, draft, rests, back }
+
+const GOAL_WORDS = [['muscle', 'Muscle'], ['strength', 'Strength'], ['both', 'Both'], ['health', 'Health']];
+const LIFTING_WORDS = [['new', 'New'], ['some', 'A year or so'], ['years', 'Years']];
+const GEAR_WORDS = { dumbbell: 'Dumbbells', band: 'Bands', bar: 'Pull-up bar', bench: 'Bench', kettlebell: 'Kettlebell' };
+const GYM_WORDS = { ...LEVEL_LABELS, hotel: 'Hotel or small', home: 'Home' };
+const TO_PROFILE = { new: 'beginner', some: 'intermediate', years: 'advanced' };
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: d.slice(0, 4) === _s.today.slice(0, 4) ? undefined : 'numeric' });
+
+// ── Opening ──────────────────────────────────────────────────────────
+
+/** @param {'setup'|'home'|'plan'} from - where Skip leads back to, and where a new plan is shown */
+export function openPlanStart(from = 'plan') {
+    return once('plan-start', async () => {
+        if (!AppState.currentUser) return;
+        openSheet({
+            id: SHEET, size: 'full', className: 'plan-start', title: 'How do you train?', subtitle: 'Skip any you like. You can change them later.',
+            bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div><div class="skeleton skeleton-card dash-skel--hero"></div>',
+            actions: [{ label: from === 'plan' ? 'Close' : 'Skip, I just want to log', onClick: 'closePlanStart()' }],
+        });
+        try {
+            _s = await load(from);
+        } catch (e) {
+            console.error('❌ Plan questions failed to load:', e);
+            sheetById(SHEET)?.setBody('<div class="empty-state-compact"><p>Couldn’t load your gym and workouts</p><p class="empty-state-hint">Check your connection and try again.</p></div>');
+            return;
+        }
+        if (sheetById(SHEET)) show('questions');
+    });
+}
+
+export function closePlanStart() {
+    closeSheet(SHEET);
+}
+
+async function load(from) {
+    const [{ loadGear, rulesFor }, { loadPlan }, { loadAllWorkouts }, { loadPainNotes }] = await Promise.all([
+        import('./plan-changes-ui.js'), import('../features/plan.js'), import('../data/data-manager.js'), import('../features/pain-notes.js'),
+    ]);
+    if (AppState._weekPlan === undefined) await (await import('../features/week-plan.js')).loadWeekPlan();
+    const [gear, plan, workouts, notes] = await Promise.all([loadGear(), loadPlan(), loadAllWorkouts(AppState), loadPainNotes()]);
+    if (!AppState.exerciseDatabase?.length) {
+        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+        AppState.exerciseDatabase = await new FirebaseWorkoutManager(AppState).getExerciseLibrary();
+    }
+    const today = AppState.getTodayDateString();
+    const templates = AppState.workoutPlans || [];
+    const inPlan = planTemplateIds(AppState._weekPlan);
+    const data = { ...gear, library: AppState.exerciseDatabase, workouts: workouts || [], plan };
+    const gym = gymQuestion(data, { today });
+    const answers = firstAnswers({ settings: AppState.settings || {}, plan, workouts: data.workouts, templates, today });
+    const sore = rulesFrom(data, {}, gym, { today, notes, settings: AppState.settings || {} }).avoid.joints || [];
+    return {
+        from, data, notes, today, gym, answers, sore, settings: AppState.settings || {},
+        ...(inPlan.length ? fromOldPlan(await rulesFor({ weekPlan: AppState._weekPlan, templates, workouts: data.workouts, plan, today }), today) : { mains: [], stale: [] }),
+        hasPlan: inPlan.length > 0, current: plan?.paused === true && !inPlan.length ? null : plan?.programId || null,
+    };
+}
+
+/** What a new plan takes from the one they're on: its main lifts stay, and what was about to change makes way. */
+function fromOldPlan(rules, today) {
+    const { slots, changes } = planChanges(rules);
+    const { soon } = groupSlots({ slots, changes, variety: rules.variety, today });
+    return { mains: mainLiftsOf(rules), stale: soon.filter(r => !r.main).map(r => r.name) };
+}
+
+const SCREENS = { questions: questionsScreen, choices: choicesScreen, types: typesScreen, preview: previewScreen };
+
+function show(step) {
+    _s.step = step;
+    openSheet({ id: SHEET, size: 'full', className: 'plan-start', ...SCREENS[step]() });
+}
+
+// ── The questions ────────────────────────────────────────────────────
+
+function pickOne(key, label, options, hint = '') {
+    return `
+        <div class="plan-ask">
+            <div class="field-label" id="plan-ask-${key}">${escapeHtml(label)}</div>
+            <div class="segmented" role="group" aria-labelledby="plan-ask-${key}">${options.map(([v, text]) => `
+                <button type="button" class="${_s.answers[key] === v ? 'active' : ''}" aria-pressed="${_s.answers[key] === v}"
+                        onclick="planStartPick('${key}', ${typeof v === 'number' ? v : `'${v}'`}, this)">${escapeHtml(text)}</button>`).join('')}</div>
+            ${hint}
+        </div>`;
+}
+
+function pickMany(key, label, options, isOn, hint = '') {
+    return `
+        <div class="plan-ask" ${key === 'gear' ? `id="plan-ask-home" ${homeNow() ? '' : 'hidden'}` : ''}>
+            <div class="field-label" id="plan-ask-${key}">${escapeHtml(label)}</div>
+            <div class="plan-ask__chips" role="group" aria-labelledby="plan-ask-${key}">${options.map(([v, text]) => `
+                <button type="button" class="chip${isOn(v) ? ' active' : ''}" aria-pressed="${isOn(v)}" onclick="planStartToggle('${key}', '${v}', this)">${escapeHtml(text)}</button>`).join('')}</div>
+            ${hint ? `<p class="plan-ask__hint">${escapeHtml(hint)}</p>` : ''}
+        </div>`;
+}
+
+const homeNow = () => (_s.gym.ask ? _s.answers.gymLevel : _s.gym.level) === 'home';
+const hasGear = (g) => (g === 'dumbbell' ? !_s.answers.noDumbbells : (_s.answers.gear || []).includes(g));
+const isSore = (j) => (_s.answers.joints || _s.sore).includes(j);
+
+function questionsScreen() {
+    const a = _s.answers;
+    const more = (a.bringUp || []).length || (a.joints || _s.sore).length;
+    return {
+        title: 'How do you train?', subtitle: 'Skip any you like. You can change them later.',
+        bodyHTML: `
+            ${pickOne('days', 'Days you really get to the gym', DAY_CHOICES.map(d => [d, String(d)]))}
+            ${pickOne('minutes', 'Time for each workout', MINUTE_CHOICES.map(m => [m, m === 75 ? '75+' : `${m} min`]))}
+            ${pickOne('goal', 'What you want most', GOAL_WORDS)}
+            ${pickOne('experience', 'Lifting for', LIFTING_WORDS)}
+            ${pickOne('variety', 'Changing exercises', VARIETY_CHOICES)}
+            ${_s.gym.ask ? pickOne('gymLevel', _s.gym.location ? `What’s ${_s.gym.location} like?` : 'What’s your gym like?', GYM_SIZES.map(g => [g, GYM_WORDS[g]])) : ''}
+            ${pickMany('gear', 'What do you have at home?', HOME_GEAR.map(g => [g, GEAR_WORDS[g]]), hasGear, 'Your plan only uses what you pick here, plus the floor.')}
+            <details class="plan-past plan-ask__more" ${more ? 'open' : ''}>
+                <summary>Anything else? Optional</summary>
+                ${pickMany('bringUp', 'Anything you want to bring up?', BRING_UP.map(m => [m, cap(m)]), m => (a.bringUp || []).includes(m))}
+                ${pickMany('joints', 'Is anything sore?', JOINTS.map(j => [j, cap(j)]), isSore,
+        'We’ll leave out new exercises that are hard on it. What you already do stays, unless you tell us it hurts.')}
+            </details>`,
+        actions: [
+            { label: _s.from === 'plan' ? 'Close' : 'Skip, I just want to log', onClick: 'closePlanStart()' },
+            { label: 'Show my plan', onClick: 'planStartChoices()', primary: true },
+        ],
+    };
+}
+
+const press = (btn, on) => { btn?.classList.toggle('active', on); btn?.setAttribute('aria-pressed', String(on)); };
+
+export function planStartPick(key, value, btn) {
+    if (!_s) return;
+    _s.answers[key] = value;
+    btn?.parentElement?.querySelectorAll('button').forEach(b => press(b, b === btn));
+    const home = document.getElementById('plan-ask-home');
+    if (home) home.hidden = !homeNow();
+}
+
+export function planStartToggle(key, value, btn) {
+    if (!_s) return;
+    const a = _s.answers;
+    if (key === 'gear' && value === 'dumbbell') a.noDumbbells = !a.noDumbbells;
+    else {
+        const now = key === 'joints' ? (a.joints || _s.sore) : (a[key] || []);
+        a[key] = now.includes(value) ? now.filter(x => x !== value) : [...now, value];
+    }
+    press(btn, key === 'gear' ? hasGear(value) : key === 'joints' ? isSore(value) : a[key].includes(value));
+}
+
+// ── Three types to pick from ─────────────────────────────────────────
+
+export function planStartChoices() {
+    if (!_s) return;
+    _s.rules = { ...rulesFrom(_s.data, _s.answers, _s.gym, { today: _s.today, notes: _s.notes, settings: _s.settings }), mains: _s.mains, stale: _s.stale };
+    _s.found = threeChoices(_s.answers, _s.rules, { current: _s.current });
+    show('choices');
+}
+
+/** One mark per day in the color of what it trains; a day off is gray. */
+function daysStrip(plan) {
+    return `<div class="order-strip plan-type__strip" aria-hidden="true">${plan.order.map(k => `<span class="order-strip__day cat-txt-${k === 'rest' ? 'none' : colorOf(plan.days.find(d => d.key === k))}"></span>`).join('')}</div>`;
+}
+
+function roundLine(order) {
+    const off = order.filter(k => k === 'rest').length;
+    return `${count(order.length - off, 'workout')} and ${count(off, 'day')} off, then it starts again`;
+}
+
+function typeCard(c) {
+    const row = (label, text) => `<div class="plan-type__why"><span class="plan-type__label">${label}</span> ${escapeHtml(text)}</div>`;
+    return `
+        <section class="hero-card plan-type">
+            ${c.pick ? '<div class="plan-type__pick">Our pick</div>' : ''}
+            <h3 class="plan-type__name">${escapeHtml(c.name)}</h3>
+            ${daysStrip(c.plan)}
+            <p class="plan-type__about">${escapeHtml(c.about)} ${escapeHtml(roundLine(c.plan.order))}.</p>
+            ${row('Why it suits you', c.why)}
+            ${row('The catch', `${c.catch}.`)}
+            ${row('Stay on it', `${c.stay[0]} to ${c.stay[1]} weeks`)}
+            <button type="button" class="btn ${c.pick ? 'btn-primary' : 'btn-secondary'} btn-block" onclick="planStartSee('${c.id}')" aria-label="${escapeAttr(`See ${c.name}`)}">See this plan</button>
+        </section>`;
+}
+
+function choicesScreen() {
+    const { choices, closest } = _s.found;
+    const n = choices.length;
+    const none = closest ? `
+        <section class="hero-card plan-type">
+            <h3 class="plan-type__name">${escapeHtml(closest.name)} comes closest</h3>
+            <p class="plan-type__about">Nothing fits these answers well. With this one:</p>
+            <ul class="plan-list">${problemsOf(closest.check).map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul>
+            ${homeNow() && !hasGear('dumbbell') && !hasGear('bar') && !hasGear('band') ? '<p class="plan-type__about">There’s nothing to pull on. A band or a pull-up bar fixes that.</p>' : ''}
+            <button type="button" class="btn btn-primary btn-block" onclick="planStartBack('questions')">Change my answers</button>
+            <button type="button" class="btn btn-secondary btn-block" onclick="planStartSee('${closest.programId}')">See it anyway</button>
+        </section>` : `
+        <div class="empty-state-compact"><p>Nothing fits these answers</p><p class="empty-state-hint">Try a different number of days, or a bit more time.</p></div>`;
+    return {
+        title: n > 1 ? `${n === 3 ? 'Three' : 'Two'} that suit you` : n ? 'The one that suits you' : 'Not quite there',
+        subtitle: `${_s.answers.days} days a week, ${_s.answers.minutes === 75 ? '75 minutes or more' : `${_s.answers.minutes} minutes`}`,
+        bodyHTML: n ? choices.map(typeCard).join('') : none,
+        actions: [{ label: 'Back', onClick: "planStartBack('questions')" }, { label: 'See every type', onClick: 'planStartTypes()' }],
+    };
+}
+
+export function planStartBack(step) {
+    if (_s) show(step);
+}
+
+export function planStartTypes() {
+    if (_s) show('types');
+}
+
+function typesScreen() {
+    const rows = everyType(_s.answers, { current: _s.current }).map((t) => {
+        const under = t.current ? 'You’re on this one' : t.whyNot || t.suits;
+        const inner = `<span class="row-card__content"><span class="row-card__title">${escapeHtml(t.name)}</span><span class="row-card__detail">${escapeHtml(under)}</span></span>`;
+        return t.fits && !t.current
+            ? `<button type="button" class="row-card row-card--flat order-day" onclick="planStartSee('${t.id}')">${inner}<i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i></button>`
+            : `<div class="row-card row-card--flat row-card--static order-day plan-type--off">${inner}</div>`;
+    });
+    return {
+        title: 'Every type', subtitle: 'The ones you can’t pick say why',
+        bodyHTML: `<div class="order-list">${rows.join('')}
+            <button type="button" class="row-card row-card--flat order-day" onclick="planStartOwn()">
+                <span class="row-card__content"><span class="row-card__title">Build my own</span><span class="row-card__detail">Put your saved workouts on the days you want</span></span>
+                <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+            </button></div>`,
+        actions: [{ label: 'Back', onClick: "planStartBack('choices')" }],
+    };
+}
+
+export function planStartOwn() {
+    closeSheet(SHEET, { immediate: true });
+    window.openWeekPlanSheet?.();
+}
+
+// ── The plan, day by day ─────────────────────────────────────────────
+
+export function planStartSee(id) {
+    if (!_s?.rules) return;
+    const ready = _s.found.choices.find(c => c.id === id)?.plan || (_s.found.closest?.programId === id ? _s.found.closest : null) || draftOf(id, _s.answers, _s.rules);
+    if (!ready) return;
+    _s.back = _s.step === 'types' ? 'types' : 'choices';
+    _s.draft = ready;
+    _s.rests = restChoices(id, _s.answers.days);
+    show('preview');
+}
+
+const sameOrder = (a, b) => a.join() === b.join();
+const minutesOf = (exercises) => Math.max(5, Math.round((exercises.reduce((n, r) => n + r.sets, 0) * MINUTES_PER_SET) / 5) * 5);
+
+function dayHTML(d, open) {
+    if (d.rest) return `<div class="plan-day plan-day--rest"><span class="order-day__color cat-txt-none" aria-hidden="true"></span><span>Day ${d.n} · Day off</span></div>`;
+    return `
+        <details class="plan-day" data-day="${escapeAttr(d.key)}" ${open ? 'open' : ''}>
+            <summary>
+                <span class="order-day__color cat-txt-${colorOf({ name: d.name })}" aria-hidden="true"></span>
+                <span class="plan-day__txt"><span class="plan-day__name">Day ${d.n} · ${escapeHtml(d.name)}</span>
+                <span class="plan-day__meta">${count(d.exercises.length, 'exercise')} · about ${minutesOf(d.exercises)} min</span></span>
+            </summary>
+            <div class="order-list">${d.exercises.map((r, i) => `
+                <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwap('${escapeJsArg(d.key)}', ${i})" aria-label="${escapeAttr(`${r.name}, ${setsLine(r)}. Change it`)}">
+                    <span class="row-card__content"><span class="row-card__title">${escapeHtml(r.name)}</span>
+                    <span class="row-card__detail">${escapeHtml([setsLine(r), r.equipment].filter(Boolean).join(' · '))}</span></span>
+                    <i class="fas fa-arrow-right-arrow-left row-card__action" aria-hidden="true"></i>
+                </button>`).join('')}</div>
+        </details>`;
+}
+
+function previewScreen() {
+    const plan = _s.draft;
+    const p = PROGRAMS[plan.programId];
+    const workouts = plan.order.filter(k => k !== 'rest').length;
+    const problems = problemsOf(plan.check);
+    const notes = notesOf(plan.check);
+    const isNew = _s.answers.experience === 'new';
+    const next = afterThis(plan.programId, _s.answers, { today: _s.today, tried: _s.data.plan?.tried || [] });
+    const open = _s.openDay || plan.order.find(k => k !== 'rest');
+    const tomorrow = trainedOn(_s.data.workouts, _s.today);
+    return {
+        title: plan.name, subtitle: roundLine(plan.order),
+        bodyHTML: `
+            ${daysStrip(plan)}
+            <p class="plan-type__about">${escapeHtml(p.about)}</p>
+            ${_s.rests.length ? `
+                <div class="plan-ask"><div class="field-label" id="plan-ask-rest">Day off</div>
+                <div class="segmented" role="group" aria-labelledby="plan-ask-rest">${_s.rests.map((r, i) => {
+        const on = sameOrder(r.order, plan.order);
+        return `<button type="button" class="${on ? 'active' : ''}" aria-pressed="${on}" onclick="planStartRest(${i})">After ${r.after === workouts ? 'all ' : ''}${r.after} workouts</button>`;
+    }).join('')}</div></div>` : ''}
+            ${problems.length ? `<div class="plan-notes plan-notes--problem"><b>Worth fixing first</b><ul class="plan-list">${problems.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+            ${notes.length ? `<div class="plan-notes"><b>Good to know</b><ul class="plan-list">${notes.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+            <p class="plan-ask__hint">Tap an exercise to change it.</p>
+            <div class="plan-days">${byDay(plan).filter(d => !d.again).map(d => dayHTML(d, d.key === open)).join('')}</div>
+            ${isNew ? `<p class="plan-type__about">Same exercises for the first ${NEW_LIFTER_WEEKS === 8 ? 'two months' : `${NEW_LIFTER_WEEKS} weeks`}. That’s how you learn them.</p>` : ''}
+            ${next.length ? `
+                <div class="field-label">What probably comes next</div>
+                <ul class="plan-list">${next.map(n => `<li>Around ${escapeHtml(shortDate(n.from))}: ${escapeHtml(n.name)}</li>`).join('')}</ul>
+                <p class="plan-ask__hint">A guess for now. It’s worked out again as you go.</p>` : ''}
+            <p class="plan-ask__hint">${tomorrow ? 'You’ve trained today, so this starts tomorrow.' : 'This starts today.'}${_s.hasPlan ? ' Your old plan is kept for 30 days, so you can go back.' : ''}</p>`,
+        actions: [{ label: 'Back', onClick: `planStartBack('${_s.back}')` }, { label: 'Use this plan', onClick: 'planStartUse()', primary: true }],
+    };
+}
+
+/** Draw the preview again where they were, not from the top. */
+function redrawPreview() {
+    const at = sheetById(SHEET)?.body.scrollTop || 0;
+    show('preview');
+    const body = sheetById(SHEET)?.body;
+    if (body) body.scrollTop = at;
+}
+
+export function planStartRest(i) {
+    const r = _s?.rests?.[i];
+    if (!r) return;
+    _s.draft = withOrder(_s.draft, r.order, _s.answers, _s.rules);
+    redrawPreview();
+}
+
+export function planStartSwap(dayKey, index) {
+    const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
+    if (!row) return;
+    const options = swapOptions(_s.draft, dayKey, index, _s.answers, _s.rules);
+    _s.swap = { dayKey, index, options };
+    const last = (o) => (o.last ? `Last done ${new Date(`${o.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'New for you');
+    openSheet({
+        id: SWAP, title: `Change ${row.name}`, subtitle: 'These train the same thing',
+        bodyHTML: options.length ? `<div class="order-list">${options.map((o, i) => `
+            <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwapTo(${i})">
+                <span class="row-card__content"><span class="row-card__title">${escapeHtml(o.name)}</span><span class="row-card__detail">${escapeHtml([o.equipment, last(o)].filter(Boolean).join(' · '))}</span></span>
+            </button>`).join('')}</div>` : '<div class="empty-state-compact"><p>Nothing else here does this</p></div>',
+        actions: [{ label: 'Keep it', onClick: 'closePlanStartSwap()' }],
+    });
+}
+
+export function closePlanStartSwap() {
+    closeSheet(SWAP);
+}
+
+export function planStartSwapTo(i) {
+    const { dayKey, index, options } = _s?.swap || {};
+    const to = options?.[i];
+    if (!to) return;
+    _s.draft = swapIn(_s.draft, dayKey, index, to, _s.answers, _s.rules);
+    _s.openDay = dayKey;
+    closeSheet(SWAP, { immediate: true });
+    redrawPreview();
+}
+
+// ── Using it, and going back ─────────────────────────────────────────
+
+const RUNNING = 'Finish or cancel your workout first';
+
+/** Their weekly goal follows the days they just told us, and goes back with the plan. */
+async function setSetting(key, value) {
+    if (value == null || AppState.settings?.[key] === value) return;
+    (await import('./settings-ui.js')).updateSetting(key, value);
+}
+
+export function planStartUse() {
+    return once('plan-use', async () => {
+        if (!_s?.draft) return;
+        const { usePlan, goBackToOldPlan } = await import('../features/plan-use.js');
+        const { draft, answers, gym, from, data } = _s;
+        const why = _s.found.choices.find(c => c.id === draft.programId)?.why || PROGRAMS[draft.programId].about;
+        const oldGoal = AppState.settings?.weeklyGoal ?? null;
+        let r;
+        try {
+            r = await usePlan({
+                source: 'questions', name: draft.name, programId: draft.programId, order: draft.order, days: draft.days, why, answers: answersToSave(answers, gym),
+            }, { workouts: data.workouts, weeklyGoal: oldGoal, gym: gym.ask && gym.locationId && answers.gymLevel ? { locationId: gym.locationId, level: answers.gymLevel } : null });
+        } catch (e) {
+            console.error('❌ Using the plan failed:', e);
+            showNotification("Couldn't save your plan — try again", 'error');
+            return;
+        }
+        if (!r.ok) { showNotification(r.reason === 'running' ? RUNNING : 'Sign in to save a plan', 'warning'); return; }
+        try {
+            await setSetting('weeklyGoal', answers.days);
+            await setSetting('profileExperience', TO_PROFILE[answers.experience]);
+        } catch (e) { debugLog('plan: settings not updated', e); }
+        closeSheet(SHEET);
+        if (from !== 'plan') (await import('./navigation.js')).navigateTo('dashboard');
+        window.scrollTo(0, 0);
+        showNotification(`Your new plan starts ${r.startsTomorrow ? 'tomorrow' : 'today'}`, 'success', 6000, {
+            label: 'Undo',
+            onClick: () => bringBack(() => goBackToOldPlan(r.beforeId), from === 'plan' && _s.hasPlan ? 'Your old plan is back' : 'Plan removed'),
+        });
+    }, { button: document.querySelector(`#${SHEET} .sheet__action--primary`), label: 'Saving…' });
+}
+
+function bringBack(run, said) {
+    return once('plan-use', async () => {
+        try {
+            const r = await run();
+            if (!r.ok) { showNotification(r.reason === 'running' ? RUNNING : 'That plan can’t be found any more', 'warning'); return; }
+            await setSetting('weeklyGoal', r.weeklyGoal);
+            showNotification(said, 'success', 2500);
+        } catch (e) {
+            console.error('❌ Going back failed:', e);
+            showNotification("Couldn't go back — try again", 'error');
+        }
+    });
+}
+
+/** The Plan page's row: the plan before this one, for thirty days. */
+export async function drawGoBack(plan) {
+    const spot = document.getElementById('plan-go-back');
+    if (!spot) return;
+    try {
+        const before = await (await import('../features/plan-use.js')).oldPlan(plan);
+        if (!before || !spot.isConnected) return;
+        spot.innerHTML = `
+            <button type="button" class="row-card row-card--flat order-day" onclick="planGoBack('${escapeJsArg(before.id)}')">
+                <span class="row-card__content"><span class="row-card__title">Go back to my old plan</span><span class="row-card__detail">${escapeHtml(before.name || 'My old plan')}</span></span>
+                <i class="fas fa-rotate-left row-card__action" aria-hidden="true"></i>
+            </button>`;
+    } catch (e) { debugLog('plan: old plan not read', e); }
+}
+
+export async function planGoBack(beforeId) {
+    const { confirmSheet } = await import('./confirm-sheet.js');
+    const yes = await confirmSheet({ title: 'Go back to your old plan?', message: 'Its days and workouts come back. What you’ve logged stays in History.', confirmLabel: 'Go back to it', cancelLabel: 'Keep this plan' });
+    if (!yes) return undefined;
+    const { goBackToOldPlan } = await import('../features/plan-use.js');
+    return bringBack(() => goBackToOldPlan(beforeId), 'Your old plan is back');
+}
+
+if (typeof window !== 'undefined') {
+    window.openPlanStart = openPlanStart;
+    window.closePlanStart = closePlanStart;
+    window.planStartPick = planStartPick;
+    window.planStartToggle = planStartToggle;
+    window.planStartChoices = planStartChoices;
+    window.planStartBack = planStartBack;
+    window.planStartTypes = planStartTypes;
+    window.planStartOwn = planStartOwn;
+    window.planStartSee = planStartSee;
+    window.planStartRest = planStartRest;
+    window.planStartSwap = planStartSwap;
+    window.closePlanStartSwap = closePlanStartSwap;
+    window.planStartSwapTo = planStartSwapTo;
+    window.planStartUse = planStartUse;
+    window.planGoBack = planGoBack;
+}

@@ -193,7 +193,7 @@ export function orderTrainAnyway() {
         if (!t) return;
         // They asked for this rest day themselves: take it back.
         if (view.rested && !await restToday(false)) return failed();
-        await window.startWorkout?.(t.day || t.name || t.id);
+        await window.startWorkout?.(t.day || t.name || t.id, { templateId: t.id });
     });
 }
 

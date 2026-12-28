@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    splitTemplatesForList, planWeekSessions, cloneForMyWorkouts, planTemplatesToArchive, formatPlanSessionsContext, isPlanOwned,
+    splitTemplatesForList, planWeekSessions, cloneForMyWorkouts, planTemplatesToArchive, formatPlanSessionsContext, isPlanOwned, findWorkout,
 } from '../../js/core/features/plan-sessions.js';
 import { buildTrainingContext } from '../../js/core/features/coach-context-builder.js';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
@@ -19,6 +19,28 @@ const gone = { id: 'arch', name: 'Archived', archived: true };
 const templates = [mine, planA, planB, old, gone];
 const weekPlan = { days: { mon: 'push_a', wed: 'push', fri: 'legs_a' } };
 const TODAY = '2026-10-28'; // Wed
+
+describe('which workout a name means', () => {
+    const own = { id: 'push', name: 'Push' };
+    const old = { id: 'plan_1_push', name: 'Push', planOwned: true, archived: true };
+    const now = { id: 'plan_2_push', name: 'Push', planOwned: true };
+    const plan = { mode: 'order', order: ['plan_2_push', 'rest'], place: { index: 0, at: 'x' } };
+    it('an id is exact, even for an archived one', () => {
+        expect(findWorkout([own, old, now], 'push', { weekPlan: plan })).toBe(own);
+        expect(findWorkout([own, old, now], 'plan_1_push', { weekPlan: plan })).toBe(old);
+    });
+    it('a name means the plan’s workout, then an active one, then whatever is left', () => {
+        expect(findWorkout([own, old, now], 'Push', { weekPlan: plan })).toBe(now);
+        expect(findWorkout([old, own], 'Push', { weekPlan: { days: { mon: 'legs' } } })).toBe(own);
+        expect(findWorkout([old], 'Push')).toBe(old);
+        expect(findWorkout([own], 'Legs')).toBeNull();
+        expect(findWorkout([{ name: 'x' }], undefined)).toBeNull();
+    });
+    it('built-in workouts are found by day', () => {
+        const starter = { day: 'Chest Day', name: 'Chest' };
+        expect(findWorkout([starter], 'Chest Day')).toBe(starter);
+    });
+});
 
 describe('the Workouts list and the plan group', () => {
     it('plan-owned sessions leave the main list; archived ones stay apart', () => {

@@ -161,7 +161,8 @@ export async function renderDashboard() {
         const hasWorkouts = streaks && streaks.totalWorkouts > 0;
         const firstPaint = container.dataset.rendered !== '1';
 
-        if (!hasWorkouts) {
+        // A plan made before the first workout: Home shows the plan, not "start your first workout".
+        if (!hasWorkouts && !planTemplateIds(AppState._weekPlan).length) {
             // A workout already running: the Continue pill is the only way on.
             const pill = renderActiveWorkoutPill({ noHero: true });
             container.innerHTML = pill || `
@@ -172,6 +173,7 @@ export async function renderDashboard() {
                     <div class="empty-state-description">Pick an exercise, log your sets, then add the next one when you get to it.</div>
                     <div class="empty-state-actions empty-state-actions--wide">
                         <button class="btn btn-primary btn-block" onclick="startFreestyleWorkout()"><i class="fas fa-plus" aria-hidden="true"></i> Start and add as I go</button>
+                        <button class="btn btn-secondary btn-block" onclick="openPlanStart('home')">Make me a plan</button>
                         <button class="btn btn-secondary btn-block" onclick="navigateTo('workout-selector')">Choose a ready-made workout</button>
                     </div>
                 </div>

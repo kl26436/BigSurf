@@ -25,7 +25,7 @@ let _scrollTo = null; // where the page was before a change drew it again
 const words = (n) => ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || String(n);
 
 /** Machines and gyms, from memory or read once. */
-async function loadGear() {
+export async function loadGear() {
     const mgr = async () => new (await import('../data/firebase-workout-manager.js')).FirebaseWorkoutManager(AppState);
     if (!AppState._cachedEquipment?.length) {
         try { AppState._cachedEquipment = (await (await mgr()).getUserEquipment()) || []; } catch (e) { debugLog('plan: equipment read failed', e); }
@@ -65,10 +65,12 @@ function changeRow(c, action = '') {
         </div>`;
 }
 
-function cardsHTML(rec, today) {
+function cardsHTML(rec, { today, weekPlan }) {
     if (!rec || rec.week < mondayOf(today)) return '';
-    const done = (rec.changes || []).filter(c => c.state === 'done');
-    const waiting = (rec.changes || []).filter(c => c.state === 'waiting');
+    const inPlan = new Set(planTemplateIds(weekPlan)); // they may have moved to another plan since
+    const mine = (rec.changes || []).filter(c => !c.templateId || inPlan.has(c.templateId));
+    const done = mine.filter(c => c.state === 'done');
+    const waiting = mine.filter(c => c.state === 'waiting');
     const ahead = rec.week > today;
     let html = '';
     if (waiting.length) {
@@ -167,7 +169,7 @@ export async function drawPlanChanges(ctx, redraw) {
         const [rec, rules] = await Promise.all([loadWeekChanges(), rulesFor(ctx)]);
         if (_ctx !== ctx) return; // drawn again meanwhile
         _week = rec;
-        cards.innerHTML = cardsHTML(rec, ctx.today);
+        cards.innerHTML = cardsHTML(rec, ctx);
         if (!rules.templates.length) { stays.innerHTML = ''; return; }
         const { slots, changes } = planChanges(rules);
         const goTo = _open === 'scroll';

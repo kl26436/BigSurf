@@ -112,7 +112,7 @@ export function createFirestoreMock(store, control = {}) {
         writeBatch: () => {
             const ops = [];
             return {
-                set: (ref, data) => ops.push(() => store.set(ref.__path, clone(data))),
+                set: (ref, data, opts) => ops.push(() => store.set(ref.__path, { ...(opts?.merge ? store.get(ref.__path) : {}), ...clone(data) })),
                 update: (ref, data) => ops.push(() => {
                     store.set(ref.__path, { ...(store.get(ref.__path) || {}), ...clone(data) });
                 }),

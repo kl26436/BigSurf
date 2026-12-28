@@ -1,0 +1,90 @@
+/* ===========================================
+   GET A PLAN FROM A FEW QUESTIONS
+   The questions, three types to pick from, and the plan day by day
+   (js/core/ui/plan-start-ui.js). Rows are flat .row-card.order-day and the
+   day marks are .order-strip, both from order-plan.css.
+   =========================================== */
+
+.plan-start .sheet__body { padding-bottom: var(--space-24); }
+
+/* One question */
+.plan-ask { margin-bottom: var(--space-20); }
+.plan-ask .segmented button { min-height: var(--tap-sm); padding-left: var(--space-4); padding-right: var(--space-4); }
+.plan-ask__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+}
+.plan-ask__hint {
+    margin: var(--space-8) 0 0;
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.plan-ask__more > .plan-ask:first-of-type { margin-top: var(--space-8); }
+
+/* A type of plan */
+.plan-type {
+    margin-bottom: var(--space-12);
+    padding: var(--space-16);
+}
+.plan-type__pick {
+    margin-bottom: var(--space-4);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    color: var(--primary);
+}
+.plan-type__name {
+    margin: 0;
+    font-size: var(--font-lg);
+    font-weight: 700;
+    color: var(--text-strong);
+}
+.plan-type__strip { margin: var(--space-12) 0; }
+.plan-type__strip .order-strip__day { opacity: 1; }
+.plan-type__about,
+.plan-type__why {
+    margin: 0 0 var(--space-8);
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.plan-type__label {
+    display: block;
+    font-weight: 700;
+    color: var(--text-strong);
+}
+.plan-type .btn { margin-top: var(--space-8); }
+.plan-type--off { opacity: 0.7; }
+
+/* The plan, day by day */
+.plan-days { margin: var(--space-8) 0 var(--space-20); }
+.plan-day { border-bottom: 1px solid var(--border-subtle); }
+.plan-day > summary,
+.plan-day--rest {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    min-height: var(--tap);
+    padding: var(--space-8) 0;
+}
+.plan-day > summary { cursor: pointer; }
+.plan-day--rest { font-size: var(--font-sm); color: var(--text-secondary); }
+.plan-day__txt { flex: 1; min-width: 0; }
+.plan-day__name { display: block; font-size: var(--font-base); font-weight: 600; color: var(--text-strong); }
+.plan-day__meta { display: block; font-size: var(--font-xs); color: var(--text-secondary); }
+.plan-day .order-list { padding: 0 0 var(--space-8) var(--space-20); }
+
+.plan-list {
+    margin: 0;
+    padding-left: var(--space-20);
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.plan-notes {
+    margin: var(--space-12) 0;
+    font-size: var(--font-sm);
+    color: var(--text-strong);
+}
+.plan-notes--problem { color: var(--warning); }
