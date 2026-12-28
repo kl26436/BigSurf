@@ -26,9 +26,13 @@ const STYLES_ROOT = path.join(ROOT, 'styles');
 const BUDGETS = {
     // DS-5 (2026-10-27) — ratcheted to today's counts.
     inlineStylesInJs: 10,
-    rawFontSizeInPages: 10,
+    rawFontSizeInPages: 2, // two 8px labels inside drawings
+    // The same rule for components/: 27 had slipped in while only pages/ was counted.
+    rawFontSizeInComponents: 0,
+    // Barlow is loaded up to 700; 800 is the display face's alone.
+    unloadedFontWeights: 0,
     rawRadiusPxInPages: 0,
-    rawRgbaInPages: 2,
+    rawRgbaInPages: 0,
     rawHexInPages: 0,
     rawRgbaInComponents: 0,
     rawHexNamedInComponents: 0,
@@ -91,9 +95,18 @@ const utilitiesCss = [path.join(STYLES_ROOT, 'utilities.css')].filter((f) => fs.
 const compAndUtilCss = [...componentsCss, ...utilitiesCss];
 const allCss = walk(STYLES_ROOT, (f) => f.endsWith('.css') && !path.basename(f).startsWith('tokens'));
 
+// A size typed as a number, also in the `font:` shorthand or behind a var() fallback.
+const RAW_FONT_SIZE = /\bfont(?:-size)?:[^;{}]*?\d*\.?\d+(?:rem|px)\b/g;
+const unloadedWeights = allCss.filter((f) => path.basename(f) !== 'fonts.css').flatMap((f) =>
+    [...fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter((m) => /font(?:-weight)?:\s*(?:800|900|bold)\b/.test(m[2]) && !/--font-face-display/.test(m[2]))
+        .map((m) => `${path.relative(ROOT, f)} → ${m[1].trim()}`));
+
 const metrics = {
     inlineStylesInJs: countMatches(jsFiles, /\sstyle="/g),
-    rawFontSizeInPages: countMatches(pagesCss, /font-size:\s*\d+\.?\d*(rem|px)\b/g),
+    rawFontSizeInPages: countMatches(pagesCss, RAW_FONT_SIZE),
+    rawFontSizeInComponents: countMatches(compAndUtilCss, RAW_FONT_SIZE),
+    unloadedFontWeights: unloadedWeights.length,
     rawRadiusPxInPages: countMatches(pagesCss, /border-radius:\s*\d+px/g),
     rawRgbaInPages: countMatches(pagesCss, /\brgba?\s*\(/g),
     rawHexInPages: countMatches(pagesCss, /#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/g),
@@ -190,6 +203,8 @@ function row(label, value, budget) {
 const rows = [
     row('Inline style="" in js/',            metrics.inlineStylesInJs,     BUDGETS.inlineStylesInJs),
     row('Raw font-size rem/px in pages/',    metrics.rawFontSizeInPages,   BUDGETS.rawFontSizeInPages),
+    row('Raw font-size in components/+util',  metrics.rawFontSizeInComponents, BUDGETS.rawFontSizeInComponents),
+    row('Font weights that aren\'t loaded',   metrics.unloadedFontWeights, BUDGETS.unloadedFontWeights),
     row('Raw border-radius px in pages/',    metrics.rawRadiusPxInPages,   BUDGETS.rawRadiusPxInPages),
     row('Raw rgba() in pages/',              metrics.rawRgbaInPages,       BUDGETS.rawRgbaInPages),
     row('Raw hex #xxx in pages/',            metrics.rawHexInPages,        BUDGETS.rawHexInPages),
@@ -235,6 +250,25 @@ const UX_LABELS = {
 };
 for (const [key, label] of Object.entries(UX_LABELS)) {
     rows.push(row(label.padEnd(34), uxCounts[key], ux.BUDGETS[key]));
+}
+
+// One way to do each thing (scripts/standards-audit.js): the AI's name, "Just
+// today", red for what throws something away, empty lists, unused CSS, dead links.
+const standards = require('./standards-audit.js');
+const standardsCounts = standards.audit(ROOT).counts;
+const STANDARDS_LABELS = {
+    trainerInUi: '"trainer" (say coach)',
+    justTodayVariants: 'other words for "Just today"',
+    quietDangers: 'deletes and discards not in red',
+    buttonsOfTheirOwn: 'button looks of their own',
+    searchPlaceholders: 'search boxes without "…"',
+    emptyClassesOutside: 'empty-list looks of their own',
+    categoryIconFiles: 'files with body-part icons',
+    cssClassesNobodyUses: 'CSS classes nobody uses',
+    docsNameMissingFiles: 'files the docs name that are gone',
+};
+for (const [key, label] of Object.entries(STANDARDS_LABELS)) {
+    rows.push(row(`One way: ${label}`, standardsCounts[key], standards.BUDGETS[key]));
 }
 
 console.log('\n  ── Big Surf design-system audit ───────────────────────────');

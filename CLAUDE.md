@@ -4,15 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Big Surf Workout Tracker** is a mobile-first web application for tracking gym workouts with Firebase backend. Key features:
-- Firebase authentication (Google sign-in)
-- Real-time workout tracking with sets, reps, and weights
-- Multiple workouts per day support (Schema v3.0)
-- Equipment and location tracking per exercise
-- Exercise library management with custom exercises
-- Workout history with calendar view
-- Template-based workout planning
-- Weekly progress tracking with goals and streaks
+**Big Surf Fit** is a mobile-first web app for planning and tracking gym workouts, with a Firebase backend:
+- A plan that keeps going: made from a few questions, by the coach, or a week people set themselves
+- Ready-made workouts by body part, level, time and gear, and "Add as I go"
+- The lift screen: sets, rest, machines and gyms, with the exercise following the machine
+- An exercise library with pictures, muscles, steps and progress
+- History, records, goals, body weight, DEXA and a weekly report card
+- An AI coach
 
 ## Tech Stack
 
@@ -34,219 +32,36 @@ The application uses a centralized state object (`AppState`) located in [js/core
 
 ### Module Structure
 
-The codebase is organized into functional modules under `js/core/`:
+**`npm run files` prints every file with what it says about itself; `npm run files -- plan` only the ones that mention "plan".** It reads each file's header comment, so it can't go out of date: start a new file with one plain sentence saying what it's for, and don't add a file list here.
 
-```
-js/
-├── main.js                     # Entry point, window exports, init
-└── core/
-    ├── app-initialization.js   # App startup, auth, event listeners
-    ├── data/                   # Data layer
-    │   ├── firebase-config.js      # Firebase SDK init
-    │   ├── firebase-workout-manager.js  # Templates, exercises, equipment, locations
-    │   ├── data-manager.js         # Workout save/load, export, equipment reassignment
-    │   ├── session-cache.js        # PF-2: makeSessionCache() — TTL + single-flight + generation guard for repeated reads
-    │   ├── server-sync.js          # TP-6 j: listens to users/{uid}/meta/sync; refreshAfterServerWrite() after coach / Sunday-roll writes
-    │   ├── data-export-import.js   # CSV export, JSON export, import screen
-    │   ├── import-plan.js          # What a backup import adds (pure; never overwrites)
-    │   ├── import-run.js           # Runs the import
-    │   ├── exercise-library.js     # Exercise database with favorites
-    │   ├── equipment-catalog.js    # Equipment catalog seed data; machine `pattern` is GENERATED (LB-5) — re-run scripts/stamp-catalog-patterns.mjs after editing
-    │   ├── equipment-catalog-firestore.js  # Catalog Firestore reads/writes
-    │   ├── equipment-catalog-helpers.js    # Catalog lookup/normalization helpers
-    │   ├── catalog-search.js       # Pure catalog free-text search + type inference (equipment pickers)
-    │   ├── equipment-create.js     # AP-12: pure create planner — dedupe (exact vs similar), brand parse, type, unit, base weight
-    │   ├── equipment-migration.js  # Legacy equipment → catalog migration
-    │   ├── equipment-id-resolver.js    # Equipment name → stable doc id (exact/alias/fuzzy + confidence gate)
-    │   ├── equipment-id-migration.js   # Pure planners: equipmentId backfill + PR re-key (field-wise merge)
-    │   ├── equipment-id-migration-runner.js # ?debug console runner for the id backfills (dry-run default)
-    │   ├── location-id-resolver.js     # Gym name → stable location doc id (exact; ambiguous/orphan aware)
-    │   ├── location-id-migration.js    # Pure planners: locationIds[] backfill + orphan-gym detection
-    │   └── schema-migration.js     # v2 to v3 migration
-    ├── features/               # Feature modules
-    │   ├── ai-coach-ui.js          # AI Coach modal, prompt cards, history
-    │   ├── block-view.js           # AP-24: pure Block page model (week × day cells, targets via progressionTarget)
-    │   ├── body-measurements.js    # Body weight/measurements data layer
-    │   ├── body-measurements-ui.js # Weight entry page (Log weight)
-    │   ├── bodyweight-prompt.js    # Prompt for bodyweight on BW exercises
-    │   ├── charts/                 # Hand-rolled inline-SVG chart primitives (no library)
-    │   │   ├── chart-line.js           # Line chart w/ optional goal line + gradient fill
-    │   │   ├── chart-sparkline.js      # Mini line for metric cards
-    │   │   ├── chart-donut.js          # Multi-arc donut for body composition
-    │   │   └── chart-area-stacked.js   # Stacked area, body-part volume over time
-    │   ├── metrics/                # Aggregation layer for dashboard/drill-downs
-    │   │   ├── aggregators.js          # Pure functions: volume, 1RM, body-part stats, hero lift
-    │   │   └── range-filter.js         # Shared time-range state (W/M/3M/Y/All)
-    │   ├── dexa-scan.js            # DEXA scan data import/analysis
-    │   ├── dexa-scan-ui.js         # DEXA upload page, history, detail views
-    │   ├── equipment-planner.js    # Equipment-based workout planning (Phase 16)
-    │   ├── first-use-tips.js       # One-time feature tips
-    │   ├── geocoding.js            # Reverse geocoding for locations
-    │   ├── gym-session-context.js  # Session gym context (current-gym state helpers)
-    │   ├── location-service.js     # GPS detection, location matching
-    │   ├── location-ui.js          # Location management UI
-    │   ├── machine-exercise-matcher.js # Machine → exercise fuzzy matcher
-    │   ├── exercise-machine-matcher.js # Exercise → machine fuzzy matcher
-    │   ├── manual-workout.js       # Manual workout entry
-    │   ├── plate-calculator.js     # Plate breakdown algorithm + standalone page
-    │   ├── pr-tracker.js           # Personal record detection (segmented per exercise+equipment)
-    │   ├── home-model.js           # HOME.md Option B: PURE week strip, hero title split / stat tiles, main-lift badge + sparkline series
-    │   ├── progress-scoreboard.js  # AP-21: rolling 4-wk e1RM per main lift, rep PRs, pattern coverage (dashboard card + coach + weekly review)
-    │   ├── coach-rules.js          # AP-16: computeVerdicts/formatVerdictsContext — the rules' answers handed to the coach as facts
-    │   ├── coach-context-builder.js # AP-20c: PURE chat-context builder (buildChatContext) — ai-coach-ui + the eval build the same block
-    │   ├── coach-live-context.js   # AP-20c: PURE live-workout snapshot (buildLiveWorkoutContext; re-exported by coach-live.js)
-    │   ├── coach-guards.js         # AP-17/18: what the coach's write tools enforce (deload lock, stall/loadability, equipment, dedupe, program shape)
-    │   ├── fuzzy-match.js          # Dice similarity (catalog/exercise/equipment matching) — mirrored for the coach's equipment check
-    │   ├── gym-profile.js          # TP-7: gym levels (full/standard/hotel/home), generic movement × implement, usualGym, travelOn — mirrored
-    │   ├── exercise-taxonomy.js    # LB-3/4: THE body-part classifier (8 parts, aliases Calves→Legs…), volume/dashboard groups, MOVEMENT_LABELS, override merge — mirrored
-    │   ├── plain-language.js       # TP-0: the user's words — TERMS, findJargon/BANNED_UI_TERMS, formatters (effort, week kind, stuck, volume) — mirrored
-    │   ├── body-stats.js           # TP-1: 7-day bodyweight average (outlier-guarded), scan lean mass / body fat — mirrored
-    │   ├── goal-progress.js        # TP-1: goal validation, baseline from the data, rate math, status + sentence, formatGoalsContext — mirrored
-    │   ├── goals.js                # TP-1: goals/events Firestore data layer (createGoal captures the baseline)
-    │   ├── report-card.js          # TP-2: reportWeek (local Mon–Sun), buildReportCard, options, reply parse — mirrored
-    │   ├── plan-timeline.js        # TP-3: buildPlanTimeline (past/current/planned/projected weeks, events, markers), formatPlanContext — mirrored
-    │   ├── plan-roller.js          # TP-3: rollWindow (is the next wave due?), draftNextWave (code-built), rollUndoable — mirrored
-    │   ├── plan.js                 # TP-3: plan/current data layer; enable, apply waiting swaps, undo a roll
-    │   ├── plan-sessions.js        # TP-4: plan-owned sessions — list split, this week's sessions, save-a-copy, archive rule — mirrored
-    │   ├── training-rules.js       # Pure volume/deload rules + RULE_THRESHOLDS (Config spreads them); training-insights wraps these
-    │   ├── progression.js          # Pure double-progression + stall ladder; takes the session intent (deload never bumps)
-    │   ├── session-intent.js       # getSessionIntent(): deload / peak / build for TODAY (program week > manual > legacy label); stamped on savedData.sessionIntent at start/resume
-    │   ├── stats-tracker.js        # Weekly stats (delegates streaks to streak-tracker)
-    │   ├── streak-tracker.js       # Canonical streak calculation
-    │   ├── superset-manager.js     # Exercise grouping for supersets/circuits
-    │   ├── training-insights.js    # Rules engine for dashboard insights (no API)
-    │   └── withings-integration.js # Withings OAuth + weight sync
-    ├── ui/                     # UI components
-    │   ├── block-ui.js             # TP-3: the Plan page (#block-section, route 'plan', alias 'block') — one continuous timeline;
-    │   │                           #   TP-6: Plan settings sheet (gear), Rotate sheet (rules-only swaps + undo)
-    │   ├── goals-ui.js             # TP-1: Goals page (#goals-section, route 'goals') + add-goal / add-date sheets
-    │   ├── report-card-ui.js       # TP-2: Sunday report card page (#reportcard-section, route 'reportcard'), recompute on open, one-tap option
-    │   ├── dashboard-ui.js         # Dashboard render
-    │   ├── home-ui.js              # What Home looks like; dashboard-ui.js reads and decides, features/home-day.js words it
-    │   ├── main-lifts-ui.js        # The main lifts, on the Progress page
-    │   ├── progress-ui.js          # Progress tab (#progress-section) and one muscle's page
-    │   ├── exercise-detail-ui.js   # Level-3 drill-down from muscle-group exercise list
-    │   ├── metric-detail-ui.js     # Body-weight drill-down (the only metric renderer with a door)
-    │   ├── composition-detail-ui.js # Drill-down from composition card
-    │   ├── equipment-library-ui.js # Equipment library (My gyms / Library / Catalog tabs) + equipment detail
-    │   ├── equipment-quick-edit.js # Quick-edit bottom sheet (name/brand/line/function, exercise + gym chips)
-    │   ├── exercise-manager-ui.js  # Exercise library modal
-    │   ├── error-log-ui.js         # Error log page (Settings → Data)
-    │   ├── navigation.js           # Bottom nav, routing, navStack (10 deep), enterSection, system-back guard wiring, the logo-bar rule (LOGO_VIEWS)
-    │   ├── library-switcher.js     # The library's three tabs: Exercises, Progress, Equipment (replace, not push)
-    │   ├── more-menu.js            # UD-1: the More tab — openSheet() rendered from moreMenuGroups() (the app's map)
-    │   ├── back-guard.js           # SH-6: one history entry so Android back / iOS edge swipe does an in-app back
-    │   ├── settings-ui.js          # Settings page, onboarding flow, profile detail
-    │   ├── confirm-sheet.js        # confirmSheet()/promptSheet() — promise-based replacement for native confirm/prompt
-    │   ├── busy.js                 # once(key, fn, {button, label}) — THE double-tap guard for any handler that writes
-    │   ├── sheet.js                # openSheet() — THE bottom-sheet primitive; every sheet uses it (SH-3)
-    │   ├── page-lock.js            # SH-2a: page scroll lock DERIVED from what's open (OVERLAY_SELECTOR) + explicit lockPage() holds
-    │   ├── template-selection.js   # Workouts page + the page for one workout (#workout-editor-section), saved or ready-made
-    │   ├── own-week-ui.js          # Your week page (#own-week-section), a day's sheet, saving days (placeOnDay, toggleDayOf, setDaysOf)
-    │   ├── ready-workouts-ui.js    # Ready-made workouts page (#ready-workouts-section), similarFor, firstWorkouts (Home)
-    │   ├── workout-card.js         # A workout in a list: name and one line, no picture
-    │   ├── ui-helpers.js           # Notifications, conversions, modal helpers
-    │   └── workout-history-ui.js   # History modal
-    ├── utils/                  # Utilities
-    │   ├── app-state.js            # Global state object
-    │   ├── app-update.js           # A page left open notices a new deploy: reloads on Home, else offers Reload
-    │   ├── config.js               # Config constants, CATEGORY_ICONS/COLORS, debugLog
-    │   ├── date-helpers.js         # Date parsing/formatting, getDayName()
-    │   ├── equipment-name.js       # composeEquipmentName() — the SINGLE brand/line/function → name composer
-    │   ├── debug-utilities.js      # Debug functions
-    │   ├── shell-hud.js            # SH-0: ?debug viewport/keyboard/safe-area/lock HUD + shell_snapshot (lazy, debug only)
-    │   ├── error-handler.js        # Error handling with severity levels
-    │   ├── haptics.js              # Haptic feedback wrapper
-    │   ├── capacitor-push.js       # Capacitor push bridge
-    │   ├── push-notification-manager.js # Push notification scheduling
-    │   ├── rest-display-manager.js # Rest timer display state
-    │   ├── template-helpers.js     # Template normalization helpers
-    │   ├── validation.js           # Input validation
-    │   ├── weight-calculations.js  # Weight/1RM math helpers
-    │   ├── workout-helpers.js      # Exercise/workout name helpers
-    │   └── notification-helper.js  # UI notifications
-    └── workout/                # Workout logic
-        ├── form-video.js           # convertYouTubeUrl + resolveFormVideo (the live remains of the deleted v1 exercise cards)
-        ├── active-workout-ui.js    # V2 wizard-style active workout + bottom sheets (awAddExercise, awOpenEquipmentSheet, openSharedAddExerciseSheet, openSharedEquipmentSheet)
-        ├── edit-history-inline.js  # Inline editing of historical workouts
-        ├── set-seeding.js          # Pure prefill rules: mergeSeededSets, seedSetsFromLastSession (bump/back-off/deload), same-machine check
-        ├── workout-core.js         # Top-level lifecycle re-exports
-        ├── workout-history.js      # Calendar, history data
-        ├── workout-management-ui.js # Exercise-library → add-to-workout + create-exercise modal (template editor retired in Phase 9; the legacy equipment-picker modal retired in AP-13 — every equipment pick is openSharedEquipmentSheet / awOpenEquipmentSheet)
-        └── workout-session.js      # Workout completion, summary modal
-```
+| Folder | What's in it |
+|---|---|
+| `js/main.js` | Entry point; puts handlers on `window` |
+| `js/core/data/` | Firestore reads and writes, caches, catalogs, migrations, import and export |
+| `js/core/features/` | The rules. Mostly pure, tested, no DOM; some are copied to `functions/` (see Mirrored rule modules) |
+| `js/core/ui/` | Pages and sheets |
+| `js/core/workout/` | The lift screen, starting and finishing, editing past workouts |
+| `js/core/utils/` | State, dates, config, errors, names, push |
+| `functions/` | Cloud Functions: the coach, the Sunday job, notifications |
 
-### Stats / drill-down architecture (Dashboard V2)
+New features split the same way: rules in `features/<name>.js` (pure, tested), screens in `ui/<name>-ui.js`, styles in `styles/pages/<name>.css`.
 
-There is no Stats tab — `stats-ui.js`, `exercise-progress.js`, and `styles/pages/stats.css` were **deleted** in the Dashboard V2 rewrite (the bottom-nav slot became AI Coach). Stats live in a 3-level drill-down instead:
+Two are generated in part: a catalog machine's `pattern` in `equipment-catalog.js` (re-run `scripts/stamp-catalog-patterns.mjs` after editing) and the preload lines in `index.html` (`npm run build:preload` after adding or removing a module).
 
-1. **Dashboard** (`dashboard-ui.js`) and **Progress** (`progress-ui.js`, sets per muscle) → tap through to
-2. **One muscle** (`renderMusclePage` in `progress-ui.js`) → tap an exercise to
-3. **Exercise detail** (`exercise-detail-ui.js`)
+### Progress and its pages
 
-Plus `metric-detail-ui.js` / `composition-detail-ui.js` for metric-card drill-downs. Math comes from `js/core/features/metrics/aggregators.js` and `js/core/features/exercise-trends.js`; all charts are the SVG primitives in `js/core/features/charts/` — NOT Chart.js. Back navigation uses the navStack in navigation.js.
+1. **Progress** (`progress-ui.js`), one of the library's three tabs: sets per muscle, what's going up, stuck or down →
+2. **One muscle** (`renderMusclePage`, same file) →
+3. **One exercise** (`exercise-detail-ui.js`): How, Progress, Equipment
+
+Body weight and body composition have their own (`metric-detail-ui.js`, `composition-detail-ui.js`). Home has no stats beyond one progress line. Math comes from `js/core/features/metrics/aggregators.js` and `js/core/features/exercise-trends.js`; all charts are the SVG primitives in `js/core/features/charts/` — NOT Chart.js. Back navigation uses the navStack in navigation.js.
 
 ### CSS Architecture
 
-CSS is split into modular files under `styles/`:
+`styles/index.css` imports everything; the order matters. Tokens, then `components/` (shared pieces: [styles/components/README.md](styles/components/README.md) says which to use when), then `pages/`, then `utilities.css`.
 
-```
-styles/
-├── index.css              # @import all modules (load order matters)
-├── fonts.css              # Self-hosted Barlow 400–700 + Barlow Condensed 800 (assets/fonts/, OFL); index.html preloads two, the SW precaches all
-├── tokens.generated.css   # Brand kit system tokens — the kit's generated fit.tokens.css (`--bs-*` + Fit's legacy names as aliases). Never hand-edit; re-copy from the kit
-├── tokens.css             # Fit's own tokens only (category / equipment / badge / hero palettes, tints the kit has no step for) — never redeclare a name the generated file owns (brand-tokens.test.js)
-├── reset.css              # Reset & base styles
-├── components/            # See styles/components/README.md for "when you need X, use Y"
-│   ├── cards.css          # .hero-card, .row-card (+ --flat inside a container, --static without a handler)
-│   ├── buttons.css        # .btn-* system
-│   ├── chips.css          # .chip / .chip--sm / category variants
-│   ├── fields.css         # .field-search, .field-label, form fields
-│   ├── forms.css          # Inputs, selects, toggles
-│   ├── modals.css         # Modal overlay, content, animations
-│   ├── nav.css            # Bottom nav (5-tab); the More menu is an openSheet (more-menu.js) with .srow rows
-│   ├── page-header.css    # .page-header__*, .sec-head (THE titled section head)
-│   ├── empty-states.css   # Empty state patterns
-│   ├── charts.css         # Chart container/legend chrome for the SVG chart primitives
-│   ├── range-filter.css   # W/M/3M/Y/All range pills
-│   ├── segmented-control.css # Segmented toggles
-│   ├── grouped-rows.css   # Settings-style grouped row lists
-│   ├── gym-card.css       # Gym cards, stat grid/tag row (also used on equipment detail)
-│   ├── library-tabs.css   # Equipment library compact tabs
-│   ├── completion-summary.css # Workout completion modal
-│   ├── confirm-sheet.css  # confirmSheet()/promptSheet() bottom sheets
-│   ├── sheet.css          # openSheet() primitive (SH-2b)
-│   ├── shell-hud.css      # ?debug shell HUD (SH-0)
-│   ├── quick-add-sheet.css # Quick-add bottom sheet
-│   ├── active-pill.css    # Floating workout-in-progress pill
-│   ├── bodyweight.css     # BW banner + base-weight rows
-│   └── toast.css          # Toast notifications
-├── pages/
-│   ├── app-shell.css      # App container, full-page overlay sections
-│   ├── dashboard-v2.css   # Dashboard widgets, hero chips, body-part cards, PRs
-│   ├── block.css          # Block page (AP-24)
-│   ├── goals.css          # Goals page (TP-1)
-│   ├── report-card.css    # Report card page (TP-2)
-│   ├── detail-pages.css   # Muscle-group / exercise / progress drill-down pages
-│   ├── metric-detail.css  # Metric-card drill-down pages
-│   ├── active-workout-v2.css # Active workout, set rows, rest timer, sheet body content (chrome is sheet.css)
-│   ├── templates.css      # Template selection, workout selector, inline editor (.te-row)
-│   ├── history.css        # Calendar, workout history
-│   ├── edit-history.css   # Historical workout inline editing
-│   ├── exercise-lib.css   # Exercise library
-│   ├── equipment-library.css # Equipment library + equipment detail
-│   ├── locations.css      # Location management + detail
-│   ├── settings.css       # Settings page, onboarding, profile
-│   ├── manual-workout.css # Manual workout entry
-│   ├── plate-calculator.css # Plate calculator page + popover
-│   ├── body-measurements.css # Body weight entry page, chart, measurements
-│   ├── ai-coach.css       # AI Coach chat, prompt cards
-│   ├── dexa.css           # DEXA scan upload, history, detail views
-│   └── error-log.css      # Error log page
-└── utilities.css          # .hidden, animations, responsive, misc utilities
-```
-
-(`dashboard.css`, `workout.css`, and `stats.css` no longer exist — deleted during the V2 cleanups. Don't recreate them.)
+- `tokens.generated.css` is the brand kit's file: never edit it, copy it again from the kit. `tokens.css` holds only what the kit doesn't have, and never redeclares one of its names (brand-tokens.test.js).
+- `fonts.css`: self-hosted Barlow 400–700 and Barlow Condensed 800. `index.html` preloads two; the service worker keeps them all.
 
 ### Test Structure
 
@@ -261,18 +76,7 @@ Tests use Vitest and IMPORT THE REAL SOURCE MODULES — do not re-implement logi
 - [window-wiring.test.js](tests/unit/window-wiring.test.js) statically verifies every inline `onclick` handler (index.html + JS template strings) resolves to a `window.*` assignment — it will fail your PR if you render a handler without wiring it.
 - `npm run test:coverage` reports real coverage over js/core/** (baseline 2026-07: ~5% statements — UI render code dominates the denominator; data/feature modules are the tested surface).
 
-```
-tests/
-├── fixtures/              # Mock data (mock-pr-data.js, mock-workouts.js, firestore-mock.js)
-└── unit/                  # 40+ Vitest files (run with `npm test`) — one per module/concern.
-                           # Don't trust any hardcoded list here; `ls tests/unit` is the truth.
-                           # Highlights beyond the obvious 1:1 module tests:
-                           #   pr-detection.test.js            — PR logic incl. id-aware equipment keys
-                           #   equipment-id-{resolution,migration}.test.js — 8b migration planners
-                           #   location-id-migration.test.js   — locationIds backfill planners
-                           #   equipment-name.test.js          — composeEquipmentName
-                           #   window-wiring.test.js           — every rendered onclick resolves to window.*
-```
+Tests are in `tests/unit/`, one file per module or concern; shared mocks and data are in `tests/fixtures/`.
 
 ### Function Exposure Pattern
 
@@ -438,7 +242,7 @@ Phase 3b (2026-07): the editor lives on its **own page** (`#workout-editor-secti
 - `createNewTemplate()` → prompts for name → saves blank template to Firestore → refreshes `AppState.workoutPlans` → opens the editor page on the new id
 - `saveWorkoutAsTemplate(workoutData)` → prompts for name → converts via `normalizeWorkoutToTemplate` → saves → opens the editor page
 
-The editor page (in `template-selection.js`: `renderWorkoutEditorPage`) reuses the same machinery as before — rename, sets/reps/weight steppers, equipment picker, notes, last-session meta, `schedulePendingTemplateEdit` autosave. A row (`.te-row`) is a picture and one line; tapping it opens `workout-exercise-sheet`, which holds the steppers, similar exercises, move and remove (both with Undo). Day, type, copy, archive and delete are in the "…" sheet; edit handlers re-render via `refreshEditorOrList()` (editor page if open, else the list). The old inline-accordion path (`.template-editor`, `renderTemplateDetailsAccordion`, `detailsOpenForTemplate`, `expandedTemplateId`) was removed. Back button = `closeWorkoutEditor()` (flushes pending edits, then `navigateBack`). Don't reintroduce inline-in-list expansion, and keep pictures out of workout lists.
+The editor page (in `template-selection.js`: `renderWorkoutEditorPage`) reuses the same machinery as before — rename, sets/reps/weight steppers, equipment picker, notes, last-session meta, `schedulePendingTemplateEdit` autosave. A row (`.te-row`) is a picture and one line; tapping it opens `workout-exercise-sheet`, which holds the steppers, similar exercises, move and remove (both with Undo). Day, type, copy, archive and delete are in the "…" sheet; edit handlers re-render via `refreshEditorOrList()` (editor page if open, else the list). The old inline-accordion path (`.template-editor`, `renderTemplateDetailsAccordion`, `detailsOpenForTemplate`, `expandedTemplateId`) was removed. Back button = `closeWorkoutEditor()` (flushes pending edits, then `navigateBack`). Don't reintroduce inline-in-list expansion.
 
 ### Ready-made workouts
 
@@ -451,7 +255,8 @@ The rules and exercise lists are in [ready-workouts.js](js/core/features/ready-w
 1. Update save functions in [data-manager.js](js/core/data/data-manager.js)
 2. Increment `version` field in workout documents
 3. Add migration logic in [schema-migration.js](js/core/data/schema-migration.js)
-4. If adding a new collection or invalidation surface, also update `clearAllWorkoutsCache()` callers (workout complete, delete, etc.)
+4. A new `users/{uid}` collection goes in `EXPORT_COLLECTIONS` and in `import-plan.js` (restored, or left out with a reason); a test fails otherwise
+5. If adding a new collection or invalidation surface, also update `clearAllWorkoutsCache()` callers (workout complete, delete, etc.)
 
 ### Adding a bottom sheet
 
@@ -538,15 +343,43 @@ console.log(window.AppState)  // Full app state
 
 ## Design System Rules
 
-These rules are canonical for all new CSS and JS that renders markup. When in doubt, consult [DESIGN-BACKLOG.md](DESIGN-BACKLOG.md). Rules are the output of the `design-critique-system.md` audit — follow them so drift doesn't reappear.
+These rules are canonical for all new CSS and JS that renders markup. `npm run check` enforces the ones a script can read; the counts only go down.
+
+### One way to do each thing
+
+Look here first. If a screen needs something that isn't in the table, build it once as a shared piece and add a row.
+
+| To… | Use | Not |
+|---|---|---|
+| Choose a body part or muscle, to filter | The picture strip, `drawMuscleStrip` (muscle-pictures.js): a body part opens into its muscles, the first tile goes back to all | Text chips, a dropdown |
+| Filter by anything else (movement, kind of gear) | A "Filters" button that opens a sheet of chips; the button shows when one is on | A second row of chips on the page |
+| Tag something in a form (body part, kind of gear) | `.chip` in `.chips` | The picture strip |
+| Pick one of 2 to 4 (level, unit, tabs in a page) | `.segmented` | Chips |
+| Show exercises to choose from, or the exercises in an opened workout | `exerciseGridHtml` / `exerciseTileHtml`: two across, hold to see it move | Rows with an icon |
+| Show an exercise in a one-line list | `exercisePicHtml` | A dumbbell or category icon |
+| Show a workout in a list | One clean picture for its type (push, pull, legs…), `workoutTypePicHtml`, beside its name and one line. Never an exercise's picture | A category icon, several pictures in a row |
+| Search machines | `findMachines` (catalog-search.js): forgives typos | A new `includes()` filter |
+| Offer a change that could be for once or for good | Two buttons, **Just today** and **From now on**, and just today unless they say otherwise | "This time only", "Every time" |
+| Let someone take back what they just did | Do it at once, then `showNotification(said, 'success', null, { label: 'Undo', onClick })` | A confirm first, a toast of your own |
+| Take back something from earlier | A button that says **Put it back** | "Undo" with nothing to say what |
+| Throw something away (cancel a workout, delete, discard, remove, disconnect) | Red words, no fill: `.btn-danger`, `danger: true` in a sheet, `.srow-name--danger` in a menu. Last on the page or in the menu. Then Undo, or `confirmSheet({ destructive: true })` when it can't be undone | A grey or teal button, a filled red one, a red Close or Back |
+| Ask before something that can't be undone | `confirmSheet` | |
+| Say a list is empty, or didn't load | `.empty-state` on a page, `.empty-state-compact` in a sheet or section (copy rule 7) | A `*-empty` class of your own |
+| Show that it's loading | `.skeleton` blocks in the shape of what's coming | A spinner on an empty page |
+
+**Pictures show what a thing is; they aren't decoration.** An opened workout, the library and picking a muscle: big and two across. A list: one small picture per row. Home: one at most. Settings, More and forms: none. A muscle figure is for a muscle, never for an exercise, since two chest exercises would look the same.
+
+**Ask, don't block.** When something looks wrong (this machine doesn't do that exercise, a weight is far off), say so in one line with a tap to fix it, and let them go on.
+
+**Few taps, one door.** The usual next step is one tap and the only `.btn-primary` on the screen. An action has one place on a page. What only some people need goes behind "Change", "…" or "More", not on the page.
 
 ### Pattern rules (what to reach for)
 
-1. **One row pattern, one card pattern.** Every list item with `[icon][title/subtitle][trailing]` uses `.row-card` (or a modifier like `.row-card--pr`). Every "section hero" card uses `.hero-card`. Don't create new `*-row` / `*-item` / `*-card-list` classes for the same shape. Canonical patterns live in [styles/components/cards.css](styles/components/cards.css).
-2. **One page header.** `.page-header` (in [components/page-header.css](styles/components/page-header.css)) is the pinned page header (back + title + optional actions + safe-area-inset); a tab root omits the back. **One section head:** `.sec-head` (`h3` + `__meta` / link / `__action`; `--compact` on Home and Plan, `--inset` on edge-to-edge drill-downs) and `.group-label` for grouped settings (`--band` for a sticky list group). Uppercase labels use `--tracking-eyebrow`.
+1. **One row pattern, one card pattern.** Every list item with `[picture or icon][title/subtitle][trailing]` uses `.row-card` (or a modifier like `.row-card--flat`). Every "section hero" card uses `.hero-card`. Don't create new `*-row` / `*-item` / `*-card-list` classes for the same shape. Canonical patterns live in [styles/components/cards.css](styles/components/cards.css).
+2. **One page header.** `.page-header` (in [components/page-header.css](styles/components/page-header.css)) is the pinned page header (back + title + optional actions + safe-area-inset); a tab root omits the back. The back button is read out as `Back`, or `Back to …`. **One section head:** `.sec-head` (`h3` + `__meta` / link / `__action`; `--compact` on Home and Plan, `--inset` on edge-to-edge drill-downs) and `.group-label` for grouped settings (`--band` for a sticky list group). Uppercase labels use `--tracking-eyebrow`.
 3. **One chip/pill pattern.** An interactive chip is `.chip` (+ `.chip--sm`, `.active`, category `cat-*`, `chip--add` / `chip--used` / `chip--favorite`, `.chip-remove`) from [components/chips.css](styles/components/chips.css); chip variants live there. A non-interactive status label is a *badge* — name it `*-badge` (`vol-badge`). A selectable card is not a chip (`.onb-option`). `chipClassesOutsideChipsCss` in design-audit counts the remaining local chip shapes (the workout pill, day circles, set chips…) and only goes down.
-3b. **One button vocabulary (DS-3).** `.btn` + `.btn-primary` | `.btn-secondary` | `.btn-ghost` | `.btn-success` | `.btn-danger`; `.btn-text` / `.btn-text-small`; `.btn-icon` (+ `.btn-icon--filled`, always with `aria-label`); sizes `.btn-sm` / `.btn-lg`, width `.btn-block`. All defined in [components/buttons.css](styles/components/buttons.css) and nowhere else (`buttonRulesOutsideButtonsCss: 0`; [button-vocab.test.js](tests/unit/button-vocab.test.js) checks markup). A component's own button shape gets a component name (`.tpl-start`, `.exlib-add-btn`), never `.btn-*`. Dismiss buttons are `.btn-secondary` / `.btn-ghost`, never red — see the color semantics at the top of [tokens.css](styles/tokens.css).
-4. **One search field.** Every search input is a `.field-search` (icon + input, `--sticky` when pinned, `.field-search__clear` + `--with-clear` for a clear button) from [components/fields.css](styles/components/fields.css); `openSheet({ search })` renders it for sheets. `searchInputsOutsideFieldSearch: 0`.
+3b. **One button vocabulary (DS-3).** `.btn` + `.btn-primary` | `.btn-secondary` | `.btn-ghost` | `.btn-success` | `.btn-danger`; `.btn-text` / `.btn-text-small`; `.btn-icon` (+ `.btn-icon--filled`, always with `aria-label`); sizes `.btn-sm` / `.btn-lg`, width `.btn-block`. All defined in [components/buttons.css](styles/components/buttons.css) and nowhere else (`buttonRulesOutsideButtonsCss: 0`; [button-vocab.test.js](tests/unit/button-vocab.test.js) checks markup). **Take one of these before making a button of your own** (`buttonsOfTheirOwn` only goes down): a look of its own misses every later rule about color, size and tapping. A component's own button shape gets a component name (`.tpl-start`, `.exlib-add-btn`), never `.btn-*`. `.btn-danger` is for what throws something away, and is always red. Dismiss buttons are `.btn-secondary` / `.btn-ghost`, never red — see the color semantics at the top of [tokens.css](styles/tokens.css).
+4. **One search field.** The placeholder says what it finds and ends in `…` (`Search exercises…`). Every search input is a `.field-search` (icon + input, `--sticky` when pinned, `.field-search__clear` + `--with-clear` for a clear button) from [components/fields.css](styles/components/fields.css); `openSheet({ search })` renders it for sheets. `searchInputsOutsideFieldSearch: 0`.
 
 1b. **What a row promises (UD-3).** A list item is a `.row-card` (grouped settings / menus: `.srow` inside `.group`). Its trailing slot says what a tap does: **chevron = opens a page · value only = static · control (play / toggle / ⋯) = acts on the row.** No `cursor: pointer` / `:active` press on a row without a handler; no handler on a row without a chevron or a control. Menus in sheets are `<button class="srow srow--clickable srow--button">` rows.
 4b. **One shell (SH-5).** New bottom sheet → `openSheet()` ([sheet.js](js/core/ui/sheet.js)). New page header → `.page-header`. Never write `env(safe-area-inset-top)` (use `var(--safe-top)`), a new `position: fixed; bottom: 0` overlay root, or `body.style.overflow` outside the primitives (`sheet.css`, `page-header.css`, `tokens.css`, `page-lock.js`). `npm run audit:design:strict` now includes the shell budgets from [shell-audit.js](scripts/shell-audit.js); they only go down. Before a prod promote, run [docs/ux-shell-checklist.md](docs/ux-shell-checklist.md) on the phone.
@@ -554,7 +387,19 @@ These rules are canonical for all new CSS and JS that renders markup. When in do
 ### Token rules (what to never hard-code)
 
 5. **No raw color literals in page/component CSS.** `pages/*.css` and `components/*.css` (other than `tokens.css`) must use `var(--*)` for color. For tints not in tokens, add a token to [styles/tokens.css](styles/tokens.css) — don't inline the RGBA.
-6. **No raw font sizes.** `font-size:` values use the `--font-2xs` / `--font-xs` / `--font-sm` / `--font-base` / `--font-md` / `--font-lg` / `--font-xl` / `--font-2xl` / `--font-3xl` scale only. Snap to nearest; don't add `0.82rem` as a one-off.
+6. **No raw font sizes, in pages or components.** `font-size:` values use the `--font-2xs` / `--font-xs` / `--font-sm` / `--font-base` / `--font-md` / `--font-lg` / `--font-xl` / `--font-2xl` / `--font-3xl` scale only. Snap to nearest; don't add `0.82rem` as a one-off. What each size is for:
+
+   | Text | Size and weight | Color |
+   |---|---|---|
+   | Big title, hero number, big stat | `--font-xl` and up, display face | `--text-strong` |
+   | Page title | `--font-lg`, 700 | `--text-strong` |
+   | Row or card title | `--font-md`, 600 | `--text-strong` |
+   | Section head (`.sec-head h3`), a button | `--font-base`, 700 / 600 | `--text-strong` |
+   | Text to read | `--font-base` | `--text-main` |
+   | The line under a title | `--font-sm` | `--text-muted` |
+   | Label, badge, count | `--font-xs`; `--font-2xs` only for eyebrows and badges | `--text-muted` |
+
+   Barlow is loaded at 400, 500, 600 and 700. 800 is the display face's alone (`unloadedFontWeights`).
 6b. **Two faces (brand tier 3).** Everything is Barlow (`--font`, inherited — form controls too). The display face is for the wordmark, big titles (xl and up), hero numbers and big stats only: `font-family: var(--font-face-display)` + `font-weight: var(--font-display-weight)` + `letter-spacing: var(--tracking-display)`; a title adds `text-transform: uppercase` (the string stays sentence case), a number adds `font-variant-numeric: tabular-nums` and never uppercases (units stay `lb`). Never on rows, body or anything under `--font-lg`. [brand-tokens.test.js](tests/unit/brand-tokens.test.js) pins the faces, the preloads, the precache and these rules.
 7. **No raw radii.** `border-radius:` uses `--radius-xs` / `--radius-sm` / `--radius-md` / `--radius-lg` / `--radius-pill`. The sheet's top corners are `var(--bs-component-sheet-radius)` (24px, the brand kit's), never a raw `24px 24px 0 0`.
 8. **No inline styles in JS.** No `style="..."` in template strings; no `element.style.*` except for truly dynamic values (width %, transform translate, SVG coordinates) — and those should use CSS custom properties (`style.setProperty('--progress', pct + '%')` referenced by `width: var(--progress)` in CSS). For static colors/spacing/layout, create a utility class in [utilities.css](styles/utilities.css) (see `.text-primary`, `.text-muted`, `.btn-block`) or a component-internal class.
@@ -562,12 +407,13 @@ These rules are canonical for all new CSS and JS that renders markup. When in do
 ### Structural rules (what to keep clean)
 
 9. **One namespacing convention: BEM-ish (`block__element--modifier`).** Decided convention for this codebase:
-   - **Block**: kebab-case, scoped with a short prefix when tied to a specific screen (`aw-pill`, `bp-card`, `dash-insight`). Visual primitives (like `.chip`, `.row-card`) go unscoped.
-   - **Element**: two underscores (`aw-pill__icon`, `dash-insight-text` where the hyphen is the block separator).
-   - **Modifier**: two hyphens (`hero-chip--streak`, `row-card--pr`, `js-row--done`).
+   - **Block**: kebab-case, scoped with a short prefix when tied to a specific screen (`aw-pill`, `home-week`, `muscle-pick`). Visual primitives (like `.chip`, `.row-card`) go unscoped.
+   - **Element**: two underscores (`ex-tile__pic`, `row-card__title`).
+   - **Modifier**: two hyphens (`row-card--flat`, `ex-tile--in`, `js-row--done`).
    - **Legacy hyphen-only classes** (`recent-workout-item`, `workout-picker-item`) are acceptable where they exist; rename them to BEM when doing neighboring work. Don't create new hyphen-only compound classes for new code.
    - **Single-word utility classes** (`.text-primary`, `.btn-block`, `.hidden`) are fine — BEM applies to components, not utilities.
-10. **No duplicate class declarations across files.** A class is defined in **exactly one** file. If you find the same selector in two files, consolidate before adding new code. Ongoing offenders are tracked in DESIGN-BACKLOG.md Phase D.
+10. **No duplicate class declarations across files.** A class is defined in **exactly one** file. If you find the same selector in two files, consolidate before adding new code.
+11. **No styles without a user.** When a screen goes, its CSS goes with it (`cssClassesNobodyUses`).
 
 ## User-Facing Copy Rules
 
@@ -608,6 +454,7 @@ CTAs and confirm dialogs name the action, not the question.
 
 - **Ellipsis:** Always `…` (single character), never `...` (three dots). Loading states, placeholders, and truncation all use the proper character.
 - **Em dash:** Always `—` for separating clauses, never `-` or `--`. Hyphens stay for compound words.
+- **Apostrophes:** straight (`'`), like the rest of the code.
 - **Exclamation marks:** Use sparingly, only for genuinely exciting moments (PR celebration, streak milestone). Success toasts do not get exclamations. `Workout saved` not `Workout saved!`.
 
 ### 5. Notifications (`showNotification`)
@@ -634,7 +481,14 @@ Three parts, in order:
 2. **Why it's empty.** (Often implicit; skip if obvious.)
 3. **How to start.** `Complete a workout and it will show up here.`
 
-Never just say "Nothing here" or show an icon alone.
+Never just say "Nothing here" or show an icon alone. The same words every time:
+
+| When | Say |
+|---|---|
+| Nothing there yet | `No goals yet`, then how to start |
+| A search or filter found nothing | `No exercises match`, then what to try |
+| It didn't load | `Couldn't load your plan`, then `Check your connection and try again.` |
+| It didn't save (a toast) | `Couldn't save your week — try again` |
 
 ### 8. Time and relative dates
 
@@ -671,10 +525,10 @@ The user thinks "workouts." Keep "template" as a code-side concept; never expose
 | `superset group A/B/C` | `Superset A` |
 | `defaultReps`, `defaultSets` | `Default reps`, `Default sets` |
 | `location`, `locations[]` (the place you train) | `gym` — "location" only for the phone's position (GPS, permission) |
-| `equipment` doc | `machine` (the thing) · `Equipment` (the page) |
+| `equipment` doc | `machine`: `Add a machine`, `Edit machine`. `Equipment` is only the tab, and kinds of gear (`No equipment`) |
 | `program`, `block` | `plan` |
 | weigh-in entry | `Log weight` |
-| AI coach | `Coach` |
+| the AI, in code sometimes `trainer` | `your coach`; the tab is `Coach`. Never `trainer` (a Functional Trainer is a machine) |
 
 ### 10. Aria and accessibility copy
 
@@ -684,29 +538,7 @@ The user thinks "workouts." Keep "template" as a code-side concept; never expose
 
 ### 11. Lint pass before merging UI changes
 
-`npm run lint:copy` ([scripts/copy-lint.js](scripts/copy-lint.js)) checks every rule above against VISIBLE text only — title case, "please", `...`, "cannot", "Are you sure", "successfully", `!` on success toasts, Cancel/OK/Submit buttons (and confirm sheets without a `cancelLabel`), "template", native dialogs, icon-only buttons without `aria-label`. It's in `audit:design:strict` (`copyRuleHits: 0`). A deliberate exception (a stored data key, a CSV header) carries `// copy-ok: <reason>`. The greps below are the old manual pass, kept for reference:
-
-```bash
-# Title-case violations in source strings
-grep -nE '[A-Z][a-z]+ [A-Z][a-z]+' index.html js/ | grep -v 'class=\|id=\|//\|test\|spec'
-
-# "Please" in user-facing strings
-grep -rn "Please " js/ index.html
-
-# Three-dot ellipsis
-grep -rn '\.\.\.' js/ index.html | grep -v '//\|spread'
-
-# "Are you sure" anti-pattern
-grep -rn 'Are you sure' js/
-
-# "successfully" filler
-grep -rn 'successfully' js/
-
-# "cannot" instead of "can't"
-grep -rn 'cannot' js/ | grep -v '//'
-```
-
-Address violations in the PR that introduces them; don't let them accumulate.
+`npm run lint:copy` ([scripts/copy-lint.js](scripts/copy-lint.js)) checks every rule above against VISIBLE text only — title case, "please", `...`, "cannot", "Are you sure", "successfully", `!` on success toasts, Cancel/OK/Submit buttons (and confirm sheets without a `cancelLabel`), "template", native dialogs, icon-only buttons without `aria-label`. It's in `audit:design:strict` (`copyRuleHits: 0`). A deliberate exception (a stored data key, a CSV header) carries `// copy-ok: <reason>`.
 
 ## Deployment
 
@@ -747,7 +579,7 @@ After meaningful changes, run the relevant subset before saying a task is comple
 | Sheets, overlays, headers, back/close buttons | `npm run audit:shell:strict` (budgets in scripts/shell-audit.js only go down) |
 | Coach prompt, tool, context or loop change | `npm run eval:coach` (needs `ANTHROPIC_API_KEY`; `EVAL_ONLY=id1,id2` to iterate) — no new regressions vs tests/coach-eval/baseline.json; then `EVAL_UPDATE_BASELINE=1` and commit the baseline. `npm run eval:coach:check` (also the pre-push hook — `npm run hooks:install`) fails while the coach is newer than the baseline |
 
-**One command:** `npm run check` = lint + `audit:design:strict` (tokens, copy, buttons, chips, jargon, shell, UX budgets from `scripts/ux-audit.js`) + the modulepreload check + the test suite. `npm run audit:design --strict` is the must-pass variant. Lint baseline: 11 warnings, 0 errors — `npm run lint` enforces this with `--max-warnings 11` (ratchet: if you fix warnings, lower the number in package.json; never raise it). Pre-existing failures on `main` are noted but not fixed as part of unrelated work.
+**One command:** `npm run check` = lint + `audit:design:strict` (tokens, copy, buttons, chips, jargon, shell, UX budgets from `scripts/ux-audit.js`) + the modulepreload check + the test suite. The rules under "One way to do each thing" are counted by [scripts/standards-audit.js](scripts/standards-audit.js) (run it alone to see every hit). `npm run audit:design:strict` is the must-pass variant. Lint baseline: 11 warnings, 0 errors — `npm run lint` enforces this with `--max-warnings 11` (ratchet: if you fix warnings, lower the number in package.json; never raise it). Pre-existing failures on `main` are noted but not fixed as part of unrelated work.
 
 ## Important Notes
 
@@ -774,29 +606,12 @@ After meaningful changes, run the relevant subset before saying a task is comple
 
 ## Roadmap & Implementation Status
 
-See [ROADMAP.md](ROADMAP.md) for the historical overhaul plan. Status:
-- **Sprints 1-7 (Phases 0-13, 15-18)**: Complete
-- **Phase 14 (Social features)**: Intentionally on hold
-- **Phase 19 (Community gym DB)**: Intentionally on hold
-
-### Library/editor consolidation overhaul (2026-04, see [docs/implementation-plan.md](docs/implementation-plan.md))
-
-All shipped:
-- **Phase 0** — keyboard fix: `interactive-widget=resizes-content` viewport meta + global focusin handler + vh→dvh sweep on sheets/modals
-- **Phase 1** — workout-management-section retired; navigation routes 'templates'/'workout-management' to `workout-selector`
-- **Phase 2** — inline rename in expanded selector row (title becomes editable input)
-- **Phase 3** — `.te-row` rich exercise rows: ↑/↓ reorder arrows, category-tinted icon, inline sets/reps/weight steppers, equipment pill, notes textarea, × remove
-- **Phase 4** — shared add-exercise sheet via `openSharedAddExerciseSheet({onSelect, onCreateRequested, alreadyAdded})` in active-workout-ui.js
-- **Phase 5** — `showCreateExerciseForm`'s "Choose equipment" wired to `openSharedEquipmentSheet`; closes parent dialog before opening sheet (top-layer issue)
-- **Phase 6** — Details accordion at top of expanded row: category chips + day chips with auto-derived "Usually Tue, Fri" from cachedWorkoutHistory
-- **Phase 7** — last-session meta (`Last: 10×135 · 8×135 · 3d ago`) async-hydrated under each `.te-row__meta`
-- **Phase 9** — deleted `#workout-management-section` + `#template-editor-section` HTML; trimmed workout-management-ui.js from ~2200 → ~1070 lines
+Open work is the queue in [docs/action-plan-2026-10.md](docs/action-plan-2026-10.md). [ROADMAP.md](ROADMAP.md) and [DESIGN-BACKLOG.md](DESIGN-BACKLOG.md) are history: don't take rules or open items from them. Social features are on hold. Shared gym and machine lists (once "Phase 19") are being designed.
 
 ### Performance work (2026-04)
 
 - `loadAllWorkouts` has a 5-min TTL cache (module-private) keyed by uid. Invalidate via `clearAllWorkoutsCache()` from data-manager.js — wired into `completeWorkout` (workout-session.js) and `deleteWorkout` (workout-history.js).
-- `aggregateBodyPartStats` is memoized via WeakMap keyed by the workouts array reference. Dashboard's training section calls it 6× with the same workouts arg → 5/6 calls are cache hits.
-- The cache identity-stable contract: as long as `loadAllWorkouts` returns the same array reference, downstream memoization survives. When the cache TTL expires or invalidation fires, fresh array → WeakMap loses key → memos auto-clear.
+- The same array comes back until the cache expires or is cleared, so anything keyed on that array (a WeakMap) can be reused safely.
 
 ### Launch + dashboard speed (PF, 2026-10)
 

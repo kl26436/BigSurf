@@ -15,15 +15,28 @@
 | A labeled form input | `.field` wrapping `.field-label` + `.field-input` | [fields.css](fields.css) |
 | A `±` stepper for numeric input | `.stepper-card` + `.stepper-row` + `.stepper` | [fields.css](fields.css) |
 | Primary solid-pill save button in page header | `.page-header__save` | [page-header.css](page-header.css) |
-| Circular 36px back button in page header | `.page-header__back` | [page-header.css](page-header.css) |
+| Circular back button in page header | `.page-header__back` | [page-header.css](page-header.css) |
 | Full-width primary CTA (page footer) | `.btn-primary` (+ `.btn-full`, or inside `.page-footer`) | [buttons.css](buttons.css) |
 | Compact secondary button | `.btn-secondary` + `.btn-sm` | [buttons.css](buttons.css) |
 | Icon-only button (non-destructive) | `.btn-icon` (44px) or `.btn-icon.btn-icon--filled` (on a card) | [buttons.css](buttons.css) |
 | 2-4 option exclusive segmented toggle | `.segmented` with `<button>` children (add `.active`) | [segmented-control.css](segmented-control.css) |
 | On/off toggle for a preference | `.toggle` with `.on` class for state | [fields.css](fields.css) |
 | Grouped list of interactive rows (settings, detail pages) | `.group` + `.srow` (icon + info + optional right) | [grouped-rows.css](grouped-rows.css) |
-| Settings-row with a wide control below the label | `.srow.srow--stacked` + `.srow-head` (wraps icon+info) | [grouped-rows.css](grouped-rows.css) |
-| Empty state with CTA | `.empty-state` + `.empty-state__icon` / `__title` / `__desc` | [empty-states.css](empty-states.css) |
+| An empty page | `.empty-state` + `.empty-state-icon` / `-title` / `-description` / `-actions` | [empty-states.css](empty-states.css) |
+| An empty sheet or section | `.empty-state-compact` (+ `.empty-state-hint`) | [empty-states.css](empty-states.css) |
+| Something loading | `.skeleton`, `.skeleton-card` | [empty-states.css](empty-states.css) |
+| A button that throws something away | `.btn.btn-danger` (red words, no fill); `.btn-text.btn-danger` for a small one | [buttons.css](buttons.css) |
+| Picking a body part or muscle | `.muscle-row`, filled by `drawMuscleStrip` | [muscle-pictures.css](muscle-pictures.css) |
+| Exercises with pictures, two across | `.ex-grid` of `.ex-tile` (`exerciseGridHtml`) | [exercise-grid.css](exercise-grid.css) |
+| One exercise's animation, steps and muscles | `.guide-clip`, `.guide-section` | [exercise-guide.css](exercise-guide.css) |
+| A bottom sheet | `openSheet()`, never your own markup | [sheet.css](sheet.css) |
+| An ask before something, or for a name | `confirmSheet()` / `promptSheet()` | [confirm-sheet.css](confirm-sheet.css) |
+| A message at the bottom, with Undo | `showNotification()` | [toast.css](toast.css) |
+| A choice row inside a sheet | `.js-row` | [quick-edit-sheet.css](quick-edit-sheet.css) |
+| The Workouts, Exercises, Progress tabs | `.compact-tabs` | [library-tabs.css](library-tabs.css) |
+| A gym or machine card | `.gym-card`, `.machine-line` | [gym-card.css](gym-card.css) |
+| A tip shown once | `.first-use-tip` | [first-use-tip.css](first-use-tip.css) |
+| 1M / 3M / 1Y above a chart | `.range-filter` | [range-filter.css](range-filter.css) |
 | Workout completion summary modal | `.completion-summary` + `.completion-stat` / `.completion-prs` | [completion-summary.css](completion-summary.css) |
 | Inline body-weight banner during a workout | `.bw-banner` (+ `.bw-banner--prompt` when unset) | [bodyweight.css](bodyweight.css) |
 
@@ -52,7 +65,7 @@ All in [tokens.css](../tokens.css). A few you'll reach for:
 
 | Category | Scale |
 |---|---|
-| Font size | `--font-2xs` · `--font-xs` · `--font-sm` · `--font-base` · `--font-md` · `--font-lg` · `--font-xl` · `--font-2xl` · `--font-3xl` |
+| Font size (what each is for: CLAUDE.md rule 6) | `--font-2xs` · `--font-xs` · `--font-sm` · `--font-base` · `--font-md` · `--font-lg` · `--font-xl` · `--font-2xl` · `--font-3xl` |
 | Radius | `--radius-xs` · `--radius-sm` · `--radius-md` · `--radius-lg` · `--radius-pill` |
 | Space | `--space-2` … `--space-80` |
 | Color | `--primary` / `-bg` / `-border` / `-dark`; `--success` / `--danger` / `--warning` (+ `-bg` / `-border` variants); `--text-strong` / `-main` / `-muted` / `-secondary` |
@@ -71,17 +84,6 @@ node scripts/design-audit.js --list   # lists the actual offending lines
 node scripts/design-audit.js --strict # exits 1 if any budget exceeded (for CI)
 ```
 
-Baseline after workout.css deletion (budgets — trend down as you ship):
+`node scripts/standards-audit.js` lists every place that still does something its own way.
 
-| Metric | Current | Budget | Notes |
-|---|---|---|---|
-| Inline `style="..."` in JS | 161 | 170 | V2 files + specific-file extractions drove this from 333 |
-| Raw `font-size` in `pages/` | 48 | 55 | Legacy history.css / exercise-lib.css carry the rest |
-| Raw `border-radius: Xpx` in `pages/` | 4 | 5 | Near zero |
-| Raw `rgba()` in `pages/` | 9 | 12 | Rest-timer overlays + a few legacy tints |
-| Raw `#hex` in `pages/` | 7 | 8 | Mostly dark gradients in map card |
-| Duplicate class defs (cross-file) | 12 | 15 | Reset/utilities overlaps; exercise-lib × components/modals |
-
-When you beat a number, ratchet the budget in [scripts/design-audit.js](../../scripts/design-audit.js).
-
-See [DESIGN-BACKLOG.md](../../DESIGN-BACKLOG.md) for the full refactor history + open items.
+The budgets are at the top of each script, with what they mean. They only go down: when you beat a number, lower it. Never raise one to get a change through.
