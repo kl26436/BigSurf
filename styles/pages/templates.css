@@ -224,143 +224,47 @@
     box-shadow: var(--shadow-md);
 }
 
-/* Phase 6 — Details accordion (category + schedule summary at top of editor) */
-.te-details {
-    margin: 0 0 var(--space-10);
-    background: var(--bg-card-hi);
-    border-radius: var(--radius-sm);
-}
-.te-details__summary {
-    padding: 8px 10px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-}
-.te-details__summary-text {
-    flex: 1;
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.te-details__chev {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    flex-shrink: 0;
-}
-.te-cat {
-    font-weight: 600;
-}
-.te-cat--push   { color: var(--cat-push); }
-.te-cat--pull   { color: var(--cat-pull-text); }
-.te-cat--legs   { color: var(--cat-legs-text); }
-.te-cat--core   { color: var(--primary); }
-.te-cat--cardio { color: var(--cat-cardio); }
-.te-cat--other  { color: var(--text-muted); }
-.te-details__body {
-    padding: 0 10px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-10);
-}
-.te-details__row {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-}
-.te-details__label {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-}
-.te-details__chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-}
-.te-details__day-chips {
-    display: flex;
-    gap: var(--space-4);
-}
-.te-details__hint {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    margin-top: 2px;
-}
 /* ──────────────────────────────────────────────────────────
    Phase 3 — rich exercise rows (.te-row)
    Replace the legacy .template-editor__exercise pattern with
    a tap-to-expand row that shows steppers + equipment + notes.
    ────────────────────────────────────────────────────────── */
 .te-row {
-    background: var(--bg-card);
-    border-radius: var(--radius-sm);
-    margin-bottom: var(--space-6);
-    overflow: hidden;
-    transition: border-color var(--anim-fast);
-    border: 0.5px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
 }
-.te-row--expanded {
-    border-color: var(--primary-border);
+.te-row:last-child {
+    border-bottom: none;
 }
 .te-row__head {
     display: flex;
     align-items: center;
     gap: var(--space-8);
-    padding: var(--space-8) var(--space-10);
+    padding: var(--space-8) var(--space-12);
+    min-height: 64px;
     cursor: pointer;
 }
-.te-row__reorder {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-}
-.te-row__arrow {
-    /* --tap-sm targets (UX-3) — the old 24×20px arrows were the editor's
-       worst mis-tap source. */
-    width: var(--tap-sm);
-    height: var(--tap-sm);
-    border-radius: var(--radius-xs);
-    background: transparent;
-    border: 0.5px solid var(--border-light);
-    color: var(--text-main);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    font-size: var(--font-xs);
-}
-.te-row__arrow:disabled {
-    opacity: 0.3;
+.te-row__head--static {
     cursor: default;
 }
-.te-row__arrow:not(:disabled):active {
-    background: var(--bg-card-hi);
+.te-row__head .btn-icon:disabled {
+    opacity: 0.3;
 }
-.te-row__icon {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+.te-row__pic:empty {
+    display: none;
 }
-.te-row__icon.tint-push   { background: var(--cat-push-bg);   color: var(--cat-push); }
-.te-row__icon.tint-pull   { background: var(--cat-pull-bg);   color: var(--cat-pull); }
-.te-row__icon.tint-legs   { background: var(--cat-legs-bg);   color: var(--cat-legs); }
-.te-row__icon.tint-core   { background: var(--primary-bg);    color: var(--primary); }
-.te-row__icon.tint-cardio { background: var(--cat-cardio-bg); color: var(--cat-cardio); }
-.te-row__icon.tint-other  { background: var(--bg-card-hi);    color: var(--text-muted); }
+.te-row__chev {
+    color: var(--text-muted);
+    font-size: var(--font-xs);
+}
+.te-row--expanded .te-row__chev {
+    transform: rotate(180deg);
+}
 .te-row__info {
     flex: 1;
     min-width: 0;
 }
 .te-row__name {
-    font-size: var(--font-sm);
+    font-size: var(--font-md);
     font-weight: 600;
     color: var(--text-strong);
 }
@@ -377,6 +281,14 @@
     vertical-align: middle;
     margin-left: var(--space-4);
 }
+/* Every set from last time, at the foot of an open row. */
+.te-row__edit .te-row__last {
+    font-size: var(--font-xs);
+    color: var(--text-muted);
+}
+.te-row__last:empty {
+    display: none;
+}
 /* TP-8 — × on the "alternates with" chip */
 .te-row__alt-remove {
     margin-left: var(--space-4);
@@ -388,38 +300,6 @@
     cursor: pointer;
 }
 
-/* Phase 7 — async-hydrated last-session line under .te-row__meta. The element
-   is rendered with [data-pending]; hydrateLastSession() fills it (or removes
-   it if there's no history). */
-.te-row__last {
-    font-size: var(--font-2xs);
-    color: var(--text-secondary);
-    margin-top: 2px;
-    font-variant-numeric: tabular-nums;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.te-row__last[data-pending] {
-    /* Hide the placeholder until it's hydrated to avoid empty whitespace */
-    display: none;
-}
-.te-row__remove {
-    width: var(--tap-sm);
-    height: var(--tap-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-.te-row__remove:active {
-    color: var(--danger);
-}
 .te-row__edit {
     padding: 0 var(--space-10) var(--space-10);
     display: flex;
@@ -537,62 +417,36 @@
     border-color: var(--primary);
 }
 
-.template-editor__exercise-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    margin-bottom: var(--space-12);
-}
-.template-editor__add-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-6);
-    padding: var(--space-10);
-    border: 1px dashed var(--border-light);
-    border-radius: var(--radius-sm);
-    background: none;
-    margin-bottom: var(--space-12);
-    color: var(--primary);
-    font-size: var(--font-sm);
-    cursor: pointer;
-    width: 100%;
-}
 
-.template-editor__add-btn:active {
-    background: var(--primary-bg);
+.template-editor__add {
+    min-height: 56px;
+    color: var(--primary);
+}
+.template-editor__more {
+    margin-top: var(--space-20);
+}
+.template-editor__delete,
+.template-editor__delete .srow-name {
+    color: var(--danger);
+}
+.te-days {
+    display: flex;
+    gap: var(--space-4);
+}
+.te-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+}
+.te-reorder {
+    min-height: var(--tap);
+    color: var(--primary);
 }
 .template-editor__empty {
     text-align: center;
     padding: var(--space-12);
     color: var(--text-muted);
     font-size: var(--font-sm);
-}
-.template-editor__actions {
-    display: flex;
-    gap: var(--space-8);
-    border-top: 1px solid var(--border-subtle);
-    padding-top: var(--space-12);
-}
-.template-editor__action {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-6);
-    padding: var(--space-8);
-    border: none;
-    background: none;
-    color: var(--text-secondary);
-    font-size: var(--font-xs);
-    cursor: pointer;
-    border-radius: var(--radius-sm);
-}
-.template-editor__action:active {
-    background: var(--bg-card-hover, rgba(255,255,255,0.06));
-}
-.template-editor__action--danger {
-    color: var(--danger);
 }
 .template-editor__empty {
     text-align: center;
@@ -872,9 +726,6 @@
     padding: var(--space-12) var(--space-16) var(--space-24);
 }
 .we-body::-webkit-scrollbar { display: none; }
-.template-editor__details {
-    margin-bottom: var(--space-8);
-}
 
 /* Start footer pinned to the bottom of the page — always reachable, never
    scrolled away (mockup B). Flex child of the fixed section, so it sits above

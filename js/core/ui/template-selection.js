@@ -3,7 +3,9 @@
 
 import { AppState } from '../utils/app-state.js';
 import { getCategoryIcon, debugLog } from '../utils/config.js';
-import { showNotification, escapeHtml, escapeAttr, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
+import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
+import { guideThumbHtml } from './exercise-guide-ui.js';
+import { loadGuideIndex } from '../features/exercise-guides.js';
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -16,7 +18,7 @@ import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { machinePrompt } from '../features/machine-display.js';
 import { workoutsList, lastSessionOf } from '../features/workouts-list.js';
-import { currentWeekPlan } from '../features/week-plan.js';
+import { currentWeekPlan, DAY_KEYS, DAY_LABELS } from '../features/week-plan.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
 
@@ -153,6 +155,9 @@ let expandedExerciseInTemplate = null;
  *  The list is now read-first: tapping a row opens this editor on its own page
  *  (#workout-editor-section) instead of expanding in place. */
 let activeEditorTemplateId = null;
+
+/** The editor's "Reorder or remove" mode: arrows and × on every row. Off each time the page opens. */
+let editorReordering = false;
 
 /** Phase 7 — session-level cache for last-session lookups so re-renders of the
  *  selector don't re-hit Firestore. Key = `${exerciseName}__${equipment}`.
@@ -358,24 +363,30 @@ export function toggleWorkoutSearch() {
 }
 
 /**
- * Walk all `.te-row__last[data-pending]` placeholders rendered in the current
- * selector view and fill each with the exercise's most recent session summary.
- * Removes the placeholder if there is no history.
+ * Fill in "last time" on the editor's rows once it's been looked up: the
+ * heaviest weight on the row, every set where the row is open.
  */
 function hydrateLastSession() {
     document.querySelectorAll('.te-row__last[data-pending]').forEach(async (el) => {
         el.removeAttribute('data-pending');
-        const name = el.dataset.exercise;
-        const equip = el.dataset.equipment || null;
-        const last = await getLastSessionForExercise(name, equip);
-        if (!last || !last.sets || last.sets.length === 0) {
-            el.remove();
+        const last = await getLastSessionForExercise(el.dataset.exercise, el.dataset.equipment || null);
+        const sets = last?.sets || [];
+        const unit = AppState.globalUnit || 'lbs';
+        if (el.dataset.detail) {
+            const when = formatRelative(last?.date);
+            el.textContent = sets.length ? `Last time: ${sets.map(s => formatSet(s, unit, { effort: false })).join(' · ')}${when ? `, ${when}` : ''}` : '';
             return;
         }
-        const unit = AppState.globalUnit || 'lbs';
-        const setStr = last.sets.slice(0, 3).map(s => formatSet(s, unit, { effort: false })).join(' · ');
-        const daysAgoStr = formatRelative(last.date, { dense: true });
-        el.textContent = `Last: ${setStr}${daysAgoStr ? ` · ${daysAgoStr}` : ''}`;
+        const top = Math.max(0, ...sets.map(s => displayWeight(s?.weight, s?.originalUnit || 'lbs', unit).value));
+        if (top > 0) el.textContent = `, last time ${top} ${unitLabel(unit)}`;
+    });
+}
+
+/** The muscle pictures may arrive after the page was drawn. */
+async function hydrateRowPictures(container) {
+    if (!container.querySelector('.te-row__pic:empty') || !(await loadGuideIndex())) return;
+    container.querySelectorAll('.te-row__pic:empty').forEach((el) => {
+        el.innerHTML = guideThumbHtml(el.dataset.exercise, { bodyPart: el.dataset.bodyPart });
     });
 }
 
@@ -710,6 +721,7 @@ export function showWorkoutEditor(templateId) {
     if (templateId) activeEditorTemplateId = templateId;
     if (!activeEditorTemplateId) return;
     expandedExerciseInTemplate = null;
+    editorReordering = false;
     if (typeof window.navigateTo === 'function') {
         window.navigateTo('workout-editor');
     } else {
@@ -756,6 +768,7 @@ export async function renderActiveWorkoutEditor() {
     container.innerHTML = renderWorkoutEditorPage(template);
     setupSelectorDelegation(container);
     hydrateLastSession();
+    hydrateRowPictures(container);
     if (typeof window.awAutoGrowNotes === 'function') {
         container.querySelectorAll('.te-row__notes-field textarea')
             .forEach((t) => window.awAutoGrowNotes(t));
@@ -785,13 +798,11 @@ function renderWorkoutEditorPage(template) {
             expandedExerciseInTemplate === `${templateId}_${i}`)
     ).join('');
 
-    const isArchived = !!template.archived;
-
     // Archive suggestion (Phase 7): a workout untouched for 60+ days is clutter —
     // offer to tuck it away. Only when it has been done at least once.
     const lastW = getLastWorkoutForTemplate(templateName, templateId);
     let archiveSuggestion = '';
-    if (!isArchived && lastW?.date) {
+    if (!template.archived && lastW?.date) {
         const days = Math.floor((Date.now() - new Date(lastW.date + 'T00:00:00').getTime()) / 86400000);
         if (days >= 60) {
             archiveSuggestion = `
@@ -803,6 +814,7 @@ function renderWorkoutEditorPage(template) {
         }
     }
 
+    const count = exercisesArray.length;
     return `
         <div class="page-header page-header--editor">
             <button class="page-header__back" onclick="closeWorkoutEditor()" aria-label="Back to workouts">
@@ -812,37 +824,31 @@ function renderWorkoutEditorPage(template) {
                 <input class="we-title-input" data-action="renameTemplate"
                        data-template-id="${escapeAttr(templateId)}"
                        value="${escapeAttr(templateName)}" aria-label="Workout name" />
-                <div class="we-subtitle">${renderTemplateSummary(template)}</div>
+                <div class="we-subtitle">${escapeHtml(editorSubtitle(template))}</div>
             </div>
         </div>
 
         <div class="we-body" data-stop-propagation>
-            <div class="template-editor__details">
-                ${renderTemplateDetailsBody(template)}
+            ${count ? `
+            <div class="sec-head sec-head--tight">
+                <h3>${count} exercise${count === 1 ? '' : 's'}</h3>
+                <button type="button" class="btn-text-small te-reorder" data-action="toggleReorder" aria-pressed="${editorReordering}">${editorReordering ? 'Done' : 'Reorder or remove'}</button>
             </div>
-
-            <div class="sec-head">
-                <h3>Exercises</h3>
-            </div>
-            <div class="template-editor__exercise-list">
-                ${exerciseListHtml || '<div class="template-editor__empty">No exercises yet — add the first one below</div>'}
-            </div>
-            <button class="template-editor__add-btn" data-action="addTemplateExercise" data-template-id="${escapeAttr(templateId)}" data-is-default="${template._isDefault}">
-                <i class="fas fa-plus"></i> Add exercise
-            </button>
+            <div class="group">
+                ${exerciseListHtml}
+                ${editorReordering ? '' : `<button type="button" class="srow srow--button template-editor__add" data-action="addTemplateExercise" data-template-id="${escapeAttr(templateId)}">
+                    <i class="fas fa-plus" aria-hidden="true"></i> Add exercise
+                </button>`}
+            </div>` : `
+            <div class="template-editor__empty">No exercises yet</div>
+            <button type="button" class="btn btn-primary btn-block" data-action="addTemplateExercise" data-template-id="${escapeAttr(templateId)}">
+                <i class="fas fa-plus" aria-hidden="true"></i> Add exercise
+            </button>`}
             ${archiveSuggestion}
-            <div class="template-editor__actions">
-                ${template.planOwned ? `<button class="template-editor__action" data-action="savePlanSession" data-template-id="${escapeAttr(templateId)}">
-                    <i class="fas fa-bookmark"></i> Save to my workouts
-                </button>` : ''}
-                <button class="template-editor__action" data-action="duplicateTemplate" data-template-id="${escapeAttr(templateId)}" data-is-default="${template._isDefault}">
-                    <i class="fas fa-copy"></i> Duplicate
-                </button>
-                <button class="template-editor__action" data-action="${isArchived ? 'unarchiveTemplate' : 'archiveTemplate'}" data-template-id="${escapeAttr(templateId)}">
-                    <i class="fas fa-box-archive"></i> ${isArchived ? 'Restore' : 'Archive'}
-                </button>
-                <button class="template-editor__action template-editor__action--danger" data-action="deleteTemplateInline" data-template-id="${escapeAttr(templateId)}" data-is-default="${template._isDefault}">
-                    <i class="fas fa-trash"></i> Delete
+            <div class="group template-editor__more">
+                <button type="button" class="srow srow--button" data-action="openWorkoutSettings" data-template-id="${escapeAttr(templateId)}">
+                    <span class="srow-info"><span class="srow-name">Day, type, copy or delete</span></span>
+                    <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
@@ -855,18 +861,12 @@ function renderWorkoutEditorPage(template) {
     `;
 }
 
-/**
- * Render a single exercise row inside the workout editor.
- * Tap the head to expand → reveals sets/reps/weight steppers, equipment pill,
- * and notes. ↑/↓ arrows reorder; × removes.
- */
 // ===================================================================
-// PHASE 6 — Details accordion (category + schedule summary at top of editor)
+// The workout's settings: its day, its type, and copy / archive / delete
 // ===================================================================
 
 const DAY_VALUES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const DAY_SHORT_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const DAY_DISPLAY = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun' };
 
 const TEMPLATE_CATEGORIES = [
     { value: 'push',   label: 'Push' },
@@ -910,104 +910,103 @@ function estimateDurationMinutes(template) {
     return Math.round(totalSets * 2.5); // ~2.5 min/set including rest
 }
 
-function getCategoryLabel(value) {
-    const cat = TEMPLATE_CATEGORIES.find(c => c.value === value);
-    return cat ? cat.label : 'Mixed';
+/** The days the plan has this workout on: ['Tuesday'], or [] when it isn't in a weekday plan. */
+function planDaysOf(templateId, weekPlan) {
+    if (!weekPlan || isOrderPlan(weekPlan)) return [];
+    return DAY_KEYS.filter(d => weekPlan.days?.[d] === templateId).map(d => DAY_LABELS[d]);
 }
 
-function renderTemplateSummary(template) {
-    const cat = (template.category || 'other').toLowerCase();
-    const catLabel = getCategoryLabel(cat);
+const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '');
 
-    // Scheduling truth ladder (5.5.5): week plan → history-derived "usually"
-    // → legacy day chips. The chips said "Schedule: Thu" while the week plan
-    // said Friday — the plan wins.
-    const PLAN_DAY = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
-    const tid = template._id || template.id;
+/** "Tuesday, about 38 min". The plan's day wins, then the days it's usually done, then the days picked by hand. */
+function editorSubtitle(template) {
     const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory });
-    const inOrder = isOrderPlan(weekPlan);
-    const planDays = weekPlan && !inOrder
-        ? Object.entries(weekPlan.days || {})
-            .filter(([, v]) => v && v === tid)
-            .map(([d]) => PLAN_DAY[d])
-        : [];
-    const usuallyArr = deriveUsuallyDays(template._name);
-    let scheduleText = null;
-    if (inOrder && planTemplateIds(weekPlan).includes(tid)) {
-        scheduleText = 'In your plan';
-    } else if (planDays.length > 0) {
-        scheduleText = `Scheduled ${planDays.join(', ')}`;
-    } else if (usuallyArr.length > 0) {
-        scheduleText = `Usually ${usuallyArr.join(', ')}`;
-    } else if (Array.isArray(template.suggestedDays) && template.suggestedDays.length > 0) {
-        const labels = template.suggestedDays.map(d => DAY_DISPLAY[d] || d).join(', ');
-        scheduleText = `Schedule: ${labels}`;
-    }
-
-    const exCount = normalizeExercisesToArray(template.exercises).length;
-    const estMin = estimateDurationMinutes(template);
-
-    const parts = [
-        `<span class="te-cat te-cat--${escapeAttr(cat)}">${escapeHtml(catLabel)}</span>`,
-        scheduleText ? escapeHtml(scheduleText) : null,
-        `${exCount} exercise${exCount === 1 ? '' : 's'}`,
-        estMin ? `~${formatDuration(estMin * 60)}` : null,
-    ].filter(Boolean);
-    return parts.join(' · ');
+    const planned = planDaysOf(template._id, weekPlan);
+    const usual = deriveUsuallyDays(template._name);
+    const picked = DAY_VALUES.filter(d => (template.suggestedDays || []).includes(d));
+    let day = '';
+    if (planned.length) day = andList(planned);
+    else if (isOrderPlan(weekPlan) && planTemplateIds(weekPlan).includes(template._id)) day = 'In your plan';
+    else if (usual.length) day = `Usually ${andList(usual)}`;
+    else if (picked.length) day = andList(picked.map(d => DAY_LABELS[d.slice(0, 3)]));
+    const length = durationText(template);
+    const text = [day, length && `about ${length}`].filter(Boolean).join(', ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function renderTemplateDetailsBody(template) {
+const SETTINGS_SHEET_ID = 'workout-settings-sheet';
+
+/**
+ * Everything about the workout that isn't its exercises. A workout in the plan
+ * gets its day from the plan, so the sheet names that day instead of offering
+ * day buttons the plan would overrule.
+ */
+function openWorkoutSettings(templateId) {
+    const template = loadedTemplates.find(t => t._id === templateId);
+    if (!template) return;
+    const id = escapeAttr(templateId);
+    const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory });
+    const inPlan = planTemplateIds(weekPlan).includes(templateId);
+    const planned = planDaysOf(templateId, weekPlan);
     const cat = (template.category || 'other').toLowerCase();
-    const days = Array.isArray(template.suggestedDays) ? template.suggestedDays : [];
-    const templateId = template._id;
+    const picked = template.suggestedDays || [];
 
-    const catChips = TEMPLATE_CATEGORIES.map(c => `
-        <button type="button" class="chip cat-${c.value} ${cat === c.value ? 'active' : ''}"
-                aria-pressed="${cat === c.value}"
-                data-action="setTemplateCategory"
-                data-template-id="${escapeAttr(templateId)}"
-                data-cat="${c.value}">${c.label}</button>
-    `).join('');
+    const day = inPlan ? `
+        <button type="button" class="srow srow--button" data-action="openPlanFromSettings">
+            <span class="srow-info">
+                <span class="srow-name">${planned.length ? `${andList(planned)}, from your plan` : 'In your plan'}</span>
+                <span class="srow-desc">Change it in your plan</span>
+            </span>
+            <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
+        </button>` : `
+        <div class="te-days">${DAY_VALUES.map((d, i) => `
+            <button type="button" class="day-chip ${picked.includes(d) ? 'active' : ''}" aria-pressed="${picked.includes(d)}"
+                    data-action="toggleTemplateDay" data-template-id="${id}" data-day="${d}" aria-label="${DAY_LABELS[DAY_KEYS[i]]}">${DAY_SHORT_LABELS[i]}</button>`).join('')}
+        </div>`;
+    const types = TEMPLATE_CATEGORIES.map(c => `
+        <button type="button" class="chip cat-${c.value} ${cat === c.value ? 'active' : ''}" aria-pressed="${cat === c.value}"
+                data-action="setTemplateCategory" data-template-id="${id}" data-cat="${c.value}">${c.label}</button>`).join('');
+    const action = (name, icon, label, danger = false) => `
+        <button type="button" class="srow srow--button${danger ? ' template-editor__delete' : ''}" data-action="${name}" data-template-id="${id}" data-is-default="${template._isDefault}">
+            <i class="fas ${icon}" aria-hidden="true"></i>
+            <span class="srow-info"><span class="srow-name">${label}</span></span>
+        </button>`;
 
-    const dayChipsHtml = DAY_SHORT_LABELS.map((short, i) => {
-        const active = days.includes(DAY_VALUES[i]);
-        return `
-        <button type="button" class="day-chip ${active ? 'active' : ''}"
-                aria-pressed="${active}"
-                data-action="toggleTemplateDay"
-                data-template-id="${escapeAttr(templateId)}"
-                data-day="${DAY_VALUES[i]}"
-                aria-label="${DAY_VALUES[i].charAt(0).toUpperCase() + DAY_VALUES[i].slice(1)}">${short}</button>
-    `;
-    }).join('');
-
-    return `
-        <div class="te-details__body">
-            <div class="te-details__row">
-                <div class="te-details__label">Category</div>
-                <div class="te-details__chips">${catChips}</div>
-            </div>
-            <div class="te-details__row">
-                <div class="te-details__label">Schedule</div>
-                <div class="te-details__day-chips">${dayChipsHtml}</div>
-                <div class="te-details__hint">Override the auto-detected schedule.</div>
-            </div>
-        </div>
-    `;
+    const { el } = openSheet({
+        id: SETTINGS_SHEET_ID,
+        title: template._name,
+        bodyHTML: `
+            <div class="group-label">Day</div>
+            ${inPlan ? `<div class="group">${day}</div>` : day}
+            <div class="group-label">Type</div>
+            <div class="te-types">${types}</div>
+            <div class="group template-editor__more">
+                ${template.planOwned ? action('savePlanSession', 'fa-bookmark', 'Save to my workouts') : ''}
+                ${action('duplicateTemplate', 'fa-copy', 'Make a copy')}
+                ${template.archived ? action('unarchiveTemplate', 'fa-box-archive', 'Restore') : action('archiveTemplate', 'fa-box-archive', 'Archive')}
+                ${action('deleteTemplateInline', 'fa-trash', 'Delete', true)}
+            </div>`,
+        actions: [{ label: 'Done', onClick: 'closeWorkoutSettings()', primary: true }],
+    });
+    // The sheet sits outside the page, so the page's own listener can't hear it.
+    el.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-action]');
+        if (!button) return;
+        const picks = ['setTemplateCategory', 'toggleTemplateDay'].includes(button.dataset.action);
+        if (!picks) closeSheet(SETTINGS_SHEET_ID);
+        runEditorAction(button);
+        if (picks) openWorkoutSettings(templateId);
+    });
 }
 
 function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
     const exName = getExerciseName(ex);
-    const category = (ex.category || ex.bodyPart || 'other').toLowerCase();
-    const tintCat = ['push', 'pull', 'legs', 'core', 'cardio'].includes(category) ? category : 'other';
     const sets = ex.sets || 3;
     const reps = ex.reps || 10;
     const weight = ex.weight || 0;
     const unit = AppState.globalUnit || 'lbs';
     const equipment = ex.equipment || '';
     const notes = ex.notes || '';
-    const isFirst = idx === 0;
-    const isLast = idx === total - 1;
     const rowKey = `${templateId}_${idx}`;
 
     // CP-4 — a rotated accessory says what it replaced (informational; the
@@ -1025,9 +1024,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
     const altChip = alternates.length
         ? ` <span class="chip chip--sm te-row__rotated"><i class="fas fa-rotate" aria-hidden="true"></i> alternates with ${escapeHtml(alternates.map(a => a.name).join(', '))}<button type="button" class="te-row__alt-remove" data-action="removeTemplateAlternate" data-template-id="${escapeAttr(templateId)}" data-index="${idx}" aria-label="${escapeAttr(`Stop alternating ${exName}`)}"><i class="fas fa-times" aria-hidden="true"></i></button></span>`
         : '';
-    const summary = (equipment
-        ? `${sets} × ${reps} · ${escapeHtml(equipment)}`
-        : `${sets} × ${reps}${weight ? ` · ${weight} ${unitLabel(unit)}` : ''}`) + (altChip || rotatedChip);
+    const lastAttrs = `data-pending data-exercise="${escapeAttr(exName)}" data-equipment="${escapeAttr(equipment)}"`;
 
     // Real tap targets around each value (mockup: workout-editor-ergonomics).
     // Tap the value itself for keyboard entry; +/− for one-handed adjustment.
@@ -1084,8 +1081,36 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
                           data-template-id="${escapeAttr(templateId)}"
                           data-index="${idx}" data-field="notes">${escapeHtml(notes)}</textarea>
             </div>
+            <div class="te-row__last" data-detail="sets" ${lastAttrs}></div>
         </div>
     ` : '';
+
+    const info = `
+                <div class="te-row__info">
+                    <div class="te-row__name">${escapeHtml(exName)}</div>
+                    <div class="te-row__meta">${sets} set${Number(sets) === 1 ? '' : 's'} of ${escapeHtml(String(reps))}<span class="te-row__last" ${lastAttrs}>${weight ? `, ${escapeHtml(String(weight))} ${unitLabel(unit)}` : ''}</span></div>
+                    ${altChip || rotatedChip ? `<div>${altChip || rotatedChip}</div>` : ''}
+                </div>`;
+
+    if (editorReordering) {
+        const attrs = `data-template-id="${escapeAttr(templateId)}" data-index="${idx}"`;
+        return `
+        <div class="te-row">
+            <div class="te-row__head te-row__head--static">
+                <button type="button" class="btn-icon" ${idx === 0 ? 'disabled' : ''} data-action="moveExerciseUp" ${attrs} aria-label="${escapeAttr(`Move ${exName} up`)}">
+                    <i class="fas fa-chevron-up" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="btn-icon" ${idx === total - 1 ? 'disabled' : ''} data-action="moveExerciseDown" ${attrs} aria-label="${escapeAttr(`Move ${exName} down`)}">
+                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                </button>
+                ${info}
+                <button type="button" class="btn-icon" data-action="removeTemplateExercise" ${attrs} aria-label="${escapeAttr(`Remove ${exName}`)}">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    `;
+    }
 
     return `
         <div class="te-row ${isExpanded ? 'te-row--expanded' : ''}"
@@ -1094,35 +1119,9 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
              data-index="${idx}"
              data-row-key="${rowKey}">
             <div class="te-row__head">
-                <div class="te-row__reorder" data-stop-propagation>
-                    <button class="te-row__arrow" ${isFirst ? 'disabled' : ''}
-                            data-action="moveExerciseUp"
-                            data-template-id="${escapeAttr(templateId)}"
-                            data-index="${idx}" aria-label="Move up">
-                        <i class="fas fa-chevron-up"></i>
-                    </button>
-                    <button class="te-row__arrow" ${isLast ? 'disabled' : ''}
-                            data-action="moveExerciseDown"
-                            data-template-id="${escapeAttr(templateId)}"
-                            data-index="${idx}" aria-label="Move down">
-                        <i class="fas fa-chevron-down"></i>
-                    </button>
-                </div>
-                <div class="te-row__icon tint-${tintCat}">
-                    <i class="fas fa-dumbbell"></i>
-                </div>
-                <div class="te-row__info">
-                    <div class="te-row__name">${escapeHtml(exName)}</div>
-                    <div class="te-row__meta">${summary}</div>
-                    <div class="te-row__last" data-pending data-exercise="${escapeAttr(exName)}" data-equipment="${escapeAttr(equipment || '')}"></div>
-                </div>
-                <button class="te-row__remove" data-stop-propagation
-                        data-action="removeTemplateExercise"
-                        data-template-id="${escapeAttr(templateId)}"
-                        data-index="${idx}"
-                        aria-label="Remove">
-                    <i class="fas fa-times"></i>
-                </button>
+                <span class="te-row__pic" data-exercise="${escapeAttr(exName)}" data-body-part="${escapeAttr(ex.bodyPart || '')}">${guideThumbHtml(exName, { bodyPart: ex.bodyPart })}</span>
+                ${info}
+                <i class="fas fa-chevron-down te-row__chev" aria-hidden="true"></i>
             </div>
             ${expandedBody}
         </div>
@@ -1435,6 +1434,103 @@ export async function putBackExerciseInline(templateId, index) {
     }
 }
 
+/** Swap the rows between editing and "Reorder or remove". Anything just typed is saved first: the redraw replaces its field. */
+async function toggleReorder() {
+    await flushPendingTemplateEdits();
+    editorReordering = !editorReordering;
+    expandedExerciseInTemplate = null;
+    refreshEditorOrList();
+}
+
+/** Everything a button in the editor, or in its settings sheet, can do. */
+function runEditorAction(actionEl) {
+    const action = actionEl.dataset.action;
+    const templateId = actionEl.dataset.templateId;
+    const isDefault = actionEl.dataset.isDefault === 'true';
+    const index = parseInt(actionEl.dataset.index, 10);
+
+    if (action === 'openWorkoutSettings') {
+        openWorkoutSettings(templateId);
+    } else if (action === 'openPlanFromSettings') {
+        window.openBlockPage();
+    } else if (action === 'toggleReorder') {
+        toggleReorder();
+    } else if (action === 'startTemplateRow') {
+        const workoutName = actionEl.dataset.workout;
+        if (workoutName) window.startWorkout(workoutName, { templateId });
+    } else if (action === 'moveExerciseUp') {
+        moveTemplateExerciseInline(templateId, index, 'up');
+    } else if (action === 'moveExerciseDown') {
+        moveTemplateExerciseInline(templateId, index, 'down');
+    } else if (action === 'removeTemplateExercise') {
+        removeTemplateExerciseInline(templateId, index);
+    } else if (action === 'putBackExercise') {
+        putBackExerciseInline(templateId, index);
+    } else if (action === 'removeTemplateAlternate') {
+        removeTemplateAlternateInline(templateId, index);
+    } else if (action === 'addTemplateExercise') {
+        openAddExerciseSheetForTemplate(templateId);
+    } else if (action === 'savePlanSession') {
+        window.saveSessionToMyWorkouts(templateId);
+    } else if (action === 'duplicateTemplate') {
+        window.copyTemplateToCustom(templateId);
+    } else if (action === 'archiveTemplate') {
+        archiveTemplate(templateId);
+    } else if (action === 'unarchiveTemplate') {
+        unarchiveTemplate(templateId);
+    } else if (action === 'deleteTemplateInline') {
+        window.deleteTemplate(templateId, isDefault);
+    } else if (action === 'openEquipmentForExercise') {
+        openEquipmentSheetForTemplate(templateId, index);
+    } else if (action === 'setTemplateCategory') {
+        const cat = actionEl.dataset.cat;
+        const t = loadedTemplates.find(x => x._id === templateId);
+        if (t) {
+            t.category = cat;
+            saveTemplateInline(t, normalizeExercisesToArray(t.exercises))
+                .then(() => refreshEditorOrList());
+        }
+    } else if (action === 'toggleTemplateDay') {
+        const day = actionEl.dataset.day;
+        const t = loadedTemplates.find(x => x._id === templateId);
+        if (t) {
+            const cur = Array.isArray(t.suggestedDays) ? t.suggestedDays : [];
+            t.suggestedDays = cur.includes(day) ? cur.filter(d => d !== day) : [...cur, day];
+            saveTemplateInline(t, normalizeExercisesToArray(t.exercises))
+                .then(() => refreshEditorOrList());
+        }
+    } else if (action === 'stepExerciseField') {
+        const field = actionEl.dataset.field;
+        const delta = parseFloat(actionEl.dataset.delta);
+        const input = actionEl.parentElement?.querySelector('input');
+        if (input && Number.isFinite(delta)) {
+            const cur = parseFloat(input.value) || 0;
+            let next = cur + delta;
+            const min = parseFloat(input.min);
+            const max = parseFloat(input.max);
+            if (Number.isFinite(min)) next = Math.max(min, next);
+            if (Number.isFinite(max)) next = Math.min(max, next);
+            input.value = next;
+            // Same debounced path as typing — rapid taps coalesce into
+            // one save, and no mid-tap re-render steals the row.
+            schedulePendingTemplateEdit({
+                kind: 'field',
+                templateId,
+                index,
+                field,
+                value: next,
+            });
+        }
+    } else if (action === 'toggleExerciseExpand') {
+        // .te-row sits inside .template-editor's data-stop-propagation
+        // zone, so this action lands here (not the unreachable check
+        // below the if-block).
+        const rowKey = actionEl.dataset.rowKey;
+        expandedExerciseInTemplate = (expandedExerciseInTemplate === rowKey) ? null : rowKey;
+        refreshEditorOrList();
+    }
+}
+
 /** Set up event delegation on the template list container */
 function setupSelectorDelegation(container) {
     if (!container || delegatedContainers.has(container)) return;
@@ -1444,86 +1540,7 @@ function setupSelectorDelegation(container) {
         // Stop propagation on editor actions so row toggle doesn't fire
         if (e.target.closest('[data-stop-propagation]')) {
             const actionEl = e.target.closest('[data-action]');
-            if (!actionEl) return;
-            const action = actionEl.dataset.action;
-            const templateId = actionEl.dataset.templateId;
-            const isDefault = actionEl.dataset.isDefault === 'true';
-            const index = parseInt(actionEl.dataset.index, 10);
-
-            if (action === 'startTemplateRow') {
-                const workoutName = actionEl.dataset.workout;
-                if (workoutName) window.startWorkout(workoutName, { templateId });
-            } else if (action === 'moveExerciseUp') {
-                moveTemplateExerciseInline(templateId, index, 'up');
-            } else if (action === 'moveExerciseDown') {
-                moveTemplateExerciseInline(templateId, index, 'down');
-            } else if (action === 'removeTemplateExercise') {
-                removeTemplateExerciseInline(templateId, index);
-            } else if (action === 'putBackExercise') {
-                putBackExerciseInline(templateId, index);
-            } else if (action === 'removeTemplateAlternate') {
-                removeTemplateAlternateInline(templateId, index);
-            } else if (action === 'addTemplateExercise') {
-                openAddExerciseSheetForTemplate(templateId);
-            } else if (action === 'savePlanSession') {
-                window.saveSessionToMyWorkouts(templateId);
-            } else if (action === 'duplicateTemplate') {
-                window.copyTemplateToCustom(templateId);
-            } else if (action === 'archiveTemplate') {
-                archiveTemplate(templateId);
-            } else if (action === 'unarchiveTemplate') {
-                unarchiveTemplate(templateId);
-            } else if (action === 'deleteTemplateInline') {
-                window.deleteTemplate(templateId, isDefault);
-            } else if (action === 'openEquipmentForExercise') {
-                openEquipmentSheetForTemplate(templateId, index);
-            } else if (action === 'setTemplateCategory') {
-                const cat = actionEl.dataset.cat;
-                const t = loadedTemplates.find(x => x._id === templateId);
-                if (t) {
-                    t.category = cat;
-                    saveTemplateInline(t, normalizeExercisesToArray(t.exercises))
-                        .then(() => refreshEditorOrList());
-                }
-            } else if (action === 'toggleTemplateDay') {
-                const day = actionEl.dataset.day;
-                const t = loadedTemplates.find(x => x._id === templateId);
-                if (t) {
-                    const cur = Array.isArray(t.suggestedDays) ? t.suggestedDays : [];
-                    t.suggestedDays = cur.includes(day) ? cur.filter(d => d !== day) : [...cur, day];
-                    saveTemplateInline(t, normalizeExercisesToArray(t.exercises))
-                        .then(() => refreshEditorOrList());
-                }
-            } else if (action === 'stepExerciseField') {
-                const field = actionEl.dataset.field;
-                const delta = parseFloat(actionEl.dataset.delta);
-                const input = actionEl.parentElement?.querySelector('input');
-                if (input && Number.isFinite(delta)) {
-                    const cur = parseFloat(input.value) || 0;
-                    let next = cur + delta;
-                    const min = parseFloat(input.min);
-                    const max = parseFloat(input.max);
-                    if (Number.isFinite(min)) next = Math.max(min, next);
-                    if (Number.isFinite(max)) next = Math.min(max, next);
-                    input.value = next;
-                    // Same debounced path as typing — rapid taps coalesce into
-                    // one save, and no mid-tap re-render steals the row.
-                    schedulePendingTemplateEdit({
-                        kind: 'field',
-                        templateId,
-                        index,
-                        field,
-                        value: next,
-                    });
-                }
-            } else if (action === 'toggleExerciseExpand') {
-                // .te-row sits inside .template-editor's data-stop-propagation
-                // zone, so this action lands here (not the unreachable check
-                // below the if-block).
-                const rowKey = actionEl.dataset.rowKey;
-                expandedExerciseInTemplate = (expandedExerciseInTemplate === rowKey) ? null : rowKey;
-                refreshEditorOrList();
-            }
+            if (actionEl) runEditorAction(actionEl);
             return;
         }
 
@@ -1848,6 +1865,7 @@ window.qsStart = qsStart;
 window.qsStartFromLast = qsStartFromLast;
 // Phase 7 — archive: group toggle + restore render in this module's strings.
 window.toggleWorkoutSearch = toggleWorkoutSearch;
+window.closeWorkoutSettings = () => closeSheet(SETTINGS_SHEET_ID);
 window.unarchiveTemplate = unarchiveTemplate;
 window.archiveTemplate = archiveTemplate;
 
