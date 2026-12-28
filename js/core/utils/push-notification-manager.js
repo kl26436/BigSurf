@@ -40,6 +40,28 @@ function urlBase64ToUint8Array(base64String) {
     return outputArray;
 }
 
+/** Was this subscription made with `keyBytes`? Unknown counts as no. */
+export function subscriptionUsesKey(sub, keyBytes) {
+    const k = sub?.options?.applicationServerKey;
+    if (!k) return false;
+    const have = new Uint8Array(k);
+    return have.length === keyBytes.length && have.every((b, i) => b === keyBytes[i]);
+}
+
+/**
+ * This device's subscription on the current key; replaces an older one. A
+ * subscription is locked to the key it was made with, and push services reject
+ * messages signed with any other, so one made before a key change never works
+ * again.
+ */
+export async function ensureSubscription(pushManager, keyBytes) {
+    const existing = await pushManager.getSubscription();
+    if (existing && subscriptionUsesKey(existing, keyBytes)) return { subscription: existing, isNew: false };
+    if (existing) await existing.unsubscribe();
+    const subscription = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
+    return { subscription, isNew: true };
+}
+
 /**
  * Initialize push notifications using Web Push API
  * Should be called after user signs in and grants notification permission
@@ -89,19 +111,12 @@ export async function initializeFCM() {
         try {
             debugLog('📝 Subscribing to push notifications...');
 
-            // Check for existing subscription
-            pushSubscription = await swRegistration.pushManager.getSubscription();
-
-            if (!pushSubscription) {
-                // Create new subscription
-                pushSubscription = await swRegistration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-                });
-                debugLog('✅ New push subscription created');
-            } else {
-                debugLog('✅ Existing push subscription found');
-            }
+            // Keep the existing subscription only if it was made with the
+            // current key; otherwise replace it (see ensureSubscription).
+            const { subscription, isNew } = await ensureSubscription(
+                swRegistration.pushManager, urlBase64ToUint8Array(VAPID_PUBLIC_KEY));
+            pushSubscription = subscription;
+            debugLog(isNew ? '✅ New push subscription created' : '✅ Existing push subscription found');
 
             // Convert subscription to JSON for sending to server
             const subscriptionJson = pushSubscription.toJSON();
@@ -109,8 +124,9 @@ export async function initializeFCM() {
 
             // PF-1 — save only a subscription the server doesn't have yet: the
             // callable's cold start used to run on every launch for nothing.
-            // The endpoint it last saved rides on preferences/settings.
-            if (subscriptionJson.endpoint && AppState.settings?.pushEndpoint !== subscriptionJson.endpoint) {
+            // The endpoint it last saved rides on preferences/settings. A new
+            // subscription is always saved, even if its endpoint looks the same.
+            if (subscriptionJson.endpoint && (isNew || AppState.settings?.pushEndpoint !== subscriptionJson.endpoint)) {
                 if (await saveSubscriptionToServer(subscriptionJson)) {
                     const { updateSetting } = await import('../ui/settings-ui.js');
                     updateSetting('pushEndpoint', subscriptionJson.endpoint);
@@ -174,7 +190,9 @@ export async function scheduleRestNotification(delaySeconds, exerciseName) {
             const reg = swRegistration || await navigator.serviceWorker.ready;
             swRegistration = reg;
             const existing = await reg.pushManager.getSubscription();
-            if (existing) {
+            // One made with an older key can't receive anything; initializeFCM
+            // replaces it, so don't schedule against it here.
+            if (existing && subscriptionUsesKey(existing, urlBase64ToUint8Array(VAPID_PUBLIC_KEY))) {
                 pushSubscription = existing;
                 debugLog('🔄 Recovered push subscription from SW');
             }
