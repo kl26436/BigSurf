@@ -12,8 +12,9 @@ import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { formatCoachResponse } from './coach-markdown.js';
 import {
     templatesChangedNote, buildRecentThreadsContext,
-    contextRefreshReason, contextTurn, visibleQuestion,
+    contextRefreshReason, contextTurn, visibleQuestion, shouldAskExperience,
 } from './coach-context.js';
+import { once } from '../ui/busy.js';
 import { buildChatContext, buildTrainingContext as buildTrainingContextPure } from './coach-context-builder.js';
 import { weekOverrideOf } from './session-intent.js';
 import { loadWeekPlan } from './week-plan.js';
@@ -219,6 +220,13 @@ export function renderAICoachSection() {
                         </div>
                     </div>
 
+                    <div id="coach-experience-ask" class="coach-experience-ask hidden" aria-live="polite">
+                        <div class="coach-experience-ask__q">How long have you been lifting?</div>
+                        <div class="coach-experience-ask__choices">
+                            ${EXPERIENCE_CHOICES.map(c => `<button class="chip chip--sm" onclick="answerCoachExperience('${c.value}')">${escapeHtml(c.label)}</button>`).join('')}
+                        </div>
+                    </div>
+
                     <!-- Past reviews lead when they exist (revealed by loadCoachHistory);
                          the prompt cards below are the "start something new" fallback. -->
                     <div id="coach-history-section" class="coach-history-section hidden"></div>
@@ -242,12 +250,48 @@ export function renderAICoachSection() {
 
     loadCoachHistory();
     hydrateCoachTrackRecord();
+    hydrateExperienceAsk();
 
     // One-time nudge: programs are the coach's biggest capability and
     // otherwise invisible until you ask (owner discoverability review).
     if (!AppState._activeProgram) {
         import('./first-use-tips.js').then((m) => m.showFirstUseTip('coach-programs')).catch(() => {});
     }
+}
+
+/** The profile's three experience levels, in the words of the question. */
+const EXPERIENCE_CHOICES = [
+    { value: 'beginner', label: 'Under a year' },
+    { value: 'intermediate', label: '1–3 years' },
+    { value: 'advanced', label: '3 years or more' },
+];
+
+/**
+ * PR 0: one line on the coach landing when experience was skipped at setup and
+ * there are 20+ workouts (shouldAskExperience). The answer goes to the same
+ * profileExperience the profile page edits, so it's asked once.
+ */
+async function hydrateExperienceAsk() {
+    if (!AppState.currentUser || !document.getElementById('coach-experience-ask')) return;
+    try {
+        const s = AppState.settings || {};
+        if (s.profileExperience || s.experienceLevel) return; // known: skip the history read
+        const { loadAllWorkouts } = await import('../data/data-manager.js');
+        const workouts = await loadAllWorkouts(AppState);
+        if (!shouldAskExperience(AppState.settings || {}, workouts)) return;
+        document.getElementById('coach-experience-ask')?.classList.remove('hidden');
+    } catch (e) {
+        debugLog('coach experience ask failed:', e);
+    }
+}
+
+export function answerCoachExperience(value) {
+    if (!EXPERIENCE_CHOICES.some(c => c.value === value)) return undefined;
+    return once('coach-experience', async () => {
+        const { updateSetting } = await import('../ui/settings-ui.js');
+        updateSetting('profileExperience', value);
+        document.getElementById('coach-experience-ask')?.classList.add('hidden');
+    });
 }
 
 /**
@@ -723,6 +767,16 @@ export async function askCoach(question) {
     }
 }
 
+/** Says what was noted, and where to change it. Nobody should wonder what the coach keeps. */
+function rememberedHTML(notes) {
+    if (!notes.length) return '';
+    return `
+        <button class="coach-remembered" onclick="openCoachMemorySheet()">
+            <i class="fas fa-bookmark"></i>
+            <span>Noted for next time: ${escapeHtml(notes.join(' '))}</span>
+        </button>`;
+}
+
 /**
  * Stream the coach's answer into `bubble` via the v2 SSE endpoint.
  * Returns the full response text, or null on failure (endpoint missing,
@@ -762,6 +816,7 @@ async function streamCoachResponse(question, bubble, stats = {}) {
         const decoder = new TextDecoder();
         let buffer = '';
         let done = false;
+        let remembered = [];
 
         while (!done) {
             const { value, done: rDone } = await reader.read();
@@ -807,9 +862,11 @@ async function streamCoachResponse(question, bubble, stats = {}) {
                     acc += ev.text || '';
                     if (bubble) bubble.innerHTML = formatCoachResponse(acc);
                     scrollCoachChatIfNearBottom();
+                } else if (ev.type === 'remembered') {
+                    remembered = (ev.notes || []).filter(n => typeof n === 'string');
                 } else if (ev.type === 'done') {
                     acc = ev.fullText || acc;
-                    if (bubble) bubble.innerHTML = formatCoachResponse(acc);
+                    if (bubble) bubble.innerHTML = formatCoachResponse(acc) + rememberedHTML(remembered);
                     scrollCoachChatIfNearBottom();
                     done = true;
                 } else if (ev.type === 'error') {
@@ -2155,6 +2212,7 @@ function coachSessionTitle(s) {
 // so template + handler ship together and can't version-skew under prod's
 // year-long JS cache. (Most of this file's handlers are wired via main.js.)
 window.confirmRegenerateWorkout = confirmRegenerateWorkout;
+window.answerCoachExperience = answerCoachExperience;
 window.applySessionAdjustments = applySessionAdjustments;
 window.dismissSessionAdjustments = dismissSessionAdjustments;
 window.applyWeekAdjustment = applyWeekAdjustment;

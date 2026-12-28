@@ -22,6 +22,7 @@ const webpush = require('web-push');
 const https = require('https');
 const { makeToolExecutors, deriveTemplateUsage } = require('./coach-tools');
 const { routeCoachTurn, buildTraceDoc } = require('./coach-routing');
+const { mightBeLasting, buildMemoryRequest, readMemoryReply, nextFacts } = require('./coach-memory');
 const {
     COACH_MODEL, TRAINING_SCIENCE_PROMPT, NO_ACTIONS_NOTE, memoryBlockFor, buildModeRequest,
 } = require('./coach-prompts');
@@ -1320,10 +1321,12 @@ exports.coachChatStream = onRequest({
 
         // Coach memory — durable facts injected into every call (cap 30).
         let memoryBlock = '';
+        let facts = [];
         try {
             const memSnap = await db.collection('users').doc(userId)
                 .collection('preferences').doc('coachMemory').get();
-            memoryBlock = memoryBlockFor(memSnap.exists ? (memSnap.data().facts || []) : []);
+            facts = memSnap.exists ? (memSnap.data().facts || []) : [];
+            memoryBlock = memoryBlockFor(facts);
         } catch (e) {
             console.error('coach memory load failed (continuing without):', e);
         }
@@ -1343,6 +1346,8 @@ exports.coachChatStream = onRequest({
         }
         const today = typeof rawToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawToday) ? rawToday : null;
         const executors = makeToolExecutors({ db, userId, source: isLive ? 'live' : 'chat', unit, today });
+        // Runs beside the answer, so it adds no wait (coach-memory.js).
+        const noticing = !isLive && mightBeLasting(question) ? noticeLasting(apiKey, { said: question, facts }) : null;
         traceState.route = routeCoachTurn({ question, isLive });
         // Mode knobs (coach-prompts.js): the coach tab gets the flagship +
         // deep thinking; live mode trades depth for time-to-first-token; an
@@ -1374,6 +1379,13 @@ exports.coachChatStream = onRequest({
                 await db.collection('users').doc(userId).collection('meta').doc('sync')
                     .set({ serverWriteAt: new Date().toISOString(), serverWriteBy: 'coach' }, { merge: true });
             } catch (e) { console.error('❌ sync stamp failed (non-fatal):', e); }
+        }
+
+        // What they said that will still matter next month — unless the coach
+        // already noted something itself this turn.
+        if (noticing && !(traceState.toolCalls || []).some(c => c.name === 'remember_fact')) {
+            const added = await saveLasting(db.collection('users').doc(userId), await noticing);
+            if (added.length) send({ type: 'remembered', notes: added });
         }
 
         // History — same doc shape the callable writes.
@@ -1426,6 +1438,41 @@ exports.coachChatStream = onRequest({
         res.end();
     }
 });
+
+/** One small call about what they typed. A failure means nothing is noted, never a failed chat. */
+async function noticeLasting(apiKey, { said, facts }) {
+    try {
+        const upstream = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+            body: JSON.stringify(buildMemoryRequest({ said, facts })),
+            signal: AbortSignal.timeout(20000),
+        });
+        if (!upstream.ok) { console.error('❌ coach memory call failed:', upstream.status); return { add: [], forget: [] }; }
+        return readMemoryReply(await upstream.json(), { said, facts });
+    } catch (e) {
+        console.error('❌ coach memory call failed:', e?.message || e);
+        return { add: [], forget: [] };
+    }
+}
+
+/** @returns {Promise<string[]>} the notes that were added */
+async function saveLasting(userRef, found) {
+    if (!found.add.length) return [];
+    const ref = userRef.collection('preferences').doc('coachMemory');
+    try {
+        return await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const facts = snap.exists ? (snap.data().facts || []) : [];
+            const next = nextFacts(facts, found, { nowIso: new Date().toISOString() });
+            tx.set(ref, { facts: next }, { merge: true });
+            return next.filter(f => f.source === 'chat-auto' && !facts.some(o => o.id === f.id)).map(f => f.text);
+        });
+    } catch (e) {
+        console.error('❌ coach memory save failed:', e);
+        return [];
+    }
+}
 
 /**
  * AP-20a — one trace per coach turn in the top-level `coachTraces`

@@ -15,6 +15,15 @@ describe('routeCoachTurn (AP-19)', () => {
             expect(routeCoachTurn({ question: q }).tier).toBe('deep');
         }
     });
+    it('"best" about them is a fact; "best" for them is the biggest question there is', () => {
+        for (const q of ['What are the best programs for me?', 'What is the best split for me?', 'Which split is best for shoulders?', 'What are the best workouts for bigger arms?',
+            'What is the best way to train arms?', 'How many days a week is enough for me?', 'How many sets for bigger arms?', 'What are my options?', 'im bored', 'What type of plan is my friend on, how many days is it?']) {
+            expect(routeCoachTurn({ question: q }).tier, q).toBe('deep');
+        }
+        for (const q of ['What is my best bench?', "What's my personal best on hack squat", 'How many workouts did I do last month', 'When was my last leg day', 'What was my best set last week']) {
+            expect(routeCoachTurn({ question: q }).tier, q).toBe('quick');
+        }
+    });
     it('when unsure, flagship; live mode is its own tier', () => {
         expect(routeCoachTurn({ question: 'Thoughts on my week?' }).tier).toBe('deep');
         expect(routeCoachTurn({ question: '' }).tier).toBe('deep');

@@ -526,6 +526,24 @@
     font-size: var(--font-lg);
 }
 
+/* "Noted for next time": what the coach kept, tap to change it */
+.coach-remembered {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 12px;
+    padding: 10px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--font-sm);
+    text-align: left;
+}
+
 /* Past session label */
 .coach-past-label {
     font-size: var(--font-xs);
@@ -935,4 +953,24 @@
     color: var(--primary);
     border-color: var(--primary-border);
     background: var(--primary-bg);
+}
+
+/* PR 0: "How long have you been lifting?" — asked once, when setup skipped it */
+.coach-experience-ask {
+    margin: 0 0 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.coach-experience-ask__q {
+    margin-bottom: 10px;
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+
+.coach-experience-ask__choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }

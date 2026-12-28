@@ -33,6 +33,7 @@ export function openGoalsPage() {
 const DIRECTIONS = [
     { value: 'cut', label: 'Cut' },
     { value: 'bulk', label: 'Bulk' },
+    { value: 'both', label: 'Muscle and strength' },
     { value: 'recomp', label: 'Recomp' },
     { value: 'strength', label: 'Strength' },
     { value: 'general', label: 'General' },

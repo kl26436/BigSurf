@@ -16,9 +16,11 @@ const crypto = require('crypto');
 
 /** Questions that only fetch a fact. */
 const LOOKUP_RE = /^(what('|’)?s|what (is|was|were|are|did)|show( me)?|list|how (many|much|long|often)|when (did|was|is)|did i|have i|which|tell me (my|what))\b/i;
-const FACT_RE = /\b(pr|prs|personal record|best|max|last|last time|last session|history|how long|how many|total)\b/i;
+// "Best" is a fact only when it's theirs ("my best bench"). "What's the best
+// split for me?" is the biggest question a coach gets, and it used to land here.
+const FACT_RE = /\b(pr|prs|personal (record|best)|my best|best (set|lift|weight|ever)|max|last|last time|last session|history|how long|how many|total)\b/i;
 /** Anything asking for judgment, a plan or a change. */
-const JUDGMENT_RE = /\b(build|create|make|plan|program|block|change|update|edit|rewrite|swap|replace|rotate|add|remove|drop|schedule|move|archive|deload|adjust|fix|should|why|help|recommend|suggest|advice|lighter|heavier|hard|tired|sore|pain|hurt|injur|stall|plateau|progress|better|improve|next)\b/i;
+const JUDGMENT_RE = /\b(build|create|make|plan|program|block|change|update|edit|rewrite|swap|replace|rotate|add|remove|drop|schedule|move|archive|deload|adjust|fix|should|why|help|recommend|suggest|advice|lighter|heavier|hard|tired|sore|pain|hurt|injur|stall|plateau|progress|better|improve|next|programs|plans|splits?|routines?|types?|options?|different|instead|variety|bored|boring|stale|same|ideal|enough|too (much|many|little|few)|for (me|my|bigger|stronger)|grow|bigger|stronger)\b/i;
 
 /**
  * @param {object} args

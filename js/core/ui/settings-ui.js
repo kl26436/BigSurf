@@ -60,7 +60,7 @@ const DEFAULT_SETTINGS = {
 
     // AI coach profile — grounds the coach's answers in who it's talking to.
     // Experience deliberately reuses profileExperience (one source of truth).
-    coachGoal: null,      // 'cut' | 'bulk' | 'recomp' | 'strength' | 'general' | null
+    coachGoal: null,      // 'cut' | 'bulk' | 'both' | 'recomp' | 'strength' | 'general' | null
     coachInjuries: null,  // free text — safety-critical, the coach must program around it
     coachNotes: null,     // free text — schedule constraints, preferences
     weeklyCoachReview: true, // Monday digest push + review doc (server checks this)
@@ -445,6 +445,7 @@ export function renderSettings() {
                     ${segmented('coachGoal', [
                         { value: 'cut', label: 'Cut' },
                         { value: 'bulk', label: 'Bulk' },
+                        { value: 'both', label: 'Muscle and strength' },
                         { value: 'recomp', label: 'Recomp' },
                         { value: 'strength', label: 'Strength' },
                         { value: 'general', label: 'General' },

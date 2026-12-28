@@ -1467,14 +1467,28 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
         },
 
         async list_equipment(input) {
-            const [snap, locSnap] = await Promise.all([
+            const [snap, locSnap, woSnap] = await Promise.all([
                 userDoc().collection('equipment').get(), userDoc().collection('locations').get(),
+                userDoc().collection('workouts').orderBy('date', 'desc').limit(300).get(),
             ]);
+            // From the log: a machine's own lastUsed is also stamped the day it's added.
+            const usedOn = new Map();
+            for (const d of woSnap.docs) {
+                const w = d.data();
+                if (!w.completedAt || w.cancelledAt) continue;
+                for (const ex of Object.values(w.exercises || {})) {
+                    for (const k of [ex?.equipment, ex?.equipmentId]) {
+                        const key = String(k || '').toLowerCase();
+                        if (key && !usedOn.has(key)) usedOn.set(key, w.date);
+                    }
+                }
+            }
             const locFilter = String(input?.location || '').trim().toLowerCase();
             const byLocation = {};
             let total = 0;
             for (const doc of snap.docs) {
-                const eq = doc.data();
+                const own = doc.data();
+                const eq = { ...own, lastUsed: usedOn.get(String(own.name || '').toLowerCase()) || usedOn.get(doc.id.toLowerCase()) || null };
                 const locs = (Array.isArray(eq.locations) && eq.locations.length > 0)
                     ? eq.locations
                     : (eq.location ? [eq.location] : ['Unspecified']);

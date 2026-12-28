@@ -11,6 +11,22 @@ import { DAY_KEYS, DAY_LABELS, satisfiedDays, todayCard } from './week-plan.js';
 // re-exported so existing importers keep working.
 export { deriveProgramWeek };
 
+/** Finished workouts before the coach page asks how long someone has lifted. */
+export const EXPERIENCE_ASK_MIN_WORKOUTS = 20;
+
+/**
+ * PR 0: ask "How long have you been lifting?" once on the coach page when it
+ * was skipped at setup and there's enough history that the answer matters.
+ * Reads the legacy `experienceLevel` too, like the profile page does.
+ * @param {object} settings - AppState.settings
+ * @param {Array} workouts - all workout docs
+ */
+export function shouldAskExperience(settings = {}, workouts = []) {
+    if (settings?.profileExperience || settings?.experienceLevel) return false;
+    const finished = (workouts || []).filter(w => w?.completedAt && !w.cancelledAt).length;
+    return finished >= EXPERIENCE_ASK_MIN_WORKOUTS;
+}
+
 /**
  * `User profile:` block — goal, experience, injuries, notes, height, weekly
  * goal. Injuries are safety-critical: the server-side system prompt instructs
@@ -25,6 +41,7 @@ export function buildProfileContext(settings = {}) {
         cut: 'cut (lose fat, keep muscle)',
         bulk: 'bulk (build muscle)',
         recomp: 'recomposition (build muscle + lose fat)',
+        both: 'muscle and strength together',
         strength: 'strength (top-line lift numbers)',
         general: 'general fitness',
     };

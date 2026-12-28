@@ -444,6 +444,20 @@ describe('planner tools (AP-23)', () => {
     });
 });
 
+describe('list_equipment', () => {
+    it('says when a machine was last used from the log, not from the day it was added', async () => {
+        const w = (date, equipment, extra = {}) => ({ date, completedAt: `${date}T18:00:00Z`, exercises: { exercise_0: { equipment, sets: [] } }, ...extra });
+        const db = fakeAdminDb({
+            [`${U}/equipment/a`]: { name: 'Pec Deck', locations: ['Downtown'], lastUsed: '2026-10-24T00:00:00Z' },
+            [`${U}/equipment/b`]: { name: 'Pendulum Squat', locations: ['Downtown'], lastUsed: '2026-10-24T00:00:00Z' },
+            [`${U}/workouts/w1`]: w('2026-10-10', 'Pec Deck'),
+            [`${U}/workouts/w2`]: w('2026-10-12', 'Pendulum Squat', { cancelledAt: '2026-10-12T18:00:00Z' }),
+        });
+        const out = await makeToolExecutors({ db, userId: 'u1', unit: 'lbs', today: '2026-10-25' }).list_equipment({});
+        expect(out.byLocation.Downtown.map(e => [e.name, e.lastUsed])).toEqual([['Pendulum Squat', null], ['Pec Deck', '2026-10-10']]);
+    });
+});
+
 describe('one error shape (AU-5)', () => {
     it('no executor returns a plain-string error — every error has a code', async () => {
         const db = fakeAdminDb({ [`${U}/workoutTemplates/push`]: { name: 'Push Day', exercises: [{ machine: 'Bench Press' }] } });

@@ -28,3 +28,13 @@
     background: var(--primary);
     color: var(--text-on-accent);
 }
+
+/* Six choices don't fit one line on a phone: two rows instead of a squeeze. */
+.segmented:has(button:nth-child(6)) {
+    flex-wrap: wrap;
+    border-radius: var(--radius-lg);
+}
+.segmented:has(button:nth-child(6)) button {
+    flex: 1 0 auto;
+    min-height: 36px;
+}
