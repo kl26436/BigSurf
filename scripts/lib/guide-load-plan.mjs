@@ -6,8 +6,8 @@ export const guideId = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').
 /**
  * @param {Object<string, {slug: string|null, steps: string[], mistakes: string[], works: string[], also: string[], searchNames?: string[], clipNote?: string}>} guides - guides.json, keyed by our exercise name
  * @param {string[]} libraryNames - names in the live `exercises` collection
- * @param {(kind: 'clip'|'still', slug: string) => string|null} fileFor - storage path for a file, null when it isn't on disk
- * @returns {{docs: Array<{id: string, name: string, clip: string|null, still: string|null, data: object, names: string[]}>, notInLibrary: string[], noGuide: string[], missingFiles: string[]}}
+ * @param {(kind: 'clip'|'still'|'thumb', slug: string) => string|null} fileFor - storage path for a file, null when it isn't on disk
+ * @returns {{docs: Array<{id: string, name: string, clip: string|null, still: string|null, thumb: string|null, data: object, names: string[]}>, notInLibrary: string[], noGuide: string[], missingFiles: string[]}}
  */
 export function planGuideLoad(guides, libraryNames, fileFor) {
     const live = new Map(libraryNames.map(n => [n.trim().toLowerCase(), n]));
@@ -19,10 +19,11 @@ export function planGuideLoad(guides, libraryNames, fileFor) {
         ids.set(id, name);
         const clip = g.slug ? fileFor('clip', g.slug) : null;
         const still = g.slug ? fileFor('still', g.slug) : null;
+        const thumb = g.slug ? fileFor('thumb', g.slug) : null; // optional: the app falls back to the still
         if (g.slug && !clip) missingFiles.push(`${g.slug} (clip, for ${name})`);
         if (g.slug && !still) missingFiles.push(`${g.slug} (picture, for ${name})`);
         docs.push({
-            id, name: live.get(name.toLowerCase()), clip, still, names: g.searchNames || [],
+            id, name: live.get(name.toLowerCase()), clip, still, thumb, names: g.searchNames || [],
             data: {
                 name: live.get(name.toLowerCase()), steps: g.steps, mistakes: g.mistakes, works: g.works, also: g.also || [],
                 ...(g.clipNote ? { clipNote: g.clipNote } : {}),

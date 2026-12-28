@@ -21,6 +21,14 @@ describe('planGuideLoad', () => {
         expect(p.missingFiles).toHaveLength(2);
     });
 
+    it('carries the small picture, and loads fine without one', () => {
+        const noThumb = (kind, slug) => (kind === 'thumb' ? null : file(kind, slug));
+        expect(planGuideLoad({ A: g('a') }, ['A'], file).docs[0].thumb).toBe('exercise-media/thumb-a');
+        const p = planGuideLoad({ A: g('a') }, ['A'], noThumb);
+        expect(p.docs[0].thumb).toBeNull();
+        expect(p.missingFiles).toEqual([]);
+    });
+
     it('refuses two names that would overwrite each other', () => {
         expect(() => planGuideLoad({ 'Pull-Up': g('a'), 'Pull Up': g('a') }, ['Pull-Up', 'Pull Up'], file)).toThrow(/share the id/);
         expect(guideId("Farmer's Carry (heavy)")).toBe('farmer-s-carry-heavy');

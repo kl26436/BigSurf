@@ -5,7 +5,8 @@
 //   node scripts/load-exercise-guides.mjs C:\path\to\big-surf --apply     # write
 //   node scripts/load-exercise-guides.mjs --remove --apply                # turn it off
 //
-// The folder holds guides.json, clips/<slug>.mp4 and stills/<slug>.webp. It is
+// The folder holds guides.json, clips/<slug>.mp4, stills/<slug>.webp (shown
+// while a clip loads) and stills-lit/<slug>.webp (the small list picture). It is
 // licensed content: keep it OUTSIDE this repo, which is public. The script
 // refuses a folder inside it.
 //
@@ -58,7 +59,7 @@ const guidesFile = join(folder, 'guides.json');
 if (!existsSync(guidesFile)) stop(`No guides.json in ${folder}`);
 const guides = JSON.parse(readFileSync(guidesFile, 'utf8'));
 
-const KIND = { clip: ['clips', 'mp4', 'video/mp4'], still: ['stills', 'webp', 'image/webp'] };
+const KIND = { clip: ['clips', 'mp4', 'video/mp4'], still: ['stills', 'webp', 'image/webp'], thumb: ['stills-lit', 'webp', 'image/webp'] };
 const uploads = new Map(); // storage path → { local, type, bytes }
 const fileFor = (kind, slug) => {
     const [dir, ext, type] = KIND[kind];
@@ -76,7 +77,7 @@ const plan = planGuideLoad(guides, lib, fileFor);
 
 const list = (label, a) => { if (a.length) console.log(`\n${label}: ${a.length}\n  ${a.join('\n  ')}`); };
 const mb = [...uploads.values()].reduce((n, u) => n + u.bytes, 0) / 1e6;
-console.log(`${plan.docs.length} guides, ${plan.docs.filter(d => d.clip).length} with an animation, ${uploads.size} files (${mb.toFixed(1)} MB)`);
+console.log(`${plan.docs.length} guides, ${plan.docs.filter(d => d.clip).length} with an animation, ${plan.docs.filter(d => d.thumb).length} with a small picture, ${uploads.size} files (${mb.toFixed(1)} MB)`);
 list('Not in the live library yet, skipped', plan.notInLibrary);
 list('In the live library with no guide', plan.noGuide);
 list('Files missing from the folder', plan.missingFiles);
@@ -108,6 +109,6 @@ for (const [path, u] of uploads) {
 for (const d of plan.docs) await guidesCol.doc(d.id).set(d.data);
 await guidesCol.doc('_index').set({
     updatedAt: new Date().toISOString(),
-    guides: plan.docs.map(d => ({ id: d.id, name: d.name, still: urls.get(d.still) || null, clip: urls.get(d.clip) || null, names: d.names })),
+    guides: plan.docs.map(d => ({ id: d.id, name: d.name, still: urls.get(d.still) || null, thumb: urls.get(d.thumb) || null, clip: urls.get(d.clip) || null, names: d.names })),
 });
 console.log(`\n✔ ${plan.docs.length} guides written, ${sent} files uploaded, ${uploads.size - sent} already there.`);

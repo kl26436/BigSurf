@@ -62,6 +62,17 @@ describe('the index', () => {
 });
 
 describe('the picture on a row', () => {
+    it('is the small picture when there is one; the clip keeps its own full-size still', async () => {
+        store.set('exerciseGuides/_index', { guides: [
+            { id: 'toe-lift', name: 'Toe Lift', still: 'https://x.test/a.webp', thumb: 'https://x.test/lit.webp', clip: CLIP, names: [] },
+        ] });
+        await loadGuideIndex();
+        expect(guideThumbHtml('Toe Lift')).toContain('src="https://x.test/lit.webp"');
+        await showExerciseGuide('Toe Lift');
+        await flush();
+        expect(sheet().querySelector('video').getAttribute('poster')).toBe('https://x.test/a.webp');
+    });
+
     it('opens the guide without also adding the exercise, and survives an apostrophe', async () => {
         await loadGuideIndex();
         const row = document.createElement('div');

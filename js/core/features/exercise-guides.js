@@ -18,7 +18,7 @@ import { exerciseNameMatches } from '../utils/workout-helpers.js';
 
 const GUIDE_TTL_MS = 24 * 60 * 60 * 1000; // the content only changes when the loader runs
 const cache = makeSessionCache({ ttlMs: GUIDE_TTL_MS });
-let index = null; // Map: lowercase exercise name → { id, name, still, clip, names }
+let index = null; // Map: lowercase exercise name → { id, name, still, thumb, clip, names }
 
 const keyOf = (name) => String(name || '').trim().toLowerCase();
 

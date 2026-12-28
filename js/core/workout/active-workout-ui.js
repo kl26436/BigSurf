@@ -699,10 +699,11 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
 /** The still that stands in for the category icon; tapping it opens the guide. '' = keep the icon. */
 function heroPicHtml(exName, idx) {
     const guide = guideFor(exName);
-    if (!guide?.still) return '';
+    const pic = guide?.thumb || guide?.still;
+    if (!pic) return '';
     return `
         <button type="button" class="guide-thumb" onclick="awShowGuide(${idx})" aria-label="How to do ${escapeAttr(exName)}">
-            <img src="${escapeAttr(guide.still)}" alt="" width="48" height="48">
+            <img src="${escapeAttr(pic)}" alt="" width="48" height="48">
         </button>`;
 }
 
