@@ -169,12 +169,20 @@ export function normalizeWorkoutToTemplate(workoutData) {
                 weight = lastSet.weight || weight;
             }
 
+            // The machine logged, with ITS id; else the plan's own. Without the
+            // id, two machines sharing a name ("Leg Press" at two gyms) could
+            // land on the other one (Dec 2026). Same rule as equipment-row.js
+            // loggedMachine, which imports this file.
+            const equipment = actual?.equipment || origEx.equipment || '';
+            const equipmentId = actual?.equipment ? actual.equipmentId : origEx.equipmentId;
+
             return {
                 name,
                 machine: origEx.machine || name,
                 bodyPart: origEx.bodyPart || '',
                 equipmentType: origEx.equipmentType || '',
-                equipment: actual?.equipment || origEx.equipment || '',
+                equipment,
+                ...(equipment && equipmentId ? { equipmentId } : {}),
                 equipmentLocation: origEx.equipmentLocation || '',
                 sets,
                 reps,
@@ -215,6 +223,7 @@ export function normalizeWorkoutToTemplate(workoutData) {
             bodyPart: '',
             equipmentType: '',
             equipment: ex.equipment || '',
+            ...(ex.equipment && ex.equipmentId ? { equipmentId: ex.equipmentId } : {}),
             equipmentLocation: '',
             sets,
             reps,
