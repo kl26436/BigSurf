@@ -152,12 +152,12 @@
 .equip-row--compact .equip-row__meta {
     margin-top: 0;
     font-size: var(--font-2xs);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
 }
 .equip-row--compact .equip-row__last {
     font-size: var(--font-2xs);
     font-weight: 600;
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     min-width: 28px;
     text-align: right;
@@ -618,7 +618,7 @@
     font-weight: 600;
 }
 .scan-review-row__suggest-score {
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     margin-left: auto;
 }

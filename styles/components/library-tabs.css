@@ -26,7 +26,7 @@
     border: 0;
     border-bottom: 2px solid transparent;
     padding: var(--space-8) 0 var(--space-6);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     font-family: inherit;
     font-size: var(--font-xs);
     font-weight: 700;
@@ -55,7 +55,7 @@
     padding: 1px var(--space-6);
     border-radius: var(--radius-pill);
     background: var(--muted-bg);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
 }
 .compact-tabs__tab.is-active .compact-tabs__count {
     background: var(--primary-bg);

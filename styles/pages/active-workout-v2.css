@@ -647,8 +647,8 @@
     letter-spacing: var(--tracking-eyebrow);
 }
 .aw-rpe-chip {
-    min-width: 34px;
-    min-height: 32px;
+    min-width: var(--tap); /* gloves: was 34 × 32 */
+    min-height: var(--tap);
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-light);
     background: var(--bg-card);
@@ -727,7 +727,7 @@
 .aw-set-row__check:active { transform: scale(0.92); }
 .aw-set-row__check.done {
     background: var(--success);
-    color: var(--text-on-color);
+    color: var(--text-on-accent); /* navy: white on this green is 2.3:1 */
 }
 
 /* Add set button */

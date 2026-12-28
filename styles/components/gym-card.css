@@ -66,7 +66,7 @@
 .gym-card__meta {
     display: block;
     font-size: var(--font-2xs);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     margin-top: var(--space-2);
 }
 .gym-card__count {
@@ -151,7 +151,7 @@
 .gym-card__legend-dot--other        { background: var(--equip-other); }
 .gym-card__legend-label { color: var(--text-muted); }
 .gym-card__legend-count {
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
@@ -193,7 +193,7 @@
 .brand-tile__meta {
     margin-top: var(--space-2);
     font-size: var(--font-2xs);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
@@ -202,7 +202,7 @@
 .catalog-search__summary {
     padding: var(--space-6) var(--pad-page) 0;
     font-size: var(--font-2xs);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     font-weight: 600;
 }
 .catalog-search__empty {
@@ -223,7 +223,7 @@
 .gym-detail__chips .chip__count {
     font-size: var(--font-2xs);
     font-weight: 700;
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     margin-left: var(--space-4);
     font-variant-numeric: tabular-nums;
 }
@@ -252,7 +252,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: var(--tracking-eyebrow);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
 }
 .detail-stat-grid__value {
     margin-top: var(--space-4);
@@ -264,7 +264,7 @@
 .detail-stat-grid__sub {
     margin-top: var(--space-2);
     font-size: var(--font-2xs);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
 }
 /* Inline unit beside a stat value ("160 lbs", "2 mo ago") */
 .detail-stat-grid__unit {
@@ -281,7 +281,7 @@
 }
 .page-header__subtitle {
     font-size: var(--font-2xs);
-    color: var(--text-very-muted);
+    color: var(--text-muted);
     margin-top: var(--space-2);
     overflow: hidden;
     text-overflow: ellipsis;
