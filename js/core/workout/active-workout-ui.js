@@ -1124,11 +1124,25 @@ function seedFromTarget(exercise, lastSession) {
     return !!lastSession?.date && skipped.some(x => x.date === lastSession.date);
 }
 
+/**
+ * The plan changed this exercise and it has never been done: say how to start.
+ * Only once the look-up has come back empty, and gone after the first set.
+ */
+function newExerciseNote(exercise, idx) {
+    if (!exercise?.rotatedAt || exercise._noHistory !== true) return '';
+    if ((AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || []).some(s => s?.completed)) return '';
+    return `
+        <div class="aw-last aw-last--new">
+            <i class="fas fa-seedling" aria-hidden="true"></i>
+            <div class="aw-last__info">New for you. Start light and stop with two or three left in the tank.</div>
+        </div>`;
+}
+
 function renderLastSessionCard(exerciseName, idx) {
     // Check if we have cached last session data on the exercise
     const exercise = AppState.currentWorkout.exercises[idx];
     const lastDefaults = exercise._lastSessionSets;
-    if (!lastDefaults || lastDefaults.length === 0) return '';
+    if (!lastDefaults || lastDefaults.length === 0) return newExerciseNote(exercise, idx);
 
     const daysLabel = formatRelative(exercise._lastSessionDate, { dense: true });
 
@@ -4565,6 +4579,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
     // the new query is in flight, and so a null result on the new equipment
     // genuinely hides the card instead of leaving stale data on screen.
     delete exercise._lastSessionSets;
+    delete exercise._noHistory;
     delete exercise._lastSessionDaysAgo;
     delete exercise._lastSessionEquipment;
     delete exercise._overloadNudge;
@@ -4611,6 +4626,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             platesKnownCount: (lastSession.sets || []).filter(s => typeof s._plateWeight === 'number' && s._equipBaseWeight > 0).length,
         } : { found: false };
         trace.baseWeight = getEquipmentDoc(equipName, equipId)?.baseWeight || 0;
+        exercise._noHistory = !lastSession?.sets?.length;
         // Silent health check: if the surfaced last-session equipment
         // doesn't exist in the user's library, or came from an exercise
         // history record that never actually linked this equipment, that's

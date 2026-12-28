@@ -15,10 +15,12 @@ import { debugLog } from '../utils/config.js';
 import { buildBlockSession } from '../features/block-view.js';
 import { buildPlanTimeline } from '../features/plan-timeline.js';
 import { rollUndoable } from '../features/plan-roller.js';
-import { waitingSwaps, rankRotationCandidates, rotationHistory, variantForWeek, DEFAULT_VARIETY_CADENCE } from '../features/exercise-rotation.js';
-import { inferRole, inferPattern } from '../features/movement-patterns.js';
-import { travelOn, genericFallbacks, gymLevel, usualGym, LEVEL_LABELS } from '../features/gym-profile.js';
-import { planWeekSessions } from '../features/plan-sessions.js';
+import { waitingSwaps, variantForWeek, DEFAULT_VARIETY_CADENCE } from '../features/exercise-rotation.js';
+import { inferPattern } from '../features/movement-patterns.js';
+import { travelOn, genericFallbacks, LEVEL_LABELS } from '../features/gym-profile.js';
+import { standIns } from '../features/exercise-pool.js';
+import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
+import { drawPlanChanges, rulesFor } from './plan-changes-ui.js';
 import { weekOverrideOf } from '../features/session-intent.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { confirmSheet, promptSheet } from './confirm-sheet.js';
@@ -83,6 +85,7 @@ export async function renderBlockPage() {
         if (!_ctx.plan && !_ctx.programs.length && !hasSplit) { container.innerHTML = emptyHTML(); return; }
         _tl = buildPlanTimeline({ ..._ctx, plates: plates(_ctx.unit) });
         container.innerHTML = planHTML(_tl, _ctx);
+        drawPlanChanges(_ctx, renderBlockPage); // fills its two spots when ready
         if (_pendingRotate) {
             const r = _pendingRotate;
             _pendingRotate = null;
@@ -163,9 +166,9 @@ function noticeHTML(tl, ctx) {
             <div class="hero-card plan-notice">
                 <div class="plan-notice__title">Your plan continues</div>
                 <div class="plan-notice__text">The next ${escapeHtml(String(active.weeks))} weeks are set from ${escapeHtml(fmtDate(active.startDate))}: same sessions${lighter ? `, lighter week ${escapeHtml(fmtDate(lighter.weekStart))}` : ''}.${applied.length ? ` Swapped in: ${escapeHtml(applied.map(s => `${s.from} → ${s.to}`).join(', '))}.` : ''}</div>
-                ${pending.length ? `<div class="plan-notice__text">${pending.length} accessory swap${pending.length === 1 ? '' : 's'} ready: ${escapeHtml(pending.map(s => `${s.from} → ${s.to}`).join(', '))}</div>` : ''}
+                ${pending.length ? `<div class="plan-notice__text">${pending.length} change${pending.length === 1 ? '' : 's'} ready: ${escapeHtml(pending.map(s => `${s.from} → ${s.to}`).join(', '))}</div>` : ''}
                 <div class="plan-notice__actions">
-                    ${pending.length ? '<button class="btn btn-primary btn-sm" onclick="planApplySwaps()">Rotate them</button>' : ''}
+                    ${pending.length ? `<button class="btn btn-primary btn-sm" onclick="planApplySwaps()">Make ${pending.length === 1 ? 'this change' : 'these changes'}</button>` : ''}
                     ${undoable ? '<button class="btn btn-secondary btn-sm" onclick="planUndoRoll()">Undo</button>' : '<button class="btn btn-secondary btn-sm" onclick="blockDiscuss()">Change my plan</button>'}
                 </div>
             </div>`;
@@ -228,12 +231,15 @@ function planHTML(tl, ctx) {
                 ${tl.goalsStrip.length ? `<div class="plan-goals">${tl.goalsStrip.map(g => `<button class="chip chip--sm" onclick="openGoalsPage()">${escapeHtml(g.name)}${g.statusLabel ? ` <span class="goal-pill ${PILL[g.status] || ''}">${escapeHtml(g.statusLabel)}</span>` : ''}</button>`).join('')}</div>` : ''}
             </div>` : ''}
             ${noticeHTML(tl, ctx)}
-            ${rest.map(x => weekHTML(x.w, x.i)).join('')}
+            <div id="plan-changes"></div>
+            ${rest.slice(0, 1).map(x => weekHTML(x.w, x.i)).join('')}
+            <div id="plan-stays"></div>
+            ${rest.slice(1).map(x => weekHTML(x.w, x.i)).join('')}
             ${past.length ? `<details class="plan-past"><summary>Earlier weeks (${past.length})</summary>${past.map(x => weekHTML(x.w, x.i)).join('')}</details>` : ''}
             ${why ? `<details class="block-rationale__more plan-why"><summary>Why this plan</summary>${why}</details>` : ''}
             <div class="block-actions">
                 <button class="chip chip--sm" onclick="blockAdjustWeek()"><i class="fas fa-feather" aria-hidden="true"></i> Lighter week</button>
-                <button class="chip chip--sm" onclick="openRotateSheet()"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Rotate an exercise</button>
+                <button class="chip chip--sm" onclick="openStays()"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Change an exercise</button>
                 <button class="chip chip--sm" onclick="blockDiscuss()"><i class="fas fa-comment" aria-hidden="true"></i> Change my plan</button>
             </div>
         </div>`;
@@ -285,7 +291,7 @@ function weekHTML(w, idx) {
                 <h3>${escapeHtml(w.label)}${w.state === 'current' ? ' <span class="block-week__now">This week</span>' : ''}</h3>
                 <span class="sec-head__meta">${escapeHtml(meta)}</span>
             </div>
-            ${w.markers.length || switchesThisWeek(w) ? `<div class="plan-markers">${w.markers.map(m => `<span class="chip chip--sm"><i class="fas ${{ event: 'fa-calendar-day', travel: 'fa-plane', goal: 'fa-bullseye' }[m.type] || 'fa-calendar-day'}" aria-hidden="true"></i> ${escapeHtml(m.label)}</span>`).join('')}${switchesThisWeek(w) ? '<span class="chip chip--sm"><i class="fas fa-rotate" aria-hidden="true"></i> Accessories switch</span>' : ''}</div>` : ''}
+            ${w.markers.length || switchesThisWeek(w) ? `<div class="plan-markers">${w.markers.map(m => `<span class="chip chip--sm"><i class="fas ${{ event: 'fa-calendar-day', travel: 'fa-plane', goal: 'fa-bullseye' }[m.type] || 'fa-calendar-day'}" aria-hidden="true"></i> ${escapeHtml(m.label)}</span>`).join('')}${switchesThisWeek(w) ? '<span class="chip chip--sm"><i class="fas fa-rotate" aria-hidden="true"></i> Pairs take turns</span>' : ''}</div>` : ''}
             ${w.override ? `<div class="block-week__override"><i class="fas fa-feather"></i> ${escapeHtml(w.override.label)}${w.override.levers ? ` · ${escapeHtml(w.override.levers)}` : ''}${w.override.reason ? ` — ${escapeHtml(w.override.reason)}` : ''}</div>` : ''}
             <div class="block-week__cells">
                 ${w.days.map((c, i) => `
@@ -336,11 +342,11 @@ export function openBlockSession(weekIdx, cellIdx) {
         d.setDate(d.getDate() + (r.next.week - 1) * 7);
         return ` · ${r.next.name} from ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
     };
-    // TP-6 b — accessories swap from here in one tap (not on a session already done).
+    // Any exercise can be changed from here (not on a session already done).
     const swapIndex = (name) => {
         if (!template || cell.status === 'done' || w.state === 'past') return -1;
         const i = (template.exercises || []).findIndex(ex => (ex.machine || ex.name) === name || (ex.alternates || []).some(a => a?.name === name));
-        return i >= 0 && inferRole(template.exercises[i], i) !== 'primary' ? i : -1;
+        return i;
     };
     const fmt = (x) => blockSet(x, _ctx?.unit || 'lbs');
     const status = { done: `Done ${cell.doneOn ? fmtDate(cell.doneOn) : ''}`, missed: 'Missed', today: 'Today', upcoming: fmtDate(cell.date), projected: `${fmtDate(cell.date)} · projected` }[cell.status];
@@ -394,10 +400,8 @@ export function blockAdjustWeek() {
         : 'Make this week lighter — I want it a bit easier.');
 }
 
-export function blockSwapAccessory(exercise = null) {
-    askCoachSeeded(exercise
-        ? `Swap ${exercise} in my plan for something that trains the same thing — show me the best candidates and keep my main lifts.`
-        : 'Rotate an accessory in my plan — show me the best candidates for something I\'ve been doing too long, and keep my main lifts.');
+export function blockSwapAccessory(exercise) {
+    askCoachSeeded(`Swap ${exercise} in my plan for something that trains the same thing. Show me the best candidates.`);
 }
 
 export function blockPlanNext() {
@@ -452,9 +456,8 @@ const SETTING_OPTIONS = {
     sessionMinutes: [[45, '45 min'], [60, '60 min'], [75, '75 min'], [90, '90 min']],
     lighter: [[2, 'Every 3rd week'], [3, 'Every 4th week'], [4, 'Every 5th week'], [0, 'Never']],
     horizonWeeks: [[4, '1 month'], [8, '2 months'], [12, '3 months'], [26, '6 months']],
-    rotationPolicy: [['ask', 'Ask me first'], ['auto', 'Swap them for me']],
+    rotationPolicy: [['ask', 'Ask me first'], ['auto', 'Just do it']],
     paused: [[false, 'Keep going'], [true, 'Paused']],
-    varietyCadence: [['biweekly', 'Every 2 weeks'], ['weekly', 'Every week'], ['wave', 'Only with new weeks']],
 };
 
 function segmentedHTML(key) {
@@ -484,11 +487,9 @@ function planSettingsBody() {
             ${segmentedHTML('lighter')}
             <div class="field-label">How far ahead to fill in</div>
             ${segmentedHTML('horizonWeeks')}
-            <div class="field-label">Accessories with an alternate switch</div>
-            ${segmentedHTML('varietyCadence')}
-            <div class="field-label">When the next weeks are set up, accessory swaps</div>
+            <div class="field-label">When it's time for a change</div>
             ${segmentedHTML('rotationPolicy')}
-            <p class="plan-settings__hint">Main lifts never swap. Accessories swap when you've been on one a long time.</p>
+            <p class="plan-settings__hint">You can always put one back.</p>
             <div class="field-label">Plan</div>
             ${segmentedHTML('paused')}
         </div>`;
@@ -505,7 +506,6 @@ export function openPlanSettings() {
         horizonWeeks: Number(p.horizonWeeks) || 12,
         rotationPolicy: p.rotationPolicy === 'auto' ? 'auto' : 'ask',
         paused: p.paused === true,
-        varietyCadence: p.varietyCadence || DEFAULT_VARIETY_CADENCE,
     };
     openSheet({
         id: PLAN_SETTINGS_ID,
@@ -547,138 +547,60 @@ async function savePlanSettingsNow() {
     if (_draft.horizonWeeks !== (Number(p.horizonWeeks) || 12)) patch.horizonWeeks = _draft.horizonWeeks;
     const policyChanged = _draft.rotationPolicy !== (p.rotationPolicy === 'auto' ? 'auto' : 'ask');
     if (policyChanged) patch.rotationPolicy = _draft.rotationPolicy;
-    if (_draft.varietyCadence !== (p.varietyCadence || DEFAULT_VARIETY_CADENCE)) patch.varietyCadence = _draft.varietyCadence;
     if (_draft.paused !== (p.paused === true)) Object.assign(patch, _draft.paused ? { paused: true, pausedAt: new Date().toISOString(), pausedBy: 'plan-settings' } : { paused: false });
     if (!Object.keys(patch).length) { closePlanSettings(); return; }
     const { savePlan } = await import('../features/plan.js');
     if (!(await savePlan(patch))) { showNotification("Couldn't save your plan — try again", 'error'); return; }
-    // The swap choice takes effect at the next set-up, so say when.
-    const roll = _tl?.header?.nextRoll;
+    // The choice takes effect on Sunday, so say when.
     const msg = !policyChanged ? 'Plan saved'
-        : _draft.rotationPolicy === 'auto'
-            ? `Got it — swaps happen when the next weeks are set up${roll ? ` on ${fmtDate(roll)}` : ''}`
-            : 'Got it — swaps will be offered on your Sunday card';
+        : _draft.rotationPolicy === 'auto' ? 'Got it. Changes are made on Sunday evening' : 'Got it. You’ll be asked on Sunday evening';
     showNotification(msg, 'success', 2500);
     closePlanSettings();
     await renderBlockPage();
 }
 
-// ── Rotate an exercise (TP-6 b) — rules only, no coach turn ──────────
+// ── Change one exercise: rules only, no coach turn ───────────────────
 
 const ROTATE_SHEET_ID = 'plan-rotate-sheet';
-let _rotate = null; // { templateId, index, candidates }
+let _rotate = null; // { templateId, name, options }
 
-const lc = (x) => String(x || '').trim().toLowerCase();
 const nameOfRow = (ex) => ex?.machine || ex?.name || '';
 
-/** How long an exercise has been on: since its swap-in (or first log) and how many sessions. */
-function tenure(row) {
-    const n = lc(nameOfRow(row));
-    const since = row?.rotatedAt ? String(row.rotatedAt).slice(0, 10) : null;
-    const dates = (_ctx?.workouts || []).filter(wo => (!since || wo.date >= since) && [
-        ...Object.values(wo.exerciseNames || {}),
-        ...Object.values(wo.exercises || {}).map(e => e?.name),
-    ].some(x => lc(x) === n)).map(wo => wo.date).sort();
-    const from = since || dates[0] || null;
-    return [from ? `since ${fmtDate(from)}` : 'not logged yet', dates.length ? `${dates.length} session${dates.length === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');
+/** What the row under an option says: where it is, and when it was last done. */
+function optionMeta(o) {
+    const last = o.last ? `Last done ${fmtDate(o.last)}` : 'New for you';
+    return [o.equipment, last].filter(Boolean).join(' · ');
 }
 
-function rotateListBody() {
-    const sessions = planWeekSessions({ weekPlan: _ctx?.weekPlan || null, templates: _ctx?.templates || [], workouts: _ctx?.workouts || [], today: _ctx?.today });
-    const seen = new Set();
-    const groups = sessions.filter(x => !seen.has(x.template.id) && seen.add(x.template.id)).map((x) => {
-        const t = x.template;
-        const rows = (t.exercises || []).map((ex, i) => {
-            const name = nameOfRow(ex);
-            if (!name) return '';
-            if (inferRole(ex, i) === 'primary') {
-                return `<div class="js-row js-row--locked"><div class="js-row__info"><div class="js-row__name"><i class="fas fa-lock" aria-hidden="true"></i> ${escapeHtml(name)}</div><div class="js-row__meta">Stays — your strength numbers depend on it</div></div></div>`;
-            }
-            return `<button class="js-row" onclick="rotatePick('${escapeJsArg(t.id)}', ${i})"><div class="js-row__info"><div class="js-row__name">${escapeHtml(name)}</div><div class="js-row__meta">${escapeHtml(tenure(ex))}</div></div><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`;
-        }).join('');
-        return `<div class="field-label">${escapeHtml(x.dayLabel)} · ${escapeHtml(t.name || t.id)}</div>${rows}`;
-    }).join('');
-    return groups || `
-        <div class="empty-state-compact">
-            <p>No sessions this week</p>
-            <p class="empty-state-hint">Set your training days in Plan settings and their exercises show up here.</p>
-        </div>`;
-}
-
-export async function openRotateSheet(templateId = null, index = null) {
-    if (!_ctx) return;
-    _rotate = null;
-    openSheet({
-        id: ROTATE_SHEET_ID,
-        title: 'Rotate an exercise',
-        subtitle: 'Pick an accessory to swap',
-        bodyHTML: rotateListBody(),
-        actions: [
-            { label: 'Close', onClick: 'closeRotateSheet()' },
-            { label: 'Ask the coach instead', onClick: 'closeRotateSheet(); blockSwapAccessory()' },
-        ],
-    });
-    if (templateId != null && index != null) await rotatePick(templateId, index);
-}
-
-export function closeRotateSheet() {
-    closeSheet(ROTATE_SHEET_ID);
-}
-
-export function rotateBack() {
-    _rotate = null;
-    openRotateSheet();
-}
-
-async function equipmentNow() {
-    if (Array.isArray(AppState._cachedEquipment) && AppState._cachedEquipment.length) return AppState._cachedEquipment;
-    try {
-        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-        return (await new FirebaseWorkoutManager(AppState).getUserEquipment()) || [];
-    } catch { return []; }
-}
-
-export async function rotatePick(templateId, index) {
+/** Pick what one exercise in the plan changes to, now. */
+export async function openRotateSheet(templateId, index) {
     const t = (_ctx?.templates || []).find(x => x.id === templateId);
     const row = t?.exercises?.[index];
     if (!row) return;
     const name = nameOfRow(row);
-    const byName = new Map((AppState.exerciseDatabase || []).filter(e => e?.name).map(e => [lc(e.name), e]));
-    // TP-7 — start from what's at the gym you usually train at, then plan
-    // what isn't mapped there (machines from other gyms, the movement on
-    // dumbbells or a cable) — you pick the machine when you get there.
-    const equipment = await equipmentNow();
-    const gym = usualGym(_ctx.workouts || [], { today: _ctx.today });
-    const gymDoc = (AppState._cachedLocations || []).find(l => l?.name === gym) || null;
-    const mapped = gym ? equipment.filter(e => (e.locations || []).some(l => lc(l) === lc(gym))).length : 0;
-    const ranked = rankRotationCandidates({
-        exercise: name, slot: row, equipment, location: gym,
-        lookup: (n) => byName.get(lc(n)), exclude: (t.exercises || []).map(nameOfRow).filter(Boolean),
-        history: rotationHistory(_ctx.programs || []), today: _ctx.today, limit: 4,
-        widen: true, level: gymLevel(gymDoc, mapped),
-    });
-    _rotate = { templateId, index, candidates: ranked.candidates };
-    const cadText = { biweekly: 'every 2 weeks', weekly: 'every week', wave: 'with new weeks' }[varietyCadence()] || 'every 2 weeks';
-    const rows = ranked.candidates.map((c, i) => `
-        <div class="js-row">
-            <div class="js-row__info"><div class="js-row__name">${escapeHtml(c.name)}</div><div class="js-row__meta">${c.equipment ? `${escapeHtml(c.equipment)} · ` : ''}${escapeHtml(c.reason)}</div></div>
-            <button class="btn btn-secondary btn-sm" onclick="rotateAlternate(${i})" aria-label="${escapeAttr(`Alternate ${name} with ${c.name}, ${cadText}`)}">Alternate</button>
-            <button class="btn btn-primary btn-sm" onclick="rotateApply(${i})" aria-label="${escapeAttr(`Replace ${name} with ${c.name}`)}">Replace</button>
-        </div>`).join('');
-    const left = (ranked.excluded || []).map(x => `${x.name} (${x.reason})`).join(', ');
-    const body = `
-        <div class="field-label">Replace ${escapeHtml(name)}, or alternate with it ${escapeHtml(cadText)}</div>
-        ${(row.alternates || []).length ? `<p class="plan-settings__hint">Alternates now with ${escapeHtml(row.alternates.map(a => a.name).join(', '))} — picking another replaces that.</p>` : ''}
-        ${rows || `<div class="empty-state-compact"><p>Nothing else in your equipment trains this</p><p class="empty-state-hint">Ask the coach — it can suggest one and you pick the machine at the gym.</p></div>`}
-        ${left ? `<p class="plan-settings__hint">Left out: ${escapeHtml(left)} — you just moved off ${(ranked.excluded || []).length === 1 ? 'it' : 'them'}.</p>` : ''}
-        <button class="btn btn-secondary btn-sm" onclick="rotateBack()">Back to the list</button>`;
-    const sheet = document.getElementById(ROTATE_SHEET_ID);
-    if (!sheet) return;
+    const rules = await rulesFor(_ctx);
+    const inPlan = rules.templates.flatMap(x => x.exercises || []);
+    const ownRows = t.exercises || [];
+    const options = standIns(row, rules.pool, {
+        // One workout never gets the same exercise twice; a plan may.
+        usedNames: ownRows.map(nameOfRow), usedMachines: inPlan.map(r => r.equipment).filter(Boolean),
+        recent: recentlyOut(row, { log: rules.log, today: rules.today }), avoid: rules.avoid, maxLearn: rules.maxLearn,
+        today: rules.today, library: rules.library, extras: extrasFor(rules.variety, rules.maxLearn),
+    }).slice(0, 5);
+    _rotate = { templateId, name, options };
+    const paired = (row.alternates || []).map(a => a?.name).filter(Boolean);
     openSheet({
         id: ROTATE_SHEET_ID,
-        title: 'Rotate an exercise',
-        subtitle: `${t.name || ''} · ${tenure(row)}`,
-        bodyHTML: body,
+        title: `Change ${name}`,
+        subtitle: t.name || '',
+        bodyHTML: `
+            ${paired.length ? `<p class="plan-settings__hint">Takes turns with ${escapeHtml(paired.join(', '))} now.</p>` : ''}
+            ${options.map((o, i) => `
+                <div class="js-row">
+                    <div class="js-row__info"><div class="js-row__name">${escapeHtml(o.name)}</div><div class="js-row__meta">${escapeHtml(optionMeta(o))}</div></div>
+                    <button class="btn btn-secondary btn-sm" onclick="rotateAlternate(${i})" aria-label="${escapeAttr(`Take turns with ${o.name}`)}">Take turns</button>
+                    <button class="btn btn-primary btn-sm" onclick="rotateApply(${i})" aria-label="${escapeAttr(`Change ${name} to ${o.name}`)}">Change</button>
+                </div>`).join('') || '<div class="empty-state-compact"><p>Nothing else at your gym does this</p><p class="empty-state-hint">Ask the coach. It can suggest one, and you pick the machine when you get there.</p></div>'}`,
         actions: [
             { label: 'Close', onClick: 'closeRotateSheet()' },
             { label: 'Ask the coach instead', onClick: `closeRotateSheet(); blockSwapAccessory('${escapeJsArg(name)}')` },
@@ -686,65 +608,41 @@ export async function rotatePick(templateId, index) {
     });
 }
 
-/** TP-8 — keep the exercise and add an alternate (the plan switches between them). */
-export function rotateAlternate(i) {
-    return once('plan-rotate', () => rotateAlternateNow(i));
+export function closeRotateSheet() {
+    closeSheet(ROTATE_SHEET_ID);
 }
 
-async function rotateAlternateNow(i) {
-    const c = _rotate?.candidates?.[i];
-    const t = (_ctx?.templates || []).find(x => x.id === _rotate?.templateId);
-    const row = t?.exercises?.[_rotate.index];
-    if (!c || !row) return;
-    try {
-        const { setAlternate } = await import('../features/plan.js');
-        const done = await setAlternate(t.id, _rotate.index, { name: c.name, equipment: c.equipment });
-        if (!done) { showNotification("Couldn't add it — try again", 'error'); return; }
-        closeRotateSheet();
-        showNotification(`${nameOfRow(row)} and ${c.name} now take turns`, 'success', null, {
-            label: 'Undo',
-            onClick: async () => {
-                await setAlternate(t.id, _rotate?.index ?? done.index, null, { restore: done.prior });
-                showNotification(`${nameOfRow(row)} stays as it was`, 'success', 1500);
-                await renderBlockPage();
-            },
-        });
-        await renderBlockPage();
-    } catch (e) {
-        console.error('❌ Alternate failed:', e);
-        showNotification("Couldn't add it — try again", 'error');
-    }
+/** Keep the exercise and let another take turns with it. */
+export function rotateAlternate(i) {
+    return once('plan-rotate', () => changeFromSheet(i, 'turns'));
 }
 
 /** Single-flight (busy.js): a second tap while this runs is ignored. */
 export function rotateApply(i) {
-    return once('plan-rotate', () => rotateApplyNow(i));
+    return once('plan-rotate', () => changeFromSheet(i, 'swap'));
 }
 
-async function rotateApplyNow(i) {
-    const c = _rotate?.candidates?.[i];
-    const t = (_ctx?.templates || []).find(x => x.id === _rotate?.templateId);
-    const row = t?.exercises?.[_rotate.index];
-    if (!c || !row) return;
-    const swap = { index: _rotate.index, from: nameOfRow(row), to: c.name, equipment: c.equipment, reason: c.reason };
+async function changeFromSheet(i, kind) {
+    const to = _rotate?.options?.[i];
+    if (!to) return;
+    const { templateId, name } = _rotate;
     try {
-        const { swapInTemplate, undoSwapInTemplate } = await import('../features/plan.js');
-        const program = _tl?.activeProgram || null;
-        const done = await swapInTemplate(t.id, swap, program);
-        if (!done) { showNotification("Couldn't swap it — try again", 'error'); return; }
+        const { changeNow, undoWeekChange } = await import('../features/plan-changes.js');
+        const done = await changeNow(templateId, name, to, { kind, ...(kind === 'turns' ? { why: 'the two take turns' } : {}) });
+        if (!done) { showNotification("Couldn't find that exercise. Reopen your plan and try again", 'error'); return; }
         closeRotateSheet();
-        showNotification(`${swap.to} in place of ${swap.from}`, 'success', null, {
+        showNotification(kind === 'turns' ? `${name} and ${to.name} now take turns` : `${to.name} is in for ${name}`, 'success', null, {
             label: 'Undo',
             onClick: async () => {
-                await undoSwapInTemplate(t.id, done, program);
-                showNotification(`${swap.from} is back`, 'success', 1500);
+                await undoWeekChange(done.week, done.change, { hold: false });
+                showNotification(`${name} is back`, 'success', 1500);
                 await renderBlockPage();
             },
         });
         await renderBlockPage();
     } catch (e) {
-        console.error('❌ Rotate failed:', e);
-        showNotification("Couldn't swap it — try again", 'error');
+        console.error('❌ Change failed:', e);
+        showNotification("Couldn't change it — try again", 'error');
     }
 }
 
@@ -848,8 +746,6 @@ if (typeof window !== 'undefined') {
     window.savePlanSettings = savePlanSettings;
     window.openRotateSheet = openRotateSheet;
     window.closeRotateSheet = closeRotateSheet;
-    window.rotatePick = rotatePick;
-    window.rotateBack = rotateBack;
     window.rotateApply = rotateApply;
     window.rotateAlternate = rotateAlternate;
     window.planApplySwaps = planApplySwaps;

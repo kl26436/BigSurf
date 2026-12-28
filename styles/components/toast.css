@@ -33,6 +33,7 @@
    that already wrote. */
 .app-toast--undo {
     display: flex;
+    width: max-content; /* left: 50% alone would squeeze it into half the screen */
     align-items: center;
     gap: var(--space-12);
     padding: var(--space-8) var(--space-12) var(--space-8) var(--space-16);

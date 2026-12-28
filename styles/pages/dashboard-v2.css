@@ -707,6 +707,8 @@
 .dash-hero__note--pr i { color: var(--badge-gold); }
 .dash-hero__note--caution { background: var(--warning-bg); border-color: var(--warning-border); cursor: pointer; }
 .dash-hero__note--caution i { color: var(--warning); }
+.dash-hero__note--new { width: 100%; background: var(--primary-bg); font: inherit; text-align: left; cursor: pointer; }
+.dash-hero__note--new i { color: var(--primary); }
 .dash-hero__note-txt { font-size: var(--font-xs); color: var(--text-main); line-height: 1.35; }
 .dash-hero__note-txt b { color: var(--text-strong); }
 

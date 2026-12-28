@@ -19,6 +19,7 @@ import { decideShowMachines } from './settings-ui.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { satisfiedDays, todayCard, weekDates, loadWeekPlan, reflowWeek, DAY_KEYS, DAY_LABELS, dayKeyOf } from '../features/week-plan.js';
 import { buildWeekStrip, splitWorkoutTitle, heroStats, liftBadge, weeklyE1rmSeries } from '../features/home-model.js';
+import { newSinceLast } from '../features/change-words.js';
 import { describeStuck } from '../features/plain-language.js';
 import {
     loadActiveProgram, programSessionForToday,
@@ -854,6 +855,18 @@ function buildProximityCandidates(template, allWorkouts) {
     return candidates;
 }
 
+/** What's different since this workout was last done; tapping opens the plan's list. */
+function newTodayHTML(template, workouts) {
+    const news = newSinceLast(template, workouts, AppState.getTodayDateString());
+    if (!news.length) return '';
+    const lines = news.slice(0, 2).map(n => `<div><b>${escapeHtml(n.title)}</b>${n.why ? ` ${escapeHtml(n.why)}` : ''}</div>`).join('');
+    return `
+        <button type="button" class="dash-hero__note dash-hero__note--new" onclick="openStays()">
+            <i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i>
+            <span class="dash-hero__note-txt"><span>New today</span>${lines}${news.length > 2 ? `<div>and ${news.length - 2} more</div>` : ''}</span>
+        </button>`;
+}
+
 /**
  * THE hero (HOME.md Option B): the week, "Up today · N of M this week", the
  * workout's name split into title + subtitle, three stat tiles, and Start —
@@ -932,6 +945,7 @@ function renderTodayHero({ template, scheduled }, week, dayName, lastDoneByType,
             ${sub ? `<div class="dash-hero__sub">${escapeHtml(sub)}</div>` : ''}
             ${cautionHook}
             ${prHook}
+            ${newTodayHTML(template, allWorkouts)}
             <div class="dash-hero__stats">${statsHTML}</div>
             <div class="dash-hero__actions">
                 <button class="dash-hero__start" onclick="${startCall}" aria-label="Start ${escapeAttr(name)}">

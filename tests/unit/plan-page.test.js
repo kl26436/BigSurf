@@ -3,6 +3,7 @@
 // paused), goals strip, past weeks folded, projected weeks marked, no
 // "block" and no "week N of M" anywhere on it.
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -12,7 +13,11 @@ const h = vi.hoisted(() => ({
     promptSheet: vi.fn(),
     refresh: vi.fn(),
     savePlan: vi.fn(async () => true),
-    swapInTemplate: vi.fn(async () => ({ prior: [], entry: { at: 'x' } })),
+    changeNow: vi.fn(async () => ({ week: '2026-10-05', change: { from: 'Cable Fly' } })),
+    undoWeekChange: vi.fn(async () => ({ undone: 1, left: 0 })),
+    markExercise: vi.fn(async () => true),
+    makeWaitingChanges: vi.fn(async () => ({ made: 1, missed: 0 })),
+    week: null,
     AppState: {
         settings: {}, globalUnit: 'lbs', _weekPlan: { days: { mon: 'push', thu: 'legs' } },
         getTodayDateString: () => '2026-10-08',
@@ -49,8 +54,10 @@ vi.mock('../../js/core/features/plan.js', () => ({
     loadPlan: async () => h.plan,
     loadPrograms: async () => h.programs,
     savePlan: h.savePlan,
-    swapInTemplate: h.swapInTemplate,
-    undoSwapInTemplate: vi.fn(async () => true),
+}));
+vi.mock('../../js/core/features/plan-changes.js', () => ({
+    loadWeekChanges: async () => h.week, loadChangeLog: async () => [],
+    changeNow: h.changeNow, undoWeekChange: h.undoWeekChange, markExercise: h.markExercise, makeWaitingChanges: h.makeWaitingChanges,
 }));
 const set = (weight, reps) => ({ weight, reps, originalUnit: 'lbs', type: 'working', completed: true });
 const push = { id: 'push', name: 'Push', exercises: [{ machine: 'Bench Press', role: 'primary', defaultReps: 6 }, { machine: 'Cable Fly', defaultReps: 12, rotatedFrom: 'Pec Deck', rotatedAt: '2026-09-15' }] };
@@ -64,7 +71,8 @@ vi.mock('../../js/core/features/goals.js', () => ({
     loadEvents: async () => [{ id: 'e1', name: 'Trip', date: '2026-12-19', peakWeeks: 2 }],
 }));
 
-const { renderBlockPage, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotatePick, rotateApply } = await import('../../js/core/ui/block-ui.js');
+const { renderBlockPage, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotateApply } = await import('../../js/core/ui/block-ui.js');
+const { planMark, planPutBack, planMakeChanges } = await import('../../js/core/ui/plan-changes-ui.js');
 const { showNotification } = await import('../../js/core/ui/ui-helpers.js');
 
 const wave = {
@@ -154,7 +162,7 @@ describe('Plan page', () => {
         const past = root.querySelector('.plan-past');
         expect(firstWeek.compareDocumentPosition(past) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(root.querySelector('[onclick="openPlanSettings()"]')).not.toBeNull();
-        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Rotate an exercise', 'Change my plan']);
+        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Change my plan']);
         expect(text()).not.toMatch(/\bwaves?\b/i);
         expect(text()).toContain('Why this plan');
     });
@@ -164,34 +172,97 @@ describe('Plan page', () => {
         openPlanSettings();
         const sheet = document.getElementById('plan-settings-sheet');
         expect(sheet.textContent).toContain('Ask me first');
-        expect(sheet.textContent).toContain('Main lifts never swap');
+        expect(sheet.textContent).toContain('Just do it');
+        expect(sheet.textContent).toContain('You can always put one back.');
         planSettingPick('rotationPolicy', 'auto', null);
         h.savePlan.mockClear();
         showNotification.mockClear();
         await savePlanSettings();
         expect(h.savePlan).toHaveBeenCalledWith({ rotationPolicy: 'auto' });
-        expect(showNotification.mock.calls[0][0]).toMatch(/^Got it — swaps happen when the next weeks are set up on /);
+        expect(showNotification.mock.calls[0][0]).toBe('Got it. Changes are made on Sunday evening');
     });
 
-    it('TP-6 b: rotate in a few taps — main lifts locked, candidates from the gear, the swap written once', async () => {
-        h.AppState._cachedEquipment = [{ name: 'Pec Deck Machine', exerciseTypes: ['Pec Deck'], locations: [], lastUsed: null }, { name: 'Cable Crossover Station', exerciseTypes: ['Cable Crossover'], locations: [], lastUsed: null }];
+    // The lists are filled in after the page is on screen.
+    const drawn = () => vi.waitFor(() => { if (!document.querySelector('.plan-stays .js-row')) throw new Error('not drawn yet'); });
+    const gear = () => {
+        h.AppState._cachedLocations = [{ name: 'Gym' }];
+        h.AppState._cachedEquipment = [{ id: 'e1', name: 'Pec Deck Machine', exerciseTypes: ['Pec Deck'], locations: [] }, { id: 'e2', name: 'Cable Crossover Station', exerciseTypes: ['Cable Crossover'], locations: [] }];
+        h.AppState.exerciseDatabase = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
         h.AppState.workoutPlans = [push, legs];
+    };
+
+    it('change one exercise now: a pick from the gear, never the one it just replaced, with an Undo that sticks to nothing', async () => {
+        gear();
         await renderBlockPage();
-        await openRotateSheet();
-        const sheet = () => document.getElementById('plan-rotate-sheet').textContent.replace(/\s+/g, ' ');
-        expect(sheet()).toContain('Bench Press');
-        expect(sheet()).toContain('Stays — your strength numbers depend on it');
-        expect(sheet()).toContain('Cable Fly');
-        await rotatePick('push', 1);
-        // Pec Deck is what this slot just moved off — never offered back
-        expect(sheet()).toContain('Cable Crossover');
-        expect(sheet()).not.toMatch(/Pec Deck Machine ·/);
-        expect(sheet()).toContain('Left out: Pec Deck');
-        h.swapInTemplate.mockClear();
+        await drawn();
+        await openRotateSheet('push', 1);
+        const sheet = document.getElementById('plan-rotate-sheet');
+        const names = [...sheet.querySelectorAll('.js-row__name')].map(n => n.textContent);
+        expect(names.length).toBeGreaterThan(0);
+        expect(names).not.toContain('Cable Fly');
+        expect(names).not.toContain('Pec Deck');
+        h.changeNow.mockClear();
         await rotateApply(0);
-        expect(h.swapInTemplate).toHaveBeenCalledTimes(1);
-        expect(h.swapInTemplate.mock.calls[0][0]).toBe('push');
-        expect(h.swapInTemplate.mock.calls[0][1]).toMatchObject({ index: 1, from: 'Cable Fly', to: 'Cable Crossover' });
-        expect(showNotification.mock.calls.at(-1)[3]?.label).toBe('Undo');
+        expect(h.changeNow).toHaveBeenCalledWith('push', 'Cable Fly', expect.objectContaining({ name: names[0] }), { kind: 'swap' });
+        const undo = showNotification.mock.calls.at(-1)[3];
+        expect(undo.label).toBe('Undo');
+        await undo.onClick();
+        expect(h.undoWeekChange).toHaveBeenCalledWith('2026-10-05', { from: 'Cable Fly' }, { hold: false });
+    });
+
+    it('says what stays and what changes, between this week and the next', async () => {
+        gear();
+        await renderBlockPage();
+        await drawn();
+        const stays = document.getElementById('plan-stays');
+        const weeks = document.querySelectorAll('.block-week');
+        expect(weeks[0].compareDocumentPosition(stays) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(weeks[1].compareDocumentPosition(stays) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+        expect(stays.textContent).toContain('Staying, so you can see progress');
+        expect(stays.textContent).toContain('Bench Press');
+        expect(stays.querySelector('.segmented .active').textContent).toBe('Some');
+        expect(text()).not.toMatch(/\b(block|accessor|compound|volume|template)/i);
+        h.markExercise.mockClear();
+        await planMark('push', 'Cable Fly', 'change');
+        expect(h.markExercise).toHaveBeenCalledWith('push', 'Cable Fly', { change: 'asked' });
+        expect(showNotification.mock.calls.at(-1)[0]).toBe('Cable Fly changes on Sunday');
+        expect(showNotification.mock.calls.at(-1)[3].label).toBe('Pick one now');
+    });
+
+    it('no plan saved: the lists show, the choice of how much changes doesn’t', async () => {
+        gear();
+        h.plan = null;
+        await renderBlockPage();
+        await drawn();
+        expect(document.querySelector('.plan-stays .segmented')).toBeNull();
+    });
+
+    it('changes already made say why and go back; waiting ones ask first', async () => {
+        gear();
+        const c = (state, over = {}) => ({ kind: 'swap', state, templateId: 'push', templateName: 'Push', index: 1, from: 'Pec Deck', to: 'Cable Fly', why: 'it hadn’t gone up in 4 visits', ...over });
+        h.week = { week: '2026-10-05', changes: [c('undone', { to: 'Old News' }), c('done')] };
+        await renderBlockPage();
+        await drawn();
+        const cards = () => document.getElementById('plan-changes');
+        expect(cards().textContent).toContain('New this week');
+        expect(cards().textContent).toContain('Cable Fly, in for Pec Deck');
+        expect(cards().textContent).toContain('It hadn’t gone up in 4 visits.');
+        expect(cards().textContent).not.toContain('Old News');
+        await planPutBack(1);
+        expect(h.undoWeekChange).toHaveBeenLastCalledWith('2026-10-05', h.week.changes[1]);
+
+        h.week = { week: '2026-10-12', changes: [c('waiting')] };
+        await renderBlockPage();
+        await drawn();
+        expect(cards().textContent).toContain('One change is ready for Monday');
+        expect(cards().textContent).toContain('Not this week');
+        await planMakeChanges();
+        expect(h.makeWaitingChanges).toHaveBeenCalledWith('2026-10-12');
+
+        h.week = { week: '2026-09-28', changes: [c('done')] }; // last week's news
+        await renderBlockPage();
+        await drawn();
+        expect(cards().textContent.trim()).toBe('');
+        h.week = null;
     });
 });

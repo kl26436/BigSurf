@@ -28,6 +28,7 @@ export function refreshAfterServerWrite(why = 'server') {
         AppState._weekPlan = undefined;
         AppState._activeProgram = undefined;
         try { (await import('../features/plan.js')).clearPlanCache(); } catch { /* not loaded */ }
+        try { (await import('../features/plan-changes.js')).clearWeekChanges(); } catch { /* not loaded */ }
         let fresh = false;
         try {
             const { FirebaseWorkoutManager } = await import('./firebase-workout-manager.js');

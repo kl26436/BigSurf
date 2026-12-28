@@ -13,6 +13,7 @@ import { confirmDeleteAccount } from './delete-account.js';
 import { exportWorkoutData } from '../data/data-manager.js';
 import { isManualDeloadActive, manualDeloadEnd, MANUAL_DELOAD_WEIGHT_PCT, weekOverrideOf } from '../features/session-intent.js';
 import { pickPrimaries, applyPrimaryChoice, PATTERN_LABELS } from '../features/progress-scoreboard.js';
+import { MAX_MAIN_LIFTS } from '../features/exercise-clock.js';
 import { inferPattern } from '../features/movement-patterns.js';
 import { isFCMAvailable, getPushSubscription, initializeFCM, scheduleRestNotification } from '../utils/push-notification-manager.js';
 import { weekKindLabel } from '../features/plain-language.js';
@@ -1149,7 +1150,6 @@ export function closeCoachMemorySheet(immediate = false) {
 // pattern). This sheet makes the tag a choice, not a guess. A primary is
 // also never rotated by the variety engine — the same meaning, one field.
 
-const MAX_MAIN_LIFTS = 8;
 const normName = (s) => String(s || '').trim().toLowerCase();
 
 /** Active templates the user owns (defaults can't carry a role). */
@@ -1209,7 +1209,7 @@ export function openPrimaryLiftsSheet() {
     openSheet({
         id: 'primary-lifts-sheet',
         title: 'Main lifts',
-        subtitle: `Your progress trend tracks these — up to ${MAX_MAIN_LIFTS}`,
+        subtitle: 'The two to four lifts you want to see go up',
         bodyId: 'primary-lifts-body',
         bodyHTML: rows || `
             <div class="empty-state-compact">

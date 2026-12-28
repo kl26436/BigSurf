@@ -17,6 +17,9 @@ import {
     buildReportCard, reportWeek, optionStillValid, dayIndex, GRADE_LABELS, DEFAULT_TIME_ZONE,
 } from '../features/report-card.js';
 import { shortDate } from '../features/goal-progress.js';
+import { mondayOf } from '../features/plan-timeline.js';
+import { addDaysTo } from '../features/plan-days.js';
+import { changeTitle, sentence } from '../features/change-words.js';
 import { makeSessionCache } from '../data/session-cache.js';
 import { once } from './busy.js';
 
@@ -80,6 +83,8 @@ async function freshen(docData) {
         }
     } catch (e) { debugLog('report card: plan/program load failed', e); }
     const [goals, events] = await Promise.all([loadGoals(), loadEvents()]);
+    const { loadWeekChanges } = await import('../features/plan-changes.js');
+    const weekChanges = await loadWeekChanges(addDaysTo(mondayOf(card.to), 7));
     const byName = new Map((AppState.exerciseDatabase || []).filter(e => e?.name).map(e => [e.name.toLowerCase(), e]));
     const fresh = buildReportCard({
         workouts: data.workouts, templates: data.templates, weekPlan: AppState._weekPlan || null,
@@ -87,7 +92,7 @@ async function freshen(docData) {
         goals, events, settings: AppState.settings || {}, unit: data.unit,
         week: { weekKey: card.weekKey, from: card.from, to: card.to }, today: data.today,
         rotation: { equipment: AppState._cachedEquipment || [], location: null, lookup: (n) => byName.get(String(n || '').toLowerCase()) },
-        builtAt: new Date().toISOString(),
+        weekChanges, builtAt: new Date().toISOString(),
     });
     const keep = optionStillValid(docData.chosenOption, fresh);
     return {
@@ -191,6 +196,7 @@ function pageHTML(d, past) {
             ${section('Balance', c.balance.sentence)}
             ${section('Next week', c.upcoming.sentence)}
             ${c.rolled ? section('Your plan', c.rolled.sentence, '<button class="chip chip--sm" onclick="openBlockPage()"><i class="fas fa-calendar-week"></i> See the plan</button>') : ''}
+            ${changesHTML(c.changes?.done)}
             ${proposalHTML(d)}
             <div class="rc-links">
                 <button class="chip chip--sm" onclick="reportCardDiscuss()"><i class="fas fa-robot"></i> Discuss this week</button>
@@ -200,14 +206,26 @@ function pageHTML(d, past) {
         </div>`;
 }
 
-const BUTTON = { stay: 'Keep going', 'lighter-week': 'Make next week lighter', swap: 'Rotate it', peak: 'Make it lighter', 'rotate-accessories': 'Rotate them' };
+const BUTTON = { stay: 'Keep going', 'lighter-week': 'Make next week lighter', swap: 'Change it', peak: 'Make it lighter', 'rotate-accessories': 'Change them', 'week-changes': 'Make these changes' };
+
+/** The changes already made for next week, each with its reason. */
+function changesHTML(done) {
+    if (!done?.length) return '';
+    return `
+        <div class="rc-section"><div class="field-label">New next week</div>
+            ${done.map(x => `<div class="rc-line">${escapeHtml(`${changeTitle(x)}. ${sentence(x.why)}`)}</div>`).join('')}
+            <button class="chip chip--sm" onclick="openStays()"><i class="fas fa-arrow-right-arrow-left"></i> See or undo them</button>
+        </div>`;
+}
 
 function proposalHTML(d) {
     const o = d.chosenOption || d.card.options[0];
     const applied = d.applied?.kind === o.kind;
     const why = d.fallbackNote || o.why || o.payload?.reason || '';
     const swapLine = o.kind === 'swap' && o.payload ? `${o.payload.from} → ${o.payload.to} (${o.payload.equipment})`
-        : o.kind === 'rotate-accessories' && o.payload ? o.payload.swaps.map(x => `${x.from} → ${x.to}`).join(' · ') : '';
+        : o.payload?.swaps ? o.payload.swaps.map(x => `${x.from} → ${x.to}`).join(' · ') : '';
+    // A card from a newer version can offer something this one can't do yet.
+    const button = BUTTON[o.kind] ? `<button class="btn btn-primary" onclick="reportCardApply()">${escapeHtml(BUTTON[o.kind])}</button>` : '';
     return `
         <div class="hero-card rc-proposal" id="rc-proposal">
             <div class="rc-proposal__title">${escapeHtml(o.label)}</div>
@@ -217,7 +235,7 @@ function proposalHTML(d) {
                 ${applied
                     ? '<span class="coach-receipt-tag">Applied</span>'
                     : `${o.kind === 'swap' && o.payload?.templateId ? '<button class="btn btn-secondary" onclick="reportCardPickDifferent()">Pick a different one</button>' : ''}
-                       <button class="btn btn-primary" onclick="reportCardApply()">${escapeHtml(BUTTON[o.kind] || 'Apply')}</button>`}
+                       ${button}`}
             </div>
         </div>`;
 }
@@ -298,9 +316,13 @@ async function reportCardApplyNow() {
             const program = (await loadPrograms()).find(p => p.id === o.payload?.programId);
             if (!program?.pendingRotations?.length) throw new Error('those swaps were already handled');
             await applyPendingRotations(program);
+        } else if (o.kind === 'week-changes') {
+            const { makeWaitingChanges } = await import('../features/plan-changes.js');
+            const { made, missed } = await makeWaitingChanges(o.payload?.week, o.payload?.swaps);
+            if (!made) throw new Error(missed ? 'the workouts changed since the card was built' : 'those changes were already handled');
         }
         await markApplied(o.kind);
-        showNotification(o.kind === 'stay' ? 'Next week stays as planned' : o.kind === 'swap' ? `${o.payload.to} is in` : o.kind === 'rotate-accessories' ? 'Swapped in for the next few weeks' : 'Next week is lighter', 'success', 2000);
+        showNotification(o.kind === 'stay' ? 'Next week stays as planned' : o.kind === 'swap' ? `${o.payload.to} is in` : o.kind === 'rotate-accessories' || o.kind === 'week-changes' ? 'Changed. You can put one back from your plan' : 'Next week is lighter', 'success', 2000);
         const el = document.getElementById('rc-proposal');
         if (el) el.outerHTML = proposalHTML(_doc);
     } catch (e) {

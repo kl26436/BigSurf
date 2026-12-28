@@ -1311,7 +1311,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
     const rotatedOn = ex.rotatedAt ? String(ex.rotatedAt).slice(0, 10) : null;
     const rotatedFresh = !rotatedOn || (Date.now() - new Date(`${rotatedOn}T12:00:00`).getTime()) / 86400000 <= ROTATION_MEMORY_DAYS;
     const rotatedChip = ex.rotatedFrom && rotatedFresh
-        ? ` <span class="chip chip--sm te-row__rotated" title="Swapped in for these weeks"><i class="fas fa-rotate" aria-hidden="true"></i> was ${escapeHtml(ex.rotatedFrom)}${rotatedOn ? ` · ${escapeHtml(new Date(`${rotatedOn}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}` : ''}</span>`
+        ? ` <span data-stop-propagation><button type="button" class="chip chip--sm te-row__rotated" data-action="putBackExercise" data-template-id="${escapeAttr(templateId)}" data-index="${idx}" aria-label="${escapeAttr(`Was ${ex.rotatedFrom}. Put it back`)}"><i class="fas fa-rotate" aria-hidden="true"></i> was ${escapeHtml(ex.rotatedFrom)}${rotatedOn ? ` · ${escapeHtml(new Date(`${rotatedOn}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}` : ''}</button></span>`
         : '';
     // TP-8 — a slot with an alternate says so ("alternates with Rope Face
     // Pulls"); × removes it. It replaces the "was X" chip on that row.
@@ -1705,6 +1705,31 @@ export async function removeTemplateAlternateInline(templateId, index) {
     refreshEditorOrList();
 }
 
+/** The plan changed this exercise: offer the one it replaced, with why. */
+export async function putBackExerciseInline(templateId, index) {
+    const template = loadedTemplates.find(t => t._id === templateId);
+    const row = normalizeExercisesToArray(template?.exercises)[index];
+    if (!row?.rotatedFrom) return;
+    const name = getExerciseName(row);
+    const why = row.rotatedWhy ? `${name} came in because ${row.rotatedWhy}.` : `${name} came in for ${row.rotatedFrom}.`;
+    const ok = await confirmSheet({
+        title: `Put ${row.rotatedFrom} back?`, message: why,
+        confirmLabel: 'Put it back', cancelLabel: `Keep ${name}`,
+    });
+    if (!ok) return;
+    try {
+        const { putBack } = await import('../features/plan-changes.js');
+        if (!(await putBack(templateId, name))) throw new Error('exercise not found');
+        const saved = (AppState.workoutPlans || []).find(p => (p.id || p.day) === templateId);
+        if (saved) template.exercises = saved.exercises;
+        showNotification(`${row.rotatedFrom} is back`, 'success', 2000);
+        refreshEditorOrList();
+    } catch (e) {
+        console.error('❌ Put back failed:', e);
+        showNotification("Couldn't put it back — try again", 'error');
+    }
+}
+
 /** Set up event delegation on the template list container */
 function setupSelectorDelegation(container) {
     if (!container || delegatedContainers.has(container)) return;
@@ -1729,6 +1754,8 @@ function setupSelectorDelegation(container) {
                 moveTemplateExerciseInline(templateId, index, 'down');
             } else if (action === 'removeTemplateExercise') {
                 removeTemplateExerciseInline(templateId, index);
+            } else if (action === 'putBackExercise') {
+                putBackExerciseInline(templateId, index);
             } else if (action === 'removeTemplateAlternate') {
                 removeTemplateAlternateInline(templateId, index);
             } else if (action === 'addTemplateExercise') {

@@ -258,7 +258,7 @@ export function formatPlanContext({ plan = null, weekPlan = null, templates = []
         parts.push(describeCadence(cadenceOf(plan)));
         if (plan.paused) parts.push('paused — it does not continue on its own');
         else if (timeline) parts.push(`through ${timeline.header.through}`);
-        if (plan.rotationPolicy === 'auto') parts.push('accessory swaps happen automatically when the next weeks are set up');
+        if (plan.rotationPolicy === 'auto') parts.push('exercises that are due a change are changed on Sunday evening');
         if (plan.sessionMinutes) parts.push(`${plan.sessionMinutes} min sessions`);
         const fixed = Object.entries(plan.fixed || {}).filter(([d, v]) => DAY_LABELS[d] && v?.mustInclude?.length);
         if (fixed.length) parts.push(`fixed: ${fixed.map(([d, v]) => `${DAY_LABELS[d]} ${v.mustInclude.join(' + ')}`).join(', ')}`);

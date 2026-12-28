@@ -156,10 +156,6 @@
 .plan-why {
     margin-top: var(--space-12);
 }
-/* TP-6 b — a main lift in the rotate sheet: shown, not tappable */
-.js-row--locked .js-row__name {
-    color: var(--text-muted);
-}
 .plan-past > summary {
     cursor: pointer;
     min-height: var(--tap-sm);
@@ -183,3 +179,43 @@
     color: var(--text-muted);
 }
 .block-cell--projected .block-cell__icon { background: var(--bg-card-hover); color: var(--text-muted); font-size: var(--font-2xs); }
+/* What stays, what changes */
+.plan-stays__sum {
+    margin-left: var(--space-8);
+    font-weight: 400;
+    color: var(--text-muted);
+}
+.plan-stays .segmented {
+    width: 100%;
+    margin-bottom: var(--space-8);
+}
+.plan-stays .field-label {
+    margin-top: var(--space-12);
+}
+.plan-stays .js-row > .btn {
+    min-width: 72px;
+    flex-shrink: 0;
+}
+.plan-stays__name {
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+}
+.plan-stays__name > span,
+.plan-stays .row-card__title,
+.plan-stays .row-card__subtitle {
+    display: block;
+}
+.plan-stays .plan-settings__row {
+    width: 100%;
+    margin: var(--space-12) 0;
+}
+/* A change names two exercises: let it wrap instead of cutting one off. */
+.plan-notice .js-row__name,
+.plan-stays .js-row__name {
+    white-space: normal;
+}
