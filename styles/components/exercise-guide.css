@@ -24,8 +24,28 @@
     background: var(--bg-card-hi);
     aspect-ratio: 80 / 69; /* the clips are 800 × 690 */
     cursor: pointer;
+    position: relative;
 }
 .guide-clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* iPhones draw their own play button when Low Power Mode blocks autoplay; ours covers it. */
+.guide-clip video::-webkit-media-controls-start-playback-button { display: none; }
+
+/* Shown while the clip isn't moving. The delay keeps it from flashing as a clip loads. */
+.guide-clip__play {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 56px; height: 56px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-pill);
+    background: var(--primary);
+    color: var(--bg-app);
+    font-size: var(--font-lg);
+    transition: opacity 0.15s 0.6s;
+}
+.guide-clip--moving .guide-clip__play { opacity: 0; transition: none; }
+@starting-style { .guide-clip__play { opacity: 0; } }
 
 .guide-tabs { margin-bottom: 12px; }
 .guide-section { padding: 0 16px; }

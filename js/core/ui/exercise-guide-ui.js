@@ -29,9 +29,31 @@ function clipHtml(guide) {
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return `
         <button type="button" class="guide-clip" onclick="toggleGuideClip(this)" aria-label="Pause or play the ${escapeAttr(guide.name)} animation">
-            <video src="${escapeAttr(guide.clip)}" ${guide.still ? `poster="${escapeAttr(guide.still)}"` : ''}
+            <video src="${escapeAttr(guide.clip)}" ${calm ? '' : 'data-wants-play'} ${guide.still ? `poster="${escapeAttr(guide.still)}"` : ''}
                    ${calm ? '' : 'autoplay'} muted loop playsinline disablepictureinpicture preload="metadata"></video>
+            <span class="guide-clip__play" aria-hidden="true"><i class="fas fa-play"></i></span>
         </button>`;
+}
+
+// `data-wants-play` is whether the clip should be moving when it's on screen:
+// set from the start (not with reduced motion), and changed only by a tap on it.
+// Being paused for another tab, or by the phone, doesn't change it.
+
+/** Start the clips in `root` that should be moving and can be seen. */
+function resumeClips(root) {
+    root.querySelectorAll('.guide-clip video[data-wants-play]').forEach(v => {
+        if (v.paused && !v.closest('[hidden], .hidden')) v.play()?.catch(() => { /* blocked (Low Power Mode) or offline: the play mark stays up */ });
+    });
+}
+
+// A phone pauses video when the app goes to the background and may not start it again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeClips(document); });
+
+// The play mark shows whenever a clip isn't moving. Media events don't bubble, so listen on the way down.
+for (const type of ['play', 'pause']) {
+    document.addEventListener(type, (e) => {
+        if (e.target.matches?.('.guide-clip video')) e.target.parentElement.classList.toggle('guide-clip--moving', type === 'play');
+    }, true);
 }
 
 /** Pure: the text under the clip. */
@@ -96,7 +118,8 @@ export async function showExerciseGuide(exerciseName, { equipmentName = null, eq
     const other = video.shows?.length && !video.shows.includes(exerciseName) ? video.shows.join(', ') : '';
     move.insertAdjacentHTML('afterend', `
         <div data-guide-tab="machine" hidden>
-            <template>${videoPlayerHtml(video.url, equipmentName)}</template>
+            <template data-guide-player>${videoPlayerHtml(video.url, equipmentName)}</template>
+            <div data-guide-player-slot></div>
             <p class="guide-note">${escapeHtml(equipmentName)}${other ? `<br>The video shows ${escapeHtml(other)}` : ''}${saved ? `<br>Your settings: ${escapeHtml(saved)}` : ''}</p>
         </div>`);
 }
@@ -110,17 +133,25 @@ export function setGuideTab(tab) {
         b.setAttribute('aria-pressed', String(on));
     });
     body.querySelectorAll('[data-guide-tab]').forEach(el => { el.hidden = el.dataset.guideTab !== tab; });
-    // The machine's player loads on first open, so nobody downloads YouTube to read the steps.
-    const t = tab === 'machine' && body.querySelector('[data-guide-tab="machine"] template');
-    if (t) t.replaceWith(t.content);
-    const clip = body.querySelector('.guide-clip video');
-    if (tab === 'machine') clip?.pause();
+    // The machine's player exists only while its tab is open: nobody downloads
+    // YouTube to read the steps, and leaving the tab is what stops the sound.
+    const slot = body.querySelector('[data-guide-player-slot]');
+    const player = body.querySelector('[data-guide-player]');
+    if (slot && player && tab === 'machine' && !slot.childElementCount) slot.append(player.content.cloneNode(true));
+    if (tab === 'machine') body.querySelector('.guide-clip video')?.pause();
+    else {
+        slot?.querySelector('video')?.pause();
+        slot?.replaceChildren();
+        resumeClips(body);
+    }
 }
 
 export function toggleGuideClip(button) {
     const v = button.querySelector('video');
     if (!v) return;
-    if (v.paused) v.play().catch(() => { /* blocked or offline: the still stays up */ });
+    const play = v.paused;
+    v.toggleAttribute('data-wants-play', play);
+    if (play) v.play()?.catch(() => { /* blocked or offline: the still stays up */ });
     else v.pause();
 }
 

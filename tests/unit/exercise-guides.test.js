@@ -14,7 +14,7 @@ vi.mock('../../js/core/workout/form-video.js', async (orig) => ({ ...(await orig
 import { AppState } from '../../js/core/utils/app-state.js';
 import { clearGuideCache, guideFor, guideNameMatches, loadGuideIndex } from '../../js/core/features/exercise-guides.js';
 import {
-    closeExerciseGuide, guideTextHtml, guideThumbHtml, hydrateGuideSection, setGuideTab, showExerciseGuide,
+    closeExerciseGuide, guideTextHtml, guideThumbHtml, hydrateGuideSection, setGuideTab, showExerciseGuide, toggleGuideClip,
 } from '../../js/core/ui/exercise-guide-ui.js';
 
 const CLIP = 'https://firebasestorage.googleapis.com/v0/b/x/o/exercise-media%2Fa.mp4?alt=media&token=t';
@@ -22,6 +22,7 @@ const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => s
 const sheet = () => document.getElementById('exercise-guide-sheet');
 
 beforeEach(async () => {
+    vi.restoreAllMocks();
     closeExerciseGuide();
     clearGuideCache();
     store.clear();
@@ -109,6 +110,99 @@ describe('the sheet', () => {
         expect(sheet().querySelector('iframe').src).toContain('n8TOta_pfr4');
         expect(sheet().querySelector('[data-guide-tab="machine"]').textContent).toContain('Seat 4');
         expect(sheet().querySelector('[data-guide-tab="move"]').hidden).toBe(true);
+    });
+
+    describe('keeping the clip moving (it froze after a visit to the machine tab, Dec 27)', () => {
+        // jsdom has no player: keep `paused` ourselves and send the events a browser would.
+        let blocked, moving;
+        beforeEach(async () => {
+            blocked = false;
+            moving = new WeakSet();
+            const P = HTMLMediaElement.prototype;
+            vi.spyOn(P, 'paused', 'get').mockImplementation(function () { return !moving.has(this); });
+            vi.spyOn(P, 'play').mockImplementation(async function () {
+                if (blocked) throw new DOMException('blocked', 'NotAllowedError');
+                moving.add(this);
+                this.dispatchEvent(new Event('play'));
+            });
+            vi.spyOn(P, 'pause').mockImplementation(function () { if (moving.delete(this)) this.dispatchEvent(new Event('pause')); });
+            Object.assign(video, { url: 'https://cdn.test/machine.mp4', source: 'equipment' });
+            await showExerciseGuide('Toe Lift', { equipmentName: 'Shin Machine' });
+        });
+        const clip = () => sheet().querySelector('.guide-clip video');
+        const mark = () => !clip().parentElement.classList.contains('guide-clip--moving');
+        const comeBack = () => document.dispatchEvent(new Event('visibilitychange'));
+
+        it('starts again on the way back, and the machine\'s player is gone', async () => {
+            await clip().play();
+            setGuideTab('machine');
+            expect(clip().paused).toBe(true);
+            const machine = sheet().querySelector('[data-guide-player-slot] video');
+            await machine.play();
+            setGuideTab('move');
+            expect(clip().paused).toBe(false);
+            expect(mark()).toBe(false);
+            expect(machine.paused).toBe(true);
+            expect(machine.isConnected).toBe(false);
+            setGuideTab('machine');
+            expect(sheet().querySelectorAll('[data-guide-player-slot] video')).toHaveLength(1);
+        });
+
+        it('starts even when the first switch came before the clip had begun', () => {
+            setGuideTab('machine');
+            setGuideTab('move');
+            expect(clip().paused).toBe(false);
+        });
+
+        it('stays paused when it was paused by a tap', async () => {
+            await clip().play();
+            toggleGuideClip(clip().parentElement);
+            setGuideTab('machine');
+            setGuideTab('move');
+            comeBack();
+            expect(clip().paused).toBe(true);
+            expect(mark()).toBe(true);
+        });
+
+        it('starts again when the app comes back, but not behind the machine tab', async () => {
+            await clip().play();
+            clip().pause(); // the phone did this
+            comeBack();
+            expect(clip().paused).toBe(false);
+            setGuideTab('machine');
+            comeBack();
+            expect(clip().paused).toBe(true);
+        });
+
+        it('shows the play mark when the phone blocks autoplay, and a tap plays it', async () => {
+            blocked = true;
+            comeBack();
+            await flush();
+            expect(mark()).toBe(true);
+            blocked = false; // a tap is allowed to
+            toggleGuideClip(clip().parentElement);
+            expect(clip().paused).toBe(false);
+            expect(mark()).toBe(false);
+        });
+
+        it('is fresh and moving after closing on the machine tab and reopening', async () => {
+            setGuideTab('machine');
+            closeExerciseGuide();
+            await showExerciseGuide('Toe Lift', { equipmentName: 'Shin Machine' });
+            expect(clip().hasAttribute('autoplay')).toBe(true);
+            expect(clip().hasAttribute('data-wants-play')).toBe(true);
+            expect(sheet().querySelector('[data-guide-tab="move"]').hidden).toBe(false);
+        });
+
+        it('never starts by itself with reduced motion', async () => {
+            window.matchMedia = () => ({ matches: true });
+            await showExerciseGuide('Toe Lift', { equipmentName: 'Shin Machine' });
+            delete window.matchMedia;
+            setGuideTab('machine');
+            setGuideTab('move');
+            comeBack();
+            expect(clip().paused).toBe(true);
+        });
     });
 
     it('opens nothing for an exercise with no guide', async () => {
