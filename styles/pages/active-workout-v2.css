@@ -921,16 +921,9 @@
    styles/components/sheet.css — SH-3 moved every sheet onto openSheet().
    What follows is body content only. */
 
-/* Category chips in sheets */
-.aw-sheet__chips {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-bottom: 10px;
-    padding-bottom: 2px;
-}
-.aw-sheet__chips::-webkit-scrollbar { display: none; }
+/* The muscle pictures in the add-exercise sheets */
+.aw-add-muscles { margin-bottom: var(--space-12); }
+.aw-add-muscles .workout-pic { width: 100%; height: 100%; }
 
 /* === USE SOMETHING ELSE TODAY (something-else-ui.js) === */
 .aw-swap-reasons { margin-bottom: var(--space-12); }

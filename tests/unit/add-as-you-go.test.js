@@ -17,6 +17,7 @@ vi.mock('../../js/core/data/data-manager.js', async (orig) => ({
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const { footerMode, matchesFocus } = await import('../../js/core/features/add-as-you-go.js');
+const { muscleKey } = await import('../../js/core/features/muscle-map.js');
 const aw = await import('../../js/core/workout/active-workout-ui.js');
 const { openQuickStartSheet } = await import('../../js/core/ui/template-selection.js');
 const library = JSON.parse(fs.readFileSync('data/exercises.json', 'utf8'));
@@ -114,10 +115,10 @@ describe('Push and Pull', () => {
         expect(matchesFocus({ name: 'Bench Press' }, 'constructor')).toBe(false);
     });
 
-    it('is a selected chip in front, and searching still covers every body part', () => {
+    it('has its own picture in front, picked, and searching still covers every body part', () => {
         workout([true], { type: 'Freestyle — Push' });
         aw.awAddExercise('Push');
-        const chips = [...document.querySelectorAll('.aw-sheet__chips .chip')];
+        const chips = [...document.querySelectorAll('.aw-add-muscles .muscle-pick')];
         expect(chips[0].textContent).toBe('Push');
         expect(chips[0].classList.contains('active')).toBe(true);
         const names = () => [...document.querySelectorAll('.ex-tile__name')].map((n) => n.textContent);
@@ -139,7 +140,51 @@ describe('Push and Pull', () => {
     it('is not offered in a workout that was not started with it', () => {
         workout([true]);
         aw.awAddExercise();
-        expect(document.querySelector('.aw-sheet__chips .chip').textContent).toBe('All');
+        expect(document.querySelector('.aw-add-muscles .muscle-pick').textContent).toBe('Chest');
+    });
+});
+
+describe('the muscle pictures in Add exercise', () => {
+    const tiles = () => [...document.querySelectorAll('.aw-add-muscles .muscle-pick')].map((t) => t.textContent.trim());
+    const names = () => [...document.querySelectorAll('.ex-tile__name')].map((n) => n.textContent);
+
+    it('Back opens into its muscles, a muscle narrows it, and the first picture goes back to all', () => {
+        workout([true]);
+        aw.awAddExercise();
+        aw.awSetAddFilter('Back');
+        expect(tiles().slice(0, 2)).toEqual(['All', 'Back']);
+        expect(tiles()).toContain('Lats');
+        const back = names();
+        aw.awSetAddMuscle('lower-back');
+        const low = names();
+        expect(low.length).toBeGreaterThan(0);
+        expect(low.length).toBeLessThan(back.length);
+        for (const n of low) expect(muscleKey(n, 'Back')).toBe('lower-back');
+        aw.awSetAddMuscle('lower-back');
+        expect(names()).toEqual(back);
+        aw.awSetAddFilter('');
+        expect(tiles()).toContain('Glutes');
+        expect(tiles()).not.toContain('All');
+    });
+
+    it('a new exercise made with a muscle picked goes under its body part', () => {
+        workout([true]);
+        aw.awAddExercise();
+        aw.awSetAddFilter('Glutes');
+        aw.awSetAddMuscle('glutes');
+        AppState.currentUser = { uid: 'u1' };
+        aw.awCreateAndInsertExercise('Zorp machine thing', { sure: true });
+        expect(AppState.exerciseDatabase.find((e) => e.name === 'Zorp machine thing').bodyPart).toBe('Glutes');
+    });
+
+    it('the shared sheet has them too', () => {
+        workout([true]);
+        aw.openSharedAddExerciseSheet({ onSelect: () => {} });
+        aw.awSharedAddSetFilter('Arms');
+        expect(tiles()).toEqual(['All', 'Arms', 'Biceps', 'Triceps', 'Forearms']);
+        aw.awSharedAddSetMuscle('triceps');
+        expect(names().length).toBeGreaterThan(0);
+        for (const n of names()) expect(muscleKey(n, 'Arms')).toBe('triceps');
     });
 });
 

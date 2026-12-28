@@ -5,7 +5,7 @@ import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, formatSet, escapeJsArg } from '../ui/ui-helpers.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.js';
-import { findInLibrary, isLessCommon, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
+import { BODY_PARTS, canonicalBodyPart, findInLibrary, isLessCommon, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
 import { Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
@@ -20,6 +20,9 @@ import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, muscleLabel, resumeClips, setClipLarge, showExerciseGuide } from '../ui/exercise-guide-ui.js';
 import { suggestNext } from '../features/next-exercise.js';
+import { drawMuscleStrip, pickMuscle, pickPart } from '../ui/muscle-pictures.js';
+import { workoutTypePicHtml } from '../ui/workout-type-picture.js';
+import { muscleKey } from '../features/muscle-map.js';
 import { exerciseGridHtml, exerciseLine, exercisePicHtml, exerciseTileHtml, holdHintHtml } from '../ui/exercise-grid.js';
 import { loggedExercises } from '../features/used-exercises.js';
 import { guideFor, guideNameMatches, loadGuideIndex, prepareGuides } from '../features/exercise-guides.js';
@@ -3150,7 +3153,7 @@ function equipSearchHeadHTML(oninput) {
         <div class="aw-equip-head${_equipAddForm ? ' aw-equip-head--form' : ''}" id="aw-equip-head">
             <div class="field-search">
                 <i class="fas fa-search" aria-hidden="true"></i>
-                <input id="aw-equip-search" type="text" placeholder="Search or type a name" autocomplete="off"
+                <input id="aw-equip-search" type="text" placeholder="Search or type a name…" autocomplete="off"
                        aria-label="Search or type a name" value="${escapeAttr(equipSearchQuery)}" oninput="${oninput}">
             </div>
             <div id="aw-equip-add-slot">${equipAddSlotHTML()}</div>
@@ -4030,7 +4033,8 @@ function askAboutMachine(exerciseIdx, doc) {
 // ADD EXERCISE SHEET
 // ===================================================================
 
-let addExerciseFilter = 'All';
+const NO_PICK = { part: '', muscle: '' };
+let addExercisePick = NO_PICK;
 let addExerciseSearch = '';
 // Which workout session the filter belongs to (savedData.startedAt). The filter
 // PERSISTS across sheet opens within one workout — a leg-day freestyler adding
@@ -4038,12 +4042,27 @@ let addExerciseSearch = '';
 // a different workout starts.
 let addExerciseFilterSession = null;
 
-// Exercise-picker taxonomy — browse by BODY PART, matching the exercise library
-// and the dashboard drill-downs. Push/Pull is a workout-programming concept, not
-// an exercise attribute, and library exercises carry `bodyPart` (never a
-// `category`), so we filter + label on body part and fold sub-parts into the
-// seven canonical buckets. Both add-exercise sheets in this file share this.
-const AW_EX_CATEGORIES = ['All', 'Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio'];
+/** What filterAddExerciseList calls a pick: the muscle, the body part, or 'All'. */
+const filterOf = ({ part, muscle }) => muscle || part || 'All';
+
+/**
+ * The exercise library's muscle pictures, for both add sheets. Push or Pull
+ * spans several body parts, so in a workout started with one it has a picture
+ * of its own in front.
+ */
+function drawAddMuscles(pick, { onPart, onMuscle, focus = null }) {
+    const strip = document.querySelector('#aw-sheet .aw-add-muscles');
+    if (!strip) return;
+    const done = namesDone(AppState.workouts);
+    const muscles = new Set((AppState.exerciseDatabase || [])
+        .filter(ex => _showLessCommon || !isLessCommon(ex, done)).map(muscleOf));
+    drawMuscleStrip(strip, { pick, parts: BODY_PARTS, has: m => muscles.has(m), onPart, onMuscle });
+    if (!focus || strip.dataset.opened) return;
+    const on = pick.part === focus;
+    strip.insertAdjacentHTML('afterbegin', `
+        <button type="button" class="muscle-pick${on ? ' active' : ''}" aria-pressed="${on}" onclick="${onPart}('${focus}')"><span class="muscle-pic">${workoutTypePicHtml(focus.toLowerCase())}</span>${focus}</button>`);
+}
+
 /**
  * Library plus every exercise name that only lives in the user's templates or
  * logged history. Coach-built templates name exercises freely, so a lift the
@@ -4073,9 +4092,9 @@ function withWorkoutOnlyExercises(library) {
 const isCalled = (ex, text) => [ex.name || ex.machine, ...(ex.aka || [])].some(n => String(n || '').toLowerCase() === text.toLowerCase());
 
 /**
- * The add-exercise list for a body-part chip + search text (Dec 2026, taps
- * review 2.2). With no search, the chip filters. With search text, EVERY body
- * part is searched — the chip stays parked for the whole workout, so "chest
+ * The add-exercise list for a picked muscle + search text (Dec 2026, taps
+ * review 2.2). With no search, the pick filters. With search text, EVERY body
+ * part is searched — the pick stays parked for the whole workout, so "chest
  * press" with Legs still selected found only "Create", and Create filed a
  * duplicate under Legs. Order: an exact name first, then the chosen body
  * part, then the rest (stable). Exported for tests.
@@ -4113,6 +4132,8 @@ function lessCommonHTML(library, filter, search, rowOf) {
 
 export function awShowLessCommon() {
     _showLessCommon = true;
+    if (document.getElementById('aw-shared-add-list')) drawSharedMuscles();
+    else drawMyMuscles();
     updateAddExerciseList();
     updateSharedAddListInPlace();
 }
@@ -4204,15 +4225,18 @@ export function addExtraToday(pick) {
     return idx;
 }
 
-/** A body-part chip, or the Push/Pull this workout was started with. */
+const muscleOf = (ex) => muscleKey(ex.name || ex.machine || '', canonicalBodyPart(ex) || '');
+
+/** A body part or one of its muscles, as the exercise library files them, or the Push/Pull this workout was started with. */
 function inAddFilter(ex, filter) {
-    return isFocus(filter) ? matchesFocus(ex, filter) : awExerciseBucket(ex) === filter;
+    if (isFocus(filter)) return matchesFocus(ex, filter);
+    return BODY_PARTS.includes(filter) ? canonicalBodyPart(ex) === filter : muscleOf(ex) === filter;
 }
 
-/** Push/Pull goes in front of the body parts, only in a workout started with it. */
-function addExerciseChips() {
+/** Push or Pull, in a workout started with it. */
+function pushOrPull() {
     const focus = AppState.savedData?.isFreestyle ? freestyleFocusOf(AppState.savedData) : null;
-    return isFocus(focus) ? [focus, ...AW_EX_CATEGORIES] : AW_EX_CATEGORIES;
+    return isFocus(focus) ? focus : null;
 }
 
 function awExerciseBucket(ex) {
@@ -4233,19 +4257,19 @@ function awExerciseBucket(ex) {
  * Open the add-exercise sheet. `seedFilter` (optional) pre-parks the body-part
  * filter — the freestyle quick-start passes its focus so "Legs" chosen at start
  * is already selected on the first open. Push and Pull span several body parts,
- * so they get a chip of their own (addExerciseChips). Within one workout the
+ * so they get a picture of their own (drawAddMuscles). Within one workout the
  * filter then sticks across opens; search always starts blank.
  */
 export function awAddExercise(seedFilter = null) {
     awCloseMenus();
     const session = AppState.savedData?.startedAt || null;
-    const validSeed = typeof seedFilter === 'string' && addExerciseChips().includes(seedFilter)
-        ? seedFilter : null;
+    const validSeed = BODY_PARTS.includes(seedFilter) || (seedFilter && seedFilter === pushOrPull())
+        ? { part: seedFilter, muscle: '' } : null;
     if (session !== addExerciseFilterSession) {
         addExerciseFilterSession = session;
-        addExerciseFilter = validSeed || 'All';
+        addExercisePick = validSeed || NO_PICK;
     } else if (validSeed) {
-        addExerciseFilter = validSeed;
+        addExercisePick = validSeed;
     }
     addExerciseSearch = '';
     _showLessCommon = false;
@@ -4288,7 +4312,7 @@ let _guidesLoaded = false;
  * part, a search or "Show all" brings the whole library.
  */
 const suggesting = () => Boolean(AppState.savedData?.isFreestyle) && !_showAllExercises
-    && addExerciseFilter === 'All' && !addExerciseSearch.trim();
+    && !addExercisePick.part && !addExerciseSearch.trim();
 let _showAllExercises = false;
 
 const suggestionsNow = (log) => suggestNext({
@@ -4331,11 +4355,12 @@ const pickTitle = () => (!AppState.savedData?.isFreestyle ? 'Add exercise' : App
 function buildAddExerciseListHTML() {
     const library = withWorkoutOnlyExercises(AppState.exerciseDatabase || []);
     const log = loggedExercises(AppState.exerciseDatabase, AppState.workouts);
+    const filter = filterOf(addExercisePick);
     if (suggesting()) {
         const picks = suggestionsNow(log);
         if (picks.length) return suggestionsHTML(picks, log);
     }
-    const filtered = yoursFirst(filterAddExerciseList(library, addExerciseFilter, addExerciseSearch), log, addExerciseSearch);
+    const filtered = yoursFirst(filterAddExerciseList(library, filter, addExerciseSearch), log, addExerciseSearch);
     const tileOf = (ex) => addTileHtml(ex, log, { onclick: `awInsertExercise('${escapeJsArg(ex.name || ex.machine || 'Unknown')}')` });
 
     // Show an inline "+ Create" row when the search yields no exact match —
@@ -4361,7 +4386,8 @@ function buildAddExerciseListHTML() {
             .map(e => (e.machine || e.name || '').toLowerCase()));
         const recent = AppState._freestyleRecent
             .filter(r => r.name && !inWorkout.has(r.name.toLowerCase()))
-            .filter(r => addExerciseFilter === 'All' || inAddFilter(r, addExerciseFilter))
+            // A leg day's own list keeps its glute exercises, which the library files apart.
+            .filter(r => filter === 'All' || inAddFilter(r, filter) || awExerciseBucket(r) === filter)
             .slice(0, 5);
         if (recent.length) {
             recentHTML = `<div class="aw-add-ex-group">Recent</div>`
@@ -4373,7 +4399,7 @@ function buildAddExerciseListHTML() {
     return (trimmed ? '' : extraRowsHTML()) + holdHintHtml(filtered.map(ex => ex.name || ex.machine)) + recentHTML
         + exerciseGridHtml(filtered.slice(0, 50).map(tileOf))
         + (filtered.length > 50 ? `<div class="aw-add-ex-truncated">Showing 50 of ${filtered.length} — refine your search</div>` : '')
-        + lessCommonHTML(library, addExerciseFilter, addExerciseSearch, tileOf)
+        + lessCommonHTML(library, filter, addExerciseSearch, tileOf)
         // Under the matches: on top, a half-typed "Ex" was the first thing to tap.
         + createRowHTML
         + (filtered.length === 0 && !createRowHTML && !recentHTML ? '<div class="empty-state-compact"><p>No exercises match</p></div>' : '');
@@ -4381,9 +4407,6 @@ function buildAddExerciseListHTML() {
 
 function renderAddExerciseSheet() {
     const exerciseCount = AppState.currentWorkout.exercises.length;
-    const chips = addExerciseChips().map(c =>
-        `<button class="chip chip--sm ${c === addExerciseFilter ? 'active' : ''}" onclick="awSetAddFilter('${c}')">${c}</button>`
-    ).join('');
 
     const body = `
         <div class="field-search field-search--sticky">
@@ -4392,7 +4415,7 @@ function renderAddExerciseSheet() {
                    oninput="awSetAddSearch(this.value)"
                    onfocus="setTimeout(() => this.scrollIntoView({ block: 'start' }), 200)">
         </div>
-        <div class="aw-sheet__chips">${chips}</div>
+        <div class="muscle-row aw-add-muscles" role="group" aria-label="Muscle"></div>
         <div id="aw-add-exercise-list">${buildAddExerciseListHTML()}</div>
     `;
 
@@ -4404,20 +4427,25 @@ function renderAddExerciseSheet() {
             { label: 'Close', onClick: 'awCloseSheet()' },
         ],
     });
+    drawMyMuscles();
 }
 
-export function awSetAddFilter(cat) {
-    addExerciseFilter = cat;
-    _showAllExercises = cat === 'All';
+const drawMyMuscles = () => drawAddMuscles(addExercisePick, { onPart: 'awSetAddFilter', onMuscle: 'awSetAddMuscle', focus: pushOrPull() });
 
-    // Update chips active state in-place
-    document.querySelectorAll('#aw-sheet .aw-sheet__chips .chip').forEach(btn => {
-        btn.classList.toggle('active', btn.textContent === cat);
-    });
-
-    // Update exercise list in-place
+/** A body part, Push or Pull; '' = all of them. */
+export function awSetAddFilter(part) {
+    addExercisePick = pickPart(addExercisePick, part);
+    _showAllExercises = !addExercisePick.part;
+    drawMyMuscles();
     updateAddExerciseList();
 }
+
+export function awSetAddMuscle(muscle) {
+    addExercisePick = pickMuscle(addExercisePick, muscle);
+    drawMyMuscles();
+    updateAddExerciseList();
+}
+window.awSetAddMuscle = awSetAddMuscle;
 
 function updateAddExerciseList() {
     const listEl = document.getElementById('aw-add-exercise-list');
@@ -4501,9 +4529,8 @@ export function awCreateAndInsertExercise(rawName, { sure = false } = {}) {
 
     // Default the new exercise's body part to the active filter — falls back to
     // 'Chest' ("Back" on a Pull day) so it lands in a real bucket.
-    const bodyPart = AW_EX_CATEGORIES.slice(1).includes(addExerciseFilter)
-        ? addExerciseFilter
-        : addExerciseFilter === 'Pull' ? 'Back' : 'Chest';
+    const { part } = addExercisePick;
+    const bodyPart = BODY_PARTS.includes(part) ? part : part === 'Pull' ? 'Back' : 'Chest';
     const record = createExerciseLocalFirst({ name, bodyPart });
     awInsertExercise(getExerciseName(record));
 }
@@ -4553,7 +4580,7 @@ async function saveCreatedExercise(record) {
 let _sharedAddExerciseContext = null;
 // Shape: { targetWorkoutLabel: string, alreadyAdded: Set<string>, onSelect: (exerciseRecord) => void|Promise, onCreateRequested?: (query: string) => void }
 let _sharedAddSearch = '';
-let _sharedAddFilter = 'All';
+let _sharedAddPick = NO_PICK;
 
 /** `onSelectMany` instead of `onSelect`: taps pick and unpick, and the button at the bottom hands them all over. */
 export function openSharedAddExerciseSheet({ targetWorkoutLabel, alreadyAdded, onSelect, onSelectMany = null, onCreateRequested, title, gymSection }) {
@@ -4563,7 +4590,7 @@ export function openSharedAddExerciseSheet({ targetWorkoutLabel, alreadyAdded, o
     }
     awCloseMenus();
     _sharedAddSearch = '';
-    _sharedAddFilter = 'All';
+    _sharedAddPick = NO_PICK;
     _showLessCommon = false;
     const addedSet = new Set((alreadyAdded || []).map(n => (n || '').toLowerCase()).filter(Boolean));
     _sharedAddExerciseContext = {
@@ -4585,16 +4612,12 @@ function renderSharedAddExerciseSheet() {
     const ctx = _sharedAddExerciseContext;
     if (!ctx) return;
 
-    const chips = AW_EX_CATEGORIES.map(c =>
-        `<button class="chip chip--sm ${c === _sharedAddFilter ? 'active' : ''}" onclick="awSharedAddSetFilter('${c}')">${c}</button>`
-    ).join('');
-
     const body = `
         <div class="field-search field-search--sticky">
             <i class="fas fa-search"></i>
             <input type="text" placeholder="Search exercises…" value="${escapeAttr(_sharedAddSearch)}" oninput="awSharedAddSetSearch(this.value)">
         </div>
-        <div class="aw-sheet__chips">${chips}</div>
+        <div class="muscle-row aw-add-muscles" role="group" aria-label="Muscle"></div>
         <div id="aw-shared-add-list">
             ${renderSharedAddListBody()}
         </div>
@@ -4609,6 +4632,7 @@ function renderSharedAddExerciseSheet() {
             ...(ctx.onSelectMany ? [{ label: 'Tap the ones you want', onClick: 'awSharedAddMany()', primary: true }] : []),
         ],
     });
+    drawSharedMuscles();
     if (ctx.onSelectMany) drawPickedCount();
 }
 
@@ -4631,7 +4655,7 @@ export async function awSharedAddMany() {
 
 function getFilteredSharedAddExercises() {
     const library = withWorkoutOnlyExercises(AppState.exerciseDatabase || []);
-    return filterAddExerciseList(library, _sharedAddFilter, _sharedAddSearch);
+    return filterAddExerciseList(library, filterOf(_sharedAddPick), _sharedAddSearch);
 }
 
 function renderSharedAddListBody() {
@@ -4658,7 +4682,7 @@ function renderSharedAddListBody() {
     // F3: leading "Done at [gym]" group (same rows, one extra section —
     // D8). Hidden while searching/filtering so results stay tight.
     let gymHtml = '';
-    if (ctx.gymSection && !_sharedAddSearch && _sharedAddFilter === 'All'
+    if (ctx.gymSection && !_sharedAddSearch && !_sharedAddPick.part
         && ctx.gymSection.exercises?.length > 0) {
         gymHtml = `
             <div class="aw-add-ex-group">Done at ${escapeHtml(ctx.gymSection.gym)}</div>
@@ -4671,7 +4695,7 @@ function renderSharedAddListBody() {
     const truncated = filtered.length > 50
         ? `<div class="aw-add-ex-truncated">Showing 50 of ${filtered.length} — refine your search</div>`
         : '';
-    const more = lessCommonHTML(withWorkoutOnlyExercises(AppState.exerciseDatabase || []), _sharedAddFilter, _sharedAddSearch, renderRow);
+    const more = lessCommonHTML(withWorkoutOnlyExercises(AppState.exerciseDatabase || []), filterOf(_sharedAddPick), _sharedAddSearch, renderRow);
 
     // "Create [query]" row whenever a query is typed and the caller supports
     // creation — not only on zero results. Gating it on an empty result set
@@ -4698,13 +4722,20 @@ function updateSharedAddListInPlace() {
     listEl.innerHTML = renderSharedAddListBody();
 }
 
-export function awSharedAddSetFilter(cat) {
-    _sharedAddFilter = cat;
-    document.querySelectorAll('#aw-sheet .aw-sheet__chips .chip').forEach(btn => {
-        btn.classList.toggle('active', btn.textContent === cat);
-    });
+const drawSharedMuscles = () => drawAddMuscles(_sharedAddPick, { onPart: 'awSharedAddSetFilter', onMuscle: 'awSharedAddSetMuscle' });
+
+export function awSharedAddSetFilter(part) {
+    _sharedAddPick = pickPart(_sharedAddPick, part);
+    drawSharedMuscles();
     updateSharedAddListInPlace();
 }
+
+export function awSharedAddSetMuscle(muscle) {
+    _sharedAddPick = pickMuscle(_sharedAddPick, muscle);
+    drawSharedMuscles();
+    updateSharedAddListInPlace();
+}
+window.awSharedAddSetMuscle = awSharedAddSetMuscle;
 
 export function awSharedAddSetSearch(query) {
     _sharedAddSearch = query;
