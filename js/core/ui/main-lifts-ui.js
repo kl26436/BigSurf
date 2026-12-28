@@ -111,6 +111,7 @@ export function mainLiftsHtml(allWorkouts) {
     return `
         <div class="dash-lifts">
             ${head}
+            <div class="dash-lifts__note">Your estimated max for each, worked out from your sets</div>
             ${note}
             <div class="dash-lifts__grid">${tiles}</div>
         </div>`;

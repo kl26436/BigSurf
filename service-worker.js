@@ -278,7 +278,7 @@ self.addEventListener('message', (event) => {
 // Push notification event - handle background push notifications
 self.addEventListener('push', (event) => {
 
-  let data = { title: 'Big Surf', body: 'Notification', icon: '/assets/brand/web-192.png' };
+  let data = { title: 'Big Surf Fit', body: 'Notification', icon: '/assets/brand/web-192.png' };
 
   if (event.data) {
     try {

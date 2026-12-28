@@ -158,6 +158,12 @@ dialog[open] > .modal-content {
     z-index: 50;
     padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px) + var(--kb-inset, 0px));
 }
+/* Keyboard up: the bottom bar is behind it, so nothing is kept free for it.
+   Keyed to .kb-open, not :focus, so nothing moves under the finger while
+   something is being tapped (same reason as sheet.css). */
+.kb-open .content-section.pinned-header {
+    padding-bottom: var(--kb-inset, 0px);
+}
 /* Header must not shrink as a flex item, or the scroll body's remaining
    height is computed unreliably on iOS first paint (content is injected
    async, before which the body can end up with no scrollable height until a

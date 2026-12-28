@@ -67,7 +67,7 @@ export async function checkForUpdate({ returning = false, reload = () => window.
         } catch { /* can't remember the try, so don't risk a loop */ }
     }
     const { showNotification } = await import('../ui/ui-helpers.js');
-    showNotification('A new version of Big Surf is ready', 'info', undefined, { label: 'Reload', onClick: reload });
+    showNotification('A new version of Big Surf Fit is ready', 'info', undefined, { label: 'Reload', onClick: reload });
     return 'offered';
 }
 

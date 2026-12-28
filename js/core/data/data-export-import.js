@@ -287,7 +287,7 @@ export function validateImportJSON(data) {
     }
 
     if (Number.isFinite(version) && version > EXPORT_VERSION) {
-        return { valid: false, error: 'This file is from a newer version of Big Surf' };
+        return { valid: false, error: 'This file is from a newer version of Big Surf Fit' };
     }
     return { valid: false, error: 'Unknown export version' };
 }
@@ -510,7 +510,7 @@ export function showImportModal() {
         </div>
         <div class="modal-body">
             <p class="import-description">
-                Import a Big Surf JSON export. Restores workouts, saved workouts and equipment — nothing you already have is overwritten.
+                Import a Big Surf Fit JSON export. Restores workouts, saved workouts and equipment — nothing you already have is overwritten.
             </p>
             <div class="import-file-area" id="import-file-area">
                 <input type="file" id="import-file-input" accept=".json" class="hidden"

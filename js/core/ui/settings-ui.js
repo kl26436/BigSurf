@@ -655,7 +655,7 @@ export function renderSettings() {
             </div>
 
             <div class="settings-footer">
-                Big Surf v${escapeHtml(APP_VERSION)}${buildLabel() ? `<br>Build ${escapeHtml(buildLabel())}` : ''}
+                Big Surf Fit v${escapeHtml(APP_VERSION)}${buildLabel() ? `<br>Build ${escapeHtml(buildLabel())}` : ''}
             </div>
         </div>
     `;

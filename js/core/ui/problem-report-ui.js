@@ -45,7 +45,7 @@ export function openProblemReport() {
                       aria-label="What happened, or what would be better?"
                       placeholder="What happened, or what would be better?">${escapeHtml(draft.text)}</textarea>
             <div class="problem-report__shots" id="problem-report-shots"></div>
-            <p class="problem-report__note">Goes privately to the maker of Big Surf, with the screen you're on, your last few taps and your phone type.</p>
+            <p class="problem-report__note">Goes privately to the maker of Big Surf Fit, with the screen you're on, your last few taps and your phone type.</p>
         `,
         actions: [
             { label: 'Close', onClick: 'closeProblemReport()' },

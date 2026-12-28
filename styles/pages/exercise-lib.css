@@ -154,14 +154,8 @@
 .exercise-list-container .group-label:first-child {
     margin-top: 0;
 }
-/* Keyboard up: the space above it goes to the results. The bottom bar is
-   behind the keyboard, so nothing is kept free for it, and the muscles step
-   aside. Keyed to .kb-open, not :focus, so nothing moves under the finger
-   while a result is being tapped (same reason as sheet.css). */
-.kb-open #exercise-manager-section.pinned-header,
-.kb-open #equipment-library-section.pinned-header {
-    padding-bottom: var(--kb-inset, 0px);
-}
+/* Keyboard up: the space above it goes to the results, and the muscles step
+   aside (utilities.css gives back the bottom bar's space). */
 .kb-open #exercise-muscle-row {
     display: none;
 }
