@@ -861,3 +861,6 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     // Sheets and dialogs announce open/close so the guard follows them.
     document.addEventListener('bigsurf:layer', () => backGuard.sync());
 }
+
+/** The page on screen, by section id (a problem report says where it was sent from). */
+export { getCurrentView };

@@ -351,6 +351,10 @@ function renderWorkoutHeader() {
             <button class="aw-coach" onclick="openLiveCoach()" aria-label="Ask your coach" title="Ask your coach">
                 <i class="fas fa-robot"></i>
             </button>` : ''}
+            ${Config.PROBLEM_REPORTS_ENABLED ? `
+            <button class="aw-report" onclick="openProblemReport()" aria-label="Report a problem or idea" title="Report a problem or idea">
+                <i class="fas fa-bullhorn" aria-hidden="true"></i>
+            </button>` : ''}
             <button class="aw-menu" onclick="awToggleWorkoutMenu()" aria-label="Workout options">
                 <i class="fas fa-ellipsis-v"></i>
             </button>

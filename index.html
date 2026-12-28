@@ -210,6 +210,7 @@
         <link rel="modulepreload" href="js/core/features/dexa-scan.js">
         <link rel="modulepreload" href="js/core/features/dexa-scan-ui.js">
         <link rel="modulepreload" href="js/core/ui/error-log-ui.js">
+        <link rel="modulepreload" href="js/core/features/problem-reports.js">
         <link rel="modulepreload" href="js/core/features/streak-tracker.js">
         <link rel="modulepreload" href="js/core/features/stats-tracker.js">
         <link rel="modulepreload" href="js/core/features/order-view.js">
@@ -230,6 +231,7 @@
         <link rel="modulepreload" href="js/core/features/report-card.js">
         <link rel="modulepreload" href="js/core/ui/report-card-ui.js">
         <link rel="modulepreload" href="js/core/ui/library-switcher.js">
+        <link rel="modulepreload" href="js/core/ui/problem-report-ui.js">
         <link rel="modulepreload" href="js/main.js">
         <!-- modulepreload:end -->
     </head>
@@ -1235,8 +1237,8 @@
                         <button id="error-log-saved-btn" class="error-log-tab" onclick="toggleErrorLogSource()">Saved</button>
                     </div>
                     <div class="error-log-actions">
-                        <button class="btn btn-small btn-secondary" onclick="showBugReport()" title="Report a bug">
-                            <i class="fas fa-bug"></i> Report
+                        <button class="btn btn-small btn-secondary" onclick="closeErrorLog(); openProblemReport()">
+                            <i class="fas fa-bullhorn" aria-hidden="true"></i> Report
                         </button>
                         <button id="error-log-copy-btn" class="btn-icon" onclick="copyErrorLog()" title="Copy to clipboard" aria-label="Copy to clipboard">
                             <i class="fas fa-copy"></i>

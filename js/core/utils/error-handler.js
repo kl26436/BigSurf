@@ -65,7 +65,7 @@ export function clearErrorLog() {
  * Snapshot the current app state for error context.
  * Tells a developer what the user was doing when the error hit.
  */
-function getAppContext() {
+export function getAppContext() {
     const ctx = {};
 
     // Which page/section is visible?
@@ -328,6 +328,8 @@ export async function clearPersistedErrors() {
         const snapshot = await getDocs(query(logsRef));
 
         for (const d of snapshot.docs) {
+            // Problem reports share this collection and have their own list.
+            if (d.data().kind === 'problem-report') continue;
             await deleteDoc(d.ref);
         }
     } catch {

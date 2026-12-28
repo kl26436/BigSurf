@@ -8,6 +8,7 @@
 // Nothing here duplicates the tab bar (Coach, Workouts) or Settings' rows.
 
 import { AppState } from '../utils/app-state.js';
+import { Config } from '../utils/config.js';
 import { escapeHtml } from './ui-helpers.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
 
@@ -27,20 +28,30 @@ const ROW_ACTIONS = {
     'log-check': () => window.openLogCheck?.(),
     'plate-calculator': () => window.navigateTo?.('plate-calculator'),
     settings: () => window.navigateTo?.('settings'),
+    report: () => window.openProblemReport?.(),
+    reports: () => window.openProblemReports?.(),
 };
 
 /**
  * The menu as data: groups of rows. Pure — the status lines come from what
  * the caller already knows (nothing here reads Firestore).
- * @param {{gymCount?: number|null, lastWeight?: {weight:number, unit:string}|null, email?: string}} facts
+ * @param {{gymCount?: number|null, lastWeight?: {weight:number, unit:string}|null, email?: string, readsReports?: boolean}} facts
  */
-export function moreMenuGroups({ gymCount = null, lastWeight = null, email = '' } = {}) {
+export function moreMenuGroups({ gymCount = null, lastWeight = null, email = '', readsReports = false } = {}) {
     // Nothing here has to be set up to log a workout, so it says so.
     const gymsStatus = gymCount > 0 ? `${gymCount} gym${gymCount === 1 ? '' : 's'}` : 'Optional';
     const weightStatus = lastWeight?.weight != null
         ? `Last: ${lastWeight.weight} ${lastWeight.unit === 'kg' ? 'kg' : 'lb'}`
         : '';
     return [
+        // First, so a tester finds it without scrolling (Dec 2026).
+        ...(Config.PROBLEM_REPORTS_ENABLED ? [{
+            label: 'Feedback',
+            rows: [
+                { id: 'report', icon: 'fa-bullhorn', tint: 'ic-primary', title: 'Report a problem or idea' },
+                ...(readsReports ? [{ id: 'reports', icon: 'fa-inbox', tint: 'ic-muted', title: 'Reports people sent' }] : []),
+            ],
+        }] : []),
         {
             label: 'Your training',
             rows: [
@@ -99,12 +110,15 @@ function moreTab() {
     return document.querySelector('[data-tab="more"]');
 }
 
+const readsReports = () => Config.PROBLEM_REPORTS_ENABLED && AppState.currentUser?.uid === Config.ADMIN_UID;
+
 export function openMoreMenu() {
     const gyms = AppState._cachedLocations;
     const groups = moreMenuGroups({
         gymCount: Array.isArray(gyms) ? gyms.length : null,
         lastWeight: AppState._lastBodyWeight || null,
         email: AppState.currentUser?.email || '',
+        readsReports: readsReports(),
     });
     openSheet({
         id: MORE_MENU_ID,
@@ -128,6 +142,7 @@ export function openMoreMenu() {
                     gymCount: AppState._cachedLocations.length,
                     lastWeight: AppState._lastBodyWeight || null,
                     email: AppState.currentUser?.email || '',
+                    readsReports: readsReports(),
                 })));
             })
             .catch(() => { /* status line is a bonus */ });

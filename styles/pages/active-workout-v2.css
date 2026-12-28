@@ -9,7 +9,7 @@
 .aw-body { position: relative; }
 
 /* === HEADER === */
-.aw-back, .aw-menu, .aw-coach {
+.aw-back, .aw-menu, .aw-coach, .aw-report {
     /* SH-2a — 44px hit area, same 32px visual: padding grows the box, the
        background stays clipped to the circle, the negative margin keeps layout. */
     width: var(--tap); height: var(--tap);
@@ -32,7 +32,7 @@
     width: calc(var(--tap) + 12px);
     height: var(--tap);
 }
-.aw-menu { background: transparent; color: var(--text-muted); }
+.aw-menu, .aw-report { background: transparent; color: var(--text-muted); }
 /* Live coach entry (Phase 6) — primary-tinted so it reads as a feature, not
    chrome, and FULL 44px: it's the only door into live coaching, sweaty-thumb
    distance from the options menu. */

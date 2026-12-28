@@ -84,7 +84,7 @@ export const REDACTED_PLACEHOLDER = '[redacted]';
  */
 export const NOT_INCLUDED = [
     { name: 'coachTraces', reason: 'Per-turn AI coach diagnostics. Admin-only in Firestore rules; the app can\'t read them.' },
-    { name: 'errorLogs', reason: 'App error reports. Write-only from the app; admin-only reads.' },
+    { name: 'errorLogs', reason: 'App error reports and the problem reports you sent. Write-only from the app; admin-only reads.' },
     { name: 'scheduled_notifications', reason: 'Pending rest-timer pushes. Server-only, deleted once sent.' },
     { name: 'dexa report files', reason: 'Older DEXA scans may reference an uploaded PDF in Cloud Storage (reportUrl). The scan values are in "dexa"; the PDF file isn\'t.' },
 ];

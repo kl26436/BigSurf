@@ -28,6 +28,7 @@ const STATIC_ASSETS = [
   '/styles/components/fields.css',
   '/styles/components/completion-summary.css',
   '/styles/components/toast.css',
+  '/styles/components/problem-report.css',
   '/styles/components/shell-hud.css',
   '/styles/components/sheet.css',
   '/styles/components/library-tabs.css',

@@ -52,6 +52,12 @@ export const Config = {
     LIVE_COACH_ENABLED: true,
     // Kill switch for machine photo ID (Phase 8).
     MACHINE_ID_ENABLED: true,
+    // Report a problem (Dec 2026, for the first testers). false takes every
+    // button for it off the screen; nothing else depends on it.
+    PROBLEM_REPORTS_ENABLED: true,
+    // The account firestore.rules lets read reports (isAdmin there). This only
+    // decides who sees the row; the rules decide who sees the data.
+    ADMIN_UID: 'YpB4kgun28TD3eSBAR8QYfkK4a13',
 };
 
 // Consistent category icons used across all screens (FA 6.0.0 compatible)

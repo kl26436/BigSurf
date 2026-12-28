@@ -470,6 +470,10 @@ For add-exercise / equipment / similar shared flows, prefer the parameterized he
 
 Writes are local-first and can take up to 5 s to resolve on bad signal (`commitWrite`), so a second tap during the wait runs the handler again — that's how the Goals page added a goal twice. Any handler that writes (save, create, add, apply, delete) runs through `once(key, fn, { button, label: 'Saving…' })` from [busy.js](js/core/ui/busy.js): re-entry while `key` runs is ignored, the button is disabled and says what's happening, and it's restored even on error. After a save, repaint from the state you already hold instead of reloading every collection. Older handlers with ad-hoc flags (`inFlight`, `saving`, `btn.disabled`) migrate to it as they're touched — queue row 14.
 
+### Problem reports (Dec 2026)
+
+"Report a problem or idea" (megaphone on the lift screen, first row of More, Report in the error log) is `features/problem-reports.js` + `ui/problem-report-ui.js`. A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but NO `timestamp`, so the error log's `orderBy('timestamp')` neither lists nor trims it; anything that deletes from `errorLogs` must skip that kind. Only `Config.ADMIN_UID` sees the list; `node scripts/pull-reports.mjs [days]` saves it to `backups/problem-reports/`. `Config.PROBLEM_REPORTS_ENABLED: false` takes the feature off the screen.
+
 ### Server writes the phone must see (TP-6 j)
 
 The coach's tools and the Sunday roll write through the Admin SDK, so the phone's cached workouts / week plan / program don't know. Any new server-side write path the user should see must stamp `users/{uid}/meta/sync` (`serverWriteAt`, `serverWriteBy`); the client's `server-sync.js` re-reads. A client re-read after a server write uses `refreshAfterServerWrite()` — never a bare `getUserWorkoutTemplates()` (a cache fallback there is the stale copy; `lastTemplatesFromServer` / `AppState._templatesStale` track it).

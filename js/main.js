@@ -355,8 +355,11 @@ import {
     copyErrorLog,
     exportErrorLog,
     toggleErrorDetail,
-    showBugReport,
 } from './core/ui/error-log-ui.js';
+
+// Report a problem: the module wires its own handlers
+import './core/ui/problem-report-ui.js';
+import { startTapTrail } from './core/features/problem-reports.js';
 
 // Error handler — public capture APIs
 import { captureError, captureWarning, getErrorLog, loadPersistedErrors } from './core/utils/error-handler.js';
@@ -989,7 +992,6 @@ window.toggleErrorLogSource = toggleErrorLogSource;
 window.clearAllErrors = clearAllErrors;
 window.copyErrorLog = copyErrorLog;
 window.toggleErrorDetail = toggleErrorDetail;
-window.showBugReport = showBugReport;
 window.exportErrorLog = exportErrorLog;
 window.captureError = captureError;
 window.captureWarning = captureWarning;
@@ -1078,6 +1080,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
         // Initialize error log badge listener early
         initErrorBadge();
+        startTapTrail();
 
         // Check for Withings OAuth callback before app starts
         // (cleans URL params so they don't interfere with routing)
