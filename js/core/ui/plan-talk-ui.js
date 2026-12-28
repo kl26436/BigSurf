@@ -20,8 +20,11 @@ let _talk = null;  // the one on the screen
 let _page = null;  // what plan-start-ui.js lets it do
 let _box = null;
 
-/** @returns {object} an empty talk about one plan. msgs: { who, text, status, lines, undo, undone, failed, remembered } */
-export const newTalk = () => ({ msgs: [], picked: null, seen: null, words: '', stop: null });
+/** How far a finger goes before it's a swipe. */
+const SWIPE_PX = 40;
+
+/** @returns {object} an empty talk about one plan. msgs: { who, text, status, lines, undo, undone, failed, remembered } · news: answered while it was folded */
+export const newTalk = () => ({ msgs: [], picked: null, seen: null, words: '', stop: null, folded: false, news: false });
 
 export const talkIsBusy = () => Boolean(_talk?.stop);
 
@@ -44,6 +47,7 @@ export function putTalk(sheet, talk, page) {
     _talk = talk;
     _page = page;
     sheet.el.insertBefore(_box, sheet.el.querySelector('.sheet__footer'));
+    sheet.el.addEventListener('click', planTapped, true); // the same listener is only ever added once
     draw();
 }
 
@@ -51,8 +55,36 @@ export function putTalk(sheet, talk, page) {
 export function askAbout(picked) {
     if (!_talk) return;
     _talk.picked = picked;
-    draw();
+    fold(false);
     _box.querySelector('textarea').focus();
+}
+
+/** Down to one line, or open again. The talk and any words not sent yet stay. */
+function fold(folded) {
+    Object.assign(_talk, { folded, news: false });
+    if (folded) _box.querySelector('textarea').blur(); // the keyboard goes too
+    draw();
+}
+
+/** They're back to looking at the plan, so the talk makes room. The tap still does what it always did. */
+function planTapped(e) {
+    if (_talk?.msgs.length && !_talk.folded && _box.isConnected && e.target.closest('.sheet__body')) fold(true);
+}
+
+function swipes(box) {
+    let from = null;
+    box.addEventListener('touchstart', (e) => {
+        const log = e.target.closest('.plan-talk__log');
+        // Inside the talk a swipe scrolls it, until there's nothing above.
+        from = e.touches.length === 1 && (e.target.closest('.plan-talk__bar') || (log && log.scrollTop <= 0)) ? e.touches[0] : null;
+    }, { passive: true });
+    box.addEventListener('touchend', (e) => {
+        const to = e.changedTouches[0];
+        const down = from && to ? to.clientY - from.clientY : 0;
+        const across = from && to ? Math.abs(to.clientX - from.clientX) : 0;
+        from = null;
+        if (_talk && Math.abs(down) >= SWIPE_PX && Math.abs(down) > across && _talk.folded !== down > 0) fold(down > 0);
+    });
 }
 
 function makeBox() {
@@ -60,6 +92,7 @@ function makeBox() {
     box.className = 'plan-talk';
     box.setAttribute('aria-label', 'Your trainer');
     box.innerHTML = `
+        <button type="button" class="plan-talk__bar" data-do="fold"><span></span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
         <div class="plan-talk__log" role="log" aria-live="polite"></div>
         <div class="plan-talk__asks"></div>
         <div class="plan-talk__about" hidden></div>
@@ -80,10 +113,12 @@ function makeBox() {
     box.addEventListener('click', (e) => {
         const b = e.target.closest('[data-do]');
         if (!b || !_talk) return;
+        if (b.dataset.do === 'fold') fold(!_talk.folded);
         if (b.dataset.do === 'ask') send(b.textContent.trim(), { typed: false });
         if (b.dataset.do === 'not-about') { _talk.picked = null; draw(); }
         if (b.dataset.do === 'undo') undo();
     });
+    swipes(box);
     return box;
 }
 
@@ -116,8 +151,18 @@ function messageHTML(m, canUndo) {
         ${m.remembered?.length ? `<div class="plan-talk__it plan-talk__it--wait">Your coach will remember: ${escapeHtml(m.remembered.join(' '))}</div>` : ''}`;
 }
 
+function barText({ folded, news, stop }) {
+    if (!folded) return 'Your trainer';
+    if (stop) return 'Your trainer is answering…';
+    return news ? 'Your trainer answered' : 'Talk to your trainer';
+}
+
 function draw() {
-    const { msgs, picked } = _talk;
+    const { msgs, picked, folded } = _talk;
+    _box.classList.toggle('plan-talk--folded', folded);
+    const bar = _box.querySelector('.plan-talk__bar');
+    bar.setAttribute('aria-expanded', String(!folded));
+    bar.firstElementChild.textContent = barText(_talk);
     const last = undoable();
     const log = _box.querySelector('.plan-talk__log');
     log.innerHTML = msgs.map(m => messageHTML(m, m === last)).join('');
@@ -195,6 +240,7 @@ async function send(raw, { typed = true } = {}) {
         }
     }
     talk.seen = page.plan();
+    talk.news = talk.folded;
     show();
 }
 

@@ -133,6 +133,94 @@ describe('talking about the plan that’s open', () => {
     });
 });
 
+describe('out of the way when they’re done with it', () => {
+    const bar = () => talk().querySelector('.plan-talk__bar');
+    const folded = () => talk().classList.contains('plan-talk--folded');
+    const line = () => bar().textContent.replace(/\s+/g, ' ').trim();
+    const swipe = (el, by) => {
+        const at = (type, y) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches: type === 'touchend' ? [] : [{ clientX: 100, clientY: y }], changedTouches: [{ clientX: 100, clientY: y }] }));
+        at('touchstart', 300);
+        at('touchend', 300 + by);
+    };
+    const chat = async () => { say('Why is this first?'); await until(() => expect(log()).toContain('Sure.')); };
+
+    it('a tap folds it to one line, and another brings the whole talk back', async () => {
+        await chat();
+        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([false, 'true', 'Your trainer']);
+        input().value = 'half a thought';
+        bar().click();
+        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([true, 'false', 'Talk to your trainer']);
+        bar().click();
+        expect(folded()).toBe(false);
+        expect(log()).toContain('Why is this first? Sure.');
+        expect(input().value).toBe('half a thought');
+    });
+    it('the keyboard goes with it', async () => {
+        await chat();
+        input().focus();
+        bar().click();
+        expect(document.activeElement).not.toBe(input());
+    });
+    it('a swipe down folds it and a swipe up opens it, and a small slip does nothing', async () => {
+        await chat();
+        swipe(bar(), 15);
+        expect(folded()).toBe(false);
+        swipe(bar(), 80);
+        expect(folded()).toBe(true);
+        swipe(bar(), -80);
+        expect(folded()).toBe(false);
+        swipe(talk().querySelector('[role="log"]'), 80);
+        expect(folded()).toBe(true);
+    });
+    it('swiping down in a long talk scrolls it, until its start is in view', async () => {
+        await chat();
+        talk().querySelector('[role="log"]').scrollTop = 40;
+        swipe(talk().querySelector('[role="log"]'), 80);
+        expect(folded()).toBe(false);
+        swipe(input(), 80);
+        expect(folded()).toBe(false);
+    });
+    it('a tap on the plan folds it and still does what it always did', async () => {
+        await chat();
+        sheet().querySelector('.plan-day .row-card').click();
+        expect(document.getElementById('plan-start-swap')).toBeTruthy();
+        expect(folded()).toBe(true);
+    });
+    it('before anything is said, a tap on the plan leaves it be', () => {
+        sheet().querySelector('.plan-day .row-card').click();
+        expect(folded()).toBe(false);
+    });
+    it('asking about an exercise opens it again', async () => {
+        await chat();
+        sheet().querySelector('.plan-day .row-card').click();
+        tap('Ask your trainer');
+        expect(folded()).toBe(false);
+        expect(document.activeElement).toBe(input());
+    });
+    it('folded while an answer is coming, it says so, and says when it’s there', async () => {
+        let go;
+        h.reply = () => new Promise((r) => { go = () => r(stream([{ type: 'done', fullText: 'Because it’s the biggest.' }])); });
+        say('Why is this first?');
+        bar().click();
+        expect(line()).toBe('Your trainer is answering…');
+        await until(() => { if (!go) throw new Error('not asked yet'); });
+        go();
+        await until(() => expect(line()).toBe('Your trainer answered'));
+        expect(folded()).toBe(true);
+        bar().click();
+        expect(log()).toContain('Because it’s the biggest.');
+        bar().click();
+        expect(line()).toBe('Talk to your trainer');
+    });
+    it('stays folded when the plan is drawn again', async () => {
+        await chat();
+        bar().click();
+        tap('Back to the plans');
+        sheet().querySelector('#plan-cards .btn-primary').click();
+        expect(folded()).toBe(true);
+    });
+});
+
 describe('when no answer comes', () => {
     it('their words go back in the box, so they can send them again', async () => {
         h.reply = () => { throw new TypeError('offline'); };

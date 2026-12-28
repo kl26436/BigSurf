@@ -166,8 +166,28 @@
     background: var(--bg-card);
     border-top: 1px solid var(--border-light);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    padding: var(--space-10) var(--space-16);
+    padding: 0 var(--space-16) var(--space-10);
 }
+.plan-talk__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font-family: var(--font);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: none; /* a swipe folds it */
+}
+.plan-talk--folded { padding-bottom: 0; }
+.plan-talk--folded > :not(.plan-talk__bar) { display: none; }
+.plan-talk--folded .plan-talk__bar { color: var(--text-strong); }
+.plan-talk--folded .plan-talk__bar i { transform: rotate(180deg); }
 .plan-talk__log {
     max-height: 32vh; /* fallback */
     max-height: 32dvh;
