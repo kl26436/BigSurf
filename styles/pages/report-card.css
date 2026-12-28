@@ -1,126 +1,268 @@
 /* ===========================================
-   REPORT CARD (TP-2) — the Sunday-night week in one page.
-   Rows reuse .row-card / .hero-card; labels .field-label; the grade pill
-   and the section text are the only report-card shapes.
+   REPORT CARD: one week in pictures.
+   Markup: js/core/ui/report-card-ui.js. Section titles are .sec-head, rows
+   .row-card, buttons .btn; what's here is the count, the pictures, the goal
+   bar, the idea card and Home's picture card.
    =========================================== */
 
 .rc-page {
     display: flex;
     flex-direction: column;
-    gap: var(--space-12);
+    gap: var(--space-20);
+    padding-top: var(--space-12);
     padding-bottom: var(--nav-clearance);
 }
+.rc-page .sec-head { margin-top: 0; }
 
-.rc-hero__top {
-    display: flex;
-    justify-content: flex-end;
-}
-.rc-hero__narrative {
-    margin-top: var(--space-8);
-    font-size: var(--font-md);
-    font-weight: 600;
-    line-height: 1.45;
-    color: var(--text-strong);
-}
-
-.rc-grade {
-    padding: var(--space-2) var(--space-8);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    background: var(--bg-card-hi);
-    color: var(--text-muted);
-}
-.rc-grade--good {
-    background: var(--success-bg);
-    color: var(--success);
-}
-.rc-grade--solid {
-    background: var(--primary-bg);
-    color: var(--primary);
-}
-.rc-grade--rough {
-    background: var(--warning-bg);
-    color: var(--warning);
-}
-
-.rc-section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-    padding: var(--pad-card-y) var(--pad-card-x);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-}
-.rc-section .field-label {
-    margin-bottom: 0;
-}
-.rc-section .chip {
-    align-self: flex-start;
-}
-.rc-section__text,
-.rc-line {
-    font-size: var(--font-sm);
-    line-height: 1.45;
-    color: var(--text-secondary);
-}
-.rc-line--muted {
-    color: var(--text-muted);
-}
-/* A strength line opens the lift — it says so with a chevron (DS-1b, UD-3). */
-.rc-line--link {
+.rc-week {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-8);
-    width: 100%;
-    min-height: var(--tap);
-    padding: 0;
-    background: none;
-    border: 0;
-    text-align: left;
-    font: inherit;
-    cursor: pointer;
 }
-.rc-line--link i {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    flex-shrink: 0;
-}
-.rc-line--link:active { opacity: 0.6; }
-.rc-days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-}
-
-.rc-proposal {
-    border: 1px solid var(--primary-border);
-}
-.rc-proposal__title {
+.rc-week__dates {
     font-size: var(--font-md);
     font-weight: 600;
     color: var(--text-strong);
 }
-.rc-proposal__detail {
-    margin-top: var(--space-4);
-    font-size: var(--font-sm);
+.rc-week .btn-icon:disabled { opacity: 0.35; }
+
+.rc-note {
+    margin: 0;
+    font-size: var(--font-base);
+    line-height: 1.45;
     color: var(--text-secondary);
 }
-.rc-proposal__why {
-    margin-top: var(--space-6);
+.rc-gap { margin-top: var(--space-12); }
+
+/* Workouts done */
+.rc-count {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+}
+.rc-count__number {
+    font-family: var(--font-face-display);
+    font-size: var(--bs-typography-size-display-l);
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1;
+    color: var(--text-strong);
+}
+.rc-count__of {
+    font-size: var(--font-lg);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.rc-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-6);
+    margin-top: var(--space-12);
+    text-align: center;
+}
+.rc-day__letter {
+    display: block;
+    margin-top: var(--space-4);
     font-size: var(--font-sm);
-    line-height: 1.45;
+    font-weight: 600;
     color: var(--text-muted);
 }
-.rc-proposal__actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: var(--space-12);
+.rc-day--done .rc-day__letter { color: var(--text-strong); }
+
+.rc-pic {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--bg-card-hi);
+}
+.rc-pic img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.rc-pic i {
+    font-size: var(--font-md);
+    color: var(--text-muted);
+}
+.rc-pic--none {
+    background: none;
+    border: 1px dashed var(--border-subtle);
 }
 
-.rc-links {
-    display: flex;
-    gap: var(--space-8);
+/* What went up */
+.rc-lifts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto;
+    column-gap: var(--space-10);
 }
+/* Names, sets and changes line up across the three, however long a name is. */
+.rc-lift {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    align-content: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    color: var(--text-strong);
+    cursor: pointer;
+}
+.rc-lift:active,
+.rc-goal:active,
+.rc-link:active,
+.rc-home:active { opacity: 0.7; }
+.rc-lift .rc-pic { border-radius: var(--radius-14); }
+.rc-lift .rc-pic i { font-size: var(--font-xl); }
+.rc-lift__name,
+.rc-lift__set,
+.rc-lift__change { display: block; }
+.rc-lift__name {
+    margin-top: var(--space-8);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    line-height: 1.2;
+}
+.rc-lift__set {
+    margin-top: var(--space-4);
+    font-size: var(--font-md);
+    font-weight: 600;
+}
+.rc-lift__change {
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+}
+.rc-lift__change--up { color: var(--success); }
+
+.rc-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-height: var(--tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--font-base);
+    font-weight: 600;
+    color: var(--primary);
+    cursor: pointer;
+}
+.rc-link i { font-size: var(--font-xs); }
+
+/* Goals */
+.rc-goal {
+    display: block;
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--font-base);
+    text-align: left;
+    color: var(--text-main);
+    cursor: pointer;
+}
+.rc-goal + .rc-goal { margin-top: var(--space-12); }
+.rc-goal__line {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-12);
+}
+.rc-goal__now {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.rc-goal__bar {
+    display: block;
+    height: 8px;
+    margin-top: var(--space-8);
+    border-radius: var(--radius-pill);
+    background: var(--bg-card-hi);
+}
+.rc-goal__fill {
+    display: block;
+    width: var(--rc-pct);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+}
+
+/* The one idea, and what already changed */
+.rc-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+    margin-top: var(--space-12);
+    padding: var(--space-16);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+}
+.rc-card__title {
+    font-size: var(--font-md);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.rc-card__buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-10);
+}
+.rc-card--answered {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+.rc-card--answered .rc-card__title i { color: var(--success); }
+.rc-swap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    color: var(--text-muted);
+}
+.rc-swap .rc-pic { width: 92px; }
+
+/* Home, until the week has been opened */
+.rc-home {
+    display: block;
+    width: 100%;
+    margin-bottom: var(--space-12);
+    padding: var(--space-16);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    font: inherit;
+    text-align: left;
+    color: var(--text-strong);
+    cursor: pointer;
+}
+.rc-home__title {
+    display: block;
+    font-size: var(--font-lg);
+    font-weight: 700;
+}
+.rc-home__pics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-8);
+    margin-top: var(--space-12);
+}
+.rc-home__line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    margin-top: var(--space-12);
+    font-size: var(--font-base);
+    color: var(--text-secondary);
+}
+.rc-home__line i { color: var(--text-muted); }

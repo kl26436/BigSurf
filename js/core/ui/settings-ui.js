@@ -74,7 +74,8 @@ const DEFAULT_SETTINGS = {
     coachInjuries: null,  // free text — safety-critical, the coach must program around it
     coachNotes: null,     // free text — schedule constraints, preferences
     weeklyCoachReview: true, // Monday digest push + review doc (server checks this)
-    reportCard: false,       // TP-2 — Sunday 19:30 report card instead of the Monday digest (server checks this)
+    reportCard: false,       // TP-2 — Sunday 19:30 report card message instead of the Monday digest (server checks this)
+    reportCardSeen: null,    // the last week opened from Home (its Monday), so Home shows a row instead of the pictures
     timeZone: null,          // TP-2 — IANA zone for the Sunday schedule; null = America/Chicago
     liveCoachTts: false, // live coach reads answers aloud (Phase 10)
 
@@ -521,13 +522,13 @@ export function renderSettings() {
                     </div>
                     ${toggleBtn('weeklyCoachReview', s.weeklyCoachReview !== false, 'Weekly coach review')}
                 </div>
-                <div class="srow srow--clickable" onclick="openReportCard()">
+                <div class="srow">
                     <div class="srow-icon ic-primary"><i class="fas fa-clipboard-check"></i></div>
                     <div class="srow-info">
-                        <div class="srow-name">Sunday report card</div>
-                        <div class="srow-desc">${s.reportCard === true ? 'On — your week in one page, Sunday 7:30 pm' : 'Your week in one page, Sunday night — instead of the Monday review'}</div>
+                        <div class="srow-name">Report card on Sunday night</div>
+                        <div class="srow-desc">A message when your week is ready, instead of the Monday review</div>
                     </div>
-                    <i class="fas fa-chevron-right srow-chev"></i>
+                    <button class="toggle ${s.reportCard === true ? 'on' : ''}" aria-label="Report card on Sunday night" aria-pressed="${s.reportCard === true}" onclick="this.classList.toggle('on'); this.setAttribute('aria-pressed', this.classList.contains('on')); reportCardRemind(this.classList.contains('on'));"></button>
                 </div>
                 <div class="srow srow--clickable" onclick="settingsProgramRowTap()">
                     <div class="srow-icon ic-primary"><i class="fas fa-flag-checkered"></i></div>

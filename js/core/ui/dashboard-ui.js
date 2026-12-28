@@ -105,7 +105,7 @@ export async function renderDashboard() {
         // week plan, program), so a warm return makes no network trip at all.
         // Streaks, weekly stats and insights all derive from the one workouts
         // list (the 9/29 fix).
-        const [allWorkouts, bwData, dexaHistory, reportEntryHTML, planSummary] = await Promise.all([
+        const [allWorkouts, bwData, dexaHistory, reportEntry, planSummary] = await Promise.all([
             loadAllWorkouts(AppState),
             loadBodyWeightData(),
             import('../features/dexa-scan.js').then(m => m.loadDexaHistory(2)).catch(() => []),
@@ -207,9 +207,10 @@ export async function renderDashboard() {
                 ${renderActiveWorkoutPill()}
                 ${renderUnfinished()}
                 ${renderProgramCompleteBanner(allWorkouts)}
+                ${reportEntry.fresh}
                 ${renderForToday(allWorkouts, week)}
                 ${planNext}
-                ${reportEntryHTML}
+                ${reportEntry.seen}
                 ${renderTodayPRBanner(recentPRs)}
                 ${renderScoreboardCard(allWorkouts)}
                 ${renderThisWeekCard(allWorkouts, recentPRs, todaysPRKeys, topInsight)}
@@ -1550,13 +1551,13 @@ async function planNextEntry(plan, allWorkouts) {
     }
 }
 
-/** TP-2 — Sunday / Monday: this week's report card, one row under For Today. */
+/** Sunday evening and Monday: the week's report card, in pictures until it's opened, then one row. */
 async function reportCardEntry() {
     try {
         const { reportCardEntryHTML } = await import('./report-card-ui.js');
         return await reportCardEntryHTML();
     } catch {
-        return '';
+        return { fresh: '', seen: '' };
     }
 }
 
