@@ -29,6 +29,19 @@ async function readGuideDoc(id) {
     return snap.exists() ? snap.data() : null;
 }
 
+/**
+ * One exercise's text: the phone's own copy when it has one, so the steps open at
+ * once on gym signal. A newer copy is fetched behind it, for the next time.
+ */
+async function readGuideText(id, uid) {
+    const ref = doc(db, 'exerciseGuides', id);
+    const kept = await getDocFromCache(ref).catch(() => null);
+    if (!kept?.exists()) return readGuideDoc(id);
+    const started = cache.generation;
+    getDoc(ref).then((snap) => { if (snap.exists() && cache.generation === started) cache.set(id, uid, snap.data()); }, () => { /* no signal: the kept copy stands */ });
+    return kept.data();
+}
+
 /** Read the index once per session. Resolves false when there is none (or no signal yet). */
 export async function loadGuideIndex() {
     const uid = AppState.currentUser?.uid;
@@ -80,10 +93,23 @@ export async function loadGuide(exerciseName) {
     const guide = guideFor(exerciseName);
     const uid = AppState.currentUser?.uid;
     if (!guide || !uid) return null;
-    const d = await cache.get(guide.id, uid, () => readGuideDoc(guide.id));
+    const d = await cache.get(guide.id, uid, () => readGuideText(guide.id, uid));
     return d && {
         steps: d.steps || [], mistakes: d.mistakes || [], works: d.works || [], also: d.also || [], clipNote: d.clipNote || null,
     };
+}
+
+/**
+ * Fetch what these exercises need before anyone taps: the steps, and the still
+ * picture that stands in while a clip loads.
+ * @returns {Promise<boolean>} false when some couldn't be read, so ask again later
+ */
+export async function prepareGuides(exerciseNames) {
+    if (!(await loadGuideIndex())) return false;
+    const guides = [...new Set(exerciseNames.map(guideFor).filter(Boolean))];
+    for (const g of guides) if (g.still && globalThis.Image) new globalThis.Image().src = g.still;
+    const read = await Promise.allSettled(guides.map(g => loadGuide(g.name)));
+    return read.every(r => r.status === 'fulfilled');
 }
 
 export function clearGuideCache() {

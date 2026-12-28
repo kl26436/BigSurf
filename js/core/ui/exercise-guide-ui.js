@@ -134,28 +134,101 @@ export function clipVideoHtml(guide) {
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return `
             <video src="${escapeAttr(guide.clip)}" ${calm ? '' : 'data-wants-play'} ${guide.still ? `poster="${escapeAttr(guide.still)}"` : ''}
-                   ${calm ? '' : 'autoplay'} muted loop playsinline disablepictureinpicture preload="metadata"></video>
-            <span class="guide-clip__play" aria-hidden="true"><i class="fas fa-play"></i></span>`;
+                   ${calm ? '' : 'autoplay'} muted loop playsinline disablepictureinpicture preload="${calm ? 'metadata' : 'auto'}"></video>
+            <span class="guide-clip__play" aria-hidden="true" ${calm ? '' : 'hidden'}><i class="fas fa-play"></i></span>`;
 }
 
 // `data-wants-play` is whether the clip should be moving when it's on screen:
 // set from the start (not with reduced motion), and changed only by a tap on it.
 // Being paused for another tab, or by the phone, doesn't change it.
+//
+// A clip that wants to play is started here and not left to `autoplay`: that waits
+// in silence for a slow download and never tries again, which left a play mark on
+// the lift screen that shrank the clip when tapped (Dec 28). `data-blocked` means
+// the phone said no until the next tap (Low Power Mode).
 
-/** Start the clips in `root` that should be moving and can be seen. */
-function resumeClips(root) {
-    root.querySelectorAll('.guide-clip video[data-wants-play]').forEach(v => {
-        if (v.paused && !v.closest('[hidden], .hidden')) v.play()?.catch(() => { /* blocked (Low Power Mode) or offline: the play mark stays up */ });
+const CLIPS = '.guide-clip video[data-wants-play]';
+const RETRY_MS = [1000, 2000, 4000, 8000, 15000, 30000];
+const NOTHING_YET_MS = 10000;
+const retries = new WeakMap(); // video → { count, timer, failed }
+
+const shouldMove = (v) => v.isConnected && v.hasAttribute('data-wants-play') && !document.hidden && !v.closest('[hidden], .hidden');
+
+function startClip(v) {
+    if (!shouldMove(v)) return;
+    v.muted = true; // a phone only lets silent video start by itself
+    const wait = retries.get(v);
+    if (!wait?.timer) retryLater(v, NOTHING_YET_MS, () => v.readyState === 0);
+    v.play()?.catch((err) => {
+        if (err?.name === 'NotAllowedError') {
+            v.toggleAttribute('data-blocked', true);
+            showPlayMark(v);
+        } else {
+            retryLater(v); // the download failed, or a redraw interrupted it
+        }
     });
 }
 
-// A phone pauses video when the app goes to the background and may not start it again.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeClips(document); });
+/** Try again after a while, a little longer each time. The still picture stays up meanwhile. */
+function retryLater(v, ms = null, stillNeeded = () => v.paused || v.error || v.readyState === 0) {
+    const r = retries.get(v) || { count: 0, timer: 0, failed: false };
+    const failed = ms === null;
+    // One failure is reported twice (the event and the refused play).
+    if (failed && (r.failed || r.count >= RETRY_MS.length)) return;
+    r.failed = failed;
+    clearTimeout(r.timer);
+    r.timer = setTimeout(() => {
+        r.timer = 0;
+        r.failed = false;
+        if (!shouldMove(v) || v.hasAttribute('data-blocked') || !stillNeeded()) return;
+        if (v.error || v.readyState === 0) v.load(); // start the download over
+        startClip(v);
+    }, ms ?? RETRY_MS[r.count++]);
+    retries.set(v, r);
+}
 
-// The play mark shows whenever a clip isn't moving. Media events don't bubble, so listen on the way down.
-for (const type of ['play', 'pause']) {
+/** Start the clips in `root` that should be moving and can be seen. */
+export function resumeClips(root) {
+    root.querySelectorAll(CLIPS).forEach((v) => { if (v.paused || v.error) startClip(v); });
+}
+
+/** The play mark is only for a clip that waits for a tap: paused by one, or blocked. Never for one still loading. */
+function showPlayMark(v) {
+    const mark = v.parentElement?.querySelector('.guide-clip__play');
+    if (mark) mark.hidden = !v.paused || (v.hasAttribute('data-wants-play') && !v.hasAttribute('data-blocked'));
+}
+
+function resumeAll() {
+    document.querySelectorAll(CLIPS).forEach(v => retries.delete(v));
+    resumeClips(document);
+}
+
+// A phone pauses video when the app goes to the background and may not start it again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeAll(); });
+window.addEventListener('online', resumeAll);
+
+// A blocked clip may start on any tap, wherever it lands. On the clip itself the
+// tap answers the play mark, so it doesn't also shrink the clip.
+document.addEventListener('click', (e) => {
+    const waiting = [...document.querySelectorAll(`${CLIPS}[data-blocked]`)];
+    if (!waiting.length) return;
+    const own = e.target.closest?.('button.guide-clip');
+    if (own && waiting.some(v => own.contains(v))) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    waiting.forEach((v) => { v.removeAttribute('data-blocked'); startClip(v); });
+}, true);
+
+// Media events don't bubble, so listen on the way down.
+for (const type of ['play', 'playing', 'pause', 'error']) {
     document.addEventListener(type, (e) => {
-        if (e.target.matches?.('.guide-clip video')) e.target.parentElement.classList.toggle('guide-clip--moving', type === 'play');
+        const v = e.target;
+        if (!v.matches?.('.guide-clip video')) return;
+        if (type === 'error') { retryLater(v); return; }
+        if (type !== 'pause') v.removeAttribute('data-blocked');
+        if (type === 'playing') { clearTimeout(retries.get(v)?.timer); retries.delete(v); }
+        showPlayMark(v);
     }, true);
 }
 
@@ -175,7 +248,8 @@ export function keepClips(root, paint) {
         for (const attr of ['onclick', 'aria-label']) same.setAttribute(attr, fresh.getAttribute(attr));
         fresh.replaceWith(same);
     });
-    if (before.length) resumeClips(root);
+    // In the tap itself when a tap caused this: a phone lets video start then.
+    resumeClips(root);
 }
 
 /** Pure: the text under the clip. */
@@ -199,6 +273,8 @@ export function guideTextHtml(guide) {
 /** Fill `el` with the guide's text; says so when it can't be read. */
 async function hydrateText(el, exerciseName) {
     if (!el) return;
+    // Only seen when the text isn't on the phone yet.
+    const slow = setTimeout(() => { el.innerHTML = '<p class="guide-note" role="status">Loading the steps…</p>'; }, 300);
     let html;
     try {
         const guide = await loadGuide(exerciseName);
@@ -206,6 +282,7 @@ async function hydrateText(el, exerciseName) {
     } catch {
         html = '<p class="guide-note">Couldn\'t load the steps. Check your connection and try again.</p>';
     }
+    clearTimeout(slow);
     if (el.isConnected) el.innerHTML = html;
 }
 
@@ -224,6 +301,7 @@ export async function showExerciseGuide(exerciseName, { equipmentName = null, eq
         bodyHTML: `<div data-guide-tab="move">${clipHtml(guide)}<div data-guide-text></div></div>`,
         actions: [{ label: 'Close', onClick: 'closeExerciseGuide()' }],
     });
+    resumeClips(sheet.body);
     hydrateText(sheet.body.querySelector('[data-guide-text]'), exerciseName);
 
     if (!equipmentName) return;
@@ -273,8 +351,9 @@ export function toggleGuideClip(button) {
     if (!v) return;
     const play = v.paused;
     v.toggleAttribute('data-wants-play', play);
-    if (play) v.play()?.catch(() => { /* blocked or offline: the still stays up */ });
+    if (play) startClip(v);
     else v.pause();
+    showPlayMark(v);
 }
 
 export function closeExerciseGuide() {
@@ -296,6 +375,7 @@ export async function hydrateGuideSection(clipEl, textEl, exerciseName) {
         return;
     }
     clipEl.innerHTML = clipHtml(guide);
+    resumeClips(clipEl);
     await hydrateText(textEl, exerciseName);
 }
 

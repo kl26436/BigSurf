@@ -12,7 +12,7 @@ import { AppState } from '../utils/app-state.js';
 import { guideFor, guidesLoaded, loadGuideIndex } from '../features/exercise-guides.js';
 import { formatDuration } from '../utils/date-helpers.js';
 import { loggedExercises } from '../features/used-exercises.js';
-import { clipVideoHtml } from './exercise-guide-ui.js';
+import { clipVideoHtml, resumeClips } from './exercise-guide-ui.js';
 import { escapeAttr, escapeHtml, escapeJsArg, formatSet } from './ui-helpers.js';
 import { openSheet, closeSheet } from './sheet.js';
 
@@ -142,7 +142,7 @@ function drawRest() {
 
 export function startHomeClock(root) {
     stopHomeClock();
-    root.querySelectorAll('.guide-clip video[data-wants-play]').forEach(v => v.play?.().catch(() => {}));
+    resumeClips(root);
     drawRest();
     if (live?.rest) tick = setInterval(drawRest, 500);
 }

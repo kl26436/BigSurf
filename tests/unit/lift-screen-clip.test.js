@@ -83,6 +83,21 @@ describe('the animation on the lift screen', () => {
         expect(large()).toBe(false);
     });
 
+    it('is started by the tap that enlarges it, and the steps of every lift are read ahead', async () => {
+        await loadGuideIndex();
+        store.set('exerciseGuides/press', { steps: ['Push'] });
+        AppState.workouts = past();
+        lift('Leg Press', [open]);
+        const play = vi.spyOn(HTMLMediaElement.prototype, 'play');
+        window.awToggleClip(0);
+        expect(play.mock.contexts).toContain($('.aw-hero__clip video')); // before the tap is over: Low Power Mode allows only that
+        await new Promise(r => setTimeout(r, 20));
+        window.awShowGuide(0);
+        await Promise.resolve(); await new Promise(r => setTimeout(r, 0));
+        expect($('#exercise-guide-sheet .guide-steps').textContent).toBe('Push');
+        window.closeExerciseGuide();
+    });
+
     it('has the steps in the exercise menu at either size', async () => {
         await loadGuideIndex();
         AppState.workouts = past();

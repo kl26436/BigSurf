@@ -12,7 +12,7 @@ const { video } = vi.hoisted(() => ({ video: { url: null, source: null } }));
 vi.mock('../../js/core/workout/form-video.js', async (orig) => ({ ...(await orig()), resolveFormVideo: async () => video }));
 
 import { AppState } from '../../js/core/utils/app-state.js';
-import { clearGuideCache, guideFor, guideNameMatches, loadGuideIndex } from '../../js/core/features/exercise-guides.js';
+import { clearGuideCache, guideFor, guideNameMatches, loadGuide, loadGuideIndex, prepareGuides } from '../../js/core/features/exercise-guides.js';
 import {
     closeExerciseGuide, guideHeroHtml, guideSmallHtml, guideTextHtml, guideThumbHtml, hydrateGuideSection, keepClips, muscleLabel, setGuideTab, showExerciseGuide, toggleGuideClip,
 } from '../../js/core/ui/exercise-guide-ui.js';
@@ -58,6 +58,28 @@ describe('the index', () => {
         expect(await loadGuideIndex()).toBe(false);
         AppState.currentUser = null;
         expect(await loadGuideIndex()).toBe(false);
+    });
+});
+
+describe('the steps, before they are asked for', () => {
+    it('open from the phone, with a newer copy fetched for next time', async () => {
+        await loadGuideIndex();
+        const fb = await import('../../js/core/data/firebase-config.js');
+        const old = store.get('exerciseGuides/toe-lift');
+        const kept = vi.spyOn(fb, 'getDocFromCache').mockResolvedValue({ exists: () => true, data: () => ({ ...old, steps: ['Kept'] }) });
+        vi.spyOn(fb, 'getDoc').mockImplementation(async () => { await new Promise(r => setTimeout(r, 5)); return { exists: () => true, data: () => old }; });
+        expect((await loadGuide('Toe Lift')).steps).toEqual(['Kept']);
+        expect(kept).toHaveBeenCalled();
+        await vi.waitFor(async () => expect((await loadGuide('Toe Lift')).steps).toEqual(old.steps));
+    });
+
+    it('are read for the exercises that have a guide, and says when some could not be', async () => {
+        expect(await prepareGuides(['Toe Lift', 'My own exercise'])).toBe(true);
+        store.delete('exerciseGuides/toe-lift');
+        expect((await loadGuide('Toe Lift')).steps).toHaveLength(1);
+        AppState.currentUser = null;
+        clearGuideCache();
+        expect(await prepareGuides(['Toe Lift'])).toBe(false);
     });
 });
 
@@ -203,7 +225,7 @@ describe('the sheet', () => {
             await showExerciseGuide('Toe Lift', { equipmentName: 'Shin Machine' });
         });
         const clip = () => sheet().querySelector('.guide-clip video');
-        const mark = () => !clip().parentElement.classList.contains('guide-clip--moving');
+        const mark = () => !clip().parentElement.querySelector('.guide-clip__play').hidden;
         const comeBack = () => document.dispatchEvent(new Event('visibilitychange'));
 
         it('starts again on the way back, and the machine\'s player is gone', async () => {
@@ -248,6 +270,7 @@ describe('the sheet', () => {
         });
 
         it('shows the play mark when the phone blocks autoplay, and a tap plays it', async () => {
+            clip().pause();
             blocked = true;
             comeBack();
             await flush();
@@ -256,6 +279,43 @@ describe('the sheet', () => {
             toggleGuideClip(clip().parentElement);
             expect(clip().paused).toBe(false);
             expect(mark()).toBe(false);
+        });
+
+        it('shows no play mark while a clip loads, and starts a failed one again by itself', async () => {
+            expect(mark()).toBe(false);
+            vi.useFakeTimers();
+            try {
+                const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+                const v = clip();
+                v.pause();
+                v.play.mockImplementation(async () => { throw new DOMException('no signal', 'NotSupportedError'); });
+                v.dispatchEvent(new Event('error'));
+                await vi.advanceTimersByTimeAsync(1000);
+                expect(load).toHaveBeenCalledTimes(1);
+                expect(mark()).toBe(false);
+                v.play.mockImplementation(async function () { moving.add(this); this.dispatchEvent(new Event('playing')); });
+                await vi.advanceTimersByTimeAsync(2000);
+                expect(load).toHaveBeenCalledTimes(2);
+                expect(v.paused).toBe(false);
+                await vi.advanceTimersByTimeAsync(60000);
+                expect(load).toHaveBeenCalledTimes(2);
+            } finally { vi.useRealTimers(); }
+        });
+
+        it('starts a blocked clip on the next tap anywhere, and a tap on the clip does only that', async () => {
+            const block = async () => { clip().pause(); blocked = true; comeBack(); await flush(); blocked = false; };
+            await block();
+            document.getElementById('app').click();
+            expect(clip().paused).toBe(false);
+            await block();
+            const onclick = vi.fn();
+            clip().parentElement.removeAttribute('onclick');
+            clip().parentElement.addEventListener('click', onclick);
+            clip().click();
+            expect(clip().paused).toBe(false);
+            expect(onclick).not.toHaveBeenCalled(); // it would have shrunk or paused it
+            clip().click();
+            expect(onclick).toHaveBeenCalledTimes(1);
         });
 
         it('is fresh and moving after closing on the machine tab and reopening', async () => {

@@ -5,6 +5,7 @@ import { showNotification, setHeaderMode, escapeHtml, convertWeight, displayWeig
 import { once } from './busy.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 import { PRTracker } from '../features/pr-tracker.js';
+import { prepareGuides } from '../features/exercise-guides.js';
 import { AppState } from '../utils/app-state.js';
 import { getDateString, getDayName } from '../utils/date-helpers.js';
 import { debugLog, perfMark, perfReport } from '../utils/config.js';
@@ -262,6 +263,8 @@ function workoutHtml(about) {
     setCoachCall(notice ? 'askCoachAboutProgramWeek()' : "bottomNavTo('ai-coach')");
     const { unit, library } = facts(workouts);
     const rows = planRows(template, { workouts, library, unit, target, close: findPRProximity(buildProximityCandidates(template, workouts)) });
+    // The steps are on the phone before the gym's signal is all there is.
+    prepareGuides(rows.map(r => r.name));
     const startCall = session ? `startProgramSession('${arg}')` : notice ? `applyProgramWeekAndStart('${arg}')` : `startWorkout('${arg}')`;
     return `
         ${titleHtml(nameOf(template), [sizeLine(template, workouts), target?.label ? `${lower(target.label)} targets` : ''].filter(Boolean).join(', '))}

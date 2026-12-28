@@ -18,11 +18,11 @@ import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
-import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, muscleLabel, setClipLarge } from '../ui/exercise-guide-ui.js';
+import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, muscleLabel, resumeClips, setClipLarge, showExerciseGuide } from '../ui/exercise-guide-ui.js';
 import { suggestNext } from '../features/next-exercise.js';
 import { exerciseGridHtml, exerciseLine, exercisePicHtml, exerciseTileHtml, holdHintHtml } from '../ui/exercise-grid.js';
 import { loggedExercises } from '../features/used-exercises.js';
-import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
+import { guideFor, guideNameMatches, loadGuideIndex, prepareGuides } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
 import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
@@ -237,6 +237,7 @@ export function renderAll() {
         bodyContent = renderExerciseView(exercise, currentExerciseIdx, savedEx);
     }
 
+    prepareTodaysGuides(exercises);
     keepClips(container, () => { container.innerHTML = `
         ${renderWorkoutHeader()}
         ${renderProgressPills()}
@@ -798,7 +799,7 @@ export function awToggleClip(idx) {
 window.awToggleClip = awToggleClip;
 
 /** The guide for the lift on screen, with a tab for the machine picked for it. */
-export async function awShowGuide(idx) {
+export function awShowGuide(idx) {
     const exercise = AppState.currentWorkout?.exercises?.[idx];
     if (!exercise) return;
     const savedEx = AppState.savedData?.exercises?.[`exercise_${idx}`] || {};
@@ -806,7 +807,6 @@ export async function awShowGuide(idx) {
     const equipmentId = savedEx.equipmentId || exercise.equipmentId || null;
     const eq = getEquipmentDoc(equipmentName, equipmentId);
     const name = getExerciseName(exercise);
-    const { showExerciseGuide } = await import('../ui/exercise-guide-ui.js');
     showExerciseGuide(name, { equipmentName, equipmentId, settings: eq?.exerciseSettings?.[name] || [] });
 }
 window.awShowGuide = awShowGuide;
@@ -821,6 +821,17 @@ async function hydrateHeroPic(exName, idx) {
     if (!el || !(clip || pic)) return;
     el.querySelector('.aw-hero__pic').innerHTML = pic;
     el.querySelector('.aw-hero__clip').innerHTML = clip;
+    resumeClips(el);
+}
+
+let preparedFor = '';
+/** The steps of every lift in this workout, before anyone asks: the gym's signal may be slow by then. */
+function prepareTodaysGuides(exercises) {
+    const names = exercises.map(getExerciseName);
+    const key = names.join('|');
+    if (key === preparedFor) return;
+    preparedFor = key;
+    prepareGuides(names).then((all) => { if (!all && preparedFor === key) preparedFor = ''; });
 }
 
 function renderExerciseView(exercise, idx, savedEx) {
