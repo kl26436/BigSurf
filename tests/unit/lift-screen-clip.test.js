@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// The animation on the lift screen: large until the first set is in, then a play
-// button, and not restarted by the redraw that follows every tap. Same clip in an
+// The animation on the lift screen: large for an exercise that's new to someone,
+// small once a set is in or for one they've done, a tap changes it and that's
+// remembered. Not restarted by the redraw that follows every tap. Same clip in an
 // opened exercise on the workout page. Real modules.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -29,7 +30,7 @@ beforeEach(() => {
     ] });
     Object.assign(AppState, {
         currentUser: { uid: 'u1' }, settings: {}, exerciseUnits: {}, globalUnit: 'lbs', workoutStartTime: new Date(),
-        currentSessionBodyWeightLbs: 180, _cachedEquipment: [],
+        currentSessionBodyWeightLbs: 180, _cachedEquipment: [], workouts: [],
     });
 });
 
@@ -42,14 +43,52 @@ const open = { reps: 8, weight: 100, completed: false };
 const done = { ...open, completed: true };
 
 describe('the animation on the lift screen', () => {
-    it('is large before the first set, and a play button after it', async () => {
+    const large = () => !!$('.aw-hero__clip video');
+    const past = (over = {}) => [{ date: '2026-12-01', completedAt: '2026-12-01T10:00:00Z', exercises: { exercise_0: { name: 'Leg Press' } }, ...over }];
+
+    it('is large for a new exercise, and small once a set is in', async () => {
         await loadGuideIndex();
         lift('Leg Press', [open, open]);
         expect($('.aw-hero__clip video').getAttribute('src')).toBe('https://x.test/p.mp4');
-        expect($('.guide-play')).toBeNull();
+        expect($('.aw-hero__pic').children).toHaveLength(0);
+        expect($('.guide-large__steps').getAttribute('onclick')).toBe('awShowGuide(0)');
         lift('Leg Press', [done, open]);
-        expect($('.aw-hero__clip video')).toBeNull();
-        expect($('.aw-hero__pic .guide-play').getAttribute('onclick')).toBe('awShowGuide(0)');
+        expect(large()).toBe(false);
+        expect($('.aw-hero__pic img').getAttribute('src')).toBe('https://x.test/pm.webp');
+    });
+
+    it('is small for one done in a finished workout, not for the one going on now', async () => {
+        await loadGuideIndex();
+        AppState.workouts = past();
+        lift('Leg Press', [open]);
+        expect(large()).toBe(false);
+        AppState.workouts = past({ completedAt: null });
+        lift('Leg Press', [open]);
+        expect(large()).toBe(true);
+    });
+
+    it('changes size on a tap and stays that way, for that exercise only', async () => {
+        await loadGuideIndex();
+        AppState.workouts = past();
+        lift('Leg Press', [open]);
+        window.awToggleClip(0);
+        expect(large()).toBe(true);
+        lift('Leg Press', [done]);
+        expect(large()).toBe(true);
+        expect(AppState.settings.largeClips).toEqual({ press: true });
+        window.awToggleClip(0);
+        expect(large()).toBe(false);
+        AppState.workouts = [];
+        lift('Leg Press', [open]);
+        expect(large()).toBe(false);
+    });
+
+    it('has the steps in the exercise menu at either size', async () => {
+        await loadGuideIndex();
+        AppState.workouts = past();
+        lift('Leg Press', [open]);
+        aw.awToggleExerciseMenu(0);
+        expect($('.aw-ex-menu').textContent).toContain('How to do it');
     });
 
     it('carries on through a redraw', async () => {

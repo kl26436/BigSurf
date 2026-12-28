@@ -14,7 +14,7 @@ vi.mock('../../js/core/workout/form-video.js', async (orig) => ({ ...(await orig
 import { AppState } from '../../js/core/utils/app-state.js';
 import { clearGuideCache, guideFor, guideNameMatches, loadGuideIndex } from '../../js/core/features/exercise-guides.js';
 import {
-    closeExerciseGuide, guideHeroHtml, guidePlayHtml, guideTextHtml, guideThumbHtml, hydrateGuideSection, keepClips, muscleLabel, setGuideTab, showExerciseGuide, toggleGuideClip,
+    closeExerciseGuide, guideHeroHtml, guideSmallHtml, guideTextHtml, guideThumbHtml, hydrateGuideSection, keepClips, muscleLabel, setGuideTab, showExerciseGuide, toggleGuideClip,
 } from '../../js/core/ui/exercise-guide-ui.js';
 
 const CLIP = 'https://firebasestorage.googleapis.com/v0/b/x/o/exercise-media%2Fa.mp4?alt=media&token=t';
@@ -117,11 +117,16 @@ describe('the picture beside an exercise', () => {
         expect(guideThumbHtml('Toe Raise')).toBe('');
     });
 
-    it('gives a large clip and a play button that open the guide, only where there is a clip', () => {
-        expect(guideHeroHtml('Toe Raise', { onclick: 'awShowGuide(0)' })).toMatch(/onclick="awShowGuide\(0\)"[\s\S]*<video/);
-        expect(guideHeroHtml('Toe Raise')).not.toContain('controls');
-        expect(guidePlayHtml('Toe Raise')).toContain('showExerciseGuide');
-        expect(guideHeroHtml('Words Only') + guidePlayHtml('Words Only') + guideHeroHtml('Unknown')).toBe('');
+    it('gives a large clip with its own button for the steps, and a small picture, only where there is a clip', () => {
+        const root = document.createElement('div');
+        root.innerHTML = guideHeroHtml('Toe Raise', { onclick: 'awToggleClip(0)' });
+        expect(root.querySelector('.guide-clip').getAttribute('onclick')).toBe('awToggleClip(0)');
+        expect(root.querySelector('.guide-clip button')).toBeNull();
+        expect(root.querySelector('.guide-large__steps').getAttribute('onclick')).toContain('showExerciseGuide');
+        expect(root.innerHTML).not.toContain('controls');
+        const o = { onclick: 'x()' };
+        expect(guideSmallHtml('Toe Raise', o)).toContain('aria-expanded="false"');
+        expect(guideHeroHtml('Words Only', o) + guideSmallHtml('Words Only', o) + guideHeroHtml('Unknown', o)).toBe('');
     });
 
     it('keeps the same clip through a redraw, pointed at where the exercise is now', () => {

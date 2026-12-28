@@ -6,7 +6,10 @@
 // The clip has no browser controls on purpose: those can include a download
 // button, and the license doesn't allow one.
 
+import { AppState } from '../utils/app-state.js';
+import { namesDone } from '../features/exercise-taxonomy.js';
 import { muscleFor } from '../features/muscle-map.js';
+import { updateSetting } from './settings-ui.js';
 import { openSheet, sheetById } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg } from './ui-helpers.js';
 import { guideFor, guidesLoaded, loadGuide, loadGuideIndex } from '../features/exercise-guides.js';
@@ -42,26 +45,68 @@ export function guideThumbHtml(exerciseName, { onclick } = {}) {
 
 const openGuideJs = (exerciseName) => `event.stopPropagation(); showExerciseGuide('${escapeJsArg(exerciseName)}')`;
 
+// Large or small, on the lift screen and in an opened exercise. There is no
+// setting: an exercise that's new to someone starts large, one they've done starts
+// small, and a tap changes it and is remembered for that exercise.
+
+let _doneIn = null;
+let _done = new Set();
+
+/** Has this person finished a workout with it? Today's doesn't count until it's finished. */
+function doneBefore(exerciseName) {
+    const workouts = AppState.workouts || [];
+    if (_doneIn !== workouts) {
+        _doneIn = workouts;
+        _done = namesDone(workouts.filter(w => w?.completedAt));
+    }
+    return _done.has(String(exerciseName).trim().toLowerCase());
+}
+
 /**
- * The clip, large, where someone opens or does an exercise. A tap opens the guide
- * (steps, mistakes, and pausing it). '' when the exercise has no clip.
+ * Is this exercise's clip shown large?
+ * @param {string} exerciseName
+ * @param {{started?: boolean}} [opts] started: a set of it is done, so the sets matter more now
  */
-export function guideHeroHtml(exerciseName, { onclick } = {}) {
+export function clipIsLarge(exerciseName, { started = false } = {}) {
+    const guide = guideFor(exerciseName);
+    if (!guide?.clip) return false;
+    return AppState.settings?.largeClips?.[guide.id] ?? (!started && !doneBefore(exerciseName));
+}
+
+/** Remember the size someone chose for this exercise. */
+export function setClipLarge(exerciseName, large) {
+    const guide = guideFor(exerciseName);
+    if (guide?.clip) updateSetting('largeClips', { ...AppState.settings?.largeClips, [guide.id]: large });
+}
+
+/**
+ * The clip, large. A tap on it runs `onclick`, which shrinks it; the steps have
+ * their own button. '' when the exercise has no clip.
+ * @param {string} exerciseName
+ * @param {{onclick: string, onsteps?: string}} opts
+ */
+export function guideHeroHtml(exerciseName, { onclick, onsteps }) {
     const guide = guideFor(exerciseName);
     if (!guide?.clip) return '';
     return `
-        <button type="button" class="guide-clip guide-clip--hero" onclick="${onclick || openGuideJs(exerciseName)}" aria-label="How to do ${escapeAttr(exerciseName)}">
-            ${clipVideoHtml(guide)}
-            <span class="guide-clip__label">How to do it</span>
-        </button>`;
+        <div class="guide-large">
+            <button type="button" class="guide-clip guide-clip--hero" onclick="${onclick}" aria-expanded="true" aria-label="Shrink the ${escapeAttr(exerciseName)} animation">
+                ${clipVideoHtml(guide)}
+                <span class="guide-size guide-size--clip" aria-hidden="true"><i class="fas fa-compress-alt"></i></span>
+            </button>
+            <button type="button" class="guide-large__steps" onclick="${onsteps || openGuideJs(exerciseName)}"><span>How to do it</span></button>
+        </div>`;
 }
 
-/** What the clip shrinks to once someone is under way. '' when there is no clip. */
-export function guidePlayHtml(exerciseName, { onclick } = {}) {
-    if (!guideFor(exerciseName)?.clip) return '';
+/** The small picture that grows into the clip. '' when the exercise has no clip. */
+export function guideSmallHtml(exerciseName, { onclick, mark = true }) {
+    const guide = guideFor(exerciseName);
+    if (!guide?.clip) return '';
+    const src = guide.thumb || guide.still;
     return `
-        <button type="button" class="guide-play" onclick="${onclick || openGuideJs(exerciseName)}" aria-label="How to do ${escapeAttr(exerciseName)}">
-            <i class="fas fa-play" aria-hidden="true"></i>
+        <button type="button" class="guide-thumb" onclick="${onclick}" aria-expanded="false" aria-label="Show the ${escapeAttr(exerciseName)} animation">
+            ${src ? `<img src="${escapeAttr(src)}" alt="" width="64" height="64">` : '<i class="fas fa-play" aria-hidden="true"></i>'}
+            ${mark ? '<span class="guide-size" aria-hidden="true"><i class="fas fa-expand-alt"></i></span>' : ''}
         </button>`;
 }
 
@@ -114,7 +159,8 @@ export function keepClips(root, paint) {
     root.querySelectorAll('.guide-clip').forEach((fresh) => {
         const same = before.find(b => !b.isConnected && srcOf(b) === srcOf(fresh));
         if (!same) return;
-        same.setAttribute('onclick', fresh.getAttribute('onclick')); // the exercise may have moved
+        // The exercise may have moved, or another one may use the same clip.
+        for (const attr of ['onclick', 'aria-label']) same.setAttribute(attr, fresh.getAttribute(attr));
         fresh.replaceWith(same);
     });
     if (before.length) resumeClips(root);

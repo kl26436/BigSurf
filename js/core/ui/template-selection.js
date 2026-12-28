@@ -4,7 +4,7 @@
 import { AppState } from '../utils/app-state.js';
 import { getCategoryIcon, debugLog } from '../utils/config.js';
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
-import { guideHeroHtml, guideThumbHtml, keepClips } from './exercise-guide-ui.js';
+import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, setClipLarge } from './exercise-guide-ui.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
@@ -386,7 +386,7 @@ function hydrateLastSession() {
 async function hydrateRowPictures(container) {
     if (!container.querySelector('.te-row__pic:empty') || !(await loadGuideIndex())) return;
     container.querySelectorAll('.te-row__pic:empty').forEach((el) => {
-        el.innerHTML = guideThumbHtml(el.dataset.exercise);
+        el.innerHTML = rowPictureHtml(el.dataset.exercise, !!el.closest('.te-row--expanded'));
     });
 }
 
@@ -999,6 +999,25 @@ function openWorkoutSettings(templateId) {
     });
 }
 
+const ROW_CLIP_JS = 'event.stopPropagation(); toggleRowClip(this)';
+
+/** A row's picture. A tap opens the exercise with the clip large; in an open one it changes the size. */
+function rowPictureHtml(exName, isExpanded) {
+    // The mark says "this grows", so it's there only when the clip isn't already large below.
+    return guideSmallHtml(exName, { onclick: ROW_CLIP_JS, mark: isExpanded && !clipIsLarge(exName) }) || guideThumbHtml(exName);
+}
+
+function toggleRowClip(el) {
+    const row = el.closest('.te-row');
+    const exName = row?.querySelector('.te-row__pic')?.dataset.exercise;
+    if (!exName) return;
+    const isOpen = expandedExerciseInTemplate === row.dataset.rowKey;
+    setClipLarge(exName, !(isOpen && clipIsLarge(exName)));
+    expandedExerciseInTemplate = row.dataset.rowKey;
+    refreshEditorOrList();
+}
+window.toggleRowClip = toggleRowClip;
+
 function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
     const exName = getExerciseName(ex);
     const sets = ex.sets || 3;
@@ -1069,7 +1088,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
 
     const expandedBody = isExpanded ? `
         <div class="te-row__edit" data-stop-propagation>
-            ${guideHeroHtml(exName)}
+            ${clipIsLarge(exName) ? guideHeroHtml(exName, { onclick: ROW_CLIP_JS }) : ''}
             <div class="te-row__steppers">
                 ${stepper('Sets', 'sets', sets, 'inputmode="numeric" min="1" max="20"', 1)}
                 ${stepper('Reps', 'reps', reps, 'inputmode="numeric" min="1" max="100"', 1)}
@@ -1120,7 +1139,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
              data-index="${idx}"
              data-row-key="${rowKey}">
             <div class="te-row__head">
-                <span class="te-row__pic" data-exercise="${escapeAttr(exName)}">${guideThumbHtml(exName)}</span>
+                <span class="te-row__pic" data-exercise="${escapeAttr(exName)}">${rowPictureHtml(exName, isExpanded)}</span>
                 ${info}
                 <i class="fas fa-chevron-down te-row__chev" aria-hidden="true"></i>
             </div>

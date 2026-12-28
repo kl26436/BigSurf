@@ -18,7 +18,7 @@ import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
-import { guideHeroHtml, guidePlayHtml, guideThumbHtml, keepClips, muscleLabel } from '../ui/exercise-guide-ui.js';
+import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, muscleLabel, setClipLarge } from '../ui/exercise-guide-ui.js';
 import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
@@ -738,18 +738,30 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
 }
 
 /**
- * How this lift is done: the clip, large, until the first set is in, then a small
- * play button. `clip` goes under the name and `pic` beside it.
+ * How this lift is done: the clip, large, or its small picture beside the name.
+ * `clip` goes under the name and `pic` beside it.
  */
 function heroGuide(exName, idx) {
-    const onclick = `awShowGuide(${idx})`;
-    const started = (AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || []).some(s => s?.completed);
-    const clip = started ? '' : guideHeroHtml(exName, { onclick });
+    const onclick = `awToggleClip(${idx})`;
+    const onsteps = `awShowGuide(${idx})`;
+    const clip = clipIsLarge(exName, { started: liftStarted(idx) }) ? guideHeroHtml(exName, { onclick, onsteps }) : '';
     return {
         clip,
-        pic: clip ? '' : guidePlayHtml(exName, { onclick }) || (guideFor(exName) ? guideThumbHtml(exName, { onclick }) : ''),
+        pic: clip ? '' : guideSmallHtml(exName, { onclick }) || (guideFor(exName) ? guideThumbHtml(exName, { onclick: onsteps }) : ''),
     };
 }
+
+const liftStarted = (idx) => (AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || []).some(s => s?.completed);
+
+/** Tap on the clip or its picture: the other size, kept for this exercise. */
+export function awToggleClip(idx) {
+    const exercise = AppState.currentWorkout?.exercises?.[idx];
+    if (!exercise) return;
+    const name = getExerciseName(exercise);
+    setClipLarge(name, !clipIsLarge(name, { started: liftStarted(idx) }));
+    renderAll();
+}
+window.awToggleClip = awToggleClip;
 
 /** An add-exercise row's text: the name, the muscle it trains, and a line about it if there is one. */
 function addRowTextHtml(name, bodyPart, line = '') {
@@ -1630,6 +1642,10 @@ function renderExerciseMenu(idx) {
 
     return `
         <div class="aw-ex-menu">
+            ${guideFor(exName) ? `
+            <button class="aw-ex-menu__item" onclick="awCloseMenus(); awShowGuide(${idx});">
+                <i class="fas fa-list-ol"></i> How to do it
+            </button>` : ''}
             ${videoUrl ? `
             <button class="aw-ex-menu__item" onclick="awShowFormVideo('${escapeJsArg(videoUrl)}', '${escapeJsArg(videoTitle)}'); awCloseMenus();">
                 <i class="fas fa-play-circle"></i> ${exercise._formVideoIsDefault ? 'General example video' : 'This machine\'s video'}
@@ -1642,7 +1658,7 @@ function renderExerciseMenu(idx) {
             <button class="aw-ex-menu__item" onclick="awCloseMenus(); awQuickEditEquipment(${idx}, '${escapeJsArg(equipName)}');">
                 <i class="fas fa-ellipsis-h"></i> Edit equipment
             </button>` : ''}
-            ${videoUrl || equipName || eq?.id ? '<div class="aw-ex-menu__divider"></div>' : ''}
+            ${guideFor(exName) || videoUrl || equipName || eq?.id ? '<div class="aw-ex-menu__divider"></div>' : ''}
             <button class="aw-ex-menu__item" onclick="awSomethingElse(${idx})">
                 <i class="fas fa-exchange-alt"></i> Swap exercise
             </button>

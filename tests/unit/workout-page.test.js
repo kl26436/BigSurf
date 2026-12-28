@@ -70,6 +70,16 @@ describe('the exercises', () => {
         act('stepField', $('.te-row--expanded'))?.click();
         page.renderActiveWorkoutEditor();
         await soon(() => expect($('.te-row--expanded video')).toBe(video));
+        // A tap on the clip shrinks it and leaves the row open; the picture brings it back, from a closed row too.
+        window.toggleRowClip($('.guide-clip--hero'));
+        await soon(() => expect($('.we-body video')).toBeNull());
+        expect($('.te-row--expanded .te-row__pic .guide-size')).not.toBeNull();
+        expect($('.te-row--expanded .te-row__steppers')).not.toBeNull();
+        $('.te-row__name').click();
+        await soon(() => expect($('.te-row--expanded')).toBeNull());
+        expect($('.te-row__pic .guide-size')).toBeNull();
+        window.toggleRowClip($('.te-row__pic button'));
+        await soon(() => expect($('.te-row--expanded video')).not.toBeNull());
         $('.te-row__name').click(); // closed again, for the tests after this
         clearGuideCache();
     });

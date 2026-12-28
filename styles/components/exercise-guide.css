@@ -18,20 +18,21 @@ button.guide-thumb:active { opacity: 0.7; }
 .guide-thumb img { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .guide-thumb i { font-size: var(--font-lg); color: var(--text-muted); }
 
-.guide-play {
+/* The corner mark that says a tap makes it larger, or smaller again. */
+.guide-size {
+    position: absolute;
+    right: 3px; bottom: 3px;
     display: grid;
     place-items: center;
-    width: 44px; height: 44px;
-    padding: 0;
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--primary);
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-    cursor: pointer;
+    width: 20px; height: 20px;
+    border-radius: var(--radius-xs);
+    background: var(--bg-app);
+    color: var(--text-strong);
 }
-.guide-play:active { opacity: 0.7; }
+.guide-size i,
+.guide-thumb .guide-size i { font-size: var(--font-2xs); color: inherit; }
+.guide-size--clip { right: 8px; top: 8px; bottom: auto; width: 32px; height: 32px; border-radius: var(--radius-sm); }
+.guide-size--clip i { font-size: var(--font-sm); }
 
 .guide-clip {
     display: block;
@@ -48,18 +49,29 @@ button.guide-thumb:active { opacity: 0.7; }
 .guide-clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* On the lift screen and in an opened exercise: wide and short, so the sets stay close. */
-.guide-clip--hero { height: 190px; margin: 0 0 10px; aspect-ratio: auto; background: var(--bg-card); }
+.guide-large { position: relative; margin: 0 0 10px; }
+.guide-clip--hero { height: 190px; aspect-ratio: auto; background: var(--bg-card); }
 .guide-clip--hero video { object-fit: contain; }
-.guide-clip__label {
+/* Its own button beside the clip, not inside it: the clip's tap shrinks it. */
+.guide-large__steps {
     position: absolute;
-    right: 8px; bottom: 8px;
-    padding: 4px 10px;
+    right: 0; bottom: 0;
+    min-height: 44px;
+    padding: 0 8px;
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+.guide-large__steps span {
+    display: block;
+    padding: 6px 12px;
     border-radius: var(--radius-pill);
     background: var(--bg-app);
     color: var(--text-strong);
     font-size: var(--font-xs);
     font-weight: 600;
 }
+.guide-large__steps:active { opacity: 0.7; }
 /* iPhones draw their own play button when Low Power Mode blocks autoplay; ours covers it. */
 .guide-clip video::-webkit-media-controls-start-playback-button { display: none; }
 
