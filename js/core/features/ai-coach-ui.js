@@ -17,7 +17,8 @@ import {
 import { once } from '../ui/busy.js';
 import { buildChatContext, buildTrainingContext as buildTrainingContextPure } from './coach-context-builder.js';
 import { weekOverrideOf } from './session-intent.js';
-import { loadWeekPlan } from './week-plan.js';
+import { loadWeekPlan, currentWeekPlan } from './week-plan.js';
+import { isOrderPlan } from './plan-days.js';
 import { scaleSessionSetTargets } from './program-session.js';
 import { weightIncrement, scaleLoadableWeight } from './progression.js';
 import { buildOutcomesContext, buildFeedbackContext, computeAdviceOutcome } from './coach-outcomes.js';
@@ -609,8 +610,9 @@ export async function askCoach(question) {
             try {
                 const [{ loadPlan, loadPrograms }, { buildPlanTimeline, formatPlanContext }] = await Promise.all([import('./plan.js'), import('./plan-timeline.js')]);
                 const [plan, programs] = await Promise.all([loadPlan(), loadPrograms()]);
-                const timeline = buildPlanTimeline({ plan, weekPlan: AppState._weekPlan || null, programs, templates: g.data.templates, workouts: g.data.workouts, goals: g.goals, events: g.events, measurements: g.data.measurements, dexa: g.data.dexa, override: weekOverrideOf(AppState.settings), today: g.data.today, unit: g.data.unit });
-                planBlock = formatPlanContext({ plan, weekPlan: AppState._weekPlan || null, templates: g.data.templates, timeline, goalsRows: g.rows, events: g.events, today: g.data.today });
+                const weekPlan = currentWeekPlan({ workouts: g.data.workouts, templates: g.data.templates, today: g.data.today });
+                const timeline = buildPlanTimeline({ plan, weekPlan, programs, templates: g.data.templates, workouts: g.data.workouts, goals: g.goals, events: g.events, measurements: g.data.measurements, dexa: g.data.dexa, override: weekOverrideOf(AppState.settings), today: g.data.today, unit: g.data.unit });
+                planBlock = formatPlanContext({ plan, weekPlan, templates: g.data.templates, timeline, goalsRows: g.rows, events: g.events, today: g.data.today });
             } catch (planErr) { debugLog('coach: plan line unavailable', planErr); }
             // TP-2 — the last Sunday report card: its headline and its one proposal.
             const { db, collection, query, orderBy, limit, getDocs } = await import('../data/firebase-config.js');
@@ -636,7 +638,7 @@ export async function askCoach(question) {
             today: todayStr,
             workouts: allWorkouts,
             templates: AppState.workoutPlans || [],
-            weekPlan: AppState._weekPlan || null,
+            weekPlan: currentWeekPlan({ workouts: allWorkouts, today: todayStr }),
             program,
             // AP-9 — an in-progress session's intent (AP-6) covers deloads the
             // program line can't see (manual deload, legacy label on resume).
@@ -1150,11 +1152,16 @@ export async function undoProgramCreate(cardId) {
     if (!u?.newProgramId || !AppState.currentUser) return;
     const card = document.getElementById(cardId);
     try {
-        const { db, doc, setDoc, deleteDoc } = await import('../data/firebase-config.js');
+        const { db, doc, getDoc, setDoc, deleteDoc } = await import('../data/firebase-config.js');
         const uid = AppState.currentUser.uid;
         const nowIso = new Date().toISOString();
-        // A program that scheduled itself unschedules itself too.
-        if (u.priorPlan) {
+        // A program that scheduled itself unschedules itself too, unless a plan
+        // that runs in order has replaced its days since.
+        const nowSaved = await getDoc(doc(db, 'users', uid, 'preferences', 'weekPlan'));
+        const replaced = nowSaved.exists() && isOrderPlan(nowSaved.data());
+        if (replaced) {
+            debugLog('coach: the plan runs in order now, so its days stay');
+        } else if (u.priorPlan) {
             await setDoc(doc(db, 'users', uid, 'preferences', 'weekPlan'), u.priorPlan);
         } else {
             await deleteDoc(doc(db, 'users', uid, 'preferences', 'weekPlan'));
@@ -1181,7 +1188,7 @@ export async function undoProgramCreate(cardId) {
                     <div class="coach-action-card__icon coach-action-card__icon--other"><i class="fas fa-rotate-left"></i></div>
                     <div class="coach-action-card__body">
                         <div class="coach-action-card__title">Plan undone</div>
-                        <div class="coach-action-card__desc">Week plan restored${u.priorProgramId ? ' · previous program reactivated' : ''}${restored.length ? ` · ${restored.length} workout${restored.length === 1 ? '' : 's'} un-rotated` : ''}</div>
+                        <div class="coach-action-card__desc">${replaced ? 'Your days stay as they are' : 'Week plan restored'}${u.priorProgramId ? ' · previous program reactivated' : ''}${restored.length ? ` · ${restored.length} workout${restored.length === 1 ? '' : 's'} un-rotated` : ''}</div>
                     </div>
                 </div>`;
         }
@@ -1489,7 +1496,7 @@ function buildTrainingContext(workouts, healthSummary = '', prList = []) {
         exerciseDatabase: AppState.exerciseDatabase || [],
         today: AppState.getTodayDateString(),
         templates: AppState.workoutPlans || [],
-        weekPlan: AppState._weekPlan || null,
+        weekPlan: currentWeekPlan({ workouts }),
         equipment: AppState._cachedEquipment || [],
         prList,
         healthSummary,

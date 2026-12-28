@@ -18,6 +18,7 @@
 // (tests/unit/movement-patterns-mirror.test.js enforces parity).
 
 import { addDays } from './block-view.js';
+import { planTemplateIds } from './plan-days.js';
 import { DAY_KEYS, mondayOf } from './plan-timeline.js';
 
 const DAY_LABELS = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
@@ -86,12 +87,12 @@ export function cloneForMyWorkouts(template, { name = null, date, stamp = Date.n
  * archived group hides them.
  */
 export function planTemplatesToArchive({ templates = [], weekPlan = null, programs = [], today }) {
-    const used = new Set(Object.values(weekPlan?.days || {}).filter(v => v && v !== 'rest'));
+    const used = new Set(planTemplateIds(weekPlan));
     for (const p of programs || []) {
         if (!p?.startDate || p.state === 'undone') continue;
         const end = addDays(p.startDate, Math.max(1, Number(p.weeks) || 1) * 7 - 1);
         if (end < today) continue;
-        for (const v of Object.values(p.split || {})) if (v && v !== 'rest') used.add(v);
+        for (const v of planTemplateIds(p)) used.add(v);
     }
     return (templates || []).filter(t => isPlanOwned(t) && !t.archived && !used.has(t.id)).map(t => t.id);
 }

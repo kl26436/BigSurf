@@ -17,7 +17,7 @@ import { getWorkoutCategory } from './template-selection.js';
 import { TrainingInsights } from '../features/training-insights.js';
 import { decideShowMachines } from './settings-ui.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
-import { satisfiedDays, todayCard, weekDates, loadWeekPlan, reflowWeek, DAY_KEYS, DAY_LABELS, dayKeyOf } from '../features/week-plan.js';
+import { satisfiedDays, todayCard, weekDates, loadWeekPlan, currentWeekPlan, nextPlanned } from '../features/week-plan.js';
 import { buildWeekStrip, splitWorkoutTitle, heroStats, liftBadge, weeklyE1rmSeries } from '../features/home-model.js';
 import { newSinceLast } from '../features/change-words.js';
 import { describeStuck } from '../features/plain-language.js';
@@ -210,7 +210,7 @@ export async function renderDashboard() {
             // Body) stays below the fold, unchanged.
             const week = {
                 days: buildWeekStrip({
-                    workouts: allWorkouts, weekPlan: AppState._weekPlan || null,
+                    workouts: allWorkouts, weekPlan: currentWeekPlan({ workouts: allWorkouts }),
                     templates: AppState.templates, today: AppState.getTodayDateString(),
                 }),
                 done: weekCount, goal: Math.min(7, Math.max(1, weeklyGoal)),
@@ -611,7 +611,7 @@ async function planCardModel(summary, allWorkouts) {
         const templates = AppState.workoutPlans || [];
         const today = AppState.getTodayDateString();
         const tl = buildPlanTimeline({
-            plan: summary.plan, weekPlan: AppState._weekPlan || null, programs: summary.programs || [],
+            plan: summary.plan, weekPlan: currentWeekPlan({ workouts: allWorkouts, templates }), programs: summary.programs || [],
             templates, workouts: allWorkouts || [], events: summary.events || [], today,
         });
         if (!summary.plan && !tl.header.thisWeek) return null;
@@ -663,7 +663,7 @@ function renderForToday(allWorkouts, week) {
 
     // Week plan (5.5): when a plan exists it DECIDES today — the usage-ranked
     // suggestion below becomes the fallback for open/unplanned days.
-    const wp = AppState._weekPlan;
+    const wp = currentWeekPlan({ workouts: allWorkouts });
     let planCard = null;
     let satisfied = new Set();
     if (wp) {
@@ -718,12 +718,8 @@ function renderForToday(allWorkouts, week) {
     // the usage-ranked runner-up.
     let next = null;
     if (wp) {
-        const { effective } = reflowWeek(wp, satisfied, new Date());
-        const todayKey = dayKeyOf(new Date());
-        for (const key of DAY_KEYS.slice(DAY_KEYS.indexOf(todayKey) + 1)) {
-            const t = effective[key] && templates.find(x => x.id === effective[key]);
-            if (t && t.id !== heroTemplate?.id) { next = { template: t, day: DAY_LABELS[key] }; break; }
-        }
+        const up = nextPlanned(wp, satisfied, { skipId: heroTemplate?.id, known: new Set(templates.map(t => t.id)) });
+        if (up) next = { template: templates.find(t => t.id === up.templateId), day: up.label };
     }
     if (!next) {
         const runnerUp = visible.find(r => r.template.id !== heroTemplate?.id);
@@ -732,7 +728,7 @@ function renderForToday(allWorkouts, week) {
 
     // One-time quiet setup hint when no plan exists — dismissible forever,
     // never a popup (pull, not push).
-    const setupRow = (wp === null && templates.length > 0 && !AppState.settings?.weekPlanSetupDismissed) ? `
+    const setupRow = (AppState._weekPlan === null && templates.length > 0 && !AppState.settings?.weekPlanSetupDismissed) ? `
         <div class="row-card row-card--flat row-card--static dash-alt-row dash-alt-row--setup" id="week-plan-setup-row">
             <i class="fas fa-calendar-week dash-alt-row__icon"></i>
             <div class="dash-alt-row__txt dash-alt-row__txt--muted" onclick="openWeekPlanSheet()" role="button" tabindex="0">Plan your week — one workout per day</div>

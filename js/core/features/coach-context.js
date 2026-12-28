@@ -6,6 +6,7 @@
 import { describeWeekTarget, isDeloadTarget, deriveProgramWeek } from './week-targets.js';
 import { weekKindLabel, coachGoalWords } from './plain-language.js';
 import { DAY_KEYS, DAY_LABELS, satisfiedDays, todayCard } from './week-plan.js';
+import { isOrderPlan, planTemplateIds } from './plan-days.js';
 
 // deriveProgramWeek moved to week-targets.js (mirrored to functions/) —
 // re-exported so existing importers keep working.
@@ -96,7 +97,8 @@ const DAY_TAGS = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', s
  */
 export function buildTemplatesContext(plans = [], { capTemplates = 20, capExercises = 12, weekPlan = null } = {}) {
     const dayOf = {};
-    for (const [day, id] of Object.entries(weekPlan?.days || {})) {
+    if (isOrderPlan(weekPlan)) for (const id of planTemplateIds(weekPlan)) dayOf[id] = 'in the plan';
+    else for (const [day, id] of Object.entries(weekPlan?.days || {})) {
         if (id && id !== 'rest' && DAY_TAGS[day] && !dayOf[id]) dayOf[id] = DAY_TAGS[day];
     }
     const stamp = (t) => t.lastUpdated || t.updatedAt || t.createdAt || '';

@@ -7,6 +7,7 @@
 // when asked. Pure logic lives here (unit-tested); Firestore access uses
 // dynamic imports so tests can import this module without firebase.
 
+import { isOrderPlan, weekViewOf } from './plan-days.js';
 import { AppState } from '../utils/app-state.js';
 
 export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -128,6 +129,7 @@ export function reflowWeek(plan, satisfied, today = new Date()) {
  *   none = no plan configured at all.
  */
 export function todayCard(plan, satisfied, today = new Date()) {
+    if (isOrderPlan(plan) && plan.ahead) return plan.ahead.today.kind === 'workout' ? { kind: 'workout', templateId: plan.ahead.today.templateId } : { kind: plan.ahead.today.kind };
     const hasAny = plan && DAY_KEYS.some(d => plan.days?.[d]) ;
     if (!hasAny && !(plan?.restDays || []).length) return { kind: 'none' };
     const key = dayKeyOf(today);
@@ -150,6 +152,39 @@ export function summarizeWeekPlan(plan, templates = []) {
     return parts.join(' · ') || 'No days planned';
 }
 
+/**
+ * The saved plan as this week's days — what every screen should read. A plan
+ * that runs in order comes back as the days it lands on this week, with
+ * `ahead` for what's next; a weekday plan comes back untouched. Read
+ * `AppState._weekPlan` itself only to save or to test for `undefined`.
+ */
+export function currentWeekPlan({ workouts = null, templates = null, today = null } = {}) {
+    return weekViewOf(AppState._weekPlan || null, {
+        workouts: workouts || AppState.workouts || [],
+        templates: templates || AppState.workoutPlans || AppState.templates || [],
+        today: today || AppState.getTodayDateString(),
+    });
+}
+
+/**
+ * The first workout after today that isn't the one already on screen.
+ * `known`: ids that still exist, so a deleted workout is passed over.
+ * @returns {{templateId: string, label: string}|null} label: 'Thursday'
+ */
+export function nextPlanned(plan, satisfied, { today = new Date(), skipId = null, known = null } = {}) {
+    const fits = (id) => id && id !== skipId && (!known || known.has(id));
+    if (isOrderPlan(plan) && plan.ahead) {
+        const now = weekDates(today)[dayKeyOf(today)];
+        const d = [...plan.ahead.days, plan.ahead.next].find(x => x.index != null && x.date > now && fits(x.templateId));
+        return d ? { templateId: d.templateId, label: DAY_LABELS[dayKeyOf(new Date(`${d.date}T12:00:00`))] } : null;
+    }
+    const { effective } = reflowWeek(plan, satisfied, today);
+    for (const key of DAY_KEYS.slice(DAY_KEYS.indexOf(dayKeyOf(today)) + 1)) {
+        if (fits(effective[key])) return { templateId: effective[key], label: DAY_LABELS[key] };
+    }
+    return null;
+}
+
 // ── Firestore access (dynamic imports keep the module test-importable) ──
 
 export async function loadWeekPlan() {
@@ -167,16 +202,48 @@ export async function loadWeekPlan() {
     }
 }
 
+/**
+ * Save Monday to Sunday. This writes the whole record, so it refuses when the
+ * saved plan runs in order: a phone that opened before the order was made
+ * would wipe it. The saved record is read first, not trusted from memory.
+ */
 export async function saveWeekPlan(days, restDays = []) {
     if (!AppState.currentUser) return false;
     try {
-        const { db, doc, setDoc } = await import('../data/firebase-config.js');
+        const { db, doc, getDoc, setDoc } = await import('../data/firebase-config.js');
+        const ref = doc(db, 'users', AppState.currentUser.uid, 'preferences', 'weekPlan');
+        let saved = AppState._weekPlan || null;
+        try {
+            const snap = await getDoc(ref);
+            saved = snap.exists() ? snap.data() : null;
+        } catch { /* offline and never read here: what's in memory is all there is */ }
+        if (isOrderPlan(saved)) {
+            AppState._weekPlan = saved;
+            return false;
+        }
         const plan = { days, restDays, updatedAt: new Date().toISOString() };
-        await setDoc(doc(db, 'users', AppState.currentUser.uid, 'preferences', 'weekPlan'), plan);
+        await setDoc(ref, plan);
         AppState._weekPlan = plan;
         return true;
     } catch (e) {
         console.error('❌ Week plan save failed:', e);
+        return false;
+    }
+}
+
+/** Save a plan that runs in order (made by startOrder / orderFromWeekdays in plan-days.js). */
+export async function saveOrder(plan) {
+    if (!AppState.currentUser || !isOrderPlan(plan)) return false;
+    try {
+        const { db, doc, setDoc } = await import('../data/firebase-config.js');
+        // Only what's stored: never the week view's own fields.
+        const { mode, order, place, skips = [], restedOn = null } = plan;
+        const saved = { mode, order, place, skips, restedOn, updatedAt: new Date().toISOString() };
+        await setDoc(doc(db, 'users', AppState.currentUser.uid, 'preferences', 'weekPlan'), saved);
+        AppState._weekPlan = saved;
+        return true;
+    } catch (e) {
+        console.error('❌ Plan save failed:', e);
         return false;
     }
 }

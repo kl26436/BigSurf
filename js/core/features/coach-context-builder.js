@@ -14,6 +14,7 @@ import {
     buildProfileContext, buildPRContext, buildTemplatesContext, setTypeMarker,
     buildProgramContext, buildSessionIntentContext, buildTodayContext,
 } from './coach-context.js';
+import { isOrderPlan, describeOrder } from './plan-days.js';
 import { summarizeWeekPlan, satisfiedDays, weekDates, DAY_KEYS } from './week-plan.js';
 import { computeVerdicts, formatVerdictsContext } from './coach-rules.js';
 import { describeVolumeLandmarks, effortTag } from './plain-language.js';
@@ -101,7 +102,11 @@ export function buildTrainingContext({
     }
 
     // Week plan + adherence so far this week.
-    if (weekPlan) {
+    if (isOrderPlan(weekPlan)) {
+        const nameOf = (id) => (id === 'rest' ? 'rest' : (templates || []).find(t => t.id === id)?.name || id);
+        summary += `\nPlan: next in line, not tied to weekdays. A day that isn't trained waits, so never call one missed. ${describeOrder(weekPlan, templates || [])}\n`;
+        if (weekPlan.ahead) summary += `Coming up: ${weekPlan.ahead.days.slice(0, 7).map(d => `${d.date} ${nameOf(d.templateId)}`).join(' · ')}\n`;
+    } else if (weekPlan) {
         summary += `\nWeek plan: ${summarizeWeekPlan(weekPlan, templates || [])}\n`;
         try {
             const plannedTotal = DAY_KEYS.filter(d => weekPlan.days?.[d]).length;

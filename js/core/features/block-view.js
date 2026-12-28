@@ -7,6 +7,7 @@
 // same call the active-workout seeder makes, so the page and the set rows
 // can't disagree.
 
+import { isOrderPlan, orderDaysBetween, workoutsPerWeek } from './plan-days.js';
 import { getSessionIntent, isManualDeloadActive, manualDeloadEnd } from './session-intent.js';
 import { buildExerciseSessions, progressionTarget, weightIncrement } from './progression.js';
 import { deriveProgramWeek, describeWeekTarget, isDeloadTarget } from './week-targets.js';
@@ -98,7 +99,7 @@ function spellingIn(workouts, name) {
  * @returns {object|null} null without a program
  */
 export function buildBlockModel({
-    program, templates = [], workouts = [], today, unit = 'lbs', plates = null, override = null, scoreboard = null,
+    program, templates = [], workouts = [], today, unit = 'lbs', plates = null, override = null, scoreboard = null, weekPlan = null,
 } = {}) {
     if (!program?.startDate || !today) return null;
     const u = unit === 'kg' ? 'kg' : 'lbs';
@@ -113,9 +114,34 @@ export function buildBlockModel({
     const done = (workouts || []).filter(w => w?.date && w.completedAt && !w.cancelledAt);
 
     const split = program.split || {};
-    const splitDays = DAY_KEYS
-        .filter(d => split[d] && split[d] !== 'rest')
-        .map(d => ({ day: d, label: DAY_LABELS[d], templateId: split[d], name: byId.get(split[d])?.name || split[d] }));
+    // "Next in line": days come from the live order (it knows what's due), or
+    // for an older run just from what was done. Nothing in it can be missed.
+    const order = Array.isArray(program.order) ? program.order : null;
+    const live = order && isOrderPlan(weekPlan) && weekPlan.order.join() === order.join() ? weekPlan : null;
+    const orderPlan = live || (order ? { mode: 'order', order, place: { date: start } } : null);
+    const splitDays = order
+        ? order.map((id, i) => ({ day: i, label: `Day ${i + 1}`, templateId: id, name: byId.get(id)?.name || id })).filter(d => d.templateId !== 'rest')
+        : DAY_KEYS
+            .filter(d => split[d] && split[d] !== 'rest')
+            .map(d => ({ day: d, label: DAY_LABELS[d], templateId: split[d], name: byId.get(split[d])?.name || split[d] }));
+    const primaryCell = (tpl, date, match) => {
+        const pEx = primaryOf(tpl);
+        if (!pEx || !nameOf(pEx)) return null;
+        const tgt = targetFor({ ex: pEx, date: match ? match.date : date, workouts: done, program, override, unit: u, inc });
+        const logged = match ? topSetIn(match, nameOf(pEx), u) : null;
+        const result = logged && tgt ? (logged.weight + 0.01 >= tgt.weight && (!tgt.reps || logged.reps >= tgt.reps) ? 'hit' : 'below') : null;
+        return { name: nameOf(pEx), target: tgt, logged, result };
+    };
+    const orderCells = (from, to) => orderDaysBetween(orderPlan, { workouts: done, templates, today, from, to })
+        .filter(d => live || d.status === 'done')
+        .map((d) => {
+            const key = DAY_KEYS[dayIndex(d.date)];
+            const match = d.status === 'done' ? done.find(x => (d.workoutId ? x.id === d.workoutId : x.date === d.date)) : null;
+            return {
+                day: key, dayLabel: DAY_LABELS[key], date: d.date, templateId: d.templateId, name: byId.get(d.templateId)?.name || d.templateId,
+                status: d.status === 'planned' ? 'upcoming' : d.status, workoutId: match?.id || null, doneOn: match?.date || null, primary: primaryCell(byId.get(d.templateId), d.date, match),
+            };
+        });
     const startIdx = dayIndex(start);
 
     const weekRows = [];
@@ -126,7 +152,7 @@ export function buildBlockModel({
         const inWeek = done.filter(x => x.date >= wStart && x.date <= wEnd)
             .sort((a, b) => a.date.localeCompare(b.date));
         const used = new Set();
-        const cells = splitDays.map((sd) => {
+        const cells = order ? orderCells(wStart, wEnd) : splitDays.map((sd) => {
             const date = addDays(wStart, (DAY_KEYS.indexOf(sd.day) - startIdx + 7) % 7);
             const tpl = byId.get(sd.templateId);
             // The planned workout counts wherever in the week it was done —
@@ -138,17 +164,7 @@ export function buildBlockModel({
             if (match) status = 'done';
             else if (date < today) status = 'missed';
             else if (date === today) status = 'today';
-            const pEx = primaryOf(tpl);
-            let primary = null;
-            if (pEx && nameOf(pEx)) {
-                const tgt = targetFor({ ex: pEx, date: match ? match.date : date, workouts: done, program, override, unit: u, inc });
-                const logged = match ? topSetIn(match, nameOf(pEx), u) : null;
-                let result = null;
-                if (logged && tgt) {
-                    result = logged.weight + 0.01 >= tgt.weight && (!tgt.reps || logged.reps >= tgt.reps) ? 'hit' : 'below';
-                }
-                primary = { name: nameOf(pEx), target: tgt, logged, result };
-            }
+            const primary = primaryCell(tpl, date, match);
             return {
                 day: sd.day, dayLabel: sd.label, date, templateId: sd.templateId, name: sd.name,
                 status, workoutId: match?.id || null, doneOn: match?.date || null, primary,
@@ -188,7 +204,7 @@ export function buildBlockModel({
             endDate,
             headline: scoreboard?.headline || null,
             daysTrained: new Set(blockDone.map(x => x.date)).size,
-            daysPlanned: splitDays.length * (finished ? weeks : currentWeek),
+            daysPlanned: order ? Math.round(workoutsPerWeek(orderPlan) * (finished ? weeks : currentWeek)) : splitDays.length * (finished ? weeks : currentWeek),
         },
         rationale: program.rationale || null,
         splitDays,

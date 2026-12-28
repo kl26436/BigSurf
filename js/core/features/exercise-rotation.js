@@ -14,6 +14,7 @@
 
 import { inferPattern, inferRole, patternsForEquipment, equipmentPattern } from './movement-patterns.js';
 import { genericFallbacks, IMPLEMENT_LABELS } from './gym-profile.js';
+import { planTemplateIds } from './plan-days.js';
 
 const ROTATABLE_ROLES = new Set(['accessory', 'core']);
 
@@ -373,7 +374,7 @@ export function resolveSwaps({ templates = [], swaps = [], lookup, equipment = [
 export function waitingSwaps(program, templates = []) {
     if (!program) return [];
     const lc = (x) => String(x || '').trim().toLowerCase();
-    const ids = new Set(Object.values(program.split || {}).filter(v => v && v !== 'rest'));
+    const ids = new Set(planTemplateIds({ order: program.order, days: program.split || {} }));
     const pool = (templates || []).filter(t => Array.isArray(t?.exercises) && (!ids.size || ids.has(t.id)));
     const rowsOf = (t) => t.exercises.map(r => lc(nameOf(r)));
     const out = [];

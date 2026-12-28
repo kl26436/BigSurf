@@ -11,6 +11,7 @@ const { buildOutcomesContext, convertToUnit } = require('./coach-outcomes');
 const { formatVerdictsContext } = require('./coach-rules');
 const { describeWeekTarget, isDeloadTarget } = require('./week-targets');
 const { effortTag, weekKindLabel, coachGoalWords } = require('./plain-language');
+const { isOrderPlan, describeOrder, workoutsPerWeek } = require('./plan-days');
 const { DIGEST_MODEL, WEEKLY_REVIEW_SYSTEM } = require('./coach-prompts');
 
 /**
@@ -73,8 +74,15 @@ async function buildWeeklyReviewRequest(userRef, { db, force = false, now = new 
     try {
         const planSnap = await userRef.collection('preferences').doc('weekPlan').get();
         if (planSnap.exists) {
-            const { days = {}, restDays = [] } = planSnap.data();
+            const saved = planSnap.data();
+            // A plan in order has no weekdays to miss: its summary line says so.
+            const inOrder = isOrderPlan(saved);
+            const { days = {}, restDays = [] } = inOrder ? {} : saved;
             const tSnap = await userRef.collection('workoutTemplates').get();
+            if (inOrder) {
+                planLine = `Plan: ${describeOrder(saved, tSnap.docs.map(d => ({ id: d.id, ...d.data() })))}\n\n`;
+                adherenceLine = `Adherence: trained ${new Set(workouts.map(w => w.date)).size} days this week; the plan runs in order and works out to about ${Math.round(workoutsPerWeek(saved))} a week. The next workout waits, so nothing was missed.\n\n`;
+            }
             const names = new Map(tSnap.docs.map(d => [d.id, d.data().name || d.id]));
             const parts = Object.entries(days)
                 .filter(([, tid]) => tid)

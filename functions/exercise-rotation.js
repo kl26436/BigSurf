@@ -17,6 +17,7 @@
 
 const { inferPattern, inferRole, patternsForEquipment, equipmentPattern } = require('./movement-patterns');
 const { genericFallbacks, IMPLEMENT_LABELS } = require('./gym-profile');
+const { planTemplateIds } = require('./plan-days');
 
 const ROTATABLE_ROLES = new Set(['accessory', 'core']);
 
@@ -376,7 +377,7 @@ function resolveSwaps({ templates = [], swaps = [], lookup, equipment = [], loca
 function waitingSwaps(program, templates = []) {
     if (!program) return [];
     const lc = (x) => String(x || '').trim().toLowerCase();
-    const ids = new Set(Object.values(program.split || {}).filter(v => v && v !== 'rest'));
+    const ids = new Set(planTemplateIds({ order: program.order, days: program.split || {} }));
     const pool = (templates || []).filter(t => Array.isArray(t?.exercises) && (!ids.size || ids.has(t.id)));
     const rowsOf = (t) => t.exercises.map(r => lc(nameOf(r)));
     const out = [];

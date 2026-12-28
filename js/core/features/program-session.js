@@ -17,6 +17,7 @@ import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import { showNotification } from '../ui/ui-helpers.js';
 import { deriveProgramWeek } from './coach-context.js';
+import { isOrderPlan, workoutsPerWeek } from './plan-days.js';
 import { debouncedSaveWorkoutData, loadAllWorkouts } from '../data/data-manager.js';
 import { weightIncrement, scaleLoadableWeight } from './progression.js';
 import { weekTargetEffects, describeWeekTarget } from './week-targets.js';
@@ -165,9 +166,10 @@ export function programBlockStats(program, workouts = [], prs = [], today) {
         if (w.date < start || w.date > cap) continue;
         dates.add(w.date);
     }
-    const perWeek = Object.values(program.split || {}).filter(t => t && t !== 'rest').length;
+    const inOrder = Array.isArray(program.order) && program.order.length > 0;
+    const perWeek = workoutsPerWeek(inOrder ? { mode: 'order', order: program.order } : { days: program.split || {} });
     const prCount = (prs || []).filter(p => p.date && p.date >= start && p.date <= end).length;
-    return { daysTrained: dates.size, planned: perWeek * weeks, prCount, weeks };
+    return { daysTrained: dates.size, planned: Math.round(perWeek * weeks), prCount, weeks };
 }
 
 /**
@@ -175,11 +177,13 @@ export function programBlockStats(program, workouts = [], prs = [], today) {
  * before a program-adjusted HEAVY session — the "you just got back from a
  * trip, is a +5% day smart?" moment the weekly digest catches a week too late.
  * `planned` = per-week training days in the plan; light when 2+ were missed.
+ * A plan that runs in order can't fall behind, so it never asks.
  * Pure — inputs injected for tests.
  *
  * @returns {{planned:number, trained:number, light:boolean}|null}
  */
 export function trailingWeekLight(plan, workouts = [], today) {
+    if (isOrderPlan(plan)) return null;
     const perWeek = Object.values(plan?.days || {}).filter(t => t && t !== 'rest').length;
     if (!perWeek || !today) return null;
     const from = shiftDays(today, -6);

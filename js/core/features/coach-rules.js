@@ -25,6 +25,7 @@ import { inferRole } from './movement-patterns.js';
 import { deriveProgramWeek } from './week-targets.js';
 import { fatigueSignals, shiftDay } from './training-rules.js';
 import { describeVolumeLandmarks, weekKindLabel } from './plain-language.js';
+import { planTemplateIds, workoutsPerWeek } from './plan-days.js';
 
 const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 /** Enough to cover today plus the rest of the week's plan, small enough to stay a short block. */
@@ -63,7 +64,13 @@ export function pickVerdictExercises({ templates = [], weekPlan = null, today, w
     const byId = new Map(active.map(t => [t.id, t]));
     const ordered = [];
     const todayKey = today ? dayKeyOf(today) : null;
-    if (weekPlan?.days && todayKey) {
+    if (weekPlan?.ahead) {
+        // In order: today, then what's next, across the end of the week.
+        for (const d of weekPlan.ahead.days) {
+            const t = d.index == null ? null : byId.get(d.templateId);
+            if (t && !ordered.some(o => o.t === t)) ordered.push({ t, today: d.date === today });
+        }
+    } else if (weekPlan?.days && todayKey) {
         const start = DAY_KEYS.indexOf(todayKey);
         for (let i = 0; i < DAY_KEYS.length; i++) {
             const day = DAY_KEYS[(start + i) % 7];
@@ -330,9 +337,9 @@ export function buildBlockRetrospective({ program, workouts = [], templates = []
         };
     });
 
-    const split = program.split || {};
-    const splitIds = Object.values(split).filter(id => id && id !== 'rest');
-    const planned = splitIds.length;
+    const inOrder = Array.isArray(program.order) && program.order.length > 0;
+    const splitIds = planTemplateIds({ order: program.order, days: program.split || {} });
+    const planned = Math.round(workoutsPerWeek(inOrder ? { mode: 'order', order: program.order } : { days: program.split || {} }));
     const weekRows = [];
     for (let w = 1; w <= currentWeek; w++) {
         const wStart = shiftDay(start, (w - 1) * 7);

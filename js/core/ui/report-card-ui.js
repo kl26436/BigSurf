@@ -19,6 +19,7 @@ import {
 import { shortDate } from '../features/goal-progress.js';
 import { mondayOf } from '../features/plan-timeline.js';
 import { addDaysTo } from '../features/plan-days.js';
+import { currentWeekPlan } from '../features/week-plan.js';
 import { changeTitle, sentence } from '../features/change-words.js';
 import { makeSessionCache } from '../data/session-cache.js';
 import { once } from './busy.js';
@@ -87,7 +88,7 @@ async function freshen(docData) {
     const weekChanges = await loadWeekChanges(addDaysTo(mondayOf(card.to), 7));
     const byName = new Map((AppState.exerciseDatabase || []).filter(e => e?.name).map(e => [e.name.toLowerCase(), e]));
     const fresh = buildReportCard({
-        workouts: data.workouts, templates: data.templates, weekPlan: AppState._weekPlan || null,
+        workouts: data.workouts, templates: data.templates, weekPlan: currentWeekPlan({ workouts: data.workouts, templates: data.templates, today: data.today }),
         program: AppState._activeProgram || null, measurements: data.measurements, dexa: data.dexa,
         goals, events, settings: AppState.settings || {}, unit: data.unit,
         week: { weekKey: card.weekKey, from: card.from, to: card.to }, today: data.today,

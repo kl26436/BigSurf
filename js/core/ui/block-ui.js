@@ -20,6 +20,8 @@ import { inferPattern } from '../features/movement-patterns.js';
 import { travelOn, genericFallbacks, LEVEL_LABELS } from '../features/gym-profile.js';
 import { standIns } from '../features/exercise-pool.js';
 import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
+import { currentWeekPlan } from '../features/week-plan.js';
+import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { drawPlanChanges, rulesFor } from './plan-changes-ui.js';
 import { weekOverrideOf } from '../features/session-intent.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -68,7 +70,7 @@ async function loadContext() {
     const [plan, programs, data, goals, events] = await Promise.all([loadPlan(), loadPrograms(), loadGoalData(), loadGoals(), loadEvents()]);
     return {
         plan, programs, goals, events,
-        weekPlan: AppState._weekPlan || null,
+        weekPlan: currentWeekPlan({ workouts: data.workouts, templates: data.templates, today: data.today }),
         templates: data.templates, workouts: data.workouts, measurements: data.measurements, dexa: data.dexa,
         unit: data.unit, today: data.today,
         override: weekOverrideOf(AppState.settings),
@@ -81,8 +83,7 @@ export async function renderBlockPage() {
     container.innerHTML = '<div class="skeleton skeleton-card dash-skel--hero"></div>';
     try {
         _ctx = await loadContext();
-        const hasSplit = Object.values(_ctx.weekPlan?.days || {}).some(v => v && v !== 'rest');
-        if (!_ctx.plan && !_ctx.programs.length && !hasSplit) { container.innerHTML = emptyHTML(); return; }
+        if (!_ctx.plan && !_ctx.programs.length && !planTemplateIds(_ctx.weekPlan).length) { container.innerHTML = emptyHTML(); return; }
         _tl = buildPlanTimeline({ ..._ctx, plates: plates(_ctx.unit) });
         container.innerHTML = planHTML(_tl, _ctx);
         drawPlanChanges(_ctx, renderBlockPage); // fills its two spots when ready
@@ -466,6 +467,7 @@ function segmentedHTML(key) {
 }
 
 function trainingDaysText() {
+    if (isOrderPlan(_ctx?.weekPlan)) return `${_ctx.weekPlan.order.length} days, then repeat`;
     const days = _ctx?.weekPlan?.days || {};
     const names = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
     const on = Object.keys(names).filter(d => days[d] && days[d] !== 'rest').map(d => names[d]);

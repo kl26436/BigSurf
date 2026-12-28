@@ -38,8 +38,9 @@ export function buildWeekStrip({ workouts = [], weekPlan = null, templates = [],
         d.setDate(sunday.getDate() + i);
         const date = localDateString(d);
         const key = DAY_KEYS[i];
-        const planned = weekPlan
-            ? !!weekPlan.days?.[key] && !(weekPlan.restDays || []).includes(key)
+        const planned = weekPlan?.ahead
+            ? weekPlan.ahead.days.some(x => x.date === date && x.index != null)
+            : weekPlan ? !!weekPlan.days?.[key] && !(weekPlan.restDays || []).includes(key)
             : live.some(x => Array.isArray(x.suggestedDays) && x.suggestedDays.includes(DAY_NAMES[i].toLowerCase()));
         const isToday = date === today;
         let state = 'rest';

@@ -16,6 +16,7 @@
 // (tests/unit/movement-patterns-mirror.test.js enforces parity).
 
 import { buildBlockModel, addDays } from './block-view.js';
+import { isOrderPlan, orderDaysBetween, describeOrder } from './plan-days.js';
 import { weekKindOf } from './plain-language.js';
 import { isManualDeloadActive } from './session-intent.js';
 import { goalsWithStatus, goalName, shortDate, STATUS_LABELS } from './goal-progress.js';
@@ -117,6 +118,12 @@ function projectedCells(weekStart, weekPlan, templates, workouts, today) {
     const byId = new Map((templates || []).map(t => [t.id, t]));
     const days = weekPlan?.days || {};
     const startIdx = dayIdx(weekStart);
+    if (isOrderPlan(weekPlan)) {
+        return orderDaysBetween(weekPlan, { workouts, templates, today, from: weekStart, to: addDays(weekStart, 6) }).map((x) => {
+            const d = DAY_KEYS[dayIdx(x.date)];
+            return { day: d, dayLabel: DAY_LABELS[d], date: x.date, templateId: x.templateId, name: byId.get(x.templateId)?.name || x.templateId, status: x.status === 'planned' ? 'projected' : x.status, primary: null, workoutId: x.workoutId, doneOn: x.status === 'done' ? x.date : null };
+        });
+    }
     return DAY_KEYS.filter(d => days[d] && days[d] !== 'rest').map((d) => {
         const date = addDays(weekStart, (DAY_KEYS.indexOf(d) - startIdx + 7) % 7);
         const name = byId.get(days[d])?.name || days[d];
@@ -147,7 +154,7 @@ export function buildPlanTimeline({
 
     for (const run of runs) {
         if (run.end < pastFloor) continue;
-        const model = buildBlockModel({ program: run.program, templates, workouts, today, unit, plates, override });
+        const model = buildBlockModel({ program: run.program, templates, workouts, today, unit, plates, override, weekPlan });
         if (!model) continue;
         for (const w of model.weeks) {
             if (w.start > run.end || w.end < pastFloor) continue;
@@ -253,7 +260,8 @@ export function formatPlanContext({ plan = null, weekPlan = null, templates = []
     const split = DAY_KEYS.filter(d => days[d] && days[d] !== 'rest').map(d => `${DAY_LABELS[d]} ${byId.get(days[d])?.name || days[d]}`);
     if (!plan && !split.length) return '';
     const parts = [];
-    if (split.length) parts.push(`${split.length} day${split.length === 1 ? '' : 's'} (${split.join(' · ')})`);
+    if (isOrderPlan(weekPlan)) parts.push(`next in line, not tied to weekdays. ${describeOrder(weekPlan, templates)}`);
+    else if (split.length) parts.push(`${split.length} day${split.length === 1 ? '' : 's'} (${split.join(' · ')})`);
     if (plan) {
         parts.push(describeCadence(cadenceOf(plan)));
         if (plan.paused) parts.push('paused — it does not continue on its own');

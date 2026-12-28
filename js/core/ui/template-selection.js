@@ -19,6 +19,8 @@ import { machinePrompt } from '../features/machine-display.js';
 import { deriveProgramWeek } from '../features/week-targets.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { splitTemplatesForList, planWeekSessions, groupMyWorkouts } from '../features/plan-sessions.js';
+import { currentWeekPlan } from '../features/week-plan.js';
+import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
 
 // ===================================================================
@@ -349,7 +351,7 @@ function renderPlanGroup(container, allTemplates) {
     }
     // 10/27 — the plan stays off this page: one row to the Plan page, plus
     // today's session (one tap to start) when the plan has one and it isn't done.
-    const sessions = planWeekSessions({ weekPlan: AppState._weekPlan || null, templates: allTemplates, workouts: AppState.workouts || [], today })
+    const sessions = planWeekSessions({ weekPlan: currentWeekPlan({ workouts: cachedWorkoutHistory, templates: allTemplates, today }), templates: allTemplates, workouts: cachedWorkoutHistory || AppState.workouts || [], today })
         .filter(x => x.isToday && !x.done);
     const rows = sessions.map((x) => {
         const name = x.template.name || x.template.id;
@@ -752,7 +754,7 @@ function renderSuggestedForToday(templates, isFiltered) {
     if (isFiltered || !cachedWorkoutHistory || cachedWorkoutHistory.length === 0) return '';
     // TP-6 n — with a plan, today's session leads the plan group already.
     const todayKey = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()];
-    const planToday = AppState._weekPlan?.days?.[todayKey];
+    const planToday = currentWeekPlan({ workouts: cachedWorkoutHistory })?.days?.[todayKey];
     if (planToday && planToday !== 'rest' && AppState._activeProgram) return '';
     const dow = new Date().getDay();
     const ranked = getTemplatesForDayOfWeek(
@@ -1035,14 +1037,18 @@ function renderTemplateSummary(template) {
     // said Friday — the plan wins.
     const PLAN_DAY = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
     const tid = template._id || template.id;
-    const planDays = AppState._weekPlan
-        ? Object.entries(AppState._weekPlan.days || {})
+    const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory });
+    const inOrder = isOrderPlan(weekPlan);
+    const planDays = weekPlan && !inOrder
+        ? Object.entries(weekPlan.days || {})
             .filter(([, v]) => v && v === tid)
             .map(([d]) => PLAN_DAY[d])
         : [];
     const usuallyArr = deriveUsuallyDays(template._name);
     let scheduleText = null;
-    if (planDays.length > 0) {
+    if (inOrder && planTemplateIds(weekPlan).includes(tid)) {
+        scheduleText = 'In your plan';
+    } else if (planDays.length > 0) {
         scheduleText = `Scheduled ${planDays.join(', ')}`;
     } else if (usuallyArr.length > 0) {
         scheduleText = `Usually ${usuallyArr.join(', ')}`;

@@ -19,6 +19,7 @@
 // (tests/unit/movement-patterns-mirror.test.js enforces parity).
 
 import { addDays } from './block-view.js';
+import { isOrderPlan, planTemplateIds } from './plan-days.js';
 import { projectKinds, programRuns, cadenceOf, describeCadence, mondayOf, DAY_KEYS } from './plan-timeline.js';
 import { normalizeWeekTarget, isDeloadTarget } from './week-targets.js';
 import { weekKindOf } from './plain-language.js';
@@ -90,8 +91,10 @@ export function draftNextWave({
     const live = (programs || []).filter(p => p && p.state !== 'undone');
     const runs = programRuns(live);
     const last = runs.length ? runs[runs.length - 1].program : null;
-    const split = Object.fromEntries(DAY_KEYS.map(d => [d, (weekPlan?.days || last?.split || {})[d] || null]));
-    const sessionIds = [...new Set(Object.values(split).filter(v => v && v !== 'rest'))];
+    // An order keeps its order; its days this week are not a split to repeat.
+    const order = isOrderPlan(weekPlan) ? weekPlan.order : (!weekPlan?.days && Array.isArray(last?.order) ? last.order : null);
+    const split = order ? {} : Object.fromEntries(DAY_KEYS.map(d => [d, (weekPlan?.days || last?.split || {})[d] || null]));
+    const sessionIds = planTemplateIds(order || split);
     if (!sessionIds.length) return null;
 
     const weeks = cadence.buildWeeks + (cadence.lighterWeek ? 1 : 0);
@@ -145,7 +148,7 @@ export function draftNextWave({
     return {
         name: `${plan?.name || 'My plan'} · ${shortDate(start)}`,
         goal: last?.goal || 'general',
-        weeks, startDate: start, endDate: end, weekTargets, kinds, split, rationale,
+        weeks, startDate: start, endDate: end, weekTargets, kinds, split, ...(order ? { order } : {}), rationale,
         rotations, rotationPolicy: policy, applyRotations: policy === 'auto' && rotations.length > 0,
         trustLevel: last?.trustLevel || 'propose',
         rolledFrom: last?.id || null,
@@ -163,7 +166,7 @@ export function rollUndoable(program, workouts = []) {
 export function rolledProgramDoc(draft, { id, nowIso, priorTemplates = [] }) {
     return {
         id, name: draft.name, goal: draft.goal, weeks: draft.weeks, startDate: draft.startDate,
-        weekTargets: draft.weekTargets, rationale: draft.rationale, split: draft.split,
+        weekTargets: draft.weekTargets, rationale: draft.rationale, split: draft.split, ...(draft.order ? { order: draft.order } : {}),
         active: true, trustLevel: draft.trustLevel, state: 'active',
         createdVia: 'auto-roll', rolledAt: nowIso, rolledBy: 'auto', rolledFrom: draft.rolledFrom,
         rotationPolicy: draft.rotationPolicy,

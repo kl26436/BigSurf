@@ -7,6 +7,7 @@
  * users/{userId}/… — the model can never reach another user's data.
  */
 
+const { isOrderPlan, weekViewOf, describeOrder, workoutsPerWeek, planTemplateIds, orderDaysBetween } = require('./plan-days');
 const {
     applyPrescriptionFields, prescriptionFieldErrors, ROLES, PATTERNS, PROGRESSIONS,
 } = require('./movement-patterns');
@@ -1049,7 +1050,7 @@ async function computeUserVerdicts({ db, userId, today = null, unit = null, scop
     return computeVerdicts({
         workouts: all.filter(w => w.completedAt && !w.cancelledAt),
         templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })),
-        weekPlan: plan ? { days: plan.days || {}, restDays: plan.restDays || [] } : null,
+        weekPlan: weekViewOf(plan && { ...plan, days: plan.days || {}, restDays: plan.restDays || [] }, { workouts: all, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: date }),
         program: progSnap.empty ? null : progSnap.docs[0].data(),
         manualDeload: weekOverrideOf(settings),
         intent: live?.sessionIntent || null,
@@ -1143,7 +1144,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 return {
                     workouts: all.filter(w => w.completedAt && !w.cancelledAt),
                     live: live || null,
-                    weekPlan: planSnap.exists ? (planSnap.data() || null) : null,
+                    weekPlan: planSnap.exists ? weekViewOf(planSnap.data() || null, { workouts: all, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: date }) : null,
                     programId: progSnap.empty ? null : progSnap.docs[0].id,
                     settings, program, intent, equipment, gym,
                     plates: unit === 'kg' ? settings.plateKg : settings.plateLbs,
@@ -1284,8 +1285,12 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 const weeks = proposal.weeks || 1;
                 const names = new Map(ctx.templates.map(t => [t.id, t.name || t.id]));
                 const days = ctx.weekPlan?.days || {};
-                const sessions = [];
-                for (let i = 0; i < weeks * 7; i++) {
+                const inOrder = isOrderPlan(ctx.weekPlan);
+                const sessions = inOrder
+                    ? orderDaysBetween(ctx.weekPlan, { workouts: ctx.workouts, templates: ctx.templates, today: date, from, to: addDays(from, weeks * 7 - 1) })
+                        .map(x => ({ date: x.date, name: names.get(x.templateId) || x.templateId }))
+                    : [];
+                for (let i = 0; !inOrder && i < weeks * 7; i++) {
                     const d = addDays(from, i);
                     const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
                     const tid = days[DAY_ORDER[(dow + 6) % 7]];
@@ -1629,6 +1634,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const v = validateProgramInput(input);
             if (!v.ok) return asToolError(v.error);
             const { name, goal, weeks, startDate, weekTargets, split, rationale } = v.normalized;
+            if (isOrderPlan((await loadCtx()).weekPlan)) return toolError('order_plan', 'Their plan runs in order, not by weekday, so a program with a weekday split would replace it.', 'This is changed on the Plan page.');
             // AP-17 — split-level shape warnings need the templates.
             const ctxForShape = await loadCtx();
             const warnings = [
@@ -2157,7 +2163,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 const cadence = VARIETY_CADENCES.includes(d.plan?.varietyCadence) ? d.plan.varietyCadence : DEFAULT_VARIETY_CADENCE;
                 const week = active?.startDate ? deriveProgramWeek(active, date) : null;
                 const wk = week && !week.finished ? week.week : null;
-                const ids = new Set(Object.values(d.weekPlan?.days || {}).filter(v => v && v !== 'rest'));
+                const ids = new Set(planTemplateIds(d.weekPlan));
                 const slots = [];
                 for (const t of (d.templates || []).filter(x => ids.has(x.id))) {
                     (t.exercises || []).forEach((row, i) => {
@@ -2183,7 +2189,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     cadence: cadenceOf(d.plan), cadenceText: describeCadence(cadenceOf(d.plan)),
                     paused: d.plan?.paused === true, rotationPolicy: d.plan?.rotationPolicy || 'ask',
                     horizonWeeks: d.plan?.horizonWeeks || 12, sessionMinutes: d.plan?.sessionMinutes || null,
-                    split: wp.days || null, restDays: wp.restDays || [], today: wp.today || null, todayPlanned: wp.todayPlanned || null,
+                    ...(wp.order ? { order: wp.order, workoutsPerWeek: wp.workoutsPerWeek, comingUp: wp.comingUp } : { split: wp.days || null, restDays: wp.restDays || [] }), today: wp.today || null, todayPlanned: wp.todayPlanned || null,
                     thisWeek: tl.header.thisWeek, nextLighterWeek: tl.header.nextLighter,
                     next6Weeks: tl.weeks.filter(w => w.weekStart > date).slice(0, 6).map(w => ({ weekStart: w.weekStart, kind: w.label, projected: !!w.projected, markers: w.markers.map(m => m.label) })),
                     goals: tl.goalsStrip, events: d.events.filter(e => e.date > date).map(e => ({ id: e.id, name: e.name, date: e.date })),
@@ -2282,7 +2288,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     due: w.due, dueReason: w.reason,
                     draft: {
                         name: draft.name, weeks: draft.weeks, startDate: draft.startDate, endDate: draft.endDate,
-                        weekTargets: draft.weekTargets, split: draft.split, rationale: draft.rationale,
+                        weekTargets: draft.weekTargets, ...(draft.order ? { order: draft.order } : { split: draft.split }), rationale: draft.rationale,
                         swaps: draft.rotations.flatMap(r => r.swaps.map(x => ({ workout: r.name, from: x.from, to: x.to, equipment: x.equipment, reason: x.reason }))),
                     },
                     note: 'To apply: create_program with name, weeks, startDate, weekTargets, split, rationale, and swaps = the draft.swaps the user kept (they are written into the workouts). Swaps are only done once create_program returns them in rotations.applied.',
@@ -2433,6 +2439,17 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const t = todayInfo(today);
             const snap = await userDoc().collection('preferences').doc('weekPlan').get();
             if (!snap.exists) return { plan: null, note: 'No week plan set yet.', today: t, todayPlanned: null };
+            if (isOrderPlan(snap.data())) {
+                const ctx = await loadCtx();
+                const nameOf = id => (id === 'rest' ? 'rest' : ctx.templates.find(x => x.id === id)?.name || id);
+                const { ahead } = ctx.weekPlan;
+                return {
+                    order: describeOrder(snap.data(), ctx.templates), workoutsPerWeek: workoutsPerWeek(snap.data()), today: t,
+                    todayPlanned: ahead.today.kind === 'workout' ? nameOf(ahead.today.templateId) : ahead.today.kind,
+                    comingUp: ahead.days.slice(0, 8).map(x => ({ date: x.date, workout: nameOf(x.templateId) })),
+                    note: 'Days are in order, not tied to weekdays: a missed one waits. Never call a day missed.',
+                };
+            }
             const { days = {}, restDays = [] } = snap.data();
             let names = new Map();
             if (days[t.day] && days[t.day] !== 'rest') {
@@ -2452,6 +2469,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const ref = userDoc().collection('preferences').doc('weekPlan');
             const snap = await ref.get();
             const current = snap.exists ? snap.data() : { days: {}, restDays: [] };
+            if (isOrderPlan(current)) return toolError('order_plan', 'Their plan runs in order, not by weekday, so there is no Monday to set.', 'This is changed on the Plan page.');
             const days = { ...current.days };
             const restDays = new Set(current.restDays || []);
 

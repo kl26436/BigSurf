@@ -1294,10 +1294,14 @@ export function settingsProgramRowTap() {
     }
 }
 
+/** A plan that runs in order was made on a newer version than the one open here. */
+const ORDER_ELSEWHERE = 'Your plan runs in order now. Close Big Surf and open it again to change it';
+
 export async function openWeekPlanSheet() {
     if (!AppState.currentUser) return;
-    const { DAY_KEYS, DAY_LABELS, loadWeekPlan, emptyWeekPlan } = await import('../features/week-plan.js');
+    const [{ DAY_KEYS, DAY_LABELS, loadWeekPlan, emptyWeekPlan }, { isOrderPlan }] = await Promise.all([import('../features/week-plan.js'), import('../features/plan-days.js')]);
     const plan = (AppState._weekPlan !== undefined ? AppState._weekPlan : await loadWeekPlan()) || emptyWeekPlan();
+    if (isOrderPlan(plan)) { showNotification(ORDER_ELSEWHERE, 'info', 4000); return; }
     const templates = (AppState.workoutPlans || []).filter(t => !t.archived && (t.name || t.day));
 
     // Seed empty days from template day chips (suggestedDays) — confirm, don't build.
@@ -1354,6 +1358,7 @@ export async function saveWeekPlanFromSheet() {
     }
     const ok = await saveWeekPlan(days, restDays);
     closeWeekPlanSheet();
+    if (!ok && AppState._weekPlan?.mode === 'order') { showNotification(ORDER_ELSEWHERE, 'info', 4000); return; }
     showNotification(ok ? 'Week plan saved' : "Couldn't save — try again", ok ? 'success' : 'error');
 }
 
