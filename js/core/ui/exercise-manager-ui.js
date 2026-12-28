@@ -5,15 +5,16 @@ import { AppState } from '../utils/app-state.js';
 import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { countReassignmentImpact, reassignEquipment } from '../data/data-manager.js';
-import { setBottomNavVisible, enterSection, navigateBack } from './navigation.js';
-import { getExerciseName, formatBodyPart } from '../utils/workout-helpers.js';
+import { countReassignmentImpact, reassignEquipment, loadAllWorkouts } from '../data/data-manager.js';
+import { setBottomNavVisible, enterSection, navigateBack, showExerciseDetail } from './navigation.js';
+import { getExerciseName, formatBodyPart, exerciseNameMatches } from '../utils/workout-helpers.js';
 import {
     BODY_PARTS as TAXONOMY_BODY_PARTS, BODY_PART_FOCUS, FOCUS_TAGS,
     canonicalBodyPart, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart,
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
 import { guideNameMatches } from '../features/exercise-guides.js';
+import { usedOutsideLibrary } from '../features/used-exercises.js';
 
 let allExercises = [];
 let filteredExercises = [];
@@ -222,7 +223,7 @@ function filterAndRenderExercises(searchTerm = '') {
         searchTerm = searchTerm.toLowerCase();
     }
 
-    const base = filterLibraryExercises(allExercises, {
+    const base = filterLibraryExercises(searchTerm ? allExercises : browsable(allExercises), {
         search: searchTerm, bodyPart: currentBodyPartFilter, equipmentType: currentEquipmentFilter,
     });
     // The Movement strip offers what this body part / search actually has;
@@ -251,7 +252,7 @@ export function filterLibraryExercises(list, { search = '', bodyPart = '', equip
     return (list || []).filter((exercise) => {
         const view = exercise._view || {};
         const matchesSearch = !term
-            || exercise.name.toLowerCase().includes(term)
+            || exerciseNameMatches(exercise, term)
             || guideNameMatches(exercise, term)
             || String(view.bodyPart || exercise.bodyPart || '').toLowerCase().includes(term)
             || String(view.movement || '').toLowerCase().includes(term)
@@ -345,6 +346,7 @@ export function toLibraryRow(exercise) {
         isCustom: exercise.isCustom || false,
         isDefault: exercise.isDefault || false,
         isOverride: exercise.isOverride || false,
+        ...(exercise.usedIn ? { usedIn: exercise.usedIn } : {}),
     };
     const labels = labelsFor(row);
     row._view = { bodyPart: labels.bodyPart, pattern: labels.pattern, movement: labels.movement };
@@ -356,6 +358,13 @@ export function libraryCardMeta(row) {
     const view = row._view || {};
     return [view.bodyPart || formatBodyPart(row.bodyPart), view.movement !== view.bodyPart ? view.movement : '', row.equipmentType]
         .filter(Boolean).join(' · ');
+}
+
+/** Browsing shows what's in a saved workout; a name that's only in the log comes up when searched for. */
+const browsable = (rows) => rows.filter(r => r.usedIn !== 'log');
+
+function libraryRows() {
+    return [...AppState.exerciseDatabase, ...usedOutsideLibrary(AppState.exerciseDatabase, AppState.workoutPlans, AppState.workouts)].map(toLibraryRow);
 }
 
 // Load exercises from AppState
@@ -375,10 +384,19 @@ async function loadExercises() {
         return;
     }
 
-    allExercises = AppState.exerciseDatabase.map(toLibraryRow);
+    allExercises = libraryRows();
 
-    filteredExercises = [...allExercises];
+    filteredExercises = browsable(allExercises);
     renderExercises();
+
+    // Opened before Home had read the log: add the exercises that are only in it.
+    if (!AppState.workouts?.length) {
+        const workouts = await loadAllWorkouts(AppState);
+        if (!workouts?.length) return;
+        AppState.workouts = workouts;
+        allExercises = libraryRows();
+        filterAndRenderExercises();
+    }
 }
 
 // Render exercises to grid (new card design)
@@ -432,7 +450,9 @@ function renderExercises() {
                 ? '<span class="exercise-card-badge exercise-card-badge--custom">Custom</span>'
                 : exercise.isOverride
                     ? '<span class="exercise-card-badge exercise-card-badge--edited">Edited</span>'
-                    : '';
+                    : exercise.usedIn
+                        ? '<span class="exercise-card-badge exercise-card-badge--custom">In your workouts</span>'
+                        : '';
 
             return `
             <div class="exercise-card-new" data-action="exerciseCardClick" data-exercise-id="${eid}">
@@ -456,6 +476,9 @@ function renderExercises() {
 // never-set `window.selectExerciseCallback` add-to-workout branch were removed
 // — adding to a workout goes through openSharedAddExerciseSheet, not here.)
 export function handleExerciseCardClick(exerciseId) {
+    // One that isn't in the list has nothing to edit: open its page, with its history.
+    const used = allExercises.find(ex => ex.id === exerciseId && ex.usedIn);
+    if (used) { showExerciseDetail(used.name); return; }
     editExercise(exerciseId);
 }
 

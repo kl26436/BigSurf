@@ -35,6 +35,7 @@ import { mergeExerciseOverride } from '../features/exercise-taxonomy.js';
 import { PATTERNS } from '../features/movement-patterns.js';
 import { localizeBuiltIn } from './builtin-weights.js';
 import { exerciseKeysInOrder } from '../utils/template-helpers.js';
+import { exerciseNameMatches } from '../utils/workout-helpers.js';
 
 // LB-5 — the static catalog, augmented once, loaded only when a catalog-
 // linked equipment write needs a pattern. Dynamic so the 1,300-machine seed
@@ -1069,10 +1070,9 @@ export class FirebaseWorkoutManager {
         if (searchQuery && searchQuery.trim()) {
             const query = searchQuery.toLowerCase().trim();
             filtered = filtered.filter((ex) => {
-                const name = (ex.name || ex.machine || '').toLowerCase();
                 const bodyPart = (ex.bodyPart || '').toLowerCase();
                 const equipment = (ex.equipmentType || '').toLowerCase();
-                return name.includes(query) || bodyPart.includes(query) || equipment.includes(query);
+                return exerciseNameMatches(ex, query) || bodyPart.includes(query) || equipment.includes(query);
             });
         }
 
