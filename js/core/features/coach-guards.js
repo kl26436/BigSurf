@@ -17,6 +17,7 @@ import { buildExerciseSessions, progressionTarget, weightIncrement } from './pro
 import { deriveProgramWeek, isDeloadTarget, weekTargetEffects } from './week-targets.js';
 import { getBodyPartForExercise } from './training-rules.js';
 import { diceSimilarity } from './fuzzy-match.js';
+import { convertToUnit } from './coach-outcomes.js';
 
 export const TEMPLATE_CATEGORIES = ['Push', 'Pull', 'Legs', 'Core', 'Cardio', 'Arms', 'Shoulders', 'Other'];
 export const TEMPLATE_KINDS = ['core', 'variation', 'oneOff'];
@@ -100,23 +101,33 @@ export function progressionGuard({ workouts, exercise, weight, unit = 'lbs', pla
  * Refuse a weight the gym can't build: it must sit a whole number of
  * smallest-jumps away from a weight already lifted on this exercise (the
  * scaleLoadableWeight rule). No history → nothing to anchor to → allowed.
+ *
+ * A machine with its own `step` ({value, unit}) is checked in the unit its
+ * stack reads in, against that machine's sessions only: 55 kg shows as 121.3
+ * lbs, and the next pin is 132.3, not 126.3.
  * @returns {string|null}
  */
-export function loadabilityGuard({ workouts, exercise, weight, unit = 'lbs', plates = null }) {
+export function loadabilityGuard({ workouts, exercise, weight, unit = 'lbs', plates = null, step = null, machine = null }) {
     if (typeof weight !== 'number' || weight <= 0 || !exercise) return null;
-    const lifted = exerciseSessions(workouts, exercise, unit, { excludeRecovery: false })
+    const stack = step?.value > 0;
+    const lifted = exerciseSessions(workouts, exercise, unit, { excludeRecovery: false, ...(stack && machine ? { machine: { name: machine } } : {}) })
         .map(s => s.topWeight).filter(w => w > 0);
     if (!lifted.length) return null;
-    const inc = weightIncrement(unit, plates);
+    const inc = stack ? step.value : weightIncrement(unit, plates);
+    const own = (w) => (stack ? convertToUnit(w, unit, step.unit) : w);
+    // Rounding to a tenth on the way in and out is worth up to 0.3 on a stack.
+    const slack = stack ? 0.3 / inc : 0.02;
     const onGrid = (ref) => {
-        const steps = (weight - ref) / inc;
-        return Math.abs(steps - Math.round(steps)) < 0.02;
+        const steps = (own(weight) - own(ref)) / inc;
+        return Math.abs(steps - Math.round(steps)) < slack;
     };
     if (lifted.some(onGrid)) return null;
     const ref = lifted[0];
-    const below = Math.round((ref + Math.floor((weight - ref) / inc) * inc) * 10) / 10;
-    const above = Math.round((below + inc) * 10) / 10;
-    return `${weight} ${unit} isn't loadable for ${exercise}: move in ${inc} ${unit} steps from a weight already lifted (last ${ref}) — e.g. ${below} or ${above}.`;
+    const shown = (w) => (stack ? convertToUnit(w, step.unit, unit) : Math.round(w * 10) / 10);
+    const low = own(ref) + Math.floor((own(weight) - own(ref)) / inc) * inc;
+    const nearest = `e.g. ${shown(low)} or ${shown(low + inc)}`;
+    if (stack) return `${weight} ${unit} isn't a setting on ${machine || exercise}: its stack moves ${step.value} ${step.unit} at a time (last ${ref} ${unit}) — ${nearest}.`;
+    return `${weight} ${unit} isn't loadable for ${exercise}: move in ${inc} ${unit} steps from a weight already lifted (last ${ref}) — ${nearest}.`;
 }
 
 // ── Equipment resolution (AP-18) ────────────────────────────────────

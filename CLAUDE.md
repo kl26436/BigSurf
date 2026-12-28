@@ -298,6 +298,8 @@ users/{userId}/
   ├── hiddenExercises/{id}     # Global-library exercises the user hid
   ├── equipment/{equipmentId}  # Saved equipment: locations[] (gym names) + locationIds[]
   │                            #   (stable location ids, dual-written) + exerciseVideos map
+  │                            #   + looked-up facts (scripts/load-machine-facts.mjs): uses [{exercise, pattern, basis, how?}],
+  │                            #   startingWeight {status: published|measured|unknown, lb, source…}, weightStep {value, unit}
   ├── locations/{locationId}   # Saved gym locations with GPS (id = location_<ts>_<rand>)
   ├── stats/
   │   └── personalRecords      # PR store: exercisePRs keyed exercise → equipment KEY
@@ -364,6 +366,7 @@ The app supports both lbs and kg with per-exercise unit tracking:
 - Use `displayWeight(weight, storedUnit, displayUnit)` from [ui-helpers.js](js/core/ui/ui-helpers.js) for display conversion — rounds kg to nearest 0.5
 - Use `convertWeight()` for raw conversion
 - History views and charts always convert to user's preferred unit via `displayWeight()`
+- **Changing a machine's `baseWeight` changes its history.** A set on a machine with one stores the total in `weight`, plus `_plateWeight` and `_equipBaseWeight`; sets logged while it was 0 hold plates only and would read as totals. `scripts/load-machine-facts.mjs` rewrites them (`withBase` in `scripts/lib/machine-facts-plan.mjs`). The equipment page doesn't yet, so don't fill one in there on a machine that has history
 
 ### Equipment & Location Tracking
 

@@ -171,6 +171,9 @@ function equipmentPattern(doc, { catalogPattern = null } = {}) {
 
 /**
  * Patterns a piece of equipment can train, first answer wins:
+ *   0. `uses` — the looked-up list of what the machine does
+ *      (scripts/load-machine-facts.mjs). The only source that can say one
+ *      machine trains two movements: a leg press is also a calf raise.
  *   1. the machine's own pattern — `doc.pattern`, else its catalog entry's
  *      (LB-5). One machine, one movement: a stamped leg curl is a leg curl
  *      even when a mis-link says "Seated Row".
@@ -180,12 +183,14 @@ function equipmentPattern(doc, { catalogPattern = null } = {}) {
  *      equipment hint (LB-1), so "Back Extension Machine" on a 45° bench is a
  *      hinge and on a seated lumbar machine stays trunk-ext.
  *   3. the machine's own function/name text.
- * @param {{pattern?:string, catalogRef?:string, exerciseTypes?:string[], function?:string, name?:string}} doc
+ * @param {{uses?:Array<{exercise:string, pattern:string}>, pattern?:string, catalogRef?:string, exerciseTypes?:string[], function?:string, name?:string}} doc
  * @param {(name:string)=>object|undefined} [lookup] - exercise-by-name resolver
  * @param {{catalogPattern?: (ref:string)=>string|null}} [opts] - catalog ref → pattern
  * @returns {string[]} unique patterns, possibly empty
  */
 function patternsForEquipment(doc, lookup, { catalogPattern = null } = {}) {
+    const known = (doc?.uses || []).map(u => u?.pattern).filter(p => PATTERNS.includes(p));
+    if (known.length) return [...new Set(known)];
     const own = equipmentPattern(doc, { catalogPattern });
     if (own) return [own];
     const out = new Set();

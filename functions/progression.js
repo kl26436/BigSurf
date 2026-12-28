@@ -51,8 +51,12 @@ function plateRelative(set) {
  * a gym with no 2.5 lb plates can't move a bar by 5. Floors at the classic
  * default so microplates don't shrink the standard progression jump. Pure:
  * callers pass the plate list (settings.plateLbs / settings.plateKg by unit).
+ *
+ * `step` is the machine's own `weightStep` ({value, unit}): a pin stack moves
+ * in its own steps, so the plates in the gym don't come into it.
  */
-function weightIncrement(unit, plates) {
+function weightIncrement(unit, plates, step = null) {
+    if (step?.value > 0) return convertToUnit(step.value, step.unit, unit);
     const fallback = INCREMENT[unit] || 5;
     if (!Array.isArray(plates) || plates.length === 0) return fallback;
     const smallest = Math.min(...plates.filter(p => typeof p === 'number' && p > 0));
