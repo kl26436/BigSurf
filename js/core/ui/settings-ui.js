@@ -1427,6 +1427,8 @@ export async function rebuildPRsFromSettings() {
         const result = await rebuildPRsFromHistory();
         if (result.success) {
             showNotification(`PRs rebuilt from ${result.workoutsProcessed} workouts`, 'success', 2000);
+        } else if (result.offline) {
+            showNotification('Go online to rebuild PRs', 'warning');
         } else {
             showNotification("Couldn't rebuild PRs", 'error');
         }

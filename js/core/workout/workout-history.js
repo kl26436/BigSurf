@@ -1082,8 +1082,8 @@ export function getWorkoutHistory(appState) {
 
                 // Invalidate the dashboard's full-history cache (data-manager.js)
                 // so streaks / body-part stats reflect the deletion next render.
-                const { historyChanged } = await import('../data/data-manager.js');
-                await historyChanged(appState);
+                const { pastWorkoutsChanged } = await import('../data/data-manager.js');
+                await pastWorkoutsChanged(appState);
 
                 // Refresh calendar if currently shown
                 await this.loadCalendarWorkouts();
@@ -1192,8 +1192,8 @@ window.deleteWorkoutById = async function (docId) {
             const docRef = doc(db, 'users', AppState.currentUser.uid, 'workouts', docId);
             await deleteDoc(docRef);
             debugLog('✅ Firebase delete successful');
-            const { historyChanged } = await import('../data/data-manager.js');
-            await historyChanged(AppState);
+            const { pastWorkoutsChanged } = await import('../data/data-manager.js');
+            await pastWorkoutsChanged(AppState);
 
             // Verify the document is actually gone by trying to fetch it from server
             const { getDocs, collection, query, where } = await import('../data/firebase-config.js');

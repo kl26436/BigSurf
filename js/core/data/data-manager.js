@@ -554,7 +554,7 @@ export async function updateHistoricalWorkout(state, workoutId, patch) {
     const docRef = doc(db, 'users', state.currentUser.uid, 'workouts', workoutId);
     // Local-first (see saveWorkoutData) — resolves once the edit is on the device.
     await updateDoc(docRef, patch);
-    await historyChanged(state);
+    await pastWorkoutsChanged(state);
 }
 
 /**
@@ -569,7 +569,7 @@ export async function deleteWorkoutById(state, workoutId) {
     try {
         const docRef = doc(db, 'users', state.currentUser.uid, 'workouts', workoutId);
         await withTimeout(deleteDoc(docRef));
-        await historyChanged(state);
+        await pastWorkoutsChanged(state);
         return true;
     } catch (error) {
         console.error('Error deleting workout:', error);
@@ -985,6 +985,17 @@ export function clearAllWorkoutsCache() {
 export async function historyChanged(state) {
     clearAllWorkoutsCache();
     try { await loadAllWorkouts(state, { throwOnError: true }); } catch (e) { console.error('❌ History re-read failed:', e); }
+}
+
+/**
+ * historyChanged, for a change that can move a record: a past workout edited,
+ * deleted, added or imported, or its machine renamed. The records follow in
+ * the background, so saving never waits for them.
+ */
+export async function pastWorkoutsChanged(state) {
+    await historyChanged(state);
+    import('../features/pr-tracker.js').then((m) => m.refreshRecords())
+        .catch((e) => console.error('❌ Refreshing records failed:', e));
 }
 
 /** Remember a history read, for this module and for the pages. */

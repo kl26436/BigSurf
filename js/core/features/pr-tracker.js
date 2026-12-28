@@ -87,6 +87,8 @@ export async function loadPRData({ force = false } = {}) {
             prData = prDoc.data();
             _prDataLoaded = true;
             _prDataUid = AppState.currentUser.uid;
+            // A past workout changed offline: catch up in the background.
+            if (prData.needsRebuild) refreshRecords();
             return prData;
         } else {
             prData = {
@@ -771,16 +773,28 @@ export async function rebuildPRsFromHistory() {
         return { success: false, error: 'Not logged in' };
     }
 
-    try {
-        // Clear existing PRs and set rebuild flag to batch saves
-        prData.exercisePRs = {};
-        _rebuildingInProgress = true;
+    // The saved document also holds the gyms, and a save replaces all of it.
+    const { uid } = AppState.currentUser;
+    if (!prDataLoadedFor(uid) && !(await loadPRData())) {
+        return { success: false, error: 'Records could not be read' };
+    }
 
+    let before = null;
+    try {
         // Load all workouts from Firebase
         const { collection, getDocs, query, orderBy } = await import('../data/firebase-config.js');
         const workoutsRef = collection(db, 'users', AppState.currentUser.uid, 'workouts');
         const workoutsQuery = query(workoutsRef, orderBy('date', 'asc'));
         const snapshot = await getDocs(workoutsQuery);
+        // The phone's own copy can be missing workouts, and records rebuilt
+        // from part of the history would be too low.
+        if (snapshot.metadata?.fromCache) return { success: false, offline: true, error: 'Offline' };
+        if (AppState.currentUser?.uid !== uid) return { success: false, error: 'Signed out' };
+
+        // Only now: clearing first left no records at all when the read failed.
+        before = prData.exercisePRs;
+        prData.exercisePRs = {};
+        _rebuildingInProgress = true;  // one save at the end, not one per set
 
         let processedCount = 0;
         let prCount = 0;
@@ -842,13 +856,46 @@ export async function rebuildPRsFromHistory() {
         }
 
         _rebuildingInProgress = false;
+        delete prData.needsRebuild;
         await savePRData();
         return { success: true, workoutsProcessed: processedCount, setsProcessed: prCount };
     } catch (error) {
         _rebuildingInProgress = false;
+        if (before) prData.exercisePRs = before;
         console.error('❌ Error rebuilding PRs:', error);
         return { success: false, error: error.message };
     }
+}
+
+let _refresh = null;
+let _refreshAgain = false;
+
+/**
+ * A past workout was edited, deleted, added or imported: work the records out
+ * again. They used to change only when a live workout finished, so a mistyped
+ * weight stayed a record after it was corrected (Dec 2026). One at a time, and
+ * once more if something changed meanwhile. Offline it's noted on the records
+ * and done at the next launch with signal. Never throws.
+ */
+export function refreshRecords() {
+    if (_refresh) {
+        _refreshAgain = true;
+        return _refresh;
+    }
+    _refresh = (async () => {
+        let result;
+        do {
+            _refreshAgain = false;
+            result = await rebuildPRsFromHistory();
+        } while (_refreshAgain);
+        if (result.success) {
+            if (typeof window !== 'undefined') window.dispatchEvent?.(new CustomEvent('bigsurf:data-changed', { detail: { what: 'records' } }));
+        } else if (AppState.currentUser && prDataLoadedFor(AppState.currentUser.uid) && !prData.needsRebuild) {
+            prData.needsRebuild = true;
+            await savePRData();
+        }
+    })().catch((e) => console.error('❌ Refreshing records failed:', e)).finally(() => { _refresh = null; });
+    return _refresh;
 }
 
 /**
@@ -880,5 +927,6 @@ export const PRTracker = {
     getTotalPRCount,
     clearAllPRs,
     rebuildPRsFromHistory,
+    refreshRecords,
     getPRCutoffDate,
 };

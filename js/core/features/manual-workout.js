@@ -733,7 +733,7 @@ async function saveManualWorkoutNow() {
         // (data-manager.generateWorkoutId). Prevents colliding with an
         // existing workout doc for the same date (the old path used
         // `date` as the docId, which silently overwrote or errored out).
-        const { generateWorkoutId } = await import('../data/data-manager.js');
+        const { generateWorkoutId, pastWorkoutsChanged } = await import('../data/data-manager.js');
         const workoutId = generateWorkoutId(manualWorkoutState.date);
 
         // Build workout data for Firebase (schema v3.0)
@@ -803,6 +803,8 @@ async function saveManualWorkoutNow() {
         const validated = validateWorkoutData(workoutData) || workoutData;
         const docRef = doc(db, 'users', AppState.currentUser.uid, 'workouts', workoutId);
         await setDoc(docRef, validated);
+        // Home, the exercise pages and the records count it right away.
+        await pastWorkoutsChanged(AppState);
 
         showNotification('Workout saved', 'success');
 

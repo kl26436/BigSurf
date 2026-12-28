@@ -665,6 +665,12 @@ export async function confirmImport() {
         const equipment = await restoreMissingDocs(userId, 'equipment', data.equipment,
             (eq) => eq.name?.replace(/[^a-zA-Z0-9]/g, '_') || `equip_${Date.now()}`);
 
+        // Show what came back without a restart.
+        const { pastWorkoutsChanged, loadWorkoutPlans } = await import('./data-manager.js');
+        if (workouts.written > 0) await pastWorkoutsChanged(AppState);
+        if (templates.written > 0) await loadWorkoutPlans(AppState);
+        if (equipment.written > 0) AppState._cachedEquipment = null;
+
         // Only workout duplicates were ever reported as "skipped"; keep that.
         const skipped = workouts.skipped;
         const parts = [];

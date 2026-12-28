@@ -743,7 +743,7 @@ async function completeWorkoutNow() {
         // Historical edit — rebuild PRs so corrected values (e.g. fixed typos) are reflected
         try {
             const { PRTracker } = await import('../features/pr-tracker.js');
-            await PRTracker.rebuildPRsFromHistory();
+            await PRTracker.refreshRecords();
         } catch (err) {
             console.error('PR rebuild after historical edit failed:', err);
         }
