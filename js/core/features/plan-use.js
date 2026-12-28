@@ -43,8 +43,8 @@ export async function latestDraft() {
     return d ? { ...d.data(), id: d.id } : null;
 }
 
-/** An exercise changed while looking it over, so "yes, use it" in the chat means this version. */
-export const saveDraftDays = (id, days) => setDoc(at('planDrafts', id), { days }, { mergeFields: ['days'] });
+/** Something changed while looking it over, so "yes, use it" in the chat means this version. */
+export const saveDraftDays = (id, days, order) => setDoc(at('planDrafts', id), { days, order }, { mergeFields: ['days', 'order'] });
 
 function tellScreens() {
     AppState._activeProgram = undefined;

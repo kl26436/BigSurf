@@ -2978,6 +2978,7 @@ function liveToolDefinitions() {
 
 // Human-readable status line shown in chat while each tool runs.
 const TOOL_STATUS = {
+    change_plan: 'Changing your plan…',
     get_exercise_history: 'Reading your history…',
     list_templates: 'Checking your workouts…',
     get_prs: 'Checking your records…',

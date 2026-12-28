@@ -10,6 +10,9 @@ import { PROGRAMS, programsFor, buildFrom, orderFor, prescribe, MINUTES_PER_SET 
 import { roundOf, whyFor } from './program-path.js';
 import { draftOf, checkAgain } from './plan-start.js';
 import { musclesOf, MUSCLES } from './exercise-pool.js';
+import { minutesPerSet } from './plan-diff.js';
+
+export { minutesPerSet };
 
 /** What trains each muscle directly, the best thing to add first. */
 const SLOTS_FOR = {
@@ -34,9 +37,6 @@ const MOST_OTHER = 24;
 const MOST_EXERCISES = 9;
 /** Sets for one muscle in one workout. */
 const MOST_AT_ONCE = 13;
-
-/** Heavy sets need longer rests, so fewer of them fit in the same hour. */
-export const minutesPerSet = (goal) => ({ strength: 3, health: 2.25 }[goal] || MINUTES_PER_SET);
 
 /** What they want most shows in how every big lift is done, not only the first. For health the catalog's own are right. */
 const REPS = {

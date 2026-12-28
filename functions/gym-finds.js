@@ -5,7 +5,8 @@
 // bar, a belt squat. A gym's size is only a guess at these. So a plan never
 // leans on one by itself, but the person hears that it's worth looking for:
 // how to recognise it, and what to do if it isn't there. What they answer is
-// kept on the gym (locations.gearFinds: { 'ab wheel': 'yes' | 'no' }).
+// kept on the gym (locations.gearFinds: { 'ab wheel': 'yes' | 'no' }). Any other
+// exercise a gym turns out to have, or not, is kept there under its own name.
 //
 // Racks, benches and pull-up bars aren't here: those are safe to count on.
 //

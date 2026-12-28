@@ -159,3 +159,95 @@
 }
 .coach-plan__name { flex: 1; min-width: 0; color: var(--text-strong); }
 .coach-plan__count { font-size: var(--font-xs); color: var(--text-secondary); }
+
+/* ── Talking to the trainer under a plan (plan-talk-ui.js) ── */
+.plan-talk {
+    flex-shrink: 0;
+    background: var(--bg-card);
+    border-top: 1px solid var(--border-light);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding: var(--space-10) var(--space-16);
+}
+.plan-talk__log {
+    max-height: 32vh; /* fallback */
+    max-height: 32dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding-bottom: var(--space-10);
+}
+.plan-talk__log[hidden],
+.plan-talk__asks[hidden],
+.plan-talk__about[hidden] { display: none; }
+.kb-open .plan-talk__log { max-height: 18vh; }
+.kb-open .plan-start .sheet__footer { display: none; }
+.plan-talk__me,
+.plan-talk__it {
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.plan-talk__me {
+    align-self: flex-end;
+    max-width: 85%;
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-xs);
+    background: var(--primary-bg-intensity-1);
+    color: var(--text-strong);
+}
+.plan-talk__it {
+    white-space: pre-line;
+    color: var(--text-main);
+}
+.plan-talk__it--wait { color: var(--text-muted); }
+.plan-talk__did {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-md);
+    background: var(--primary-bg);
+    color: var(--text-main);
+    font-size: var(--font-sm);
+}
+.plan-talk__did .btn { flex-shrink: 0; }
+.plan-talk__asks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    padding-bottom: var(--space-10);
+}
+.plan-talk__about {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--primary);
+}
+.plan-talk__form {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-8);
+}
+.plan-talk__input {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--tap);
+    max-height: 120px;
+    resize: none;
+    padding: var(--space-10) var(--space-16);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    background: var(--bg-app);
+    color: var(--text-strong);
+    font-family: var(--font);
+    font-size: var(--font-base);
+    line-height: 1.35;
+}
+.plan-talk__input:focus { border-color: var(--primary); }

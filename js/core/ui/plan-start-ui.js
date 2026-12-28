@@ -10,12 +10,15 @@ import {
     firstAnswers, gymQuestion, rulesFrom, everyType, checkAgain, restChoices, withOrder, swapOptions, swapIn,
     byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, goalFor, trainedOn, DAY_CHOICES, MINUTE_CHOICES, JOINTS, GYM_SIZES, HOME_GEAR, PROFILE_LEVEL,
 } from '../features/plan-start.js';
-import { dealThree, rebuildThree, shapedDraft, dayThemes, whyThisPlan, minutesPerSet, screenRules } from '../features/plan-shape.js';
+import { dealThree, rebuildThree, shapedDraft, dayThemes, whyThisPlan, screenRules } from '../features/plan-shape.js';
+import { minutesOf, minutesPerSet, whatChanged } from '../features/plan-diff.js';
 import { NEW_LIFTER_WEEKS, MINUTES_PER_SET, PROGRAMS } from '../features/program-catalog.js';
 import { LEVEL_LABELS } from '../features/gym-profile.js';
 import { VARIETY_CHOICES, fromOldPlan } from '../features/change-words.js';
 import { inDoubt, worthLooking } from '../features/worth-finding.js';
 import { gearNoteHTML, goesIn, gotIt, rememberFind, unsureLine } from './gear-note.js';
+import { putTalk, stopTalk, newTalk, talkIsBusy, askAbout } from './plan-talk-ui.js';
+import { talkScreen, withChange, tryAsking } from '../features/plan-talk.js';
 import { colorOf } from '../features/order-view.js';
 import { typeCard, daysStrip, roundLine, count } from './plan-type-card.js';
 import { planTemplateIds } from '../features/plan-days.js';
@@ -147,7 +150,8 @@ const SCREENS = { questions: questionsScreen, choices: choicesScreen, types: typ
 
 function show(step) {
     _s.step = step;
-    openSheet({ id: SHEET, size: 'full', className: 'plan-start', ...SCREENS[step]() });
+    const handle = openSheet({ id: SHEET, size: 'full', className: 'plan-start', onClose: stopTalk, ...SCREENS[step]() });
+    if (step === 'preview' && !_s.saved?.usedAt) putTalk(handle, _s.talk ||= newTalk(), talkingAbout(_s));
 }
 
 // ── The questions ────────────────────────────────────────────────────
@@ -359,7 +363,6 @@ function runsLine(plan) {
     return `${roundLine(namesOf(plan))}.${plan.order.length === 7 ? '' : ` That’s about ${Math.round((n * 14) / plan.order.length) / 2} workouts a week.`}`;
 }
 
-const minutesOf = (exercises, perSet = MINUTES_PER_SET) => Math.max(5, Math.round((exercises.reduce((n, r) => n + r.sets, 0) * perSet) / 5) * 5);
 
 function choiceCard(c) {
     const longest = Math.max(...c.plan.days.map(d => minutesOf(d.exercises, minutesPerSet(_s.answers.goal))));
@@ -451,7 +454,15 @@ export async function planStartAsk() {
 }
 
 export function planStartBack(step) {
-    if (_s) show(step);
+    if (!_s) return;
+    if (_s.step === 'preview') keepLook();
+    show(step);
+}
+
+/** What they changed and talked about, for when they open the same plan again. */
+function keepLook() {
+    stopTalk();
+    if (_s.original) (_s.looks ||= new Map()).set(_s.original, { draft: _s.draft, rests: _s.rests, talk: _s.talk, openDay: _s.openDay });
 }
 
 export function planStartTypes() {
@@ -495,7 +506,9 @@ export function planStartSee(id) {
 
 /** @param {object} [answers] - what it was made for, when that isn't what's picked now */
 function see(plan, back, answers = _s.answers) {
-    Object.assign(_s, { back, draft: plan, draftAnswers: answers, openDay: null, rests: restChoices(plan.programId, answers.days) });
+    const had = _s.looks?.get(plan);
+    Object.assign(_s, { back, original: plan, draft: plan, draftAnswers: answers, openDay: null, rests: restChoices(plan.programId, answers.days), talk: null, themes: null, ...had });
+    if (had) _s.draft = checkAgain(had.draft, answers, _s.rules);
     show('preview');
 }
 
@@ -542,7 +555,7 @@ export function planStartDay(dayKey, el) {
 
 export function planStartTheme(dayKey, i) {
     const to = _s?.themes?.[dayKey]?.[i];
-    if (!to) return;
+    if (!to || waiting()) return;
     const before = _s.draft;
     const was = before.days.find(d => d.key === dayKey).name;
     const redraw = (plan) => { Object.assign(_s, { draft: plan, openDay: dayKey, themes: null }); redrawPreview(); };
@@ -571,7 +584,7 @@ function gearTips() {
 /** "Found it" or "Not here", remembered for the gym. The plan changes with it. */
 export function planStartGear(dayKey, answer) {
     const tip = _s?.tips?.[dayKey];
-    if (!tip) return null;
+    if (!tip || waiting()) return null;
     return once('gear-note', async () => {
         const s = _s;
         const { draft: before, gym } = s;
@@ -620,7 +633,7 @@ function previewScreen() {
     }).join('')}</div></div>` : ''}
             ${problems.length ? `<div class="plan-notes plan-notes--problem"><b>Worth fixing first</b><ul class="plan-list">${problems.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
             ${notes.length ? `<div class="plan-notes"><b>Good to know</b><ul class="plan-list">${notes.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
-            ${_s.saved?.usedAt ? '' : '<p class="plan-ask__hint">Tap an exercise to change it.</p>'}
+            ${_s.saved?.usedAt ? '' : '<p class="plan-ask__hint">Tap an exercise to change it, or tell your trainer below.</p>'}
             <div class="plan-days">${byDay(plan).filter(d => !d.again).map(d => dayHTML(d, d.key === open)).join('')}</div>
             ${_s.saved ? '' : `<div class="plan-notes"><b>Why it looks like this</b><ul class="plan-list">${whyThisPlan(plan, _s.rules).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`}
             ${isNew ? `<p class="plan-type__about">Same exercises for the first ${NEW_LIFTER_WEEKS === 8 ? 'two months' : `${NEW_LIFTER_WEEKS} weeks`}. That’s how you learn them.</p>` : ''}
@@ -646,14 +659,14 @@ function redrawPreview() {
 
 export function planStartRest(i) {
     const r = _s?.rests?.[i];
-    if (!r) return;
+    if (!r || waiting()) return;
     _s.draft = withOrder(_s.draft, r.order, _s.draftAnswers, _s.rules);
     redrawPreview();
 }
 
 export function planStartSwap(dayKey, index) {
     const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
-    if (!row || _s.saved?.usedAt) return;
+    if (!row || _s.saved?.usedAt || waiting()) return;
     const options = swapOptions(_s.draft, dayKey, index, _s.draftAnswers, _s.rules);
     _s.swap = { dayKey, index, options };
     const last = (o) => (o.last ? `Last done ${new Date(`${o.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'New for you');
@@ -663,8 +676,16 @@ export function planStartSwap(dayKey, index) {
             <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwapTo(${i})">
                 <span class="row-card__content"><span class="row-card__title">${escapeHtml(o.name)}</span><span class="row-card__detail">${escapeHtml([o.equipment, last(o), unsureLine(o)].filter(Boolean).join(' · '))}</span></span>
             </button>`).join('')}</div>` : '<div class="empty-state-compact"><p>Nothing else here does this</p></div>',
-        actions: [{ label: 'Keep it', onClick: 'closePlanStartSwap()' }],
+        actions: [{ label: 'Ask your trainer', onClick: 'planStartAskAbout()' }, { label: 'Keep it', onClick: 'closePlanStartSwap()' }],
     });
+}
+
+/** Something to say about this exercise: over to the box under the plan. */
+export function planStartAskAbout() {
+    const { dayKey, index } = _s?.swap || {};
+    const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
+    closeSheet(SWAP, { immediate: true });
+    if (row) askAbout({ day: dayKey, name: row.name });
 }
 
 export function closePlanStartSwap() {
@@ -682,11 +703,71 @@ export function planStartSwapTo(i) {
     keepDraftDays();
 }
 
+// ── Talking about it ─────────────────────────────────────────────────
+
+/** A change made now would be lost under the one the trainer is making. */
+function waiting() {
+    if (!talkIsBusy()) return false;
+    showNotification('Your trainer is answering. Give it a moment.', 'info', 2500);
+    return true;
+}
+
+/** The day in view: the first open one that hasn't scrolled away. */
+function dayInView() {
+    const body = sheetById(SHEET)?.body;
+    const open = [...(body?.querySelectorAll('.plan-day[open]') || [])];
+    const top = body?.getBoundingClientRect().top || 0;
+    return (open.find(el => el.getBoundingClientRect().bottom > top) || open.at(-1))?.dataset.day || null;
+}
+
+/** What the talk under the plan needs from this page (plan-talk-ui.js). */
+function talkingAbout(s) {
+    const perSet = () => (s.saved ? MINUTES_PER_SET : minutesPerSet(s.draftAnswers.goal));
+    const here = () => _s === s && s.step === 'preview' && Boolean(sheetById(SHEET));
+    const put = (look, day) => {
+        Object.assign(s, look, { openDay: day || s.openDay, themes: null });
+        if (!here()) return;
+        redrawPreview();
+        keepDraftDays();
+        if (day) [...sheetById(SHEET).body.querySelectorAll('[data-day]')].find(el => el.dataset.day === day)?.scrollIntoView({ block: 'start' });
+    };
+    const remember = async (finds, locationId) => {
+        const was = {};
+        for (const [thing, value] of Object.entries(finds)) was[thing] = await rememberFind(locationId, thing, value);
+        setRules();
+        return was;
+    };
+    return {
+        plan: () => s.draft,
+        screen: (picked) => talkScreen({ plan: s.draft, answers: s.draftAnswers, openDay: dayInView(), picked, fromCards: !s.saved }),
+        asks: () => tryAsking(s.draft, s.tips),
+        since: (before) => whatChanged(before, s.draft, { perSet: perSet() }),
+        /** @returns {{after: object, undo: () => void}|null} null when the change can't be used */
+        change(card) {
+            const before = { draft: s.draft, rests: s.rests };
+            const after = withChange(s.draft, card, s.draftAnswers, s.rules);
+            if (!after) return null;
+            // A day off "after 3 workouts" is about the days it came with.
+            const sameDays = [...new Set(after.order)].sort().join() === [...new Set(s.draft.order)].sort().join();
+            const kept = card.finds && card.locationId ? remember(card.finds, card.locationId) : null;
+            kept?.catch((e) => { console.error('❌ Gym answer failed:', e); showNotification('Couldn’t save what your gym has. Tell your trainer again later.', 'error'); });
+            put({ draft: after, rests: sameDays ? s.rests : [] }, card.days?.[0]?.key);
+            return {
+                after,
+                undo: () => {
+                    kept?.then(was => remember(was, card.locationId)).catch((e) => console.error('❌ Undoing the gym answer failed:', e));
+                    put(before, null);
+                },
+            };
+        },
+    };
+}
+
 /** The coach's plan is kept as they change it. */
 function keepDraftDays() {
     if (!_s.saved) return;
-    const { id, days } = { id: _s.saved.id, days: _s.draft.days };
-    import('../features/plan-use.js').then(m => m.saveDraftDays(id, days)).catch((e) => {
+    const { id, days, order } = { id: _s.saved.id, days: _s.draft.days, order: _s.draft.order };
+    import('../features/plan-use.js').then(m => m.saveDraftDays(id, days, order)).catch((e) => {
         console.error('❌ Saving the change to the plan failed:', e);
         showNotification("Couldn't save that change — try again", 'error');
     });
@@ -737,7 +818,7 @@ async function markCard(draftId, beforeId = null) {
 
 export function planStartUse() {
     return once('plan-use', async () => {
-        if (!_s?.draft) return;
+        if (!_s?.draft || waiting()) return;
         const { draft, draftAnswers: answers, gym, from, data, saved, hasPlan } = _s;
         const why = saved?.why || _s.why || _s.found.choices.find(c => c.id === draft.programId)?.why || PROGRAMS[draft.programId].about;
         const used = await startPlan({
@@ -839,6 +920,7 @@ if (typeof window !== 'undefined') {
     window.planStartSwap = planStartSwap;
     window.closePlanStartSwap = closePlanStartSwap;
     window.planStartSwapTo = planStartSwapTo;
+    window.planStartAskAbout = planStartAskAbout;
     window.planStartUse = planStartUse;
     window.planGoBack = planGoBack;
     window.planStartAsk = planStartAsk;

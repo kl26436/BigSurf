@@ -31,7 +31,8 @@ const { withPromptCaching, runCoachToolLoop } = require('./coach-loop');
 const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
-const { rollPlanForUser } = require('./plan-roll');
+const { rollPlanForUser, loadPlanData } = require('./plan-roll');
+const { planTalk, TALK_ROUNDS } = require('./plan-talk');
 const { weeklyPlanUpkeep } = require('./plan-freshen');
 
 // ── Model routing ────────────────────────────────────────────────────
@@ -1278,10 +1279,13 @@ exports.coachChatStream = onRequest({
     }
 
     const isLive = req.body?.mode === 'live';
+    // Talking about a plan on the screen (plan-talk.js): its own instructions and one tool.
+    const isPlan = req.body?.mode === 'plan';
     try {
         // Live mode gets its own generous cap (cheap model, short answers — a
         // set-by-set conversation is many small turns).
         if (isLive) await enforceAiDailyLimit(userId, 'coachLive', 30);
+        else if (isPlan) await enforceAiDailyLimit(userId, 'coachPlan', 40); // short answers, a few in a row
         else await enforceAiDailyLimit(userId, 'coach', 10);
     } catch (e) {
         res.status(429).json({ error: 'resource-exhausted', message: 'Daily coach limit reached — try again tomorrow.' });
@@ -1311,8 +1315,8 @@ exports.coachChatStream = onRequest({
     const send = (ev) => { res.write(`data: ${JSON.stringify(ev)}\n\n`); };
     // AP-20a — filled in as the turn runs, written once at the end.
     const traceState = {
-        userId, threadId: threadId || (isLive ? `live_${Date.now()}` : null),
-        mode: isLive ? 'live' : 'chat', route: null, model: null,
+        userId, threadId: threadId || (isLive || isPlan ? `${req.body.mode}_${Date.now()}` : null),
+        mode: isLive || isPlan ? req.body.mode : 'chat', route: null, model: null,
         messages: apiMessages, question: question || '',
         toolCalls: [], rounds: 0, stopReason: null, usage: {}, startedAt: Date.now(),
     };
@@ -1347,14 +1351,23 @@ exports.coachChatStream = onRequest({
             }
         }
         const today = typeof rawToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawToday) ? rawToday : null;
-        const executors = makeToolExecutors({ db, userId, source: isLive ? 'live' : 'chat', unit, today });
+        const now = today || new Date().toISOString().slice(0, 10);
+        const talk = isPlan ? planTalk(await loadPlanData(db.collection('users').doc(userId), { today: now }), req.body.talk, { today: now, memoryBlock }) : null;
+        if (isPlan && !talk) {
+            send({ type: 'error', message: 'Your trainer couldn’t see the plan. Go back and open it again.' });
+            res.end();
+            return;
+        }
+        const executors = talk ? talk.executors : makeToolExecutors({ db, userId, source: isLive ? 'live' : 'chat', unit, today });
         // Runs beside the answer, so it adds no wait (coach-memory.js).
         const noticing = !isLive && mightBeLasting(question) ? noticeLasting(apiKey, { said: question, facts }) : null;
-        traceState.route = routeCoachTurn({ question, isLive });
+        traceState.route = talk ? { tier: 'plan', reason: 'talking about a plan' } : routeCoachTurn({ question, isLive });
         // Mode knobs (coach-prompts.js): the coach tab gets the flagship +
         // deep thinking; live mode trades depth for time-to-first-token; an
         // AP-19 fact lookup skips the flagship.
-        const modeRequest = buildModeRequest({ isLive, route: traceState.route, memoryBlock });
+        const modeRequest = talk ? talk.request : buildModeRequest({ isLive, route: traceState.route, memoryBlock });
+        const turnMessages = talk ? talk.messagesFor(apiMessages) : withPromptCaching(apiMessages);
+        if (talk) traceState.messages = turnMessages;
         traceState.model = modeRequest.model;
 
         // Tool loop (coach-loop.js — shared with the AP-20 eval runner): call
@@ -1368,11 +1381,12 @@ exports.coachChatStream = onRequest({
         const { fullText, usage, actionCards } = await runCoachToolLoop({
             callRound: (body, emittedBefore) => anthropicStreamRound(apiKey, { ...body, stream: true }, say, emittedBefore),
             modeRequest,
-            messages: withPromptCaching(apiMessages),
+            messages: turnMessages,
             executors,
             send: say,
             said: question,
             trace: traceState,
+            ...(talk ? { maxRounds: TALK_ROUNDS } : {}),
         });
         say.flush();
 
@@ -1380,7 +1394,8 @@ exports.coachChatStream = onRequest({
         // cached workouts / plan don't know. The app listens to this doc and
         // re-reads from the server (the action card does too, but on gym
         // signal that read can fall back to the stale device cache).
-        if (actionCards.length) {
+        // A talk about a plan changes only what's on their screen.
+        if (actionCards.length && !talk) {
             try {
                 await db.collection('users').doc(userId).collection('meta').doc('sync')
                     .set({ serverWriteAt: new Date().toISOString(), serverWriteBy: 'coach' }, { merge: true });
@@ -1395,10 +1410,10 @@ exports.coachChatStream = onRequest({
         }
 
         // History — same doc shape the callable writes.
-        // Live threads are ephemeral session talk — not saved to coachHistory.
+        // Live threads are ephemeral session talk — not saved to coachHistory. Nor is a talk about a plan.
         await writeCoachTrace({ ...traceState, usage, responseText: fullText });
-        if (isLive) {
-            console.log(`✅ Live coach for ${userId} (${usage.inputTokens} in, ${usage.outputTokens} out)`);
+        if (isLive || talk) {
+            console.log(`✅ ${talk ? 'Plan talk' : 'Live coach'} for ${userId} (${usage.inputTokens} in, ${usage.outputTokens} out)`);
             send({ type: 'done', fullText, usage });
             res.end();
             return;

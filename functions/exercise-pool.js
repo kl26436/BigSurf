@@ -185,7 +185,7 @@ function buildPool({ library = [], equipment = [], location = null, level = null
     const out = new Map();
     const add = (name, doc, pattern, source, unsure = null) => {
         const key = optionKey(name, doc?.name);
-        if (out.has(key) || !pattern || pattern === 'cardio') return;
+        if (out.has(key) || !pattern || pattern === 'cardio' || finds?.[lc(name)] === 'no') return; // they said this gym can't do it
         const lib = lookup(name) || {};
         const d = done.get(key) || (doc ? null : done.get(optionKey(name, '*'))) || null;
         out.set(key, {
@@ -243,10 +243,11 @@ function buildPool({ library = [], equipment = [], location = null, level = null
     for (const ex of byName.values()) {
         const imp = implementOf(ex);
         const thing = thingFor(ex.name);
-        const mine = owned.has(ex.setup) || owned.has(thing);
+        const found = finds?.[lc(ex.name)] === 'yes'; // they said this gym can, by the exercise's own name
+        const mine = found || owned.has(ex.setup) || owned.has(thing);
         if (gone(ex.name)) continue;
         // Bands and kettlebells aren't an implement every gym of a size has, so they count only when they're owned.
-        if (imp ? !has.has(imp) : !mine) continue;
+        if (imp ? !has.has(imp) && !found : !mine) continue;
         if (machineNames.has(lc(ex.name)) || (ex.extra && !ex.learn)) continue; // an extra nobody has labelled is only there to search for
         if (wellMapped && !mine && (imp === 'machine' || imp === 'smith')) continue;
         if (!mine && ex.setup && SETUP_AT[ex.setup] && !SETUP_AT[ex.setup].includes(lvl)) continue;

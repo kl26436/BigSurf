@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+// Talking to the trainer under a plan: the words, the change on the screen,
+// Undo, and what happens when an answer doesn't come.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const h = vi.hoisted(() => ({
+    store: new Map(), toasts: [], sent: [], reply: null, finds: [],
+    AppState: { currentUser: { uid: 'u1', getIdToken: async () => 'token' }, getTodayDateString: () => '2027-01-06', workoutPlans: [], settings: {} },
+}));
+vi.mock('../../js/core/utils/app-state.js', () => ({ AppState: h.AppState }));
+vi.mock('../../js/core/data/firebase-config.js', async () => (await import('../fixtures/firestore-mock.js')).createFirestoreMock(h.store));
+vi.mock('../../js/core/data/data-manager.js', () => ({ loadAllWorkouts: async () => [] }));
+vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), showNotification: (...a) => h.toasts.push(a) }));
+vi.mock('../../js/core/ui/settings-ui.js', () => ({ updateSetting: () => {} }));
+vi.mock('../../js/core/ui/navigation.js', () => ({ navigateTo: () => {} }));
+vi.mock('../../js/core/ui/gear-note.js', async (orig) => ({ ...(await orig()), rememberFind: async (...a) => { h.finds.push(a); return null; } }));
+
+const ui = await import('../../js/core/ui/plan-start-ui.js');
+const { clearPlanCache } = await import('../../js/core/features/plan.js');
+const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
+Element.prototype.scrollIntoView = () => {};
+window.scrollTo = () => {};
+Object.assign(globalThis.jsdom.window, ui);
+
+const sheet = () => document.getElementById('plan-start');
+const button = (label, root = document) => [...root.querySelectorAll('button')].find(b => b.textContent.replace(/\s+/g, ' ').trim() === label);
+const tap = (label, root) => { const b = button(label, root); if (!b) throw new Error(`no button "${label}"`); b.click(); };
+const talk = () => sheet().querySelector('.plan-talk');
+const log = () => talk().querySelector('[role="log"]').textContent.replace(/\s+/g, ' ').trim();
+const input = () => talk().querySelector('textarea');
+const say = (words) => { input().value = words; talk().querySelector('form').requestSubmit(); };
+const names = (n = 0) => [...sheet().querySelectorAll('.plan-day[data-day]')][n] && [...[...sheet().querySelectorAll('.plan-day[data-day]')][n].querySelectorAll('.row-card__title')].map(e => e.textContent);
+const until = (f) => vi.waitFor(f, { timeout: 4000 });
+
+/** A stream of events, as the server sends them. */
+const stream = (events) => new Response(new ReadableStream({ start(c) { for (const e of events) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`)); c.close(); } }));
+const dropFirst = (body) => { const d = body.talk.plan.days[0]; return { kind: 'plan_change', days: [{ key: d.key, name: d.name, exercises: d.exercises.slice(1).map(e => ({ ...e, machine: e.name })) }] }; };
+
+beforeEach(async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-06T15:00:00Z'), toFake: ['Date'] });
+    document.body.innerHTML = '';
+    h.store.clear(); h.toasts = []; h.sent = []; h.finds = [];
+    Object.assign(h.AppState, {
+        workoutPlans: [], settings: { weeklyGoal: 4 }, exerciseDatabase: library, _weekPlan: null, _activeProgram: null,
+        _cachedEquipment: [], _cachedLocations: [{ id: 'l1', name: 'Downtown Gym', isDefault: true, visitCount: 3 }], currentWorkout: null, templates: null,
+    });
+    clearPlanCache();
+    ui.forgetShownPlans();
+    h.reply = () => stream([{ type: 'done', fullText: 'Sure.' }]);
+    vi.stubGlobal('fetch', async (url, opts) => { const body = JSON.parse(opts.body); h.sent.push(body); return h.reply(body, opts); });
+    ui.openPlanStart('setup');
+    await until(() => { if (!document.querySelector('#plan-start .plan-ask')) throw new Error('loading'); });
+    tap('Show my plan');
+    sheet().querySelector('#plan-cards .btn-primary').click();
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe('talking about the plan that’s open', () => {
+    it('is there under a plan, and not on the cards', () => {
+        expect(talk()).toBeTruthy();
+        tap('Back to the plans');
+        expect(talk()).toBeNull();
+    });
+    it('sends their words with the plan on the screen and the day that’s open', async () => {
+        say('Why is this first?');
+        expect(log()).toContain('Why is this first?');
+        await until(() => expect(log()).toContain('Sure.'));
+        expect(h.sent[0]).toMatchObject({ mode: 'plan', question: 'Why is this first?', today: '2027-01-06' });
+        expect(h.sent[0].messages).toEqual([{ role: 'user', content: 'Why is this first?' }]);
+        expect(h.sent[0].talk.plan.days[0].exercises.map(e => e.name)).toEqual(names());
+        expect(h.sent[0].talk.openDay).toBe(h.sent[0].talk.plan.days[0].key);
+        expect(input().value).toBe('');
+    });
+    it('a change shows in the plan, says what changed, and Undo puts it back', async () => {
+        const before = names();
+        h.reply = (b) => stream([{ type: 'action_card', card: dropFirst(b) }, { type: 'delta', text: 'Took it' }, { type: 'done', fullText: 'Took it out.' }]);
+        say('Drop the first one');
+        await until(() => expect(log()).toContain('Took it out.'));
+        expect(names()).toEqual(before.slice(1));
+        expect(log()).toContain(`${before[0]} is out`);
+        tap('Undo', talk());
+        expect(names()).toEqual(before);
+        expect(log()).toContain('Put back the way it was');
+        expect(button('Undo', talk())).toBeUndefined();
+    });
+    it('nothing is saved by talking', async () => {
+        const had = JSON.stringify([...h.store.entries()]);
+        h.reply = (b) => stream([{ type: 'action_card', card: dropFirst(b) }, { type: 'done', fullText: 'Done.' }]);
+        say('Drop the first one');
+        await until(() => expect(log()).toContain('Done.'));
+        expect(JSON.stringify([...h.store.entries()])).toBe(had);
+    });
+    it('the next message says what they changed themselves since', async () => {
+        h.reply = (b) => stream([{ type: 'action_card', card: dropFirst(b) }, { type: 'done', fullText: 'Took it out.' }]);
+        say('Drop the first one');
+        await until(() => expect(log()).toContain('Took it out.'));
+        tap('Undo', talk());
+        h.reply = () => stream([{ type: 'done', fullText: 'Fine.' }]);
+        say('I like it after all');
+        await until(() => expect(log()).toContain('Fine.'));
+        expect(h.sent[1].messages.map(m => m.role)).toEqual(['user', 'assistant', 'user']);
+        expect(h.sent[1].messages[2].content).toMatch(/^\(Since your last answer they changed the plan themselves\. .+ is in/);
+    });
+    it('what the gym has is remembered, and Undo forgets it', async () => {
+        h.reply = (b) => stream([{ type: 'action_card', card: { ...dropFirst(b), finds: { 'ab wheel': 'no' }, locationId: 'l1' } }, { type: 'done', fullText: 'Noted.' }]);
+        say('No ab wheel here');
+        await until(() => expect(log()).toContain('Noted.'));
+        await until(() => expect(h.finds).toEqual([['l1', 'ab wheel', 'no']]));
+        tap('Undo', talk());
+        await until(() => expect(h.finds.at(-1)).toEqual(['l1', 'ab wheel', null]));
+    });
+    it('an exercise can be asked about from its own page', async () => {
+        const [first] = names();
+        sheet().querySelector('.plan-day .row-card').click();
+        tap('Ask your trainer');
+        expect(document.getElementById('plan-start-swap')).toBeNull();
+        expect(talk().textContent).toContain(`About ${first}`);
+        say('What is this?');
+        await until(() => expect(log()).toContain('Sure.'));
+        expect(h.sent[0].talk.picked).toEqual({ day: h.sent[0].talk.plan.days[0].key, name: first });
+        expect(talk().textContent).not.toContain('What about it');
+    });
+    it('changes and the talk are still there after a look at the other plans', async () => {
+        const before = names();
+        h.reply = (b) => stream([{ type: 'action_card', card: dropFirst(b) }, { type: 'done', fullText: 'Took it out.' }]);
+        say('Drop the first one');
+        await until(() => expect(log()).toContain('Took it out.'));
+        tap('Back to the plans');
+        sheet().querySelector('#plan-cards .btn-primary').click();
+        expect(names()).toEqual(before.slice(1));
+        expect(log()).toContain('Took it out.');
+    });
+});
+
+describe('when no answer comes', () => {
+    it('their words go back in the box, so they can send them again', async () => {
+        h.reply = () => { throw new TypeError('offline'); };
+        say('Make it shorter');
+        await until(() => expect(log()).toContain('didn’t go through'));
+        expect(input().value).toBe('Make it shorter');
+    });
+    it('a day’s worth of answers used up is said as it is', async () => {
+        h.reply = () => new Response('{}', { status: 429 });
+        say('Hello');
+        await until(() => expect(log()).toContain('tomorrow'));
+    });
+    it('an answer cut off halfway isn’t taken for a whole one', async () => {
+        h.reply = () => stream([{ type: 'delta', text: 'I would' }]);
+        say('Hello');
+        await until(() => expect(log()).toContain('didn’t go through'));
+    });
+    it('one at a time: a second message waits', async () => {
+        let go;
+        h.reply = () => new Promise((r) => { go = () => r(stream([{ type: 'done', fullText: 'One.' }])); });
+        say('First');
+        await until(() => expect(h.sent.length).toBe(1));
+        say('Second');
+        expect(h.sent.length).toBe(1);
+        expect(input().value).toBe('Second');
+        go();
+        await until(() => expect(log()).toContain('One.'));
+        expect(input().value).toBe('Second');
+    });
+    it('words from the trainer can’t break the page', async () => {
+        h.reply = () => stream([{ type: 'done', fullText: '<img src=x onerror=1>' }]);
+        say('Hello');
+        await until(() => expect(log()).toContain('<img'));
+        expect(talk().querySelector('img')).toBeNull();
+    });
+});

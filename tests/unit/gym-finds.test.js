@@ -68,6 +68,22 @@ describe('what a gym is known to have', () => {
         expect(named(at({ equipment: [{ id: 'x', name: 'Hex bar', locations: [GYM] }] }), 'Trap Bar Deadlift').unsure).toBeUndefined();
         expect(named(at({ gear: ['trap bar'] }), 'Trap Bar Shrug').unsure).toBeUndefined();
     });
+    it('any other exercise they said this gym can’t do is gone there, with a saved machine or without', () => {
+        const saved = { id: 'e1', name: 'Leg Machine', locations: [GYM], exerciseTypes: ['Seated Leg Curl'] };
+        const finds = { 'hip thrust machine': 'no', 'seated leg curl': 'no' };
+        const before = at({ equipment: [saved] });
+        expect(named(before, 'Hip Thrust Machine') && named(before, 'Seated Leg Curl')).toBeTruthy();
+        const pool = at({ equipment: [saved], finds, workouts: [log('Hip Thrust Machine')] });
+        expect(named(pool, 'Hip Thrust Machine')).toBeUndefined();
+        expect(named(pool, 'Seated Leg Curl')).toBeUndefined();
+        expect(pool.length).toBe(before.length - 2);
+    });
+    it('and one they said it can do is there, even at a gym where every machine seemed to be saved', () => {
+        const many = Array.from({ length: 16 }, (_, i) => ({ id: `m${i}`, name: `Curl Machine ${i}`, locations: [GYM], exerciseTypes: ['Machine Bicep Curl'] }));
+        expect(named(at({ equipment: many }), 'Hack Squat Machine')).toBeUndefined();
+        expect(named(at({ equipment: many, finds: { 'hack squat machine': 'yes' } }), 'Hack Squat Machine')).toBeTruthy();
+        expect(named(at({ level: 'hotel', finds: { 'hack squat machine': 'yes' } }), 'Hack Squat Machine').unsure).toBeUndefined();
+    });
     it('the answers live on the gym', () => {
         const { pool, finds } = poolFor(dataAt({ gearFinds: { 'ab wheel': 'no' } }), { today: TODAY, location: GYM });
         expect(finds).toEqual({ 'ab wheel': 'no' });

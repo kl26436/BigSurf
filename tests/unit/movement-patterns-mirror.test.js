@@ -46,6 +46,7 @@ const MIRRORS = [
     ['js/core/features/exercise-pool.js', 'functions/exercise-pool.js'],
     ['js/core/features/look-alikes.js', 'functions/look-alikes.js'],
     ['js/core/features/gym-finds.js', 'functions/gym-finds.js'],
+    ['js/core/features/plan-diff.js', 'functions/plan-diff.js'],
     ['js/core/features/plan-days.js', 'functions/plan-days.js'],
     ['js/core/features/exercise-clock.js', 'functions/exercise-clock.js'],
     ['js/core/features/plan-pool.js', 'functions/plan-pool.js'],

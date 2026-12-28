@@ -324,4 +324,4 @@ async function applyPlanDraft(db, userRef, draftId, data, { today, nowIso }) {
     return { result: { name: draft.name, firstWorkout: first?.name || null, starts: w.weekPlan.restedOn === today ? 'tomorrow' : 'today', draftId: draft.id, beforeId: w.before.id, settings } };
 }
 
-module.exports = { planOptions, offerPrograms, designPlan, draftFromInput, latestPreview, applyPlanDraft };
+module.exports = { planOptions, offerPrograms, designPlan, draftFromInput, latestPreview, applyPlanDraft, personOf, toldNow, rulesNow, reallyTrains };
