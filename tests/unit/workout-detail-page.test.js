@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // UD-4 (docs/ux-deep-dive-2026-10.md) — a past workout is a routed page:
-// title = the workout, subtitle = date · gym · duration, Repeat / Edit in the
-// footer (Delete behind ⋯), sets written by formatSet, back = navigateBack.
+// title = the workout, its exercises two across, Do it again / Edit in the
+// footer (Delete behind ⋯), back = navigateBack.
 // Real workout-history + navigation modules; Firebase mocked.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -61,22 +61,23 @@ describe('UD-4 — the past-workout page', () => {
     it('names the workout and says when, where and how long', () => {
         wh.showFixedWorkoutModal(WORKOUT, 0);
         expect(document.getElementById('workout-detail-title').textContent).toBe('Push A');
-        expect(document.getElementById('workout-detail-subtitle').textContent).toMatch(/^Tue, Oct 13 · Love Field · 42 min$/);
+        expect(document.getElementById('workout-detail-subtitle').textContent).toMatch(/^Tuesday, October 13/);
+        expect(document.querySelector('.wd-about').textContent).toBe('42 min, 2 sets, Love Field');
     });
 
     it('writes sets reps-first in the user unit, effort in words', () => {
         wh.showFixedWorkoutModal(WORKOUT, 0);
-        const badges = [...document.querySelectorAll('.set-badge')].map((b) => b.textContent);
-        expect(badges).toEqual(['6 × 185 lb · effort 8/10', '6 × 185 lb']);
+        const lines = [...document.querySelectorAll('.ex-tile__line')].map((b) => b.textContent);
+        expect(lines).toEqual(['2 × 6 at 185 lb', 'Effort 8 of 10']);
         expect(document.getElementById('workout-detail-content').textContent).not.toMatch(/RPE/);
     });
 
-    it('footer is Edit + Repeat; Delete is not beside the primary', () => {
+    it('footer is Do it again + Edit; Delete is not beside the primary', () => {
         wh.showFixedWorkoutModal(WORKOUT, 0);
         const footer = document.getElementById('workout-detail-footer');
         expect(footer.classList.contains('hidden')).toBe(false);
         const actions = [...footer.querySelectorAll('[data-action]')].map((b) => b.dataset.action);
-        expect(actions).toEqual(['editWorkout', 'repeatWorkout']);
+        expect(actions).toEqual(['repeatWorkout', 'editWorkout']);
         expect(document.getElementById('workout-detail-more').classList.contains('hidden')).toBe(false);
     });
 
@@ -99,8 +100,11 @@ describe('UD-4 — the past-workout page', () => {
         expect(visible()).toEqual(['workout-detail-section']);
     });
 
-    it('a calendar entry without its full doc renders on the same page (no #workoutModal)', () => {
-        expect(() => wh.showFixedBasicModal('2026-10-13', { docId: 'w2', name: 'Pull B', status: 'completed' })).not.toThrow();
-        expect(document.getElementById('workout-detail-title').textContent).toBe('Pull B');
+    it('shows what was planned and skipped, and a workout with nothing in it', () => {
+        wh.showFixedWorkoutModal({ ...WORKOUT, originalWorkout: { exercises: [{ name: 'Bench Press' }, { name: 'Cable Fly' }] } });
+        const tiles = [...document.querySelectorAll('.ex-tile')].map((t) => t.textContent.replace(/\s+/g, ' ').trim());
+        expect(tiles[1]).toBe('Cable Fly Skipped');
+        expect(() => wh.showFixedWorkoutModal({ id: 'w2', date: '2026-10-13', workoutType: 'Pull B' })).not.toThrow();
+        expect(document.getElementById('workout-detail-content').textContent).toMatch(/No exercises were saved/);
     });
 });

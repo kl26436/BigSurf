@@ -10,6 +10,7 @@ import { db, doc, setDoc, getDocs, deleteDoc, collection } from '../data/firebas
 import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import { loadAllWorkouts } from '../data/data-manager.js';
+import { displayWeight } from '../ui/ui-helpers.js';
 import {
     normalizeGoal, normalizeEvent, captureBaseline, goalsWithStatus, findSameGoal, goalName,
 } from './goal-progress.js';
@@ -29,6 +30,12 @@ export async function loadGoals() {
         console.error('❌ Failed to load goals:', e);
         return [];
     }
+}
+
+/** The weight someone is aiming for, in `unit`: their body weight goal, else the target from Settings before goals existed. */
+export function targetWeight(goals, settings, unit) {
+    const goal = (goals || []).find(g => g.type === 'bodyweight' && g.status === 'active');
+    return goal ? displayWeight(goal.target, goal.unit || 'lbs', unit).value : settings?.bodyWeightGoal ?? null;
 }
 
 export async function loadEvents() {

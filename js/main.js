@@ -9,7 +9,7 @@ import { AppState } from './core/utils/app-state.js';
 import { startApplication } from './core/app-initialization.js';
 import { confirmSheet } from './core/ui/confirm-sheet.js';
 import { loadExerciseHistory } from './core/data/data-manager.js';
-import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileBirthday, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, editBodyWeightGoal, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
+import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileBirthday, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
 import { exportWorkoutData, exportDataForAI } from './core/data/data-manager.js';
 import { dismissFirstUseTip } from './core/features/first-use-tips.js';
 import { openLiveCoach } from './core/features/coach-live.js';
@@ -140,8 +140,8 @@ import {
     resumeWorkout,
     resumeWorkoutById,
     repeatWorkout,
-    clearAllHistoryFilters,
 } from './core/ui/workout-history-ui.js';
+import './core/ui/history-search-ui.js';
 
 // Workout management UI (slimmed in Phase 9 — most legacy editor functions
 // have been deleted. The remaining surface is: create/edit/delete templates
@@ -695,19 +695,6 @@ window.viewWorkout = viewWorkout;
 window.resumeWorkout = resumeWorkout;
 window.resumeWorkoutById = resumeWorkoutById; // Schema v3.0: accepts docId
 window.repeatWorkout = repeatWorkout;
-window.clearAllHistoryFilters = clearAllHistoryFilters;
-window.filterWorkoutHistory = function (query) {
-    if (window.workoutHistory) window.workoutHistory.filterBySearch(query);
-};
-window.filterHistoryByCategory = function (category) {
-    if (window.workoutHistory) window.workoutHistory.filterByCategory(category);
-};
-window.clearHistorySearch = function () {
-    if (window.workoutHistory) window.workoutHistory.clearSearch();
-};
-window.toggleHistorySearch = function () {
-    if (window.workoutHistory) window.workoutHistory.toggleHistorySearch();
-};
 window.closeWorkoutDetailModal = function () {
     // Guard against silent loss of unsaved inline edits — prompts when dirty.
     if (window.__wehInEditMode?.() && window.__wehRequestExit) {
@@ -744,7 +731,6 @@ window.updateSetting = updateSetting;
 window.onboardingSetUnit = onboardingSetUnit;
 window.completeOnboarding = completeOnboarding;
 window.restartOnboarding = restartOnboarding;
-window.editBodyWeightGoal = editBodyWeightGoal;
 window.notifDiagEnable = notifDiagEnable;
 window.notifDiagTest = notifDiagTest;
 window.exportWorkoutData = exportWorkoutData;

@@ -45,17 +45,17 @@ export function planRows(template, { workouts = [], library = [], unit = 'lbs', 
     });
 }
 
-const finished = (w) => !!(w?.completedAt && !w.cancelledAt && w.exercises);
-const working = (ex) => (ex?.sets || []).filter(s => s && s.completed !== false && Number(s.reps) > 0 && (s.type || 'working') !== 'warmup');
+export const finished = (w) => !!(w?.completedAt && !w.cancelledAt && w.exercises);
+export const working = (ex) => (ex?.sets || []).filter(s => s && s.completed !== false && Number(s.reps) > 0 && (s.type || 'working') !== 'warmup');
 
-function topOf(ex, unit) {
+export function topOf(ex, unit) {
     return working(ex).map(s => ({ load: loadOf(s, unit), reps: Number(s.reps) }))
         .reduce((best, s) => (!best || s.load > best.load || (s.load === best.load && s.reps > best.reps) ? s : best), null);
 }
 const sameMachine = (a, b) => (a?.equipmentId && b?.equipmentId ? a.equipmentId === b.equipmentId : keyOf(a?.equipment) === keyOf(b?.equipment));
 
 /** The time before this one: the same exercise on the same machine, since two machines' numbers don't compare. */
-function lastTime(workout, name, ex, workouts) {
+export function lastTime(workout, name, ex, workouts) {
     let seen = false;
     for (const w of [...workouts].filter(x => finished(x) && x.id !== workout.id && x.date <= workout.date).sort((a, b) => b.date.localeCompare(a.date))) {
         for (const [k, old] of Object.entries(w.exercises)) {

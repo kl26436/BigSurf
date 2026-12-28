@@ -11,13 +11,16 @@
     padding-bottom: var(--nav-clearance);
 }
 
-.goals-direction .segmented {
-    width: 100%;
-}
-
 .goal-row {
+    width: 100%;
     align-items: flex-start;
+    text-align: left;
+    color: inherit;
+    font: inherit;
 }
+.goal-row > span,
+.goal-row .row-card__title,
+.goal-row .row-card__subtitle { display: block; }
 .goal-row__head {
     display: flex;
     align-items: center;
@@ -26,6 +29,29 @@
 }
 .goal-row .row-card__subtitle {
     line-height: 1.4;
+}
+
+.goal-bar {
+    display: block;
+    height: 8px;
+    margin: var(--space-8) 0;
+    border-radius: var(--radius-pill);
+    background: var(--bg-card-hi);
+    overflow: hidden;
+}
+.goal-bar__fill {
+    display: block;
+    width: var(--goal-pct, 0%);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--success);
+}
+.goal-bar__fill--warn { background: var(--warning); }
+.goal-bar__fill--bad { background: var(--danger); }
+.goals-hint {
+    margin: 0;
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
 }
 
 .goal-pill {

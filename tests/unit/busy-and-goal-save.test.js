@@ -10,6 +10,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
     createGoal: vi.fn(),
+    updateGoal: vi.fn(async () => true),
+    updateSetting: vi.fn((k, v) => { h.AppState.settings[k] = v; }),
     loadGoalsWithStatus: vi.fn(),
     AppState: { settings: {}, getTodayDateString: () => '2026-10-26', currentUser: { uid: 'u1' } },
 }));
@@ -20,13 +22,15 @@ vi.mock('../../js/core/ui/ui-helpers.js', () => ({
     escapeAttr: (s) => String(s ?? '').replace(/"/g, '&quot;'),
     escapeJsArg: (s) => (s == null ? '' : String(s)).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     showNotification: vi.fn(),
+    unitLabel: (u) => (u === 'kg' ? 'kg' : 'lb'),
 }));
 vi.mock('../../js/core/ui/navigation.js', () => ({ navigateTo: vi.fn() }));
+vi.mock('../../js/core/ui/settings-ui.js', () => ({ updateSetting: h.updateSetting, editBodyWeightGoal: vi.fn() }));
 vi.mock('../../js/core/ui/confirm-sheet.js', () => ({ confirmSheet: vi.fn() }));
 vi.mock('../../js/core/features/goals.js', () => ({
     loadGoalsWithStatus: h.loadGoalsWithStatus,
     createGoal: h.createGoal,
-    updateGoal: vi.fn(), deleteGoal: vi.fn(), createEvent: vi.fn(), deleteEvent: vi.fn(),
+    updateGoal: h.updateGoal, deleteGoal: vi.fn(), createEvent: vi.fn(), deleteEvent: vi.fn(),
     mainLiftNames: () => [],
 }));
 
@@ -90,7 +94,7 @@ describe('the Goals page save', () => {
         await first;
         expect(h.createGoal).toHaveBeenCalledTimes(1);
         expect(h.loadGoalsWithStatus).toHaveBeenCalledTimes(1); // repainted, not reloaded
-        expect(document.getElementById('goals-content').textContent).toContain('4 days a week');
+        expect(document.getElementById('goals-content').textContent).toContain('4 workouts a week');
         // the page answers taps again: nothing left inert
         await new Promise(r => setTimeout(r, 300));
         expect(document.querySelector('.app-container').inert).toBe(false);
@@ -116,5 +120,32 @@ describe('findSameGoal — one goal per thing', () => {
         expect(findSameGoal(days, [{ ...days, id: 'd', status: 'active' }])).toMatchObject({ id: 'd' });
         const bf = { type: 'composition', metric: 'bodyFatPct', key: 'bodyFatPct' };
         expect(findSameGoal(bf, [{ type: 'composition', metric: 'leanMass', key: 'totalLeanMass', status: 'active' }])).toBeNull();
+    });
+});
+
+describe('workouts a week has one home', () => {
+    const open = async (goals) => {
+        document.body.innerHTML = '<div id="goals-content"></div>';
+        h.AppState.settings = { weeklyGoal: 4 };
+        h.loadGoalsWithStatus.mockResolvedValue({ goals, events: [], rows: [], data: { today: '2026-10-26', unit: 'lbs', workouts: [] } });
+        await goalsUi.renderGoalsPage();
+        return document.getElementById('goals-content');
+    };
+
+    it('shows the weekly goal, and picking a number saves and repaints it', async () => {
+        const page = await open([]);
+        expect(page.textContent).toMatch(/4 workouts a week/);
+        await goalsUi.goalsSetWeekly(3);
+        expect(h.updateSetting).toHaveBeenCalledWith('weeklyGoal', 3);
+        expect(page.textContent).toMatch(/3 workouts a week/);
+    });
+
+    it("a days-a-week goal from the coach is the same row, and changes with it", async () => {
+        const page = await open([{ id: 'g1', type: 'consistency', status: 'active', target: 5, unit: 'days/week' }]);
+        expect(page.textContent.match(/workouts a week/g)).toHaveLength(1);
+        expect(page.textContent).toMatch(/5 workouts a week/);
+        await goalsUi.goalsSetWeekly(6);
+        expect(h.updateGoal).toHaveBeenCalledWith('g1', { target: 6 });
+        expect(page.textContent).toMatch(/6 workouts a week/);
     });
 });

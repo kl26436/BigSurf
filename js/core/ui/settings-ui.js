@@ -55,11 +55,8 @@ const DEFAULT_SETTINGS = {
 
     // Goals
     weeklyGoal: 5,
-    // 'lose' | 'gain' | 'maintain' | null (neutral). Controls body-weight delta color
-    // on the dashboard hero chip. Null = color-neutral (no assumed direction).
-    weightGoal: null,
     // Target body weight in the user's preferred unit (lbs or kg, matching weightUnit).
-    // Used for the goal line on the body-weight detail chart + hero "Goal" stat.
+    // Older than goals: a body weight goal on the Goals page comes before it.
     bodyWeightGoal: null,
 
     // Plate Calculator
@@ -354,44 +351,6 @@ export function renderSettings() {
                         { value: 180, label: '180s' },
                     ], s.restTimerDuration, 'int')}
                 </div>
-                <div class="srow">
-                    <div class="srow-icon ic-warm"><i class="fas fa-bullseye"></i></div>
-                    <div class="srow-info"><div class="srow-name">Weekly goal</div></div>
-                    ${segmented('weeklyGoal', [
-                        { value: 3, label: '3' },
-                        { value: 4, label: '4' },
-                        { value: 5, label: '5' },
-                        { value: 6, label: '6' },
-                    ], s.weeklyGoal, 'int')}
-                </div>
-                <div class="srow srow--stacked">
-                    <div class="srow-head">
-                        <div class="srow-icon ic-primary"><i class="fas fa-weight"></i></div>
-                        <div class="srow-info">
-                            <div class="srow-name">Body weight goal</div>
-                            <div class="srow-desc">Tints the delta on your dashboard</div>
-                        </div>
-                    </div>
-                    ${segmented('weightGoal', [
-                        { value: '', label: 'Off' },
-                        { value: 'lose', label: 'Lose' },
-                        { value: 'maintain', label: 'Maintain' },
-                        { value: 'gain', label: 'Gain' },
-                    ], s.weightGoal || '', 'string')}
-                </div>
-                <div class="srow srow--clickable" onclick="editBodyWeightGoal()">
-                    <div class="srow-icon ic-warm"><i class="fas fa-bullseye"></i></div>
-                    <div class="srow-info">
-                        <div class="srow-name">Target weight</div>
-                        <div class="srow-desc">Shown as a goal line on your weight chart</div>
-                    </div>
-                    <div class="srow-right">
-                        <span class="srow-value">${s.bodyWeightGoal != null
-                            ? `${s.bodyWeightGoal} ${s.weightUnit === 'kg' ? 'kg' : 'lb'}`
-                            : 'Not set'}</span>
-                        <i class="fas fa-chevron-right srow-chev"></i>
-                    </div>
-                </div>
                 <div class="srow srow--clickable" onclick="restartOnboarding()">
                     <div class="srow-icon ic-muted"><i class="fas fa-flag-checkered"></i></div>
                     <div class="srow-info">
@@ -455,14 +414,6 @@ export function renderSettings() {
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
-                <div class="srow srow--clickable" onclick="openGoalsPage()">
-                    <div class="srow-icon ic-primary"><i class="fas fa-bullseye"></i></div>
-                    <div class="srow-info">
-                        <div class="srow-name">Goals</div>
-                        <div class="srow-desc">Lifts, body weight, days a week — and the dates you're training for</div>
-                    </div>
-                    <i class="fas fa-chevron-right srow-chev"></i>
-                </div>
                 <div class="srow">
                     <div class="srow-icon ic-purple"><i class="fas fa-map-marker-alt"></i></div>
                     <div class="srow-info">
@@ -476,20 +427,6 @@ export function renderSettings() {
             <!-- AI coach profile -->
             <div class="group-label">AI coach profile</div>
             <div class="group">
-                <div class="srow srow--stack">
-                    <div class="srow-info">
-                        <div class="srow-name">Goal</div>
-                        <div class="srow-desc">Frames every recommendation the coach makes</div>
-                    </div>
-                    ${segmented('coachGoal', [
-                        { value: 'cut', label: 'Cut' },
-                        { value: 'bulk', label: 'Bulk' },
-                        { value: 'both', label: 'Muscle and strength' },
-                        { value: 'recomp', label: 'Recomp' },
-                        { value: 'strength', label: 'Strength' },
-                        { value: 'general', label: 'General' },
-                    ], s.coachGoal)}
-                </div>
                 <div class="srow srow--clickable" onclick="editCoachInjuries()">
                     <div class="srow-icon ic-warning"><i class="fas fa-band-aid"></i></div>
                     <div class="srow-info">
@@ -786,7 +723,6 @@ export async function editBodyWeightGoal() {
     if (next == null) return;
     if (next.trim() === '') {
         updateSetting('bodyWeightGoal', null);
-        renderSettings();
         return;
     }
     const n = parseFloat(next);
@@ -795,7 +731,6 @@ export async function editBodyWeightGoal() {
         return;
     }
     updateSetting('bodyWeightGoal', Math.round(n * 10) / 10);
-    renderSettings();
 }
 
 /** @param {'own'|'ready'} [how] - go straight into a workout; nothing = just Home. */

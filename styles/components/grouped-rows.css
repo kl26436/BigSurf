@@ -231,3 +231,6 @@
     font-weight: 600;
     cursor: pointer;
 }
+
+/* More: what's in the app, then telling us about it. */
+.more-sheet .group + .group { margin-top: var(--space-16); }

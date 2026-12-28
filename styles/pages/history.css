@@ -1,568 +1,155 @@
 /* ===========================================
-   10. CALENDAR / HISTORY
+   10. HISTORY — the calendar, the list, one workout (workout-history.js)
+       and finding an exercise (history-search-ui.js)
    =========================================== */
-/* .month-navigation canonical declaration is below (compact + sticky variant). */
-/* .history-card family removed in Phase C — superseded by .recent-workout-item.
-   (card, card::before, card:hover, date, date-day, date-month, info, name, meta) */
-
-/* ===========================================
-   22. CALENDAR (Additional Styles)
-   =========================================== */
-.nav-button {
-    width: var(--tap);
-    height: var(--tap);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-main);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.nav-button:hover {
-    border-color: var(--primary);
-    color: var(--primary);
-}
-.current-month {
-    font-size: var(--font-md);
-    font-weight: 600;
-    min-width: 140px; /* month name display constraint */
-    text-align: center;
-}
-/* Calendar title/header-actions moved to section 10 above */
-.calendar-container {
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    padding: var(--space-16);
-}
-.calendar-weekdays {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    margin-bottom: var(--space-8);
-}
-.weekday {
-    text-align: center;
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    font-weight: 600;
-    padding: var(--space-8) 0;
-}
-.calendar-grid {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: var(--space-4);
-}
-.calendar-legend {
-    display: flex;
-    justify-content: center;
-    gap: var(--space-16);
-    padding: var(--space-8) 0;
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-.legend-item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-}
-.legend-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--border);
-}
-.legend-dot.has-workout {
-    background: var(--primary);
-}
-.legend-dot.today {
-    background: var(--highlight-warm);
-}
-
-.calendar-day {
-    min-height: var(--tap);
-    padding: var(--space-6) var(--space-2);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-    font-size: var(--font-sm);
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s;
-    position: relative;
-}
-.calendar-day:hover {
-    background: var(--bg-card-hi);
-}
-.calendar-day.other-month {
-    color: var(--text-muted);
-    opacity: 0.4;
-}
-.calendar-day.today {
-    background: var(--primary-bg);
-    border: 1px solid var(--primary);
-}
-.calendar-day.has-workout {
-    background: var(--primary-bg-subtle);
-    cursor: pointer;
-}
-.calendar-day.has-workout:active {
-    transform: scale(0.95);
-    background: var(--primary-bg-strong);
-}
-.calendar-day .day-number {
-    font-weight: 500;
-}
-/* History search & filter bar.
-   Stacks vertically so the text box gets full width (primary action after
-   tapping Search). Category select sits below as a secondary filter and
-   hides itself via .hidden when populateCategoryFilter finds no workout
-   types to offer. */
-.history-search-bar {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    margin-bottom: var(--space-16);
-}
-.history-search-bar .field-search {
-    min-width: 0;
-}
-/* Bump the search input to a more tap-friendly size — 44px min-height so it
-   reads as the primary control that just appeared in response to the tap. */
-.history-search-bar .field-search input {
-    padding: var(--space-12) var(--space-12) var(--space-12) var(--space-36);
-    font-size: var(--font-base);
-    min-height: 44px;
-}
-
-
-.history-search-bar select {
-    width: 100%;
-    padding: var(--space-10) var(--space-32) var(--space-10) var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-main);
-    font-size: var(--font-sm);
-    font-family: inherit;
-    outline: none;
-    cursor: pointer;
-    -webkit-appearance: none;
-    appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right var(--space-12) center;
-}
-
-.history-search-bar select:focus {
-    border-color: var(--primary);
-}
-
-/* Recent workouts list below calendar */
-.recent-workouts-section {
-    margin-top: var(--space-8);
-}
-.recent-workouts-items {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
-.recent-workout-item {
-    justify-content: space-between;
-    gap: var(--space-12);
-    padding: var(--space-12) var(--space-8);
-    transition: background 0.15s;
-}
-/* Calendar-day tap flashes this state on the matching list row for 1.5s */
-.recent-workout-item.is-selected {
-    background: var(--primary-bg);
-    animation: recent-workout-flash 1.5s ease-out;
-}
-@keyframes recent-workout-flash {
-    0% { background: var(--primary-bg-strong); }
-    100% { background: transparent; }
-}
-.recent-workout-item:first-child {
-    border-top: 1px solid var(--border-subtle);
-}
-.recent-workout-item:active {
-    background: var(--bg-card-hi);
-}
-.recent-workout-info {
-    flex: 1;
-    min-width: 0;
-}
-.recent-workout-name {
-    font-size: var(--font-sm);
-    font-weight: 600;
-    color: var(--text-strong);
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-}
-.recent-workout-meta {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: var(--space-2);
-}
-
-/* Schema v3.0: Workout picker for multiple workouts */
-.workout-picker {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-12);
-    padding: var(--space-16) 0;
-}
-.workout-picker-item {
-    gap: var(--space-16);
-    padding: var(--pad-card-y) var(--pad-card-x);
-    border: 1px solid var(--border);
-    transition: all 0.2s ease;
-}
-.workout-picker-item:hover {
-    background: var(--bg-card-hi);
-    border-color: var(--primary);
-}
-.workout-picker-icon {
-    width: var(--icon-md);
-    height: var(--icon-md);
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-md);
-    background: var(--primary-bg);
-    color: var(--primary);
-    flex-shrink: 0;
-}
-.workout-picker-icon.push {
-    background: var(--cat-push-bg);
-    color: var(--cat-push);
-}
-.workout-picker-icon.pull {
-    background: var(--cat-pull-bg);
-    color: var(--cat-pull);
-}
-.workout-picker-icon.legs {
-    background: var(--cat-legs-bg);
-    color: var(--cat-legs);
-}
-.workout-picker-icon.cardio {
-    background: var(--cat-cardio-bg);
-    color: var(--cat-cardio);
-}
-.workout-picker-info {
-    flex: 1;
-    min-width: 0;
-}
-.workout-picker-name {
-    font-weight: 600;
-    color: var(--text-strong);
-    margin-bottom: var(--space-4);
-}
-.workout-picker-meta {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-}
-
-/* ===========================================
-   SECTION 8: HISTORY PAGE CLEANUP
-   =========================================== */
-
-/* 8a: Calendar workout dots (replaces emoji icons) */
-/* Calendar workout icons */
-.cal-icon-row {
-    display: flex;
-    justify-content: center;
-    gap: 2px;
-    margin-top: var(--space-2);
-    min-height: 12px;
-}
-.cal-icon {
-    font-size: 9px;
-    line-height: 1;
-}
-.cal-icon--push { color: var(--cat-push); }
-.cal-icon--pull { color: var(--cat-pull); }
-.cal-icon--legs { color: var(--cat-legs); }
-.cal-icon--core { color: var(--cat-core); }
-.cal-icon--cardio { color: var(--cat-cardio, var(--warning)); }
-.cal-icon--arms { color: var(--cat-arms, var(--danger)); }
-.cal-icon--other { color: var(--cat-other, var(--text-muted)); }
-/* Cancelled = muted user choice (not an error); keep on brand across list + calendar */
-.cal-icon--cancelled { color: var(--text-muted); opacity: 0.6; }
-.cal-icon--incomplete { opacity: 0.45; }
-.cal-dot-overflow {
-    font-size: 8px;
-    color: var(--text-muted);
-    line-height: 1;
-}
-
-.history-search-bar.hidden {
-    display: none;
-}
-.history-search-bar:not(.hidden) {
-    animation: slide-down-search 0.2s ease-out;
-}
-@keyframes slide-down-search {
-    from { opacity: 0; transform: translateY(-8px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-/* 8d: Improved workout list items */
-.recent-workout-exercises {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: var(--space-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 250px;
-}
-/* Only on workouts that didn't finish; a finished one needs no mark.
-   Status pill — reduced to 20px so it doesn't out-shine the workout name.
-   Cancelled is treated as a neutral user-choice state (muted gray), NOT an error. */
-.history-workout-status {
-    width: 20px;
-    height: 20px;
-    border-radius: var(--radius-pill);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-2xs);
-    flex-shrink: 0;
-}
-.history-workout-status--cancelled {
-    background: var(--bg-card-hi);
-    color: var(--text-muted);
-}
-.history-workout-status--incomplete {
-    background: var(--warning-bg);
-    color: var(--warning);
-}
-
-/* 8e: Compact calendar grid */
-.calendar-container {
-    padding: var(--space-8) var(--space-12);
-    border-radius: var(--radius-md);
-}
-.calendar-weekdays {
-    margin-bottom: var(--space-4);
-}
-.weekday {
-    padding: var(--space-4) 0;
-}
-.calendar-grid {
-    gap: 2px;
-}
-/* Compact override — preserves the tappable affordance from the base rules above.
-   Keep has-workout with a subtle fill (restored from the §8e strip-to-transparent) so
-   workout days read as controls, not decoration. Keep today's border for clarity. */
-.calendar-day {
-    min-height: var(--tap);
-    padding: var(--space-4) var(--space-2);
-    border-radius: var(--radius-sm);
-}
-.calendar-day .day-number {
-    font-size: var(--font-sm);
-    font-weight: 500;
-    line-height: 1;
-}
-
-/* Month nav — scrolls with the calendar (not sticky). Canonical. */
 .month-navigation {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: var(--space-8);
-    padding: var(--space-6) 0;
+    justify-content: space-between;
     margin-bottom: var(--space-8);
 }
 .nav-button {
+    display: grid;
+    place-items: center;
     width: var(--tap);
     height: var(--tap);
-}
-
-/* Workout list items — borderless rows */
-.recent-workouts-section {
-    margin-top: var(--space-4);
-}
-.recent-workouts-items {
-    gap: 0;
-}
-.recent-workout-exercises {
-    max-width: 60vw;
-}
-.recent-workouts-heading {
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    padding: var(--space-12) var(--space-8) var(--space-8);
-    margin: 0;
-}
-
-/* ============================================================================
-   WORKOUT-HISTORY DETAIL MODAL — exercise cards + set table + notes
-   Replaces the ~70 lines of inline styles previously in workout-history.js.
-   ============================================================================ */
-
-.wh-detail-exercise {
-    background: var(--bg-secondary);
-    border-radius: var(--radius-sm);
-    padding: var(--space-24);
-    margin-bottom: var(--space-16);
-    border: 1px solid var(--border);
-}
-.wh-detail-exercise__name {
-    color: var(--primary);
-    margin-bottom: var(--space-16);
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-}
-
-.wh-detail-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-.wh-detail-table thead tr {
-    border-bottom: 1px solid var(--border);
-}
-.wh-detail-table th {
-    text-align: left;
-    padding: var(--space-12);
-    color: var(--text-secondary);
-}
-.wh-detail-table td {
-    padding: var(--space-12);
-    color: var(--text-main);
-}
-.wh-detail-table__set-row {
-    background: var(--success-bg-subtle);
-    border-bottom: 1px solid var(--success-border);
-}
-/* Logged RPE suffix in a history set row's weight cell. */
-.wh-rpe {
-    margin-left: var(--space-4);
-    color: var(--text-muted);
-    font-size: var(--font-2xs);
-    font-weight: 600;
-}
-.wh-detail-table__empty {
-    padding: var(--space-32) !important;
-    text-align: center;
-    color: var(--text-secondary);
-    font-style: italic;
-}
-
-.wh-detail-notes {
-    background: var(--bg-secondary);
-    padding: var(--space-16);
-    border-radius: var(--radius-xs);
-    margin-top: var(--space-16);
-    border-left: 3px solid var(--primary);
-}
-.wh-detail-notes__label {
-    color: var(--primary);
-    display: block;
-    margin-bottom: var(--space-8);
-}
-
-.wh-detail-video-row {
-    margin-top: var(--space-16);
-}
-
-.wh-detail-placeholder {
-    background: var(--bg-secondary);
-    padding: var(--space-32);
-    border-radius: var(--radius-xs);
-    text-align: center;
-    color: var(--text-secondary);
-}
-.wh-detail-placeholder__icon {
-    font-size: var(--font-2xl);
-    margin-bottom: var(--space-16);
-    opacity: 0.5;
-    display: block;
-}
-
-/* Manual workout notes banner inside detail modal */
-.wh-detail-manual-notes {
-    background: var(--bg-secondary);
-    padding: var(--space-16);
-    border-radius: var(--radius-sm);
-    margin-bottom: var(--space-16);
-    border-left: 3px solid var(--info, var(--primary));
-}
-.wh-detail-manual-notes__label {
-    color: var(--info, var(--primary));
-    display: block;
-    margin-bottom: var(--space-8);
-}
-
-/* Action buttons row — wraps on small screens */
-.wh-detail-actions {
-    display: flex;
-    gap: var(--space-16);
-    justify-content: center;
-    flex-wrap: wrap;
-}
-
-/* Meta block — grid of label/value pairs */
-.wh-detail-meta {
-    margin-bottom: var(--space-24);
-}
-.wh-detail-meta__grid {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: var(--space-12) var(--space-16);
-    align-items: center;
-}
-.wh-detail-meta__grid--compact {
-    gap: var(--space-16);
-}
-.wh-detail-status--completed { color: var(--success); }
-.wh-detail-status--cancelled { color: var(--danger); }
-.wh-detail-status--partial   { color: var(--warning); }
-.wh-detail-duration { color: var(--primary); font-weight: 600; }
-
-/* Progress bar */
-.wh-detail-progress-bar {
-    background: var(--bg-secondary);
-    height: 6px;
-    border-radius: var(--radius-xs);
-    overflow: hidden;
-    margin-top: 4px;
-}
-.wh-detail-progress-bar__fill {
-    background: var(--primary);
-    height: 100%;
-    width: var(--progress, 0%);
-    transition: width var(--anim-slow, 0.3s) var(--ease-out-expo, ease);
-}
-
-/* Exercises section header */
-.wh-detail-exercises {
-    margin-bottom: var(--space-16);
-}
-.wh-detail-exercises__title {
+    background: none;
+    border: none;
     color: var(--text-strong);
+    cursor: pointer;
+}
+.current-month { text-align: center; }
+.current-month__name {
+    display: block;
+    font-size: var(--font-md);
+    font-weight: 700;
+    color: var(--text-strong);
+}
+.current-month__count {
+    display: block;
+    margin-top: var(--space-2);
+    font-size: var(--font-xs);
+    color: var(--text-muted);
+}
+.calendar-container { margin-bottom: var(--space-16); }
+.calendar-weekdays,
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    justify-items: center;
+}
+.weekday {
+    padding: var(--space-4) 0;
+    font-size: var(--font-xs);
+    color: var(--text-muted);
+}
+/* The whole cell is the target; the circle inside is what shows. */
+.cal-day {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 46px;
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--font-sm);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.cal-day:disabled { color: var(--text-muted); cursor: default; }
+.cal-day span {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+}
+.cal-day:active:not(:disabled) span { opacity: 0.7; }
+.cal-day.is-done span {
+    background: color-mix(in srgb, var(--success) 58%, var(--bg-app));
+    color: var(--text-strong);
+    font-weight: 700;
+}
+.cal-day.is-open span { border: 2px dashed var(--text-muted); }
+.cal-day.is-today span { border: 2px solid var(--primary); color: var(--text-strong); font-weight: 700; }
+
+.history-log-check,
+.history-workout {
+    width: 100%;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+}
+.history-log-check { border-top: 1px solid var(--border-subtle); }
+.history-log-check .row-card__content > span,
+.history-workout .row-card__content > span { display: block; }
+.history-week {
+    margin: 0;
+    padding: var(--space-20) 0 var(--space-8);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.history-best {
+    margin-top: var(--space-4);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--badge-gold);
+}
+.recent-workouts-section .btn-block { margin-top: var(--space-16); }
+
+/* A type of workout, as a picture in a list. */
+.workout-pic {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: var(--bg-card);
+    color: var(--text-muted);
+}
+.workout-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* Find it: the exercise large, with the last time beside it. */
+.history-find { margin-bottom: var(--space-16); }
+.history-find input { min-height: 48px; font-size: var(--font-base); }
+.find-top {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    align-items: center;
+    gap: var(--space-16);
     margin-bottom: var(--space-16);
 }
-
-/* Limited/partial detail fallback note */
-.wh-detail-limited {
+.find-top .ex-tile__name { display: none; }
+.find-top__name {
+    margin: 0;
+    font-size: var(--font-sm);
+    font-weight: 400;
     color: var(--text-secondary);
-    font-style: italic;
 }
+.find-top__weight {
+    margin: var(--space-4) 0;
+    font-family: var(--font-display);
+    font-size: var(--font-3xl);
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+    color: var(--text-strong);
+}
+.find-top__when { margin: 0; font-size: var(--font-sm); color: var(--text-secondary); }
+.find-others {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    margin-bottom: var(--space-16);
+}
+#history-find-results > .btn-block { margin-top: var(--space-16); }
 
 /* ===========================================
    UD-4 — past workout page (#workout-detail-section)
@@ -577,36 +164,20 @@
     font-size: var(--font-xs);
     font-weight: 600;
 }
-.wd-stats {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-8);
-    margin-bottom: var(--space-16);
-}
-.wd-stat {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-}
-.wd-stat__value {
-    font-size: var(--font-lg);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-.wd-stat__label {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-.wd-session {
-    margin-bottom: var(--space-16);
+.wd-about {
+    margin: 0 0 var(--space-12);
     font-size: var(--font-sm);
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
-/* Footer: Edit · Repeat (or Resume) — pinned above the bottom nav. */
+.wd-note {
+    margin: 0 0 var(--space-12);
+    font-size: var(--font-sm);
+    color: var(--text-main);
+}
+.ex-tile__line--best { color: var(--badge-gold); font-weight: 600; }
+.ex-tile__line--note { color: var(--text-secondary); }
+
+/* Footer: Do it again (or Finish it) · Edit — pinned above the bottom nav. */
 .wd-footer {
     display: flex;
     gap: var(--space-10);

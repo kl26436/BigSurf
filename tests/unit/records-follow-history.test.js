@@ -105,7 +105,7 @@ describe('a rebuild never loses records', () => {
 
 describe('every way to change a past workout', () => {
     it.each([
-        ['js/core/workout/workout-history.js', 2],
+        ['js/core/workout/workout-history.js', 1],
         ['js/core/features/manual-workout.js', 1],
         ['js/core/data/data-export-import.js', 1],
         ['js/core/ui/equipment-library-ui.js', 2],

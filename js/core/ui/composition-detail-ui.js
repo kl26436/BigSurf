@@ -44,7 +44,7 @@ export async function renderCompositionDetail() {
             <div class="d-header-info">
                 <div class="d-header-icon ic-core"><i class="fas fa-circle-nodes"></i></div>
                 <div>
-                    <div class="d-title">Composition</div>
+                    <div class="d-title">Body</div>
                     <div class="d-subtitle">${hasDexa ? `Last scan: ${formatDateShort(scan.date)}` : 'No DEXA data yet'}</div>
                 </div>
             </div>
@@ -240,6 +240,7 @@ function renderBodyWeightSection(entries, unit) {
             ${chartSparkline({ points, color: 'var(--cat-shoulders)', width: 280, height: 48 })}
             <div class="comp-boxed__more">View details <i class="fas fa-chevron-right"></i></div>
         </div>
+        <button class="btn btn-primary btn-block" onclick="showWeightEntryModal()">Log weight</button>
     `;
 }
 
@@ -279,14 +280,6 @@ function renderActions(hasDexa) {
                     <i class="fas fa-chevron-right comp-chev"></i>
                 </div>
             ` : ''}
-            <div class="row-card dash-template-row" onclick="showWeightEntryModal()">
-                <div class="dash-template-icon dash-template-icon--shoulders"><i class="fas fa-weight"></i></div>
-                <div class="dash-template-info">
-                    <div class="dash-template-name">Log body weight</div>
-                    <div class="dash-template-meta">Track weight changes over time</div>
-                </div>
-                <i class="fas fa-chevron-right comp-chev"></i>
-            </div>
         </div>
     `;
 }

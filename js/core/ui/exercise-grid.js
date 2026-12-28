@@ -17,11 +17,11 @@ const MOVED_PX = 10; // further than this is a scroll, not a hold
 
 /**
  * @param {string} name
- * @param {{line?: string, attrs?: string, badge?: string, corner?: string, className?: string}} [opts]
- *   line: under the name. attrs: for the button (its onclick or data-*), already escaped.
+ * @param {{line?: string, more?: string, attrs?: string, badge?: string, corner?: string, className?: string}} [opts]
+ *   line: under the name. more: HTML after the line. attrs: for the button (its onclick or data-*), already escaped.
  *   badge: HTML at the top of the picture. corner: a second button's HTML, beside the first in the markup.
  */
-export function exerciseTileHtml(name, { line = '', attrs = '', badge = '', corner = '', className = '' } = {}) {
+export function exerciseTileHtml(name, { line = '', more = '', attrs = '', badge = '', corner = '', className = '' } = {}) {
     const guide = guideFor(name);
     const src = guide?.thumb || guide?.still;
     return `
@@ -35,6 +35,7 @@ export function exerciseTileHtml(name, { line = '', attrs = '', badge = '', corn
                 </span>
                 <span class="ex-tile__name">${escapeHtml(name)}</span>
                 ${line ? `<span class="ex-tile__line">${escapeHtml(line)}</span>` : ''}
+                ${more}
             </button>
             ${corner}
         </div>`;

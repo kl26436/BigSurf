@@ -21,6 +21,7 @@ const SECTION_IDS = [
     'own-week-section',
     'active-workout',
     'workout-history-section',
+    'history-search-section',
     'workout-detail-section',
     'dashboard',
     'metric-detail-section',
@@ -388,6 +389,13 @@ function routeToView(view) {
         case 'history':
         case 'workout-history':
             showHistory();
+            break;
+
+        // Coming back to it keeps the search; opening it (openHistorySearch) starts over.
+        case 'history-search':
+            document.getElementById('history-search-section')?.classList.remove('hidden');
+            setBottomNavVisible(true);
+            updateBottomNavActive('history');
             break;
 
         // B19 — the DEXA pages are painted by dexa-scan-ui.js (enterSection);

@@ -23,11 +23,10 @@ beforeEach(() => {
 });
 
 describe('More menu model', () => {
-    it('has a door to every newer page (plan, goals, report card, log weight, gyms)', () => {
+    it('is six pages; the rest open from the page they belong to', () => {
         const all = ids(more.moreMenuGroups());
-        for (const id of ['plan', 'goals', 'reportcard', 'progress', 'log-weight', 'body', 'exercises', 'gyms', 'log-check', 'plate-calculator', 'settings']) {
-            expect(all, id).toContain(id);
-        }
+        expect(all.slice(0, 6)).toEqual(['plan', 'progress', 'body', 'exercises', 'gyms', 'settings']);
+        for (const id of ['goals', 'reportcard', 'log-weight', 'log-check', 'plate-calculator']) expect(all, id).not.toContain(id);
     });
 
     it("doesn't repeat the tab bar or Settings (coach, workouts, sign out, error log)", () => {
@@ -41,13 +40,12 @@ describe('More menu model', () => {
         expect(rows()).toMatchObject([{ status: 'Optional' }]);
         expect(rows({ gymCount: 1 })).toMatchObject([{ status: '1 gym' }]);
         expect(rows({ gymCount: 2 })).toMatchObject([{ status: '2 gyms' }]);
-        expect(more.moreMenuGroups().map((g) => g.label)).toContain('Exercises & gyms');
     });
 
     it('carries the last weigh-in as a quiet status', () => {
         const row = more.moreMenuGroups({ lastWeight: { weight: 184, unit: 'lbs' } })
-            .flatMap((g) => g.rows).find((r) => r.id === 'log-weight');
-        expect(row.status).toBe('Last: 184 lb');
+            .flatMap((g) => g.rows).find((r) => r.id === 'body');
+        expect(row.status).toBe('184 lb, and your scans');
     });
 
     it('every row opens something', () => {
@@ -71,11 +69,11 @@ describe('More menu sheet', () => {
     });
 
     it('a row closes the menu, then opens its page', () => {
-        window.navigateTo = vi.fn();
+        window.showProgressPage = vi.fn();
         more.toggleMoreMenu();
-        more.moreMenuGo('goals');
+        more.moreMenuGo('progress');
         expect(sheetById(more.MORE_MENU_ID)).toBeNull();
-        expect(window.navigateTo).toHaveBeenCalledWith('goals');
+        expect(window.showProgressPage).toHaveBeenCalled();
     });
 
     it('the static #more-menu and its CSS are gone', () => {

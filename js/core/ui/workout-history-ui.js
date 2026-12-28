@@ -130,7 +130,7 @@ export async function viewWorkout(workoutId) {
         return;
     }
 
-    wh.showFixedWorkoutModal(workout, 0);
+    wh.showFixedWorkoutModal(workout);
 }
 
 // Schema v3.0: Alias for resumeWorkout that accepts docId
@@ -283,24 +283,8 @@ export function openWorkoutDetailMenu() {
     });
 }
 
-export function clearAllHistoryFilters() {
-    // Clear search input if it exists
-    const searchInput = document.getElementById('history-search');
-    if (searchInput) {
-        searchInput.value = '';
-    }
-
-    // Clear the filter in workout-history module
-    if (window.workoutHistory && typeof window.workoutHistory.filterHistory === 'function') {
-        window.workoutHistory.filterHistory('');
-    } else {
-        console.warn('⚠️ Workout history filter function not available');
-    }
-}
-
-// REMOVED: setupHistoryFilters(), applyHistoryFilters(), enhanceWorkoutData(),
-// formatWorkoutForDisplay(), getWorkoutActionButton() - Never implemented TODO stubs
-
 if (typeof window !== 'undefined') {
     window.openWorkoutDetailMenu = openWorkoutDetailMenu;
+    window.openHistoryDay = (date) => window.workoutHistory?.openDay(date);
+    window.showEarlierHistory = () => window.workoutHistory?.showEarlier();
 }

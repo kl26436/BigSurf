@@ -8,6 +8,7 @@ import { formatRelativeDate as formatRelativeDateShared } from '../utils/date-he
 
 import { renderRangeFilter, getRangeBounds, rangeLabel, DEFAULT_RANGE, persistRange } from '../features/metrics/range-filter.js';
 import { chartLine } from '../features/charts/chart-line.js';
+import { loadGoals, targetWeight } from '../features/goals.js';
 
 // ===================================================================
 // DETAIL RENDERERS REGISTRY
@@ -214,7 +215,7 @@ async function renderBodyWeightDetail(container, range) {
         const min = Math.min(...series.map(e => e.displayWeight));
         const max = Math.max(...series.map(e => e.displayWeight));
         const avg = series.reduce((s, e) => s + e.displayWeight, 0) / series.length;
-        const goal = AppState.settings?.bodyWeightGoal;
+        const goal = targetWeight(await loadGoals(), AppState.settings, userUnit);
 
         // Recent entries list — each row has a delete action for typo fixes.
         const recentEntries = series.slice(-5).reverse().map(e => {

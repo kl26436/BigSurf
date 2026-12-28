@@ -1,27 +1,29 @@
 // Goals page (TP-1) — route 'goals', #goals-section.
 //
-// What you're training for (settings.coachGoal), each goal with where you
-// are now, the target, the date and one plain sentence (goal-progress.js —
-// the same sentence the coach quotes), and the dated events the plan aims
+// What you're training for (settings.coachGoal), how often
+// (settings.weeklyGoal), each goal with where you are now, the target, the
+// date and one plain sentence (goal-progress.js, the same sentence the coach quotes), and the dated events the plan aims
 // at. Baselines are measured at creation, never asked for.
 
 import { AppState } from '../utils/app-state.js';
-import { escapeHtml, escapeAttr, showNotification, escapeJsArg } from './ui-helpers.js';
+import { escapeHtml, escapeAttr, showNotification, escapeJsArg, unitLabel } from './ui-helpers.js';
 import { navigateTo } from './navigation.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { once } from './busy.js';
+import { editBodyWeightGoal, updateSetting } from './settings-ui.js';
 import {
     loadGoalsWithStatus, createGoal, updateGoal, deleteGoal, createEvent, deleteEvent, mainLiftNames,
 } from '../features/goals.js';
 import {
-    goalName, measureGoal, STATUS_LABELS, shortDate, weeksUntil, normalizeGoal, goalsWithStatus,
+    daysPerWeek, goalName, measureGoal, STATUS_LABELS, shortDate, weeksUntil, normalizeGoal, goalsWithStatus,
 } from '../features/goal-progress.js';
 import { PATTERN_LABELS } from '../features/progress-scoreboard.js';
 
 const ADD_GOAL_SHEET = 'goal-add-sheet';
 const ADD_EVENT_SHEET = 'event-add-sheet';
 const GOAL_ACTIONS_SHEET = 'goal-actions-sheet';
+const PICK_SHEET = 'goal-pick-sheet';
 
 let _state = null;     // { goals, events, data, rows }
 let _draft = null;     // the add-goal sheet's draft
@@ -43,7 +45,6 @@ const TYPE_ROWS = [
     { type: 'lift', icon: 'fa-dumbbell', title: 'A lift', sub: 'Get a main lift\'s estimated max to a number' },
     { type: 'bodyweight', icon: 'fa-weight-scale', title: 'Body weight', sub: 'Reach a weight — measured as a 7-day average' },
     { type: 'composition', icon: 'fa-person', title: 'Body composition', sub: 'Lean mass or body fat, from your DEXA scans' },
-    { type: 'consistency', icon: 'fa-calendar-check', title: 'Days a week', sub: 'Train a number of days every week' },
     { type: 'balance', icon: 'fa-scale-balanced', title: 'A movement', sub: 'Weekly sets for a movement, like rows or pulldowns' },
 ];
 
@@ -53,6 +54,8 @@ const PILL_CLASS = {
     ahead: 'goal-pill--good', 'on-track': 'goal-pill--good', met: 'goal-pill--good',
     behind: 'goal-pill--warn', missed: 'goal-pill--bad',
 };
+
+const BAR_CLASS = { behind: 'goal-bar__fill--warn', missed: 'goal-bar__fill--bad' };
 
 function headerHTML() {
     return `
@@ -93,13 +96,92 @@ function repaint() {
 /** The primary button in a sheet's footer (for the "Saving…" state). */
 const sheetButton = (sheetId) => document.querySelector(`#${sheetId} .sheet__footer .btn-primary`);
 
+/** What to train for and how often: the two answers the plan and the coach go by. */
 function directionHTML() {
-    const current = AppState.settings?.coachGoal || null;
+    const current = DIRECTIONS.find(o => o.value === AppState.settings?.coachGoal);
     return `
-        <div class="goals-direction">
-            <div class="field-label">Training for</div>
-            <div class="segmented">${DIRECTIONS.map(o => `<button class="${o.value === current ? 'active' : ''}" onclick="goalsSetDirection('${o.value}', this)">${escapeHtml(o.label)}</button>`).join('')}</div>
-        </div>`;
+        <button type="button" class="row-card row-card--flat goal-row" onclick="openTrainingForSheet()">
+            <span class="row-card__content">
+                <span class="row-card__title">${current ? `Training for: ${escapeHtml(current.label.toLowerCase())}` : 'What are you training for?'}</span>
+                <span class="row-card__subtitle">Your plan and coach go by this</span>
+            </span>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button>`;
+}
+
+const barHTML = (pct, tone) => `<span class="goal-bar"><span class="goal-bar__fill ${tone}" style="--goal-pct:${Math.max(0, Math.min(100, Math.round(pct)))}%"></span></span>`;
+
+/** The weekly goal, with a "days a week" goal the coach set folded into it. */
+const weeklyTarget = () => activeConsistency()?.target || AppState.settings?.weeklyGoal || 5;
+const activeConsistency = () => _state?.goals.find(g => g.type === 'consistency' && g.status === 'active') || null;
+
+function weeklyHTML(data) {
+    const target = weeklyTarget();
+    const now = daysPerWeek(data.workouts, data.today);
+    const good = now >= target - 0.5;
+    return `
+        <button type="button" class="row-card row-card--flat goal-row" onclick="openWeeklyGoalSheet()">
+            <span class="row-card__content">
+                <span class="goal-row__head">
+                    <span class="row-card__title">${target} workout${target === 1 ? '' : 's'} a week</span>
+                    ${now > 0 ? `<span class="goal-pill ${good ? 'goal-pill--good' : 'goal-pill--warn'}">${good ? 'On track' : 'Behind'}</span>` : ''}
+                </span>
+                ${barHTML((now / target) * 100, good ? '' : 'goal-bar__fill--warn')}
+                <span class="row-card__subtitle">${now > 0 ? `${now} days a week over the last 4 weeks` : 'It fills in as you train'}</span>
+            </span>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button>`;
+}
+
+/** The target weight from before goals existed. A body weight goal replaces it. */
+function oldTargetHTML(rows, unit) {
+    const target = AppState.settings?.bodyWeightGoal;
+    if (target == null || rows.some(r => r.goal.type === 'bodyweight' && r.goal.status === 'active')) return '';
+    return `
+        <button type="button" class="row-card row-card--flat goal-row" onclick="editTargetWeight()">
+            <span class="row-card__content">
+                <span class="row-card__title">Target weight ${target} ${unitLabel(unit)}</span>
+                <span class="row-card__subtitle">The line on your weight chart</span>
+            </span>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button>`;
+}
+
+const pickRow = (label, on, call) => `
+    <button type="button" class="srow srow--clickable srow--button" aria-pressed="${on}" onclick="${call}">
+        <span class="srow-info"><span class="srow-name">${escapeHtml(label)}</span></span>
+        ${on ? '<i class="fas fa-check" aria-hidden="true"></i>' : ''}
+    </button>`;
+
+export function openTrainingForSheet() {
+    openSheet({
+        id: PICK_SHEET, title: 'What are you training for?',
+        bodyHTML: `<div class="group">${DIRECTIONS.map(o => pickRow(o.label, o.value === AppState.settings?.coachGoal, `goalsSetDirection('${o.value}')`)).join('')}</div>`,
+    });
+}
+
+export function openWeeklyGoalSheet() {
+    const now = weeklyTarget();
+    openSheet({
+        id: PICK_SHEET, title: 'Workouts a week',
+        bodyHTML: `<div class="group">${[1, 2, 3, 4, 5, 6, 7].map(n => pickRow(String(n), n === now, `goalsSetWeekly(${n})`)).join('')}</div>`,
+    });
+}
+
+export async function goalsSetWeekly(n) {
+    closeSheet(PICK_SHEET);
+    const goal = activeConsistency();
+    if (goal && goal.target !== n) {
+        if (!await updateGoal(goal.id, { target: n })) { showNotification("Couldn't save that. Try again", 'error'); return; }
+        goal.target = n;
+    }
+    updateSetting('weeklyGoal', n);
+    repaint();
+}
+
+export async function editTargetWeight() {
+    await editBodyWeightGoal();
+    repaint();
 }
 
 function goalRowHTML(r, events) {
@@ -108,12 +190,13 @@ function goalRowHTML(r, events) {
     const by = g.by ? ` · by ${shortDate(g.by)}` : '';
     const ev = g.eventId ? events.find(e => e.id === g.eventId) : null;
     return `
-        <div class="row-card goal-row" onclick="openGoalActions('${escapeJsArg(g.id)}')">
+        <div class="row-card row-card--flat goal-row" onclick="openGoalActions('${escapeJsArg(g.id)}')">
             <div class="row-card__content">
                 <div class="goal-row__head">
                     <div class="row-card__title">${escapeHtml(goalName(g, { events }))}</div>
                     ${pill ? `<span class="goal-pill ${PILL_CLASS[r.status] || ''}">${escapeHtml(pill)}</span>` : ''}
                 </div>
+                ${r.pct == null ? '' : barHTML(r.pct, BAR_CLASS[r.status] || '')}
                 <div class="row-card__subtitle">${escapeHtml(r.sentence)}</div>
                 ${by || ev ? `<div class="row-card__detail">${g.baseline ? `Started at ${escapeHtml(String(g.baseline.value))}${escapeHtml(g.unit === '%' ? '%' : g.unit === 'days/week' || g.unit === 'sets/week' ? '' : ` ${g.unit}`)}` : 'No baseline yet'}${escapeHtml(by)}${ev ? ` · for ${escapeHtml(ev.name)}` : ''}</div>` : ''}
             </div>
@@ -135,19 +218,18 @@ function eventRowHTML(e, today) {
 }
 
 function pageHTML({ events, data, rows }) {
-    const active = rows.filter(r => ['active', 'paused'].includes(r.goal.status));
+    // The weekly goal has its own row.
+    const active = rows.filter(r => ['active', 'paused'].includes(r.goal.status) && !(r.goal.type === 'consistency' && r.goal.status === 'active'));
     const done = rows.filter(r => ['met', 'missed'].includes(r.goal.status));
     const upcoming = events.filter(e => e.date > data.today);
     return `
         ${headerHTML()}
         <div class="d-content goals-page">
             ${directionHTML()}
-            <div class="sec-head"><h3>Your goals</h3></div>
-            ${active.length ? active.map(r => goalRowHTML(r, events)).join('') : `
-                <div class="empty-state-compact">
-                    <p>No goals yet</p>
-                    <p class="empty-state-hint">Set a lift, a body weight or days a week. The app measures where you are now and tracks it from there.</p>
-                </div>`}
+            ${weeklyHTML(data)}
+            ${oldTargetHTML(rows, data.unit)}
+            ${active.map(r => goalRowHTML(r, events)).join('')}
+            ${active.length ? '' : '<p class="goals-hint">Add a lift or a body weight to reach. The app measures where you are now and tracks it from there.</p>'}
             <button class="btn btn-primary btn-block" onclick="openAddGoalSheet()"><i class="fas fa-plus"></i> Add a goal</button>
             <div class="sec-head"><h3>Dates to be ready for</h3></div>
             ${upcoming.length ? upcoming.map(e => eventRowHTML(e, data.today)).join('') : `
@@ -161,10 +243,10 @@ function pageHTML({ events, data, rows }) {
         </div>`;
 }
 
-export function goalsSetDirection(value, btn) {
-    if (typeof window.updateSetting === 'function') window.updateSetting('coachGoal', value);
-    btn?.parentElement?.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-    btn?.classList.add('active');
+export function goalsSetDirection(value) {
+    closeSheet(PICK_SHEET);
+    updateSetting('coachGoal', value);
+    repaint();
 }
 
 // ── Add a goal ──────────────────────────────────────────────────────
@@ -430,6 +512,10 @@ export function goalsAskCoach() {
 if (typeof window !== 'undefined') {
     window.openGoalsPage = openGoalsPage;
     window.goalsSetDirection = goalsSetDirection;
+    window.goalsSetWeekly = goalsSetWeekly;
+    window.openTrainingForSheet = openTrainingForSheet;
+    window.openWeeklyGoalSheet = openWeeklyGoalSheet;
+    window.editTargetWeight = editTargetWeight;
     window.openAddGoalSheet = openAddGoalSheet;
     window.goalPickType = goalPickType;
     window.goalDraftSet = goalDraftSet;

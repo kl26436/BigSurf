@@ -73,6 +73,9 @@ export function musclePicture(key) {
 /** One figure for a body part ("Back"), or null. */
 export const groupPicture = (group) => muscles[PICTURE_OF_GROUP[group]] || null;
 
+/** One figure for a type of workout ("push"), its own once it's loaded, else a body part's. */
+export const workoutTypePicture = (type, group) => muscles[`type-${type}`] || groupPicture(group);
+
 /** Is there an index to look in yet? */
 export function guidesLoaded() {
     return !!index?.size;

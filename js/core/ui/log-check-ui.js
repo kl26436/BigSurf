@@ -1,4 +1,4 @@
-// Check your log — More, "Check your log". Lists what looks like a slip and
+// Check your log — History offers it when something looks off. Lists what looks like a slip and
 // offers the fix that already exists for it: the History editor, the saved
 // workout, moving a machine's workouts to another exercise, or taking away a
 // machine nobody used. Nothing changes by opening it.
@@ -98,6 +98,23 @@ function bodyHTML() {
 
 const redraw = () => sheetById(SHEET_ID)?.setBody(bodyHTML());
 
+/**
+ * What looks off. History asks first, for its one row, and goes by the machines
+ * the app already has; opening the page reads them again.
+ */
+export async function logProblems({ fresh = false } = {}) {
+    const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+    const mgr = new FirebaseWorkoutManager(AppState);
+    const known = !fresh && AppState._cachedEquipment?.length && AppState.workoutPlans?.length;
+    const [workouts, equipment, templates] = await Promise.all([
+        loadAllWorkouts(AppState, { throwOnError: true }),
+        known ? AppState._cachedEquipment : mgr.getUserEquipment(),
+        known ? AppState.workoutPlans : mgr.getUserWorkoutTemplates(),
+    ]);
+    AppState._cachedEquipment = equipment;
+    return findLogProblems({ workouts, equipment, templates, library: AppState.exerciseDatabase || [], answers: AppState.settings?.logCheckAnswers || [] });
+}
+
 export async function openLogCheck() {
     skipped.clear();
     problems = [];
@@ -105,20 +122,11 @@ export async function openLogCheck() {
         id: SHEET_ID, title: 'Check your log', size: 'full', bodyClass: 'log-check',
         bodyHTML: '<p class="log-check__intro">Looking through your workouts…</p>',
         actions: [{ label: 'Close', onClick: 'closeLogCheck()' }],
+        onClose: () => window.workoutHistory?.checkLog?.(),
     });
     sheet.body.addEventListener('click', onTap);
     try {
-        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-        const mgr = new FirebaseWorkoutManager(AppState);
-        const [workouts, equipment, templates] = await Promise.all([
-            loadAllWorkouts(AppState, { throwOnError: true }),
-            mgr.getUserEquipment(),
-            mgr.getUserWorkoutTemplates(),
-        ]);
-        AppState._cachedEquipment = equipment;
-        problems = findLogProblems({
-            workouts, equipment, templates, library: AppState.exerciseDatabase || [], answers: AppState.settings?.logCheckAnswers || [],
-        });
+        problems = await logProblems({ fresh: true });
         redraw();
     } catch (e) {
         console.error('Check your log failed:', e);
