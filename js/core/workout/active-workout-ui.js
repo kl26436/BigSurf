@@ -3028,7 +3028,6 @@ async function equipAddCreate({ force = false, draft = null } = {}) {
         const eq = await mgr.getOrCreateEquipment(plan.doc.name, { ...plan.doc, knownEquipment: owned });
         if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
         const created = !owned.some(e => e.id === eq.id);
-        if (created && c.locName) AppState._sessionMappedEquipment?.add(eq.name);
         equipSearchQuery = '';
         _equipAddForm = null;
         await selectEquipFromScope(c.scope, eq);
@@ -3369,7 +3368,6 @@ export function awOpenCatalogQuickAdd(exerciseIdx) {
     window.openQuickAddSheet(locName, {
         initialSearch,
         onDone: (added) => {
-            added.forEach(eq => AppState._sessionMappedEquipment?.add(eq.name));
             if (added.length === 1) {
                 awSelectEquipment(exerciseIdx, added[0].name, added[0].id || null);
             } else {
@@ -3620,9 +3618,6 @@ export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) 
             if (locName && !(eq.locations || []).some(l => l.toLowerCase() === locName.toLowerCase())) {
                 eq.locations = [...(eq.locations || []), locName];
                 needsUpdate = true;
-                // F4: gym-tagged during this session → counts toward the
-                // completion "you mapped N machines" payoff.
-                AppState._sessionMappedEquipment?.add(eq.name);
             }
             // Add exercise type if not present
             if (exName && !(eq.exerciseTypes || []).some(n => n.toLowerCase() === exName.toLowerCase())) {

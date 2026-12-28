@@ -1,5 +1,10 @@
 # Traveler flow — Tier 3 design
 
+> **Dec 2026: the badges, the "Works here" filter, the gym button on the Workouts page, the question before a
+> workout starts and the "You saved N machines" card were removed for everyone.** They only knew where you'd logged
+> before, so they often flagged exercises you could do, and Kevin found them too complicated. Don't rebuild them. The
+> lift screen asks which machine when you get there, and Swap still lists what you've done at this gym first.
+
 *2026-07-02 — workflow narrative + design decisions for 3.1 (planner UI), 3.2 (machine settings memory), 3.3 (travel-mode framing). Companion mockup: [mockups/traveler-journey.html](../mockups/traveler-journey.html).*
 
 The promise we're building toward: **"Log a hotel gym in 2 minutes, keep your program on the road."** Tiers 0–2 made the data layer honest and the stocking flow fast. Tier 3 is where the app *gives something back* for that data: it tells you what you can do here, and it remembers how you set up every machine.

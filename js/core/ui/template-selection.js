@@ -13,10 +13,6 @@ import { setRowEquipment } from '../data/equipment-row.js';
 import { normalizeExercisesToArray } from '../utils/template-helpers.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
-import { getEquipmentAtLocation, getExercisesAtLocation, checkTemplateCompatibility } from '../features/equipment-planner.js';
-// Namespace import so a stale prod-cached equipment-planner.js (1-year JS
-// cache) degrades to "no badges" instead of a missing-named-export crash.
-import * as equipmentPlanner from '../features/equipment-planner.js';
 import { getTemplatesForDayOfWeek } from '../features/metrics/aggregators.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { machinePrompt } from '../features/machine-display.js';
@@ -29,23 +25,8 @@ import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
 // TEMPLATE SELECTION STATE
 // ===================================================================
 
-// ── Gym context for compatibility badges (Tier 3 Phase 1 / traveler-flow) ──
-// { gym: string|null, equipmentCount: number, available: Set<string> } or
-// null when the user has zero equipment docs (D0: system stays invisible).
-let gymContext = null;
-let possibleHereFilter = false;
-// Per-render badge map (templateId → badge|null); D2 suppression flag.
-let renderedBadges = new Map();
-
 // Track which containers already have delegation listeners
 const delegatedContainers = new WeakSet();
-
-
-// ===================================================================
-// EQUIPMENT FILTER — "At this gym"
-// ===================================================================
-
-
 
 
 // ===================================================================
@@ -206,88 +187,27 @@ let loadedTemplates = [];
  * Loads all templates (default + custom), renders filter pills and flat rows.
  */
 /**
- * Load the gym context for badges. Rebuilt on every selector render so
- * badges reflect equipment added mid-session (the caches make this cheap;
- * gym RESOLUTION is cached inside gym-session-context). D0 guard lives
- * here: a user with zero equipment docs gets `null` and every availability
- * surface stays invisible — no chip, no badges, no banner.
+ * Two things other screens count on having once the workouts list has opened:
+ * the machine list (saves check a row's machine against it) and which gym you're
+ * at (the machine photo check, the Equipment page and exercise history read it).
+ * With no machines the gym is never looked up, so someone who only logs weights
+ * isn't asked for their location here. The gym lookup isn't waited for.
  */
-async function loadGymContext() {
+async function warmMachinesAndGym() {
     try {
-        let equipment = AppState._cachedEquipment;
-        if (!equipment) {
+        if (!AppState._cachedEquipment) {
             const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-            equipment = await new FirebaseWorkoutManager(AppState).getUserEquipment();
-            AppState._cachedEquipment = equipment;
+            AppState._cachedEquipment = await new FirebaseWorkoutManager(AppState).getUserEquipment();
         }
-        if (!Array.isArray(equipment) || equipment.length === 0) {
-            gymContext = null; // D0: nothing renders
-            return null;
-        }
-        const { resolveSessionGym } = await import('../features/gym-session-context.js');
-        const gym = await resolveSessionGym();
-        const atGym = gym ? getEquipmentAtLocation(equipment, gym) : [];
-        gymContext = {
-            gym: gym || null,
-            equipmentCount: atGym.length,
-            available: getExercisesAtLocation(atGym),
-        };
+        if (!AppState._cachedEquipment?.length) return;
+        import('../features/gym-session-context.js').then((m) => m.resolveSessionGym()).catch(() => {});
     } catch (err) {
-        console.error('Gym context load failed:', err);
-        gymContext = null;
+        console.error('Loading machines for the workouts list failed:', err);
     }
-    return gymContext;
 }
 
 /**
- * Gym chip tap → pick a gym (or clear) for the availability context. Reuses
- * the shared gym-picker sheet via window (existing wiring, no import skew).
- */
-async function openGymContextSwitcher() {
-    if (typeof window.openGymPickerSheet !== 'function') return;
-
-    const gymNames = new Set();
-    (AppState._cachedEquipment || []).forEach(eq =>
-        (eq.locations || []).forEach(l => l && gymNames.add(l))
-    );
-    try {
-        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-        (await new FirebaseWorkoutManager(AppState).getUserLocations())
-            .forEach(l => l?.name && gymNames.add(l.name));
-    } catch { /* equipment-derived list is enough */ }
-
-    const gyms = [...gymNames].sort();
-    if (gymContext?.gym) gyms.push('Clear gym');
-
-    window.openGymPickerSheet({
-        title: 'Which gym?',
-        subtitle: 'Availability badges use this gym',
-        gyms,
-        currentGym: gymContext?.gym || null,
-        onSelect: async (name) => {
-            try {
-                const { setSessionGym } = await import('../features/gym-session-context.js');
-                setSessionGym(name === 'Clear gym' ? null : name);
-            } catch { /* context module unavailable — leave as-is */ }
-            possibleHereFilter = false;
-            renderWorkoutSelectorUI();
-        },
-    });
-}
-
-/** Badge for one template at the current gym context (null = no badge). */
-function computeBadge(template) {
-    if (!gymContext?.gym || gymContext.equipmentCount === 0) return null;
-    if (typeof equipmentPlanner.badgeForTemplate !== 'function') return null;
-    const compatibility = checkTemplateCompatibility(
-        { exercises: normalizeExercisesToArray(template.exercises) },
-        gymContext.available
-    );
-    return equipmentPlanner.badgeForTemplate(compatibility, gymContext.equipmentCount);
-}
-
-/**
- * Load gym context + recent workout history, then rebuild the template working
+ * Load the machine list + recent workout history, then rebuild the template working
  * set (`loadedTemplates`) from AppState.workoutPlans. Shared by the list view
  * and the Phase 3b editor page so both have their data regardless of which one
  * the user reached first (e.g. a deep-link straight into the editor).
@@ -295,7 +215,7 @@ function computeBadge(template) {
 let _selectorFreshAt = 0;
 
 async function ensureSelectorContext() {
-    await loadGymContext();
+    await warmMachinesAndGym();
 
     // Staleness fix (owner screenshot): coach-side renames/archives happen in
     // Firestore, but this list rendered a session-old AppState.workoutPlans —
@@ -371,15 +291,6 @@ async function renderWorkoutSelectorUI() {
         filtered = activeTemplates.filter(t => effectiveTemplateCategory(t) === activeSelectorCategory);
     }
 
-    // "Works here" pill: keep workouts with positive evidence at this gym
-    // (full or partial — partial starts fine with substitutions; D3).
-    if (possibleHereFilter && gymContext?.gym && gymContext.equipmentCount > 0) {
-        filtered = filtered.filter(t => {
-            const b = computeBadge(t);
-            return b && (b.state === 'full' || b.state === 'partial');
-        });
-    }
-
     // Sort: most recently used first, then alphabetical
     filtered = sortTemplatesByRecency(filtered);
 
@@ -390,7 +301,7 @@ async function renderWorkoutSelectorUI() {
     // ones not done in 90 days fold under "Older".
     let older = [];
     let starters = [];
-    if (activeSelectorCategory === null && !possibleHereFilter) {
+    if (activeSelectorCategory === null) {
         // Built-in starters are never "Older": never done reads as "not done
         // in 90 days", so a new user saw only "Older (6)" (Dec 2026). They
         // get their own heading instead.
@@ -504,17 +415,8 @@ function renderCategoryPills(container, categories) {
         `;
     }).join('');
 
-    // "Works here" filter pill — only when badges are live at a gym.
-    const possiblePill = (gymContext?.gym && gymContext.equipmentCount > 0)
-        ? `<button class="chip category-pill ${possibleHereFilter ? 'active' : ''}"
-                   data-category="__possible-here__" aria-pressed="${possibleHereFilter}">
-               <i class="fas fa-check-circle"></i> Works here
-           </button>`
-        : '';
-
     container.innerHTML = `
         <button class="chip category-pill ${!activeSelectorCategory ? 'active' : ''}" data-category="all">All</button>
-        ${possiblePill}
         ${pills}
     `;
 
@@ -525,11 +427,6 @@ function renderCategoryPills(container, categories) {
             const pill = e.target.closest('.category-pill');
             if (!pill) return;
             const cat = pill.dataset.category;
-            if (cat === '__possible-here__') {
-                possibleHereFilter = !possibleHereFilter;
-                renderWorkoutSelectorUI();
-                return;
-            }
             activeSelectorCategory = cat === 'all' ? null : cat;
             renderWorkoutSelectorUI();
         });
@@ -595,18 +492,6 @@ function renderTemplateRows(container, templates, isFiltered, archivedTemplates 
         return;
     }
 
-    // Compute badges for this render. D2: when every visible workout is fully
-    // compatible, badges carry no information — suppress them all. F1: a gym
-    // with zero mapped equipment gets one banner instead of per-card badges.
-    renderedBadges = new Map();
-    if (gymContext?.gym && gymContext.equipmentCount > 0) {
-        templates.forEach(t => renderedBadges.set(t._id, computeBadge(t)));
-        const badges = [...renderedBadges.values()].filter(Boolean);
-        if (badges.length > 0 && badges.every(b => b.state === 'full')) {
-            renderedBadges = new Map(); // D2 suppression
-        }
-    }
-
     // 5.6.0 — variations nest under their parent so four push riffs read as
     // one family, not four rows. Orphaned variations (parent deleted/archived)
     // render at top level like cores.
@@ -626,7 +511,6 @@ function renderTemplateRows(container, templates, isFiltered, archivedTemplates 
     ]);
 
     container.innerHTML = renderQuickStartCta()
-        + renderGymContextHeader()
         + renderSuggestedForToday(templates, isFiltered)
         + ordered.map(t => isNestedVariation(t)
             ? `<div class="template-row--variation">${renderSingleTemplateRow(t)}</div>`
@@ -859,47 +743,6 @@ export async function unarchiveTemplate(templateId) {
 }
 
 /**
- * Gym context chip + F1 banner above the list (Tier 3 Phase 1).
- * D0: renders nothing when the user has no equipment docs (gymContext null).
- */
-function renderGymContextHeader() {
-    if (!gymContext) return '';
-    const gym = gymContext.gym;
-
-    const chip = `
-        <button type="button" class="gym-context-chip" data-stop-propagation
-                data-action="switchGymContext"
-                aria-label="${gym ? `At ${escapeAttr(gym)} — change gym` : 'Set gym for availability'}">
-            <i class="fas fa-map-marker-alt"></i>
-            <span class="gym-context-chip__name">${gym ? `At ${escapeHtml(gym)}` : 'Set gym for availability'}</span>
-            <i class="fas fa-chevron-down gym-context-chip__caret"></i>
-        </button>
-    `;
-
-    // F1: a known gym with zero mapped equipment gets one neutral banner —
-    // never a page of hard negatives. Dismissible once per gym.
-    let banner = '';
-    if (gym && gymContext.equipmentCount === 0) {
-        const dismissed = (AppState.settings?.dismissedGymBanners || []).includes(gym);
-        if (!dismissed) {
-            banner = `
-                <div class="gym-new-banner" data-stop-propagation>
-                    <i class="fas fa-compass gym-new-banner__icon"></i>
-                    <div class="gym-new-banner__text">New gym — start a workout and its machines are saved as you go</div>
-                    <button type="button" class="gym-new-banner__dismiss"
-                            data-action="dismissGymBanner" data-gym="${escapeAttr(gym)}"
-                            aria-label="Dismiss">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-            `;
-        }
-    }
-
-    return `<div class="gym-context-row" data-stop-propagation>${chip}</div>${banner}`;
-}
-
-/**
  * "Suggested for [day]" banner — ranks templates by how often they're done on
  * today's weekday (getTemplatesForDayOfWeek, same source as the dashboard).
  * Renders nothing when filtering, when history is thin, or when the top pick
@@ -933,16 +776,6 @@ function renderSuggestedForToday(templates, isFiltered) {
     `;
 }
 
-/** Badge chip for a workout row — reads the per-render map (D2-suppressed). */
-function renderCompatBadge(templateId) {
-    const badge = renderedBadges.get(templateId);
-    if (!badge) return '';
-    const icon = badge.state === 'full' ? '<i class="fas fa-check"></i>'
-        : badge.state === 'partial' ? '<i class="fas fa-adjust"></i>'
-        : '<i class="far fa-circle"></i>';
-    return `<span class="compat-badge compat-badge--${badge.state}">${icon}${escapeHtml(badge.label)}</span>`;
-}
-
 function renderSingleTemplateRow(template) {
     const category = effectiveTemplateCategory(template);
     const color = CATEGORY_COLORS[category] || CATEGORY_COLORS.Other;
@@ -965,7 +798,6 @@ function renderSingleTemplateRow(template) {
                 <div class="row-card__title">${escapeHtml(templateName)}${template.kind === 'oneOff' ? ' <span class="chip chip--sm">One-off</span>' : ''}${template.savedFromPlan ? ' <span class="chip chip--sm">From your plan</span>' : ''}</div>
                 <div class="row-card__subtitle template-row__summary">${renderTemplateSummary(template)}</div>
                 <div class="row-card__subtitle template-row__last">${escapeHtml(lastDone)}</div>
-                ${renderCompatBadge(templateId)}
             </div>
             <i class="fas fa-chevron-right template-row__chev" aria-hidden="true"></i>
             <div class="template-row__start">
@@ -1017,7 +849,7 @@ export async function closeWorkoutEditor() {
 
 /**
  * Render the editor page for `activeEditorTemplateId` into
- * #workout-editor-content. Self-sufficient: loads gym context + history +
+ * #workout-editor-content. Self-sufficient: loads machines + history +
  * rebuilds loadedTemplates, so it works whether reached via a list tap or a
  * deep-link (editTemplate / createNewTemplate / AI-coach).
  */
@@ -1033,12 +865,6 @@ export async function renderActiveWorkoutEditor() {
         activeEditorTemplateId = null;
         if (typeof window.navigateTo === 'function') window.navigateTo('workout-selector');
         return;
-    }
-
-    // Per-render compat badge for this one template (reuses the list's map).
-    renderedBadges = new Map();
-    if (gymContext?.gym && gymContext.equipmentCount > 0) {
-        renderedBadges.set(template._id, computeBadge(template));
     }
 
     container.innerHTML = renderWorkoutEditorPage(template);
@@ -1277,23 +1103,10 @@ function renderTemplateDetailsBody(template) {
     `;
 }
 
-/**
- * Per-exercise availability at the session gym — STATUS ONLY (traveler-flow
- * Step 3: the card informs, it never solicits; resolution lives in the start
- * sheet and the mid-workout picker). Equipment-less exercises (including
- * D10-skipped ones) count as available. Returns false when no gym context.
- */
-function isExerciseUnmappedAtGym(ex) {
-    if (!gymContext?.gym || gymContext.equipmentCount === 0) return false;
-    if (!ex.equipment) return false;
-    return !gymContext.available.has(getExerciseName(ex));
-}
-
 function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
     const exName = getExerciseName(ex);
     const category = (ex.category || ex.bodyPart || 'other').toLowerCase();
     const tintCat = ['push', 'pull', 'legs', 'core', 'cardio'].includes(category) ? category : 'other';
-    const unmapped = isExerciseUnmappedAtGym(ex);
     const sets = ex.sets || 3;
     const reps = ex.reps || 10;
     const weight = ex.weight || 0;
@@ -1382,7 +1195,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
     ` : '';
 
     return `
-        <div class="te-row ${isExpanded ? 'te-row--expanded' : ''} ${unmapped ? 'te-row--unmapped' : ''}"
+        <div class="te-row ${isExpanded ? 'te-row--expanded' : ''}"
              data-action="toggleExerciseExpand"
              data-template-id="${escapeAttr(templateId)}"
              data-index="${idx}"
@@ -1410,7 +1223,6 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
                     <div class="te-row__meta">${summary}</div>
                     <div class="te-row__last" data-pending data-exercise="${escapeAttr(exName)}" data-equipment="${escapeAttr(equipment || '')}"></div>
                 </div>
-                ${unmapped ? '<span class="te-row__unmapped" aria-label="No machine at this gym yet">No machine here</span>' : ''}
                 <button class="te-row__remove" data-stop-propagation
                         data-action="removeTemplateExercise"
                         data-template-id="${escapeAttr(templateId)}"
@@ -1787,15 +1599,6 @@ function setupSelectorDelegation(container) {
                     saveTemplateInline(t, normalizeExercisesToArray(t.exercises))
                         .then(() => refreshEditorOrList());
                 }
-            } else if (action === 'switchGymContext') {
-                openGymContextSwitcher();
-            } else if (action === 'dismissGymBanner') {
-                const gym = actionEl.dataset.gym;
-                const cur = AppState.settings?.dismissedGymBanners || [];
-                if (gym && !cur.includes(gym) && typeof window.updateSetting === 'function') {
-                    window.updateSetting('dismissedGymBanners', [...cur, gym]);
-                }
-                renderWorkoutSelectorUI();
             } else if (action === 'stepExerciseField') {
                 const field = actionEl.dataset.field;
                 const delta = parseFloat(actionEl.dataset.delta);

@@ -852,8 +852,6 @@
     align-items: center;
     padding-right: var(--space-6);
 }
-/* Compat badges moved to components/compat-badge.css (Tier 3 Phase 1) —
-   one definition, three states, D6 semantics. */
 #equipment-filter-btn {
     font-size: var(--font-xs);
     padding: var(--space-4) var(--space-10);
@@ -900,22 +898,6 @@
     color: var(--text-on-accent);
 }
 
-/* Status-only availability treatment on expanded-card exercise rows
-   (Tier 3 Phase 3): unmapped rows dim slightly with a quiet trailing label.
-   No handlers — the card informs, it never solicits. */
-.te-row--unmapped .te-row__info {
-    opacity: 0.65;
-}
-.te-row__unmapped {
-    flex-shrink: 0;
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    color: var(--text-muted);
-    background: var(--muted-bg);
-    border-radius: var(--radius-pill);
-    padding: 2px 8px;
-    align-self: center;
-}
 /* Collapsed-row expand cue (UX-3): separates "open the editor" from the
    adjacent play button. Rotates when the row is expanded. */
 .template-row__chev {
@@ -1023,79 +1005,6 @@
 .we-start-btn:active {
     opacity: 0.85;
     transform: scale(0.98);
-}
-
-/* Gym context chip above the selector list (Tier 3 Phase 1) — which gym the
-   availability badges are computed against. Tap to switch or clear. */
-.gym-context-row {
-    display: flex;
-    margin-bottom: var(--space-8);
-}
-.gym-context-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-6);
-    min-height: var(--tap-sm);
-    padding: 0 var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-pill);
-    color: var(--text-main);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-}
-.gym-context-chip:active {
-    background: var(--bg-card-hi);
-}
-.gym-context-chip i {
-    color: var(--primary);
-    font-size: var(--font-2xs);
-}
-.gym-context-chip__caret {
-    color: var(--text-muted);
-}
-.gym-context-chip__name {
-    max-width: 60vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* F1 banner — unmapped gym, one neutral line instead of per-card negatives. */
-.gym-new-banner {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: var(--space-8) var(--space-12);
-    margin-bottom: var(--space-12);
-}
-.gym-new-banner__icon {
-    color: var(--primary);
-    flex-shrink: 0;
-}
-.gym-new-banner__text {
-    flex: 1;
-    font-size: var(--font-xs);
-    color: var(--text-secondary);
-    min-width: 0;
-}
-.gym-new-banner__dismiss {
-    width: var(--tap-sm);
-    height: var(--tap-sm);
-    flex-shrink: 0;
-    background: transparent;
-    border: none;
-    border-radius: 50%;
-    color: var(--text-muted);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
 }
 
 /* "Suggested for [day]" banner above the selector list (UX-3) — ranked by

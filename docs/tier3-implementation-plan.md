@@ -1,5 +1,10 @@
 # Tier 3 implementation plan — planner UI, first-visit flow, settings memory
 
+> **Dec 2026: the badges, the "Works here" filter, the gym button on the Workouts page, the question before a
+> workout starts and the "You saved N machines" card were removed for everyone.** They only knew where you'd logged
+> before, so they often flagged exercises you could do, and Kevin found them too complicated. Don't rebuild them. The
+> lift screen asks which machine when you get there, and Swap still lists what you've done at this gym first.
+
 *2026-07-02. Build instructions for Claude Code sessions. Read [traveler-flow.md](traveler-flow.md) first — it holds the design decisions (D0–D9) and first-visit features (F1–F5) referenced throughout. Screens: [mockups/traveler-journey.html](../mockups/traveler-journey.html). Prior context: [multigym-assessment.md](multigym-assessment.md) Tier 3.*
 
 ## How to run this plan

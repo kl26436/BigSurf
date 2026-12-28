@@ -233,10 +233,6 @@ async function startWorkoutNow(workoutType, { planWeek = true } = {}) {
     // each version keeps its own history, so the set rows seed from it.
     workout = await resolveForPlanWeek(workout);
 
-    // F4: count equipment mapped (created / gym-tagged) during this session
-    // for the completion payoff line.
-    AppState._sessionMappedEquipment = new Set();
-
     // Clear last-session cache so autofill freshly queries Firestore for this
     // workout's exercises. Without this, a previous workout's null hits stay
     // cached and the new workout gets blank placeholders.
@@ -794,36 +790,6 @@ async function hydratePriorComparison(workoutData, currentVolume) {
 /**
  * Show workout completion summary modal with stats, PRs, and notes
  */
-/**
- * F4 completion payoff (Tier 3 Phase 5): the user just did invisible mapping
- * work — tell them what it bought. One card, only when count > 0 (D0).
- */
-function renderMappedEquipmentCard(workoutData) {
-    const mapped = AppState._sessionMappedEquipment;
-    const count = mapped ? mapped.size : 0;
-    const loc = workoutData.location;
-    const gymName = typeof loc === 'object' ? loc?.name : loc;
-    if (!count || !gymName) return '';
-
-    const totalAtGym = (AppState._cachedEquipment || []).filter(eq =>
-        (eq.locations || []).some(l => (l || '').toLowerCase() === gymName.toLowerCase())
-    ).length;
-
-    const line = totalAtGym > count
-        ? `You saved ${count} more machine${count !== 1 ? 's' : ''} at ${gymName} — ${totalAtGym} total.`
-        : `You saved ${count} machine${count !== 1 ? 's' : ''} at ${gymName} — next time you'll see what's possible before you start.`;
-
-    // One-shot: don't re-show if the summary re-renders.
-    AppState._sessionMappedEquipment = null;
-
-    return `
-        <div class="completion-mapped">
-            <i class="fas fa-map-marked-alt completion-mapped__icon"></i>
-            <span>${escapeHtml(line)}</span>
-        </div>
-    `;
-}
-
 export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = null) {
     const modal = document.getElementById('workout-completion-modal');
     const content = document.getElementById('workout-completion-content');
@@ -913,8 +879,6 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
                     <span class="completion-stat-label">Exercises</span>
                 </div>
             </div>
-
-            ${renderMappedEquipmentCard(workoutData)}
 
             ${renderMachineChanges(machineSwaps)}
 

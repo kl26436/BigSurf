@@ -1,10 +1,9 @@
 // Gym Session Context - core/features/gym-session-context.js
 //
-// Resolves "which gym is the user at?" BEFORE a workout starts (traveler-flow
-// D1): compatibility badges on the Workouts page need a location, but GPS
-// detection historically ran only at workout start. This module runs the same
-// nearest-saved-gym matching on page entry, caches the answer for the app
-// session, and accepts a manual override from the gym context chip.
+// Resolves "which gym is the user at?" before a workout starts, for the machine
+// photo check, the Equipment page and exercise history. GPS detection otherwise
+// only runs at workout start. The answer is kept for the app session; the gym
+// picked in a workout always wins over it.
 //
 // Deliberately does NOT call detectLocation(): that function stamps
 // location-service's session location as a side effect, which would make
@@ -20,15 +19,15 @@ let resolved = false;
 let sessionGym = null;   // string | null
 let resolving = null;    // in-flight promise guard
 
-/** The resolved gym name for this app session (null = unknown / cleared). */
-export function getSessionGym() {
-    return sessionGym;
+/** The gym the current workout is at, as far as the workout knows. */
+function workoutGym() {
+    const loc = AppState.savedData?.location;
+    return getSessionLocation() || (typeof loc === 'object' ? loc?.name : loc) || null;
 }
 
-/** Manual override from the gym context chip. Sticks for the session. */
-export function setSessionGym(name) {
-    sessionGym = name || null;
-    resolved = true;
+/** The gym you're at, by name (null = unknown). Read live, so correcting the gym in a workout counts. */
+export function getSessionGym() {
+    return workoutGym() || sessionGym;
 }
 
 /**
@@ -43,9 +42,7 @@ export async function resolveSessionGym() {
     resolving = (async () => {
         try {
             // An in-flight workout already carries the authoritative location.
-            const activeLoc = AppState.savedData?.location;
-            const active = getSessionLocation()
-                || (typeof activeLoc === 'object' ? activeLoc?.name : activeLoc);
+            const active = workoutGym();
             if (active) {
                 sessionGym = active;
                 return sessionGym;
