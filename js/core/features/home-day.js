@@ -9,6 +9,7 @@ import { loggedExercises } from './used-exercises.js';
 import { getTemplatesForDayOfWeek } from './metrics/aggregators.js';
 import { nextWorkout } from './next-workout.js';
 import { planTemplateIds } from './plan-days.js';
+import { missedDay } from './own-week.js';
 import { nextPlanned, satisfiedDays, todayCard, weekDates } from './week-plan.js';
 
 const keyOf = (s) => String(s || '').trim().toLowerCase();
@@ -119,8 +120,10 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
  * day, then whatever comes next.
  * @param {{workouts: object[], templates: object[], weekPlan: object|null, inOrder: object|null, today: string, now?: Date}} about
  *   inOrder: orderView(), for a plan that runs in order
- * @returns {{kind: 'workout'|'rest'|'done'|'pick'|'open', template: object|null, planned: boolean, did: object|null, next: {template: object, when: string}|null}}
+ * @returns {{kind: 'workout'|'rest'|'done'|'pick'|'open', template: object|null, planned: boolean, did: object|null, next: {template: object, when: string}|null,
+ *   missed?: {template: object, day: string}|null}}
  *   pick: the order's next workout was deleted. did: the last workout finished today.
+ *   missed: an earlier day's workout to offer on an open or rest day of a week they made themselves.
  */
 export function dayAhead({ workouts, templates, weekPlan, inOrder, today, now = new Date() }) {
     const live = templates.filter(t => !t.archived);
@@ -146,9 +149,13 @@ export function dayAhead({ workouts, templates, weekPlan, inOrder, today, now = 
         return upNext && upNext.template.id !== skipId ? { template: upNext.template, when: '' } : null;
     };
 
-    if (card?.kind === 'rest' || card?.kind === 'done') return day(card.kind, null, true, after());
+    const late = weekPlan?.byHand && hasPlan && !did ? missedDay(weekPlan, satisfied, now) : null;
+    const missed = late && find(late.templateId) ? { template: find(late.templateId), day: late.day } : null;
+    if (card?.kind === 'rest' || card?.kind === 'done') return { ...day(card.kind, null, true, after()), missed: card.kind === 'rest' ? missed : null };
     const planned = card?.kind === 'workout' ? find(card.templateId) : null;
     if (planned) return day('workout', planned, true, after(planned.id));
+    // In their own week an open day is open: a guess would be something they took off it.
+    if (weekPlan?.byHand && hasPlan) return { ...day('open', null, true, after()), missed };
     if (!hasPlan && did) return day('done', null, false, after());
     const name = DAYS[now.getDay()];
     const usual = getTemplatesForDayOfWeek(live, workouts, now.getDay())

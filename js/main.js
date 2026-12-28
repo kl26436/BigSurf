@@ -116,6 +116,7 @@ import {
     awSharedAddSetFilter,
     awSharedAddSetSearch,
     awSharedAddInsert,
+    awSharedAddMany,
     awSharedAddCreate,
     awSharedAddCancel,
 } from './core/workout/workout-core.js';
@@ -541,6 +542,7 @@ window.awSharedCancelEquipment = awSharedCancelEquipment;
 window.awSharedAddSetFilter = awSharedAddSetFilter;
 window.awSharedAddSetSearch = awSharedAddSetSearch;
 window.awSharedAddInsert = awSharedAddInsert;
+window.awSharedAddMany = awSharedAddMany;
 window.awSharedAddCreate = awSharedAddCreate;
 window.awSharedAddCancel = awSharedAddCancel;
 

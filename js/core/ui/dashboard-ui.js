@@ -17,6 +17,8 @@ import { showFirstUseTip } from '../features/first-use-tips.js';
 import { loadWeekPlan, currentWeekPlan } from '../features/week-plan.js';
 import { buildWeekStrip } from '../features/home-model.js';
 import { planTemplateIds } from '../features/plan-days.js';
+import { countSet, weekLine } from '../features/own-week.js';
+import { stopPicking, weekIsTheirs, weekNow } from './own-week-ui.js';
 import { unfinishedWorkout, loggedSets, finishedVersion } from '../features/next-workout.js';
 import { newSinceLast } from '../features/change-words.js';
 import { exerciseTrends, setsByMuscle } from '../features/exercise-trends.js';
@@ -59,6 +61,7 @@ export async function showDashboard() {
     document.getElementById('main-header')?.classList.add('header--home');
     setBottomNavVisible(true);
     updateBottomNavActive('dashboard');
+    stopPicking(); // a ready-made workout opened from here is for now, not for a day in their week
 
     await renderDashboard();
 }
@@ -115,6 +118,7 @@ export async function renderDashboard() {
         // A plan made before the first workout: Home shows the plan, not "pick your first workout".
         const isNew = !hasWorkouts && !planTemplateIds(AppState._weekPlan).length;
         const about = readDay(allWorkouts);
+        about.week.own = weekIsTheirs();
         const html = running ? `${isNew ? '' : weekHtml(about.week)}${await duringHtml(allWorkouts)}`
             : isNew ? `${await newcomerHtml()}${unfinishedHtml()}`
                 : `${weekHtml(about.week)}${todayHtml(about)}${await extraHtml(about, planSummary?.plan, reportEntry)}${underHtml(about, weight)}`;
@@ -226,7 +230,10 @@ function readDay(workouts) {
     const inOrder = orderView(AppState._weekPlan, { workouts, templates, today });
     const days = buildWeekStrip({ workouts, weekPlan, templates, today });
     const goal = Math.min(7, Math.max(1, AppState.settings?.weeklyGoal || 5));
-    const count = inOrder ? `Day ${inOrder.here + 1} of ${inOrder.count}` : `${days.filter(d => d.state === 'done').length} of ${goal} this week`;
+    const done = days.filter(d => d.state === 'done').length;
+    // Their own week is its own goal, however few days that is.
+    const set = weekPlan?.byHand ? countSet(weekNow()) : 0;
+    const count = inOrder ? `Day ${inOrder.here + 1} of ${inOrder.count}` : done > (set || goal) ? `${done} this week` : `${done} of ${set || goal} this week`;
     return { today, workouts, weekPlan, inOrder, week: { days, count }, day: dayAhead({ workouts, templates, weekPlan, inOrder, today }) };
 }
 
@@ -242,6 +249,7 @@ function todayHtml(about) {
         return `${titleHtml('Pick what’s next', 'The next workout in your plan was deleted. Take it out or put another one there.')}${buttonsHtml([{ label: 'Change the order', call: 'openOrderEditor()', primary: true }])}`;
     }
     if (day.did) return didHtml(about);
+    if (day.kind === 'open' && weekIsTheirs()) return openHtml(about);
     if (day.kind === 'open') {
         return `${titleHtml('Nothing planned today', 'Start now and add exercises as you go, or pick a workout.')}${buttonsHtml([
             { label: 'Start empty, add as I go', call: 'startFreestyleWorkout()', primary: true }, { label: 'Choose a workout', call: "navigateTo('workout-selector')" }])}`;
@@ -270,7 +278,7 @@ function workoutHtml(about) {
         ${titleHtml(nameOf(template), [sizeLine(template, workouts), target?.label ? `${lower(target.label)} targets` : ''].filter(Boolean).join(', '))}
         ${pictureHtml(rows[0]?.name)}
         ${rowsHtml(rows)}
-        ${buttonsHtml([{ label: 'Start', call: startCall, primary: true }, { label: 'Change', call: about.inOrder ? 'openOrderMenu()' : 'openHomeChange()', small: true }])}`;
+        ${buttonsHtml([{ label: 'Start', call: startCall, primary: true }, { label: 'Change', call: about.inOrder ? 'openOrderMenu()' : `openHomeChange('${escapeJsArg(template.id)}')`, small: true }])}`;
 }
 
 /** After: the same list, with what was done. */
@@ -295,9 +303,24 @@ function restHtml({ workouts, day, inOrder }) {
     const line = day.kind === 'done' ? 'You already did today’s workout this week.' : 'Muscles grow while you rest.';
     return `
         ${titleHtml('Rest day', line)}
+        ${missedHtml(day)}
         ${up.length ? `<h2 class="home-sub">Going up this month, estimated max</h2>${rowsHtml(up)}` : ''}
         ${buttonsHtml([{ label: 'Train anyway', call: inOrder?.kind === 'rest' ? 'orderTrainAnyway()' : "navigateTo('workout-selector')" }])}`;
 }
+
+/** A day in their own week with nothing on it: the easiest place to add to it. */
+function openHtml({ day }) {
+    const today = new Date(`${AppState.getTodayDateString()}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
+    return `
+        ${titleHtml(`${today} is open`, `Do something and you can keep it for every ${today}. Or take the day off.`)}
+        ${missedHtml(day)}
+        ${buttonsHtml([
+        { label: 'Start empty, add as I go', call: 'startFreestyleWorkout()', primary: true }, { label: 'Choose a workout', call: "navigateTo('workout-selector')" }])}`;
+}
+
+/** An earlier day's workout, offered and never moved on its own. */
+const missedHtml = ({ missed }) => (missed
+    ? `<div class="dash-rise">${homeRowHtml(`Do ${missed.day}’s ${nameOf(missed.template)}`, 'You haven’t done it this week', `editTemplate('${escapeJsArg(missed.template.id)}')`)}</div>` : '');
 
 /** Under today: the next workout, one line of progress, and weight for people who weigh in. */
 function underHtml({ workouts, day }, weight) {
@@ -307,6 +330,7 @@ function underHtml({ workouts, day }, weight) {
     const change = !weight?.change ? '' : `${weight.change > 0 ? 'Up' : 'Down'} ${Math.abs(weight.change)} in 30 days`;
     return `<div class="home-under dash-rise">
         ${next ? homeRowHtml(`Next: ${nameOf(next.template)}`, next.when, `editTemplate('${escapeJsArg(next.template.id)}')`) : ''}
+        ${weekIsTheirs() && planTemplateIds(AppState._weekPlan).length ? homeRowHtml('Your week', weekLine(weekNow()), 'openOwnWeek()') : ''}
         ${progress ? homeRowHtml(progress.title, progress.line, 'showProgressPage()') : ''}
         ${weight ? homeRowHtml(`${weight.now} ${weight.unit}`, change || 'Your weight', "openMetricDetail('body-weight')") : ''}
     </div>`;
@@ -374,8 +398,9 @@ function setupHtml(plan) {
             ${homeRowHtml(text, '', call)}
             <button type="button" class="home-hint__close" onclick="${dismiss}(event)" aria-label="Dismiss"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>`;
-    if (AppState._weekPlan === null && !AppState.settings?.weekPlanSetupDismissed) return hint('week-plan-setup-row', 'Plan your week, one workout per day', 'openWeekPlanSheet()', 'dismissWeekPlanSetup');
-    if (!plan && !AppState._activeProgram && !AppState.settings?.programStarterDismissed) return hint('program-starter-row', 'Get a 4-week plan built from your workouts', 'startProgramChat()', 'dismissProgramStarter');
+    if (AppState._weekPlan === null && !AppState.settings?.weekPlanSetupDismissed) return hint('week-plan-setup-row', 'Plan your week, one workout per day', 'openOwnWeek()', 'dismissWeekPlanSetup');
+    const ownDays = weekIsTheirs() && planTemplateIds(AppState._weekPlan).length; // they're building it themselves
+    if (!plan && !ownDays && !AppState._activeProgram && !AppState.settings?.programStarterDismissed) return hint('program-starter-row', 'Get a 4-week plan built from your workouts', 'startProgramChat()', 'dismissProgramStarter');
     return '';
 }
 

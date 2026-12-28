@@ -91,6 +91,7 @@ export {
     awSharedAddSetFilter,
     awSharedAddSetSearch,
     awSharedAddInsert,
+    awSharedAddMany,
     awSharedAddCreate,
     awSharedAddCancel,
 } from './active-workout-ui.js';

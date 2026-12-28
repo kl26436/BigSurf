@@ -62,7 +62,7 @@ function todaysWorkout(weekPlan, satisfied, { templates, workouts, today }) {
         const planned = templates.find((t) => t.id === card.templateId);
         if (planned) return { template: planned, next: false };
     }
-    if (card?.kind === 'rest' || card?.kind === 'done' || isOrderPlan(weekPlan)) return null;
+    if (card?.kind === 'rest' || card?.kind === 'done' || isOrderPlan(weekPlan) || (weekPlan?.byHand && hasPlan)) return null;
     if (!hasPlan && workouts.some((w) => finished(w) && w.date === today)) return null;
     const weekday = DAY_LABELS[dayKeyOf(at(today))].toLowerCase();
     const usual = getTemplatesForDayOfWeek(templates, workouts, at(today).getDay())

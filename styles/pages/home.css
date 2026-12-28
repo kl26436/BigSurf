@@ -203,3 +203,47 @@
 .home-ex:active,
 .home-pick:active,
 .home-now:active { opacity: 0.75; }
+
+/* ── Your week (js/core/ui/own-week-ui.js) ── */
+.own-week__line { margin: 0 0 var(--space-12); font-size: var(--font-sm); line-height: 1.4; color: var(--text-secondary); }
+.own-week__tip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    margin-bottom: var(--space-12);
+    padding: var(--space-12);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    font-size: var(--font-sm);
+    line-height: 1.4;
+    color: var(--text-main);
+}
+.own-week__tip .btn { flex: none; }
+.own-week__order { width: 100%; margin-top: var(--space-12); font: inherit; color: inherit; text-align: left; }
+.own-week__order .row-card__title,
+.own-week__order .row-card__detail { display: block; overflow: visible; white-space: normal; }
+.own-day {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    width: 100%;
+    min-height: 60px;
+    padding: var(--space-10) var(--space-12);
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    font: inherit;
+    color: var(--text-secondary);
+    text-align: left;
+    cursor: pointer;
+}
+.own-day:last-child { border-bottom: none; }
+.own-day:active { background: var(--bg-card-hover); }
+.own-day__when { flex: none; width: 40px; font-size: var(--font-sm); }
+.own-day.is-today .own-day__when { font-weight: 700; color: var(--text-strong); }
+.own-day__what { flex: 1; min-width: 0; font-size: var(--font-sm); overflow-wrap: anywhere; }
+.own-day__what b { display: block; font-size: var(--font-md); font-weight: 500; }
+.own-day.is-set .own-day__what b { font-weight: 600; color: var(--text-strong); }
+.own-day__do { flex: none; font-size: var(--font-sm); font-weight: 600; color: var(--primary); }

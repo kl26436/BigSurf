@@ -173,6 +173,12 @@
         <link rel="modulepreload" href="js/core/features/worth-finding.js">
         <link rel="modulepreload" href="js/core/ui/gear-note.js">
         <link rel="modulepreload" href="js/core/features/gym-ask.js">
+        <link rel="modulepreload" href="js/core/features/ready-workouts.js">
+        <link rel="modulepreload" href="js/core/features/own-week.js">
+        <link rel="modulepreload" href="js/core/features/next-workout.js">
+        <link rel="modulepreload" href="js/core/features/home-day.js">
+        <link rel="modulepreload" href="js/core/ui/own-week-ui.js">
+        <link rel="modulepreload" href="js/core/workout/completion-week.js">
         <link rel="modulepreload" href="js/core/features/block-view.js">
         <link rel="modulepreload" href="js/core/features/goal-progress.js">
         <link rel="modulepreload" href="js/core/features/plan-timeline.js">
@@ -194,9 +200,7 @@
         <link rel="modulepreload" href="js/core/ui/equipment-library-ui.js">
         <link rel="modulepreload" href="js/core/ui/workout-card.js">
         <link rel="modulepreload" href="js/core/ui/pending-edit.js">
-        <link rel="modulepreload" href="js/core/features/next-workout.js">
         <link rel="modulepreload" href="js/core/features/workouts-list.js">
-        <link rel="modulepreload" href="js/core/features/ready-workouts.js">
         <link rel="modulepreload" href="js/core/ui/template-selection.js">
         <link rel="modulepreload" href="js/core/ui/workout-history-ui.js">
         <link rel="modulepreload" href="js/core/workout/edit-history-inline.js">
@@ -226,7 +230,6 @@
         <link rel="modulepreload" href="js/core/features/home-model.js">
         <link rel="modulepreload" href="js/core/features/change-words.js">
         <link rel="modulepreload" href="js/core/features/exercise-trends.js">
-        <link rel="modulepreload" href="js/core/features/home-day.js">
         <link rel="modulepreload" href="js/core/ui/home-ui.js">
         <link rel="modulepreload" href="js/core/ui/dashboard-ui.js">
         <link rel="modulepreload" href="js/core/ui/log-check-ui.js">
@@ -447,11 +450,27 @@
                                 <i class="fas fa-chevron-left"></i>
                             </button>
                             <div class="page-header__title-group">
-                                <div class="page-header__title">Ready-made workouts</div>
+                                <div class="page-header__title" id="ready-workouts-title">Ready-made workouts</div>
                             </div>
                         </div>
                     </div>
                     <div class="content-section-body" id="ready-workouts-content"></div>
+                </section>
+
+                <!-- Your week: Monday to Sunday, set by hand. Filled by own-week-ui.js -->
+                <section id="own-week-section" class="content-section pinned-header hidden">
+                    <div class="page-header">
+                        <div class="page-header__left">
+                            <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <div class="page-header__title-group">
+                                <div class="page-header__title">Your week</div>
+                                <div class="page-header__subtitle" id="own-week-sub"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="content-section-body" id="own-week-content"></div>
                 </section>
 
                 <!-- Active Workout -->

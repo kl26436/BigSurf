@@ -51,7 +51,7 @@ beforeEach(() => {
     ];
     for (const t of templates) store.set(`users/u1/workoutTemplates/${t.id}`, t);
     Object.assign(AppState, {
-        currentUser: { uid: 'u1' }, settings: {}, savedData: {}, _cachedEquipment: [], _templatesStale: false, _activeProgram: null, exerciseDatabase: library,
+        currentUser: { uid: 'u1' }, settings: {}, savedData: {}, _cachedEquipment: [], _templatesStale: false, _activeProgram: { id: 'p1', active: true }, exerciseDatabase: library,
         workoutPlans: templates, _weekPlan: { days: { tue: 'legs' }, restDays: [] },
     });
     clearAllWorkoutsCache();

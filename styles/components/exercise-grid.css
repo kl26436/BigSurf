@@ -102,6 +102,8 @@
 .ex-tile:has(.is-in) .ex-tile__pic { outline: 2px solid var(--primary); outline-offset: -2px; }
 .ex-tile--in { opacity: 0.45; }
 .ex-tile--in .ex-tile__open { cursor: default; }
+.ex-tile--picked .ex-tile__pic { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ex-tile--picked .ex-tile__line { color: var(--primary); font-weight: 600; }
 
 /* Where the + is putting them, until Done. */
 .adding-bar {

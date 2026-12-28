@@ -56,18 +56,24 @@ export function satisfiedDays(plan, weekWorkouts = [], templates = []) {
     const nameOf = (id) => (templates.find(t => t.id === id)?.name || '').toLowerCase();
     const used = new Set(); // workout indices already consumed
     const satisfied = new Set();
-    for (const day of DAY_KEYS) {
-        const tid = plan?.days?.[day];
-        if (!tid) continue;
-        const tName = nameOf(tid);
-        const idx = weekWorkouts.findIndex((w, i) => !used.has(i)
-            && (w.templateId === tid
-                || (tName && (w.workoutType || '').toLowerCase() === tName)));
-        if (idx !== -1) {
-            used.add(idx);
-            satisfied.add(day);
+    const match = (fits) => {
+        for (const day of DAY_KEYS) {
+            const tid = plan?.days?.[day];
+            if (!tid || satisfied.has(day)) continue;
+            const tName = nameOf(tid);
+            const idx = weekWorkouts.findIndex((w, i) => !used.has(i) && fits(w, day)
+                && (w.templateId === tid
+                    || (tName && (w.workoutType || '').toLowerCase() === tName)));
+            if (idx !== -1) {
+                used.add(idx);
+                satisfied.add(day);
+            }
         }
-    }
+    };
+    // Its own day first: the same workout on Monday and Friday, done only on
+    // Friday, is Friday's. Then any day.
+    match((w, day) => !!w.date && dayKeyOf(new Date(`${w.date}T12:00:00`)) === day);
+    match(() => true);
     return satisfied;
 }
 
@@ -78,6 +84,8 @@ export function satisfiedDays(plan, weekWorkouts = [], templates = []) {
  *   rest day, not already consumed) at or after today; if none exists it
  *   drops (weekly review mentions it once — nothing here notifies).
  * - Never double-books: one template per effective day.
+ * - A week someone set themselves (`byHand`, from currentWeekPlan) moves
+ *   nothing: Home offers the missed one instead (own-week.js#missedDay).
  *
  * @returns {{effective: Object<string,string|null>, dropped: string[]}}
  *   effective: dayKey → templateId for today..sunday; dropped: templateIds
@@ -101,6 +109,8 @@ export function reflowWeek(plan, satisfied, today = new Date()) {
         const key = DAY_KEYS[i];
         if (days[key] && !satisfied.has(key)) missed.push(days[key]);
     }
+
+    if (plan?.byHand) return { effective, dropped: missed };
 
     // Shift each missed workout to the next open day.
     const dropped = [];
@@ -153,17 +163,31 @@ export function summarizeWeekPlan(plan, templates = []) {
 }
 
 /**
+ * Are the days theirs to set? Not when the plan runs in order, when a program
+ * is running on them, or when they still hold workouts the app wrote for one.
+ * @param {object|null} saved - the week plan, or null when there is none
+ * @param {object|null|undefined} program - AppState._activeProgram; undefined = not looked yet, so no
+ */
+export function isOwnWeek(saved, program, templates = []) {
+    if (program !== null || isOrderPlan(saved)) return false;
+    return !templates.some(t => t?.planOwned && DAY_KEYS.some(d => saved?.days?.[d] === t.id));
+}
+
+/**
  * The saved plan as this week's days — what every screen should read. A plan
  * that runs in order comes back as the days it lands on this week, with
- * `ahead` for what's next; a weekday plan comes back untouched. Read
+ * `ahead` for what's next; a weekday plan comes back as saved, marked `byHand`
+ * (never saved) when those days are theirs (isOwnWeek). Read
  * `AppState._weekPlan` itself only to save or to test for `undefined`.
  */
 export function currentWeekPlan({ workouts = null, templates = null, today = null } = {}) {
-    return weekViewOf(AppState._weekPlan || null, {
+    const all = templates || AppState.workoutPlans || AppState.templates || [];
+    const view = weekViewOf(AppState._weekPlan || null, {
         workouts: workouts || AppState.workouts || [],
-        templates: templates || AppState.workoutPlans || AppState.templates || [],
+        templates: all,
         today: today || AppState.getTodayDateString(),
     });
+    return view && isOwnWeek(view, AppState._activeProgram, all) ? { ...view, byHand: true } : view;
 }
 
 /**

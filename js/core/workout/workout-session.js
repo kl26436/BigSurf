@@ -33,6 +33,9 @@ import { closeAllSheets } from '../ui/sheet.js';
 import { getSessionIntent, weekOverrideOf } from '../features/session-intent.js';
 import { stripSessionFields, templateSetCount, lastWorkingSet } from '../utils/template-helpers.js';
 import { setRowEquipment, loggedMachine, completedTemplateRows } from '../data/equipment-row.js';
+import { askForDay, asksForDay, daysFromSheet } from './completion-week.js';
+import { setDaysOf, weekIsTheirs, weekNow } from '../ui/own-week-ui.js';
+import { dayNames, daysOf, listed, nameFor } from '../features/own-week.js';
 import { namesAsPlanned } from '../features/session-swap.js';
 import { findWorkout } from '../features/plan-sessions.js';
 
@@ -59,7 +62,13 @@ function detectTemplateChanges(currentExercises, originalWorkout) {
         if (added < 0) details.push(`${Math.abs(added)} exercise(s) removed`);
         if (reordered) details.push('exercises reordered');
         if (swapped.length > 0) details.push(`${swapped.length} exercise(s) swapped`);
-        return { hasChanges: true, details };
+        const gone = originalNames.filter(n => !currentNames.includes(n));
+        const said = [
+            swapped.length ? `You added ${listed(swapped)}.` : added > 0 ? 'You added an exercise a second time.' : '',
+            gone.length ? `You left out ${listed(gone)}.` : added < 0 ? 'You did an exercise once instead of twice.' : '',
+            !swapped.length && reordered ? 'You changed the order.' : '',
+        ].filter(Boolean).join(' ');
+        return { hasChanges: true, details, said };
     }
     return null;
 }
@@ -549,6 +558,40 @@ async function nameSessionAfterSave(workoutData, name, templateId) {
 }
 
 /**
+ * Save a workout made up on the day as one of theirs, and name today's after it.
+ * @returns {Promise<string|null>} its id, or null when it wasn't saved
+ */
+async function saveFreestyle(workoutData, name, suggestedDays = []) {
+    // The saved id comes from the name, so the same name replaces the old one.
+    const same = (AppState.workoutPlans || []).find(t => !t.isDefault && (t.name || '').toLowerCase() === name.toLowerCase());
+    if (same && !(await confirmSheet({
+        title: `Replace your "${same.name}" workout?`,
+        message: 'You already have a workout with this name.',
+        confirmLabel: 'Replace it',
+        cancelLabel: 'Keep it',
+        destructive: true,
+    }))) return null;
+    try {
+        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+        const workoutManager = new FirebaseWorkoutManager(AppState);
+        const templateId = await workoutManager.saveWorkoutTemplate({
+            ...(same ? { id: same.id } : {}),
+            name,
+            exercises: completedTemplateRows(workoutData, AppState._cachedEquipment),
+            suggestedDays,
+        });
+        await nameSessionAfterSave(workoutData, name, templateId);
+        // Keep the selector in sync so the new workout is startable immediately.
+        AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
+        return templateId;
+    } catch (err) {
+        console.error('Error saving freestyle as workout:', err);
+        showNotification("Couldn't save workout", 'error');
+        return null;
+    }
+}
+
+/**
  * A week override's set delta (AP-23b — "add a set this week", "−2 sets")
  * on a session that isn't the program's own (the program's levers land via
  * its hero adjustment). Same governor-free helper the program uses: rows
@@ -900,6 +943,9 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
         `;
     }
 
+    const onDays = workoutData.templateId && weekIsTheirs() ? daysOf(weekNow(), workoutData.templateId) : [];
+    const askDay = exerciseCount > 0 && !(templateChanges?.hasChanges && workoutData.templateId) && asksForDay(workoutData);
+
     content.innerHTML = `
         <div class="completion-summary">
             <div class="completion-header">
@@ -937,18 +983,19 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
             ${templateChanges?.hasChanges && workoutData.templateId ? `
             <div class="completion-template-changes" id="template-changes-banner">
                 <div class="template-changes-text">
-                    <i class="fas fa-sync-alt"></i>
-                    <span>Workout modified (${templateChanges.details.join(', ')})</span>
+                    <span><b>Keep your changes${onDays.length ? ` for every ${dayNames(onDays)}` : ''}?</b><br>${escapeHtml(templateChanges.said)}</span>
                 </div>
                 <div class="template-changes-actions">
-                    <button class="btn btn-primary btn-small" id="save-template-changes-btn">${workoutData.templateIsDefault ? 'Save changes' : 'Update workout'}</button>
-                    <button class="btn btn-secondary btn-small" id="save-as-new-template-btn">Save as new</button>
-                    <button class="btn-text" id="dismiss-template-changes-btn" aria-label="Dismiss"><i class="fas fa-times"></i></button>
+                    <button class="btn btn-secondary btn-small" id="dismiss-template-changes-btn">Just today</button>
+                    <button class="btn btn-primary btn-small" id="save-template-changes-btn">From now on</button>
                 </div>
+                <button class="btn-text" id="save-as-new-template-btn">Save as a new workout</button>
             </div>
             ` : ''}
 
-            ${!workoutData.templateId && exerciseCount > 0 ? (
+            <div class="completion-switches" id="completion-week"></div>
+
+            ${!workoutData.templateId && exerciseCount > 0 && !askDay ? (
                 (AppState.settings?.freestyleSaveDismissals || 0) >= 3
                     // Dismissed a few times → he's a committed freestyler. Keep the
                     // door open but drop the sales pitch to a quiet one-liner.
@@ -1006,6 +1053,16 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
     import('./completion-switches.js').then(m => m.showSwitches(document.getElementById('completion-switches'), workoutData))
         .catch(e => console.error('❌ Switches on the finish screen failed:', e));
 
+    if (askDay) {
+        const type = (workoutData.workoutType || '').replace(/^Freestyle( — )?/, '').trim();
+        const taken = (AppState.workoutPlans || []).map(t => t.name || t.day);
+        const rows = workoutData.templateId ? [] : completedTemplateRows(workoutData, AppState._cachedEquipment);
+        askForDay(document.getElementById('completion-week'), workoutData, {
+            name: type && !taken.some(n => (n || '').toLowerCase() === type.toLowerCase()) ? type : nameFor(rows, AppState.exerciseDatabase || [], taken),
+            save: (picked) => saveFreestyle(workoutData, picked.name),
+        });
+    }
+
     // Done button handler
     document.getElementById('completion-done-btn')?.addEventListener('click', async () => {
         // Save notes if provided
@@ -1054,6 +1111,8 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
                     exercises: updatedExercises,
                 });
             }
+            // Home and Your week list its exercises: the new ones, right away.
+            AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
 
             const banner = document.getElementById('template-changes-banner');
             if (banner) banner.innerHTML = '<i class="fas fa-check completion-template-saved"></i> Workout updated';
@@ -1113,40 +1172,14 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
             : '';
         const picked = await saveWorkoutSheet({ initialValue: suggested, today: getDayName().toLowerCase() });
         if (!picked) return;
-        const newName = picked.name;
-        // The saved id comes from the name, so the same name replaces the old one.
-        const same = (AppState.workoutPlans || []).find(t => !t.isDefault && (t.name || '').toLowerCase() === newName.toLowerCase());
-        if (same && !(await confirmSheet({
-            title: `Replace your "${same.name}" workout?`,
-            message: 'You already have a workout with this name.',
-            confirmLabel: 'Replace it',
-            cancelLabel: 'Keep it',
-            destructive: true,
-        }))) return;
-
-        try {
-            const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-            const workoutManager = new FirebaseWorkoutManager(AppState);
-
-            const exercises = completedTemplateRows(workoutData, AppState._cachedEquipment);
-
-            const templateId = await workoutManager.saveWorkoutTemplate({
-                ...(same ? { id: same.id } : {}),
-                name: newName,
-                exercises,
-                suggestedDays: picked.days,
-            });
-            await nameSessionAfterSave(workoutData, newName, templateId);
-            // Keep the selector in sync so the new workout is startable immediately.
-            AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
-
-            const banner = document.getElementById('freestyle-save-banner');
-            if (banner) banner.innerHTML = `<i class="fas fa-check completion-template-saved"></i> Saved as "${escapeHtml(newName.trim())}"`;
-            showNotification(`Saved as "${newName.trim()}"`, 'success');
-        } catch (err) {
-            console.error('Error saving freestyle as workout:', err);
-            showNotification("Couldn't save workout", 'error');
-        }
+        const theirs = weekIsTheirs();
+        const id = await saveFreestyle(workoutData, picked.name, theirs ? [] : picked.days);
+        if (!id) return;
+        // In a week they set themselves, a day is a day: it goes on the week.
+        if (theirs && picked.days.length) await setDaysOf(id, daysFromSheet(picked.days));
+        const banner = document.getElementById('freestyle-save-banner');
+        if (banner) banner.innerHTML = `<i class="fas fa-check completion-template-saved"></i> Saved as "${escapeHtml(picked.name)}"`;
+        showNotification(`Saved as "${picked.name}"`, 'success');
     });
 
     document.getElementById('dismiss-freestyle-btn')?.addEventListener('click', async () => {

@@ -18,6 +18,7 @@ const SECTION_IDS = [
     'workout-selector',
     'workout-editor-section',
     'ready-workouts-section',
+    'own-week-section',
     'active-workout',
     'workout-history-section',
     'workout-detail-section',
@@ -347,6 +348,10 @@ function routeToView(view) {
             showReadyWorkoutsView();
             break;
 
+        case 'own-week':
+            showOwnWeekView();
+            break;
+
         case 'metric-detail':
             showMetricDetail();
             break;
@@ -593,6 +598,13 @@ async function showReadyWorkoutsView() {
     const back = goingBack;
     const { renderReadyWorkouts } = await import('./ready-workouts-ui.js');
     await renderReadyWorkouts({ keep: back });
+}
+
+async function showOwnWeekView() {
+    document.getElementById('own-week-section')?.classList.remove('hidden');
+    setBottomNavVisible(true);
+    updateBottomNavActive('dashboard');
+    await (await import('./own-week-ui.js')).renderOwnWeek();
 }
 
 async function showMuscleGroupDetailView() {

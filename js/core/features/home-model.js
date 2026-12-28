@@ -16,7 +16,7 @@ function localDateString(d) {
 }
 
 /**
- * The hero's week strip, Sunday first — the same week the "N of M this week"
+ * The hero's week strip, Sunday first (Monday first for a week they set themselves) — the same week the "N of M this week"
  * count uses (StatsTracker.getWeeklyStats). A day is done when a completed
  * workout landed on it; otherwise today is today, a day the week plan (or,
  * without one, a workout's usual days) schedules is planned, and the rest are
@@ -27,15 +27,19 @@ function localDateString(d) {
  */
 export function buildWeekStrip({ workouts = [], weekPlan = null, templates = [], today }) {
     const t = new Date(`${today}T12:00:00`);
-    const sunday = new Date(t);
-    sunday.setDate(t.getDate() - t.getDay());
+    // Their own week starts on Monday, as it does on the page where they set it.
+    const lead = weekPlan?.byHand ? 1 : 0;
+    const first = new Date(t);
+    first.setDate(t.getDate() - ((t.getDay() - lead + 7) % 7));
     const doneDates = new Set(
         (workouts || []).filter(w => w?.date && w.completedAt && !w.cancelledAt).map(w => w.date)
     );
     const live = (templates || []).filter(x => x && !x.archived);
-    return LETTERS.map((letter, i) => {
-        const d = new Date(sunday);
-        d.setDate(sunday.getDate() + i);
+    return LETTERS.map((_, n) => {
+        const i = (n + lead) % 7;
+        const letter = LETTERS[i];
+        const d = new Date(first);
+        d.setDate(first.getDate() + n);
         const date = localDateString(d);
         const key = DAY_KEYS[i];
         const planned = weekPlan?.ahead

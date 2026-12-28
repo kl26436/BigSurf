@@ -8,6 +8,7 @@ import { debugLog } from '../utils/config.js';
 import { escapeAttr, escapeHtml, escapeJsArg } from './ui-helpers.js';
 import { workoutCardHTML, workoutGroupHTML } from './workout-card.js';
 import { musclePicHtml } from './muscle-pictures.js';
+import { pickingFor } from './own-week-ui.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { rowName, standIns } from '../features/exercise-pool.js';
 import { addDaysTo } from '../features/plan-days.js';
@@ -15,7 +16,7 @@ import { avoidFor, poolFor } from '../features/plan-pool.js';
 import { answersFrom } from '../features/program-catalog.js';
 import { toldLevel } from '../features/plan-start.js';
 import { GEAR, LEVELS, MINUTES, PARTS, loggedRows, readyList, readyPool, readyWorkout } from '../features/ready-workouts.js';
-import { currentWeekPlan } from '../features/week-plan.js';
+import { currentWeekPlan, DAY_LABELS } from '../features/week-plan.js';
 import { workoutsList } from '../features/workouts-list.js';
 import { normalizeExercisesToArray } from '../utils/template-helpers.js';
 
@@ -73,9 +74,13 @@ export async function renderReadyWorkouts({ keep = false } = {}) {
         _pick = null;
         container.innerHTML = '<div class="skeleton skeleton-card"></div>';
     }
+    // Opened from a day in their week: it's for that day.
+    const forDay = pickingFor();
+    const title = document.getElementById('ready-workouts-title');
+    if (title) title.textContent = forDay ? `For ${DAY_LABELS[forDay.key]}` : 'Ready-made workouts';
     try {
         _ctx = await loadContext();
-        _pick = _pick || firstPick(_ctx);
+        _pick = _pick || { ...firstPick(_ctx), ...(forDay?.part ? { part: forDay.part } : {}) };
         draw();
         if (await loadGuideIndex()) draw();
     } catch (e) {
@@ -112,14 +117,15 @@ function draw() {
     const container = document.getElementById('ready-workouts-content');
     if (!container || !_pick) return;
     const scrolled = container.querySelector('.muscle-row')?.scrollLeft || 0;
-    const found = readyList({ ..._pick, pool: poolOf(_pick.gear, _ctx), avoid: _ctx.avoid, days: _ctx.days, library: _ctx.library });
+    const forDay = pickingFor(); // then what was trained today says nothing
+    const found = readyList({ ..._pick, pool: poolOf(_pick.gear, _ctx), avoid: _ctx.avoid, days: forDay ? {} : _ctx.days, library: _ctx.library });
     const card = (w) => workoutCardHTML(w.name, namesLine(w.rows), { right: `${w.minutes} min`, note: w.fit.line, onclick: escapeAttr(openJs({ ...w, asked: _pick.minutes })) });
     const good = found.filter(w => !w.fit.bad);
     const other = found.filter(w => w.fit.bad);
     let list;
     if (!found.length) {
         list = `<div class="template-empty-state"><div class="template-empty-state__text">Nothing for ${escapeHtml(_pick.part.toLowerCase() || 'this')} with this gear. Try another level or other gear.</div></div>`;
-    } else if (_pick.part) {
+    } else if (_pick.part || forDay) {
         list = workoutGroupHTML('', found.map(card));
     } else {
         list = workoutGroupHTML('Good for today', good.map(card)) + workoutGroupHTML(good.length ? 'Better another day' : '', other.map(card));

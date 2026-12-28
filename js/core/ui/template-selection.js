@@ -17,11 +17,13 @@ import { createPendingEdit } from './pending-edit.js';
 import { setRowEquipment } from '../data/equipment-row.js';
 import { normalizeExercisesToArray } from '../utils/template-helpers.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
-import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
+import { forgetPage, setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { machinePrompt } from '../features/machine-display.js';
 import { workoutsList, lastSessionOf } from '../features/workouts-list.js';
 import { currentWeekPlan, DAY_KEYS, DAY_LABELS } from '../features/week-plan.js';
+import { dayNames, daysOf } from '../features/own-week.js';
+import { pickingFor, placeOnDay, readWeek, stopPicking, toggleDayOf, weekIsTheirs, weekNow } from './own-week-ui.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
 import { applyChange, holdChange } from '../features/exercise-clock.js';
@@ -102,6 +104,8 @@ export function showWorkoutSelector() {
     // Show bottom nav and set workout tab active
     setBottomNavVisible(true);
     updateBottomNavActive('workout');
+
+    stopPicking(); // what's opened from here isn't for a day in their week
 
     // Render the new flat template list UI
     renderWorkoutSelectorUI();
@@ -245,12 +249,7 @@ async function ensureSelectorContext() {
         } catch { /* offline — render what we have */ }
     }
     // Week plan is the scheduling truth for row meta (5.5.5).
-    if (AppState._weekPlan === undefined) {
-        try {
-            const { loadWeekPlan } = await import('../features/week-plan.js');
-            await loadWeekPlan();
-        } catch { /* meta falls back to chips */ }
-    }
+    await readWeek();
 
     // Load workout history for recency sorting + "usually" derivation (cached).
     if (!cachedWorkoutHistory && AppState.currentUser) {
@@ -325,7 +324,8 @@ function workoutsPageHTML({ today, comingUp, others, starters, older, archived }
         </button>
         <div class="ws-doors">
             <button type="button" class="btn btn-secondary" onclick="openQuickStartSheet()">Add as I go</button>
-            ${hasPlan ? '<button type="button" class="btn btn-secondary" onclick="openBlockPage()">Your plan</button>' : ''}
+            ${weekIsTheirs() ? '<button type="button" class="btn btn-secondary" onclick="openOwnWeek()">Your week</button>'
+        : hasPlan ? '<button type="button" class="btn btn-secondary" onclick="openBlockPage()">Your plan</button>' : ''}
         </div>
         ${workoutGroupHTML('Coming up', comingUp.map(x => workoutRowHTML(x.template, { when: x.label })))}
         ${workoutGroupHTML(othersTitle, mine.map(x => workoutRowHTML(x.template, { nested: x.nested })))}
@@ -770,6 +770,32 @@ function saveReadyMade({ thenPlan = false } = {}) {
     });
 }
 
+/** A ready-made workout picked for a day of their week: saved, on that day, and back to the week. */
+function putReadyOnDay() {
+    const { key } = pickingFor() || {};
+    if (!key || !readyMade?.exercises.length) return null;
+    return once('save-ready-made', async () => {
+        const made = await saveNewWorkout(readyMade.exercises, () => fullName({ name: readyMade._name, level: readyMade._ready.level }, takenNames()), readyMade.category);
+        if (!made) return;
+        placeOnDay(key, made);
+        activeEditorTemplateId = null;
+        forgetPage('ready-workouts');
+        window.navigateTo('own-week', { replace: true });
+    });
+}
+
+/**
+ * A new saved workout from library exercises or finished rows.
+ * @param {Array} exercises
+ * @param {(rows: Array) => string} nameIt
+ * @returns {Promise<string|null>} its id, or null when it wasn't saved
+ */
+export async function saveNewWorkout(exercises, nameIt, category = null) {
+    const rows = exercises.map(e => (e.sets ? e : rowFromLibrary(e)));
+    const fresh = { _id: `workout_${Date.now()}`, _name: nameIt(rows), category: category || categoryOfRows(rows), suggestedDays: [] };
+    return (await saveTemplateInline(fresh, rows)) ? fresh._id : null;
+}
+
 const READY_SHEET_ID = 'ready-made-sheet';
 
 function openReadyMenu() {
@@ -783,8 +809,8 @@ function openReadyMenu() {
         id: READY_SHEET_ID,
         title: readyMade._name,
         bodyHTML: `<div class="group">
-            ${item('saveReadyMade', 'fa-bookmark', 'Save to my workouts', 'Yours to change, and there next time')}
-            ${hasPlan ? item('saveReadyMadeForPlan', 'fa-calendar-week', 'Save it and open my plan', 'Then pick the day it goes on') : ''}
+            ${item('saveReadyMade', 'fa-bookmark', 'Save to my workouts', weekIsTheirs() ? 'Then pick its days, if you want it every week' : 'Yours to change, and there next time')}
+            ${hasPlan && !weekIsTheirs() ? item('saveReadyMadeForPlan', 'fa-calendar-week', 'Save it and open my plan', 'Then pick the day it goes on') : ''}
         </div>`,
         actions: [{ label: 'Close', onClick: 'closeReadyMenu()' }],
     });
@@ -875,7 +901,7 @@ function planLine(templateId) {
         return next && next._id !== templateId ? `${next._name} is still next in your plan` : '';
     }
     const planned = today && planTemplateIds(weekPlan).includes(today.template._id) ? today.template : null;
-    return planned && planned._id !== templateId ? `Your plan has ${planned._name} today` : '';
+    return planned && planned._id !== templateId ? `Your ${weekIsTheirs() ? 'week' : 'plan'} has ${planned._name} today` : '';
 }
 
 function renderWorkoutEditorPage(template) {
@@ -902,6 +928,7 @@ function renderWorkoutEditorPage(template) {
     }
 
     const beside = planLine(templateId);
+    const forDay = ready ? pickingFor() : null;
     return `
         <div class="page-header page-header--editor">
             <button class="page-header__back" onclick="closeWorkoutEditor()" aria-label="Back to workouts">
@@ -915,11 +942,12 @@ function renderWorkoutEditorPage(template) {
             </div>
             <div class="page-header__actions" data-stop-propagation>
                 <button type="button" class="page-header__icon-btn" data-action="${ready ? 'openReadyMenu' : 'openWorkoutSettings'}" data-template-id="${id}"
-                        aria-label="${ready ? 'Save this workout' : 'Day, type, copy or delete'}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
+                        aria-label="${ready ? 'Save this workout' : weekIsTheirs() ? 'Type, copy or delete' : 'Day, type, copy or delete'}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
             </div>
         </div>
 
         <div class="we-body" data-stop-propagation>
+            ${!ready && !template.archived && weekIsTheirs() ? daysHTML(templateId) : ''}
             ${ready ? `
             <div class="segmented ready-level" role="group" aria-label="How hard">${ready.levels.map(l => `
                 <button type="button" class="${l.key === ready.level ? 'active' : ''}" aria-pressed="${l.key === ready.level}" ${l.there ? '' : 'disabled'}
@@ -942,12 +970,27 @@ function renderWorkoutEditorPage(template) {
         </div>
 
         <div class="we-start-bar" data-stop-propagation>
-            ${beside ? `<p class="we-plan-line">${escapeHtml(beside)}</p>` : ''}
+            ${beside && !forDay ? `<p class="we-plan-line">${escapeHtml(beside)}</p>` : ''}
+            ${forDay ? `
+            <button class="we-start-btn" data-action="putReadyOnDay" ${rows.length ? '' : 'disabled'}>Put it on ${DAY_LABELS[forDay.key]}</button>` : `
             <button class="we-start-btn" data-action="${ready ? 'startReadyMade' : 'startTemplateRow'}" data-workout="${escapeAttr(templateName)}" data-template-id="${id}">
                 <i class="fas fa-play"></i> Start workout
-            </button>
+            </button>`}
         </div>
     `;
+}
+
+/** Which days it's on, in a week they set themselves. A tap is saved. */
+function daysHTML(templateId) {
+    const on = daysOf(weekNow(), templateId);
+    return `
+            <div class="we-days">
+                <p class="we-days__line">${on.length ? `Every ${dayNames(on)}` : 'Not on a day yet'}</p>
+                <div class="te-days" role="group" aria-label="Days">${DAY_KEYS.map(d => `
+                    <button type="button" class="day-chip ${on.includes(d) ? 'active' : ''}" aria-pressed="${on.includes(d)}"
+                            data-action="toggleOwnDay" data-template-id="${escapeAttr(templateId)}" data-day="${d}" aria-label="${DAY_LABELS[d]}">${DAY_LABELS[d].charAt(0)}</button>`).join('')}
+                </div>
+            </div>`;
 }
 
 // ===================================================================
@@ -1017,7 +1060,8 @@ function editorSubtitle(template) {
     const usual = deriveUsuallyDays(template._name);
     const picked = DAY_VALUES.filter(d => (template.suggestedDays || []).includes(d));
     let day = '';
-    if (planned.length) day = andList(planned);
+    if (weekIsTheirs()) day = ''; // its day buttons say it, right below
+    else if (planned.length) day = andList(planned);
     else if (isOrderPlan(weekPlan) && planTemplateIds(weekPlan).includes(template._id)) day = 'In your plan';
     else if (usual.length) day = `Usually ${andList(usual)}`;
     else if (picked.length) day = andList(picked.map(d => DAY_LABELS[d.slice(0, 3)]));
@@ -1068,8 +1112,8 @@ function openWorkoutSettings(templateId) {
         id: SETTINGS_SHEET_ID,
         title: template._name,
         bodyHTML: `
-            <div class="group-label">Day</div>
-            ${inPlan ? `<div class="group">${day}</div>` : day}
+            ${weekIsTheirs() ? '' : `<div class="group-label">Day</div>
+            ${inPlan ? `<div class="group">${day}</div>` : day}`}
             <div class="group-label">Type</div>
             <div class="te-types">${types}</div>
             <div class="group template-editor__more">
@@ -1717,6 +1761,10 @@ function runEditorAction(actionEl) {
         useSimilar(Number(actionEl.dataset.pick));
     } else if (action === 'setReadyLevel') {
         setReadyLevel(actionEl.dataset.level);
+    } else if (action === 'toggleOwnDay') {
+        toggleDayOf(templateId, actionEl.dataset.day);
+    } else if (action === 'putReadyOnDay') {
+        putReadyOnDay();
     } else if (action === 'startReadyMade') {
         startReadyMade();
     } else if (action === 'openReadyMenu') {
@@ -2134,7 +2182,7 @@ window.closeWorkoutSettings = () => closeSheet(SETTINGS_SHEET_ID);
 window.closeExerciseSheet = () => closeSheet(EXERCISE_SHEET_ID);
 window.closeReadyMenu = () => closeSheet(READY_SHEET_ID);
 // The ready-made page loads when it's first opened, so Home can link to it too.
-window.openReadyWorkouts = () => window.navigateTo('ready-workouts');
+window.openReadyWorkouts = () => { stopPicking(); window.navigateTo('ready-workouts'); };
 window.openReadyWorkout = async (...pick) => (await import('./ready-workouts-ui.js')).openReady(...pick);
 window.unarchiveTemplate = unarchiveTemplate;
 window.archiveTemplate = archiveTemplate;

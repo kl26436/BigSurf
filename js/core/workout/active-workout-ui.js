@@ -4544,8 +4544,9 @@ let _sharedAddExerciseContext = null;
 let _sharedAddSearch = '';
 let _sharedAddFilter = 'All';
 
-export function openSharedAddExerciseSheet({ targetWorkoutLabel, alreadyAdded, onSelect, onCreateRequested, title, gymSection }) {
-    if (typeof onSelect !== 'function') {
+/** `onSelectMany` instead of `onSelect`: taps pick and unpick, and the button at the bottom hands them all over. */
+export function openSharedAddExerciseSheet({ targetWorkoutLabel, alreadyAdded, onSelect, onSelectMany = null, onCreateRequested, title, gymSection }) {
+    if (typeof (onSelectMany || onSelect) !== 'function') {
         console.error('openSharedAddExerciseSheet: onSelect is required');
         return;
     }
@@ -4559,6 +4560,8 @@ export function openSharedAddExerciseSheet({ targetWorkoutLabel, alreadyAdded, o
         targetWorkoutLabel: targetWorkoutLabel || '',
         alreadyAdded: addedSet,
         onSelect,
+        onSelectMany,
+        picked: [],
         onCreateRequested: typeof onCreateRequested === 'function' ? onCreateRequested : null,
         // F3: optional leading "Done at [gym]" group — {gym, exercises[]}
         gymSection: gymSection || null,
@@ -4592,8 +4595,27 @@ function renderSharedAddExerciseSheet() {
         body,
         actions: [
             { label: 'Close', onClick: 'awSharedAddCancel()' },
+            ...(ctx.onSelectMany ? [{ label: 'Tap the ones you want', onClick: 'awSharedAddMany()', primary: true }] : []),
         ],
     });
+    if (ctx.onSelectMany) drawPickedCount();
+}
+
+/** The button of a sheet that picks several says how many. */
+function drawPickedCount() {
+    const button = document.querySelector('#aw-sheet .sheet__footer button:last-child');
+    const n = _sharedAddExerciseContext?.picked.length || 0;
+    if (!button) return;
+    button.disabled = !n;
+    button.textContent = n ? `Add ${n} exercise${n === 1 ? '' : 's'}` : 'Tap the ones you want';
+}
+
+export async function awSharedAddMany() {
+    const ctx = _sharedAddExerciseContext;
+    if (!ctx?.picked.length) return;
+    _sharedAddExerciseContext = null;
+    awCloseSheet();
+    try { await ctx.onSelectMany(ctx.picked); } catch (e) { console.error('Shared add-exercise onSelectMany threw:', e); }
 }
 
 function getFilteredSharedAddExercises() {
@@ -4611,6 +4633,14 @@ function renderSharedAddListBody() {
 
     const renderRow = (ex) => {
         const name = ex.name || ex.machine || 'Unknown';
+        if (ctx.onSelectMany) {
+            const on = ctx.picked.some(p => (p.name || p.machine) === name);
+            return exerciseTileHtml(name, {
+                line: on ? 'Added' : exerciseLine(ex, log),
+                attrs: `onclick="awSharedAddInsert('${escapeJsArg(name)}')" aria-pressed="${on}"`,
+                className: on ? 'ex-tile--picked' : '',
+            });
+        }
         return addTileHtml(ex, log, { onclick: `awSharedAddInsert('${escapeJsArg(name)}')`, added: ctx.alreadyAdded.has(name.toLowerCase()) });
     };
 
@@ -4676,6 +4706,13 @@ export async function awSharedAddInsert(exerciseName) {
     const library = AppState.exerciseDatabase || [];
     const exerciseRecord = library.find(ex => (ex.name || ex.machine) === exerciseName)
         || { name: exerciseName, machine: exerciseName };
+    if (ctx.onSelectMany) {
+        const others = ctx.picked.filter(p => (p.name || p.machine) !== exerciseName);
+        ctx.picked = others.length < ctx.picked.length ? others : [...ctx.picked, exerciseRecord];
+        updateSharedAddListInPlace();
+        drawPickedCount();
+        return;
+    }
     const cb = ctx.onSelect;
     _sharedAddExerciseContext = null;
     awCloseSheet();

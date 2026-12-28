@@ -541,8 +541,8 @@ export function renderSettings() {
                 <div class="srow srow--clickable" onclick="openWeekPlanSheet()">
                     <div class="srow-icon ic-blue"><i class="fas fa-calendar-alt"></i></div>
                     <div class="srow-info">
-                        <div class="srow-name">${isOrderPlan(AppState._weekPlan) ? 'Your days' : 'Week plan'}</div>
-                        <div class="srow-desc">${isOrderPlan(AppState._weekPlan) ? `${AppState._weekPlan.order.length} days in order, then repeat` : 'One workout per day — powers the dashboard\'s Today card'}</div>
+                        <div class="srow-name">${isOrderPlan(AppState._weekPlan) ? 'Your days' : 'Your week'}</div>
+                        <div class="srow-desc">${isOrderPlan(AppState._weekPlan) ? `${AppState._weekPlan.order.length} days in order, then repeat` : 'Which workout is on which day'}</div>
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
@@ -1187,6 +1187,8 @@ export async function openWeekPlanSheet({ replaceOrder = false } = {}) {
     if (!AppState.currentUser) return;
     const [{ DAY_KEYS, DAY_LABELS, loadWeekPlan, emptyWeekPlan }, { weekdaysFromOrder }] = await Promise.all([import('../features/week-plan.js'), import('../features/order-view.js')]);
     const saved = AppState._weekPlan !== undefined ? AppState._weekPlan : await loadWeekPlan();
+    // Days that are theirs have a page of their own. This sheet is for a plan the app is running.
+    if (!replaceOrder && await (await import('./own-week-ui.js')).readWeek()) { navigateTo('own-week'); return; }
     if (isOrderPlan(saved) && !replaceOrder) return (await import('./order-ui.js')).openOrderEditor();
     _orderToReplace = isOrderPlan(saved) ? saved : null;
     const plan = _orderToReplace ? weekdaysFromOrder(saved.order) : saved || emptyWeekPlan();

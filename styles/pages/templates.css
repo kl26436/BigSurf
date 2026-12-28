@@ -417,6 +417,8 @@
     display: flex;
     gap: var(--space-4);
 }
+.we-days { margin-bottom: var(--space-16); }
+.we-days__line { margin: 0 0 var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
 .te-types {
     display: flex;
     flex-wrap: wrap;

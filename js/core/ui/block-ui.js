@@ -135,6 +135,7 @@ function emptyHTML() {
                 <div class="empty-state-description">Five quick questions and you’ll have one. Every day shows up here, and it keeps going on its own.</div>
                 <div class="empty-state-actions empty-state-actions--wide">
                     <button class="btn btn-primary btn-block" onclick="openPlanStart('plan')">Make me a plan</button>
+                    <button class="btn btn-secondary btn-block" onclick="openOwnWeek()">Build my own week</button>
                     <button class="btn btn-secondary btn-block" onclick="startProgramChat()">Talk it through with the coach</button>
                 </div>
             </div>

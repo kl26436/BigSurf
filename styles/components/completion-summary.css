@@ -142,6 +142,7 @@
 .completion-switch .btn { flex-shrink: 0; }
 .completion-switch__actions { display: flex; gap: var(--space-8); }
 .completion-switch__actions .btn { flex: 1; }
+.template-changes-text > span { text-align: left; }
 .completion-notes-section {
     margin-bottom: var(--space-20);
     text-align: left;

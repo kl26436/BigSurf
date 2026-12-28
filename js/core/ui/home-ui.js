@@ -30,12 +30,12 @@ export function homeRowHtml(title, line, call) {
         </button>`;
 }
 
-/** The date, how the week is going, and a bar per day. Opens the plan. */
-export function weekHtml({ days, count }) {
+/** The date, how the week is going, and a bar per day. Opens the plan, or the week they set themselves (`own`). */
+export function weekHtml({ days, count, own = false }) {
     const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     const said = days.map(d => `${d.dayName} ${DAY_WORDS[d.state]}`).join(', ');
     return `
-        <button type="button" class="home-week dash-rise" onclick="openBlockPage()" aria-label="${escapeAttr(`${date}. ${count}. ${said}. Open your plan`)}">
+        <button type="button" class="home-week dash-rise" onclick="${own ? 'openOwnWeek()' : 'openBlockPage()'}" aria-label="${escapeAttr(`${date}. ${count}. ${said}. Open your ${own ? 'week' : 'plan'}`)}">
             <span class="home-week__top"><span>${date}</span><span>${escapeHtml(count)}</span></span>
             <span class="home-week__days">${days.map(d => `<span class="home-week__day is-${d.state}${d.isToday ? ' is-now' : ''}">${d.dayName.slice(0, 3)}</span>`).join('')}</span>
         </button>`;
@@ -160,7 +160,7 @@ export async function newcomerHtml() {
         picks = await (await import('./ready-workouts-ui.js')).firstWorkouts();
     } catch { /* the buttons below still start a workout */ }
     return `
-        ${titleHtml(picks.length ? 'Pick your first workout' : 'Your first workout', 'Or get a plan that sets up your days for you.')}
+        ${titleHtml(picks.length ? 'Pick your first workout' : 'Your first workout', 'Or set up your days, now or as you go.')}
         ${picks.length ? `<div class="home-picks dash-rise">${picks.map(p => `
             <button type="button" class="home-pick" onclick="${p.open}">
                 <span class="home-pick__top"><b>${escapeHtml(p.name)}</b><span>Easy, ${Number(p.minutes)} min</span></span>
@@ -169,6 +169,7 @@ export async function newcomerHtml() {
         <button type="button" class="home-link" onclick="openReadyWorkouts()">See all ready-made workouts</button>
         ${buttonsHtml([
         { label: 'Make me a plan', call: "openPlanStart('home')", primary: true },
+        { label: 'Build my own week', call: 'openOwnWeek()' },
         { label: 'Start empty, add as I go', call: 'startFreestyleWorkout()' },
     ])}`;
 }
@@ -182,7 +183,8 @@ let coachCall = "bottomNavTo('ai-coach')";
 export const setCoachCall = (call) => { coachCall = call; };
 
 /** Everything that isn't "Start today's workout". A plan that runs in order has its own: order-ui.js#openOrderMenu. */
-export function openHomeChange() {
+export function openHomeChange(templateId = null) {
+    const t = templateId ? (AppState.workoutPlans || []).find(x => (x.id || x.day) === templateId) : null;
     const choice = (label, line, call) => `
         <button type="button" class="order-choice" onclick="closeHomeChange(); ${call}">
             <span class="order-choice__title">${label}</span><span class="order-choice__line">${escapeHtml(line)}</span>
@@ -193,6 +195,7 @@ export function openHomeChange() {
         bodyHTML: `<div class="order-choices">
             ${choice('Do a different workout', 'Pick from all your workouts.', "navigateTo('workout-selector')")}
             ${choice('Start empty', 'Add exercises as you go.', 'startFreestyleWorkout()')}
+            ${t ? choice(`Edit ${escapeHtml(t.name || t.day)}`, 'Its exercises and its days.', `editTemplate('${escapeJsArg(templateId)}')`) : ''}
             ${choice('Ask your coach', 'Short on time, sore, or at a different gym.', coachCall)}
         </div>`,
     });
@@ -201,5 +204,7 @@ export const closeHomeChange = () => closeSheet(SHEET, { immediate: true });
 
 if (typeof window !== 'undefined') {
     window.openHomeChange = openHomeChange;
+    // The page loads when it's first opened.
+    window.openOwnWeek = async () => (await import('./own-week-ui.js')).openOwnWeek();
     window.closeHomeChange = closeHomeChange;
 }
