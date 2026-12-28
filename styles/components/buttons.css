@@ -9,7 +9,7 @@
      sizes: .btn-sm (.btn-small) | .btn-lg ; width: .btn-block (.btn-full)
    Color semantics: primary = the action, secondary/ghost = dismiss or
    alternative (never red), danger = destroys something. A component that
-   needs its own button shape names it after the component (.tpl-start,
+   needs its own button shape names it after the component (.we-start-btn,
    .exlib-add-btn), not .btn-*.
    =========================================== */
 .btn {

@@ -808,7 +808,7 @@ export async function completeOnboarding(how) {
 
     document.getElementById('onboarding-overlay')?.remove();
     if (how === 'own') await window.startFreestyleWorkout();
-    else if (how === 'ready') navigateTo('workout-selector');
+    else if (how === 'ready') navigateTo('ready-workouts');
     else if (how === 'plan') await window.openPlanStart('setup');
 }
 

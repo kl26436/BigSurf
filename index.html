@@ -186,11 +186,13 @@
         <link rel="modulepreload" href="js/core/features/machine-exercise-matcher.js">
         <link rel="modulepreload" href="js/core/features/equipment-discovery.js">
         <link rel="modulepreload" href="js/core/ui/equipment-library-ui.js">
+        <link rel="modulepreload" href="js/core/ui/workout-card.js">
         <link rel="modulepreload" href="js/core/features/worth-finding.js">
         <link rel="modulepreload" href="js/core/ui/gear-note.js">
         <link rel="modulepreload" href="js/core/ui/pending-edit.js">
         <link rel="modulepreload" href="js/core/features/next-workout.js">
         <link rel="modulepreload" href="js/core/features/workouts-list.js">
+        <link rel="modulepreload" href="js/core/features/ready-workouts.js">
         <link rel="modulepreload" href="js/core/ui/template-selection.js">
         <link rel="modulepreload" href="js/core/ui/workout-history-ui.js">
         <link rel="modulepreload" href="js/core/workout/edit-history-inline.js">
@@ -441,6 +443,21 @@
                      pins bottom. Populated by template-selection.js. -->
                 <section id="workout-editor-section" class="content-section pinned-header hidden">
                     <div id="workout-editor-content"><!-- rendered by renderActiveWorkoutEditor() --></div>
+                </section>
+
+                <!-- Ready-made workouts: by body part, easy to hard. Filled by ready-workouts-ui.js -->
+                <section id="ready-workouts-section" class="content-section pinned-header hidden">
+                    <div class="page-header">
+                        <div class="page-header__left">
+                            <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <div class="page-header__title-group">
+                                <div class="page-header__title">Ready-made workouts</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="content-section-body" id="ready-workouts-content"></div>
                 </section>
 
                 <!-- Active Workout -->

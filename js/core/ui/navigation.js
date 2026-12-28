@@ -17,6 +17,7 @@ export { toggleMoreMenu, closeMoreMenu };
 const SECTION_IDS = [
     'workout-selector',
     'workout-editor-section',
+    'ready-workouts-section',
     'active-workout',
     'workout-history-section',
     'workout-detail-section',
@@ -336,6 +337,10 @@ function routeToView(view) {
             showWorkoutEditorView();
             break;
 
+        case 'ready-workouts':
+            showReadyWorkoutsView();
+            break;
+
         case 'metric-detail':
             showMetricDetail();
             break;
@@ -572,6 +577,16 @@ async function showWorkoutEditorView() {
     } catch (err) {
         console.error('Error rendering workout editor:', err);
     }
+}
+
+async function showReadyWorkoutsView() {
+    document.getElementById('ready-workouts-section')?.classList.remove('hidden');
+    setBottomNavVisible(true);
+    updateBottomNavActive('workout');
+    // Read now: by the time the module has loaded, "going back" is over.
+    const back = goingBack;
+    const { renderReadyWorkouts } = await import('./ready-workouts-ui.js');
+    await renderReadyWorkouts({ keep: back });
 }
 
 async function showMuscleGroupDetailView() {

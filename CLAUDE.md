@@ -137,7 +137,9 @@ js/
     │   ├── busy.js                 # once(key, fn, {button, label}) — THE double-tap guard for any handler that writes
     │   ├── sheet.js                # openSheet() — THE bottom-sheet primitive; every sheet uses it (SH-3)
     │   ├── page-lock.js            # SH-2a: page scroll lock DERIVED from what's open (OVERLAY_SELECTOR) + explicit lockPage() holds
-    │   ├── template-selection.js   # Workouts page — library + dedicated editor page (#workout-editor-section)
+    │   ├── template-selection.js   # Workouts page + the page for one workout (#workout-editor-section), saved or ready-made
+    │   ├── ready-workouts-ui.js    # Ready-made workouts page (#ready-workouts-section), similarFor, firstWorkouts (Home)
+    │   ├── workout-card.js         # A workout in a list: name and one line, no picture
     │   ├── ui-helpers.js           # Notifications, conversions, modal helpers
     │   └── workout-history-ui.js   # History modal
     ├── utils/                  # Utilities
@@ -414,7 +416,7 @@ On app load, checks for incomplete workouts:
 1. Update exercise objects in `AppState.exerciseDatabase`
 2. Modify save logic in [data-manager.js](js/core/data/data-manager.js) (look at `saveWorkoutData`'s normalizedData mapping)
 3. Update UI in [active-workout-ui.js](js/core/workout/active-workout-ui.js) (V2 wizard — the only lift screen; the v1 cards were deleted in UD-6)
-4. Update template-editor row in [template-selection.js](js/core/ui/template-selection.js) (`renderTemplateExerciseRow`)
+4. Update the exercise's sheet in [template-selection.js](js/core/ui/template-selection.js) (`exerciseSheetHTML`)
 5. Update manual workout form in [manual-workout.js](js/core/features/manual-workout.js)
 
 ### Adding a new top-level page / section
@@ -431,7 +433,11 @@ Phase 3b (2026-07): the editor lives on its **own page** (`#workout-editor-secti
 - `createNewTemplate()` → prompts for name → saves blank template to Firestore → refreshes `AppState.workoutPlans` → opens the editor page on the new id
 - `saveWorkoutAsTemplate(workoutData)` → prompts for name → converts via `normalizeWorkoutToTemplate` → saves → opens the editor page
 
-The editor page (in `template-selection.js`: `renderWorkoutEditorPage`) reuses the same machinery as before — rename, sets/reps/weight steppers, equipment picker, notes, reorder arrows, day/category chips, last-session meta, `schedulePendingTemplateEdit` autosave. Only the container moved; edit handlers re-render via `refreshEditorOrList()` (editor page if open, else the list). The old inline-accordion path (`.template-editor`, `renderTemplateDetailsAccordion`, `detailsOpenForTemplate`, `expandedTemplateId`) was removed. Back button = `closeWorkoutEditor()` (flushes pending edits, then `navigateBack`). Don't reintroduce inline-in-list expansion.
+The editor page (in `template-selection.js`: `renderWorkoutEditorPage`) reuses the same machinery as before — rename, sets/reps/weight steppers, equipment picker, notes, last-session meta, `schedulePendingTemplateEdit` autosave. A row (`.te-row`) is a picture and one line; tapping it opens `workout-exercise-sheet`, which holds the steppers, similar exercises, move and remove (both with Undo). Day, type, copy, archive and delete are in the "…" sheet; edit handlers re-render via `refreshEditorOrList()` (editor page if open, else the list). The old inline-accordion path (`.template-editor`, `renderTemplateDetailsAccordion`, `detailsOpenForTemplate`, `expandedTemplateId`) was removed. Back button = `closeWorkoutEditor()` (flushes pending edits, then `navigateBack`). Don't reintroduce inline-in-list expansion, and keep pictures out of workout lists.
+
+### Ready-made workouts
+
+The rules and exercise lists are in [ready-workouts.js](js/core/features/ready-workouts.js) (pure, tested): 19 kinds × easy/medium/hard × 20/30/45/60 minutes × gym/dumbbells/no equipment. An exercise never goes above its level's `learn`. `openReadyWorkout(kind, level, minutes, gear)` opens one on the one-workout page as an unsaved draft (`readyMade`); nothing is saved until "Save to my workouts". Starting one passes `workout` to `startWorkout`, so its session has `templateId: null` and the plan stays as it is.
 
 ### Modifying Firebase schema
 

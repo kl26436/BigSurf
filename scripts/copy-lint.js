@@ -42,6 +42,7 @@ const EXPR = '⁣'; // what jargon-audit puts where a `${…}` was
 // text or text for the coach — not copy.
 const SKIP_FILES = new Set([
     'js/core/data/starter-workouts.js', // exercise names
+    'js/core/features/ready-workouts.js', // exercise names
     'js/core/utils/debug-utilities.js',
     'js/core/utils/shell-hud.js',
     'js/core/data/equipment-catalog.js',

@@ -11,8 +11,8 @@ const TIP_WIDTH = 280;
 const TIPS = {
     // B16 — targeted a v1 class (.workout-option) that no longer exists, so it never showed.
     'workout-selector': {
-        target: '.tpl-start',
-        text: "Tap ▶ to start. Tap the name to see what's in it.",
+        target: '.workout-ready',
+        text: 'Pick a body part and how hard. Tap a workout to see what is in it.',
         position: 'below',
     },
     'more-menu': {

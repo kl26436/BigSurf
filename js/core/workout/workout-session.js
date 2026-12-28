@@ -125,15 +125,17 @@ async function stampSessionIntent({ freestyle = false } = {}) {
  * Single-flight: the prefix (today's doc, GPS) takes seconds at the gym, and
  * a second Start tap in that window ran a second start over the same session,
  * so every exercise autofilled twice and the week's set change landed twice.
+ *
+ * `workout`: one that isn't saved, such as a ready-made one, as { name, category, exercises }.
  */
-export async function startWorkout(workoutType, { planWeek = true, templateId = null } = {}) {
-    return (await once('start-workout', () => startWorkoutNow(workoutType, { planWeek, templateId }))) === true;
+export async function startWorkout(workoutType, { planWeek = true, templateId = null, workout = null } = {}) {
+    return (await once('start-workout', () => startWorkoutNow(workoutType, { planWeek, templateId, given: workout }))) === true;
 }
 
 /** A plan's workout and one of their own can share a name (plan-sessions.js). */
 const savedWorkout = (key) => findWorkout(AppState.workoutPlans, key, { weekPlan: AppState._weekPlan });
 
-async function startWorkoutNow(workoutType, { planWeek = true, templateId = null } = {}) {
+async function startWorkoutNow(workoutType, { planWeek = true, templateId = null, given = null } = {}) {
     if (!AppState.currentUser) {
         showNotification('Sign in to start a workout', 'warning');
         return;
@@ -210,7 +212,7 @@ async function startWorkoutNow(workoutType, { planWeek = true, templateId = null
     const gymAsk = await initializeWorkoutLocation();
 
     // Find the workout plan (refresh from Firebase if not found in cache)
-    let workout = savedWorkout(templateId) || savedWorkout(workoutType);
+    let workout = given || savedWorkout(templateId) || savedWorkout(workoutType);
 
     // If not found in cache, try refreshing from Firebase
     if (!workout) {

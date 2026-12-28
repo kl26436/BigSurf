@@ -79,12 +79,11 @@ describe('starting a starter writes nothing to your own workouts', () => {
     });
 });
 
-describe('the Workouts page files starters under their own heading', () => {
+describe('the Workouts page keeps starters apart from their own', () => {
     it('never folds starters under "Older"', () => {
         const list = workoutsList({ templates: STARTER_WORKOUTS.map(t => ({ ...t, isDefault: true })), workouts: [], weekPlan: null, today: '2026-12-28' });
         expect(list.starters).toHaveLength(STARTER_WORKOUTS.length);
         expect(list.older).toEqual([]);
-        expect(fs.readFileSync('js/core/ui/template-selection.js', 'utf8')).toMatch(/groupHTML\('Starter workouts', starters/);
     });
 });
 

@@ -4,12 +4,14 @@
 import { AppState } from '../utils/app-state.js';
 import { getCategoryIcon, debugLog } from '../utils/config.js';
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
-import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, setClipLarge } from './exercise-guide-ui.js';
+import { guideLargeHtml, keepClips } from './exercise-guide-ui.js';
+import { exercisePicHtml } from './exercise-grid.js';
+import { workoutCardHTML, workoutGroupHTML } from './workout-card.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { formatRelative, formatDuration } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { drawWorkoutGearNote } from './gear-note.js';
-import { openSheet, closeSheet } from './sheet.js';
+import { openSheet, closeSheet, sheetById } from './sheet.js';
 import { once } from './busy.js';
 import { createPendingEdit } from './pending-edit.js';
 import { setRowEquipment } from '../data/equipment-row.js';
@@ -22,6 +24,9 @@ import { workoutsList, lastSessionOf } from '../features/workouts-list.js';
 import { currentWeekPlan, DAY_KEYS, DAY_LABELS } from '../features/week-plan.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { ROTATION_MEMORY_DAYS } from '../features/exercise-rotation.js';
+import { applyChange, holdChange } from '../features/exercise-clock.js';
+import { fullName, minutesOf, setsByMuscle } from '../features/ready-workouts.js';
+import { findInLibrary } from '../features/exercise-taxonomy.js';
 
 // ===================================================================
 // TEMPLATE SELECTION STATE
@@ -148,17 +153,17 @@ function effectiveTemplateCategory(t) {
 /** Cached recent workout history for template recency sorting */
 let cachedWorkoutHistory = null;
 
-/** Currently expanded exercise within a template (key = `${templateId}_${idx}`).
- *  Phase 3 — only one exercise expanded at a time across the whole list. */
-let expandedExerciseInTemplate = null;
+/** The exercise whose sheet is open: { templateId, index }. */
+let openExercise = null;
 
 /** Phase 3b — which template the dedicated editor page is currently showing.
  *  The list is now read-first: tapping a row opens this editor on its own page
  *  (#workout-editor-section) instead of expanding in place. */
 let activeEditorTemplateId = null;
 
-/** The editor's "Reorder or remove" mode: arrows and × on every row. Off each time the page opens. */
-let editorReordering = false;
+/** The ready-made workout on the page: a workout like any other, that isn't saved anywhere yet. */
+let readyMade = null;
+const READY_ID = 'ready-made';
 
 /** Phase 7 — session-level cache for last-session lookups so re-renders of the
  *  selector don't re-hit Firestore. Key = `${exerciseName}__${equipment}`.
@@ -189,6 +194,8 @@ async function getLastSessionForExercise(exerciseName, equipment = null) {
 
 /** All loaded templates (cached for inline editor access) */
 let loadedTemplates = [];
+
+const templateOf = (id) => (readyMade && id === READY_ID ? readyMade : loadedTemplates.find(t => t._id === id));
 
 /**
  * Two things other screens count on having once the workouts list has opened:
@@ -297,33 +304,37 @@ function drawWorkoutSelector() {
     setupSelectorDelegation(container);
 }
 
-/** The whole page: today's workout, the two ways to start something else, then the lists. */
+/** The whole page: today's workout, the ways to start something else, then the lists. */
 function workoutsPageHTML({ today, comingUp, others, starters, older, archived }, foldOpen) {
-    if (!loadedTemplates.length) return noWorkoutsHTML();
     const hasPlan = AppState._activeProgram || comingUp.length > 0
         || planTemplateIds(AppState._weekPlan).length > 0 || loadedTemplates.some(t => t.planOwned && !t.archived);
     const othersTitle = comingUp.length ? 'Your other workouts' : 'Your workouts';
     const foldTitle = [older.length && 'Older', archived.length && (older.length ? 'archived' : 'Archived')].filter(Boolean).join(' and ');
+    // A starter counts as theirs once they've done it; the ready-made page has the rest and more.
+    const mine = [...variationsUnderParents(others), ...starters.filter(t => getLastWorkoutDate(t._name, t._id)).map(template => ({ template, nested: false }))];
+    const nothingYet = !today && !comingUp.length && !mine.length && !foldTitle;
     return `
         ${today ? todayCardHTML(today) : ''}
+        <button type="button" class="row-card workout-ready" onclick="openReadyWorkouts()">
+            <span class="row-card__content">
+                <span class="row-card__title">Ready-made workouts</span>
+                <span class="row-card__subtitle">By body part, easy to hard</span>
+            </span>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button>
         <div class="ws-doors">
-            <button type="button" class="btn btn-secondary" onclick="openQuickStartSheet()"><i class="fas fa-bolt" aria-hidden="true"></i> Quick start</button>
-            ${hasPlan ? '<button type="button" class="btn btn-secondary" onclick="openBlockPage()"><i class="fas fa-calendar-week" aria-hidden="true"></i> Your plan</button>' : ''}
+            <button type="button" class="btn btn-secondary" onclick="openQuickStartSheet()">Add as I go</button>
+            ${hasPlan ? '<button type="button" class="btn btn-secondary" onclick="openBlockPage()">Your plan</button>' : ''}
         </div>
-        ${groupHTML('Coming up', comingUp.map(x => workoutRowHTML(x.template, { when: x.label })))}
-        ${groupHTML(othersTitle, variationsUnderParents(others).map(x => workoutRowHTML(x.template, { nested: x.nested })))}
-        ${groupHTML('Starter workouts', starters.map(t => workoutRowHTML(t)))}
+        ${workoutGroupHTML('Coming up', comingUp.map(x => workoutRowHTML(x.template, { when: x.label })))}
+        ${workoutGroupHTML(othersTitle, mine.map(x => workoutRowHTML(x.template, { nested: x.nested })))}
+        ${nothingYet ? '<p class="ws-none">Workouts you do or save show up here.</p>' : ''}
         ${foldTitle ? `
             <details class="ws-older"${foldOpen ? ' open' : ''}>
                 <summary>${foldTitle} (${older.length + archived.length}) <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
-                ${groupHTML('', [...older.map(t => workoutRowHTML(t)), ...archived.map(archivedRowHTML)])}
+                ${workoutGroupHTML('', [...older.map(t => workoutRowHTML(t)), ...archived.map(archivedRowHTML)])}
             </details>` : ''}
     `;
-}
-
-function groupHTML(title, rows) {
-    if (!rows.length) return '';
-    return `${title ? `<div class="sec-head"><h3>${title}</h3></div>` : ''}<div class="group">${rows.join('')}</div>`;
 }
 
 /** Matches in one list. A plan's workout still says when it's next. */
@@ -340,7 +351,7 @@ function searchResultsHTML({ comingUp }) {
             </div>`;
     }
     const when = new Map(comingUp.map(x => [x.template, x.label]));
-    return groupHTML('', [
+    return workoutGroupHTML('', [
         ...found.filter(t => !t.archived).map(t => workoutRowHTML(t, { when: when.get(t) })),
         ...found.filter(t => t.archived).map(archivedRowHTML),
     ]);
@@ -383,11 +394,11 @@ function hydrateLastSession() {
     });
 }
 
-/** The muscle pictures may arrive after the page was drawn. */
+/** The pictures may arrive after the page was drawn. */
 async function hydrateRowPictures(container) {
-    if (!container.querySelector('.te-row__pic:empty') || !(await loadGuideIndex())) return;
-    container.querySelectorAll('.te-row__pic:empty').forEach((el) => {
-        el.innerHTML = rowPictureHtml(el.dataset.exercise, !!el.closest('.te-row--expanded'));
+    if (container.querySelector('.ex-row__pic img') || !(await loadGuideIndex())) return;
+    container.querySelectorAll('.te-row').forEach((row) => {
+        row.querySelector('.ex-row__pic').outerHTML = exercisePicHtml(row.dataset.exercise);
     });
 }
 
@@ -439,25 +450,6 @@ function getLastWorkoutForTemplate(templateName, templateId = null) {
 function getLastWorkoutDate(templateName, templateId = null) {
     const last = getLastWorkoutForTemplate(templateName, templateId);
     return last?.date || null;
-}
-
-/** Nothing at all, not even an archived one: two ways to begin. */
-function noWorkoutsHTML() {
-    return `
-        <div class="template-empty-state">
-            <div class="template-empty-state__icon"><i class="fas fa-dumbbell"></i></div>
-            <div class="template-empty-state__text">No workouts yet</div>
-            <div class="template-empty-state__sub">Jump in now, or plan a reusable workout you can start with one tap.</div>
-            <div class="template-empty-state__doors">
-                <button class="btn btn-primary" onclick="openQuickStartSheet()">
-                    <i class="fas fa-bolt"></i> Quick start
-                </button>
-                <button class="btn btn-secondary" onclick="createNewTemplate()">
-                    <i class="fas fa-plus"></i> Plan a workout
-                </button>
-            </div>
-        </div>
-    `;
 }
 
 /** 5.6.0 — a variation sits under its parent, so four push riffs read as one family. Without its parent here it's a row like any other. */
@@ -515,7 +507,7 @@ async function openQuickStartNow() {
     // SH-3b: chrome from the sheet primitive (re-opening replaces in place).
     openSheet({
         id: 'qs-sheet',
-        title: 'Quick start',
+        title: 'Add as I go',
         subtitle: 'Pick a focus (optional), then add exercises as you go',
         bodyHTML: `
             <div class="qs-focus-chips">${chips}</div>
@@ -624,7 +616,7 @@ function archivedRowHTML(t) {
 }
 
 async function setTemplateArchived(templateId, archived) {
-    const t = loadedTemplates.find(x => x._id === templateId);
+    const t = templateOf(templateId);
     if (!t) return;
     t.archived = archived;
     await saveTemplateInline(t, normalizeExercisesToArray(t.exercises));
@@ -683,28 +675,23 @@ function todayCardHTML({ template, next }) {
 }
 
 /**
- * A workout in a list: its name and one line. Tapping the row opens it, the
- * play button starts it.
+ * A workout in a list. Tapping it opens it.
  * @param {{when?: string, nested?: boolean}} [opts] - when: the plan's next day for it
  */
 function workoutRowHTML(template, { when = '', nested = false } = {}) {
     const last = getLastWorkoutDate(template._name, template._id);
     const history = last ? `last done ${formatRelative(last)}` : template.note || 'not done yet';
+    const length = durationText(template);
     const line = [
         when,
         template.kind === 'oneOff' ? 'one-off' : '',
         !when && template.savedFromPlan ? 'saved from your plan' : '',
-        !last && template.note ? '' : durationText(template),
+        (!last && template.note) || !length ? '' : `about ${length}`,
         when ? '' : history,
     ].filter(Boolean).join(', ');
-    return `
-        <div class="row-card row-card--flat template-row${nested ? ' template-row--variation' : ''}" data-template-id="${escapeAttr(template._id)}" data-action="openWorkoutEditor">
-            <div class="row-card__content">
-                <div class="row-card__title">${escapeHtml(template._name)}</div>
-                <div class="row-card__subtitle">${escapeHtml(line.charAt(0).toUpperCase() + line.slice(1))}</div>
-            </div>
-            <button type="button" class="tpl-start" data-action="startTemplateRow" data-workout="${escapeAttr(template._name)}" data-template-id="${escapeAttr(template._id)}" aria-label="${escapeAttr(`Start ${template._name}`)}"><i class="fas fa-play" aria-hidden="true"></i></button>
-        </div>`;
+    return workoutCardHTML(template._name, line.charAt(0).toUpperCase() + line.slice(1), {
+        nested, data: { 'template-id': template._id, action: 'openWorkoutEditor' },
+    });
 }
 
 // ===================================================================
@@ -721,13 +708,91 @@ function workoutRowHTML(template, { when = '', nested = false } = {}) {
 export function showWorkoutEditor(templateId) {
     if (templateId) activeEditorTemplateId = templateId;
     if (!activeEditorTemplateId) return;
-    expandedExerciseInTemplate = null;
-    editorReordering = false;
+    openExercise = null;
     if (typeof window.navigateTo === 'function') {
         window.navigateTo('workout-editor');
     } else {
         renderActiveWorkoutEditor();
     }
+}
+
+/**
+ * Show a ready-made workout on the workout page. Everything on the page works
+ * as it does for a saved one; nothing is saved until they ask.
+ * @param {{id: string, name: string, level: string, gear: string, rows: Array, levels: Array, rowsAt: (level: string) => Array|null}} ready
+ */
+export function showReadyWorkout(ready) {
+    readyMade = { _id: READY_ID, _name: ready.name, category: categoryOfRows(ready.rows), exercises: ready.rows, _ready: ready };
+    showWorkoutEditor(READY_ID);
+}
+
+/** Push, pull, legs or core: where most of the sets go. */
+function categoryOfRows(rows) {
+    const group = { chest: 'push', shoulders: 'push', triceps: 'push', back: 'pull', biceps: 'pull', quads: 'legs', hamstrings: 'legs', glutes: 'legs', calves: 'legs', core: 'core' };
+    const totals = {};
+    for (const [m, n] of setsByMuscle(rows, AppState.exerciseDatabase || [])) totals[group[m]] = (totals[group[m]] || 0) + n;
+    const all = Object.values(totals).reduce((a, b) => a + b, 0);
+    const [top, most] = Object.entries(totals).sort((a, b) => b[1] - a[1])[0] || ['other', 0];
+    return most > all * 0.6 ? top : 'other';
+}
+
+/** The same workout, easier or harder. Changes made by hand can be had back. */
+function setReadyLevel(level) {
+    const rows = readyMade?._ready.rowsAt(level);
+    if (!rows || level === readyMade._ready.level) return;
+    const was = readyMade;
+    readyMade = { ...was, exercises: rows, _changed: false, _ready: { ...was._ready, level } };
+    refreshEditorOrList();
+    if (!was._changed) return;
+    showNotification('Your changes were replaced', 'info', null, { label: 'Undo', onClick: () => { readyMade = was; refreshEditorOrList(); } });
+}
+
+const takenNames = () => (AppState.workoutPlans || []).map(t => t.name || t.day);
+
+function startReadyMade() {
+    if (!readyMade?.exercises.length) return;
+    const name = fullName({ name: readyMade._name, level: readyMade._ready.level }, takenNames());
+    window.startWorkout(name, { planWeek: false, workout: { name, category: readyMade.category, exercises: readyMade.exercises } });
+}
+
+/** A copy of its own in their workouts. */
+function saveReadyMade({ thenPlan = false } = {}) {
+    return once('save-ready-made', async () => {
+        const { exercises, category, _name, _ready } = readyMade;
+        const name = fullName({ name: _name, level: _ready.level }, takenNames());
+        const fresh = { _id: `workout_${Date.now()}`, _name: name, category, suggestedDays: [] };
+        if (!(await saveTemplateInline(fresh, exercises))) return;
+        showNotification(`Saved as "${name}"`, 'success', 2000);
+        activeEditorTemplateId = fresh._id;
+        if (thenPlan) window.openBlockPage();
+        else renderActiveWorkoutEditor();
+    });
+}
+
+const READY_SHEET_ID = 'ready-made-sheet';
+
+function openReadyMenu() {
+    const hasPlan = planTemplateIds(AppState._weekPlan).length > 0;
+    const item = (action, icon, name, desc) => `
+        <button type="button" class="srow srow--button" data-action="${action}">
+            <i class="fas ${icon}" aria-hidden="true"></i>
+            <span class="srow-info"><span class="srow-name">${name}</span><span class="srow-desc">${desc}</span></span>
+        </button>`;
+    const { el } = openSheet({
+        id: READY_SHEET_ID,
+        title: readyMade._name,
+        bodyHTML: `<div class="group">
+            ${item('saveReadyMade', 'fa-bookmark', 'Save to my workouts', 'Yours to change, and there next time')}
+            ${hasPlan ? item('saveReadyMadeForPlan', 'fa-calendar-week', 'Save it and open my plan', 'Then pick the day it goes on') : ''}
+        </div>`,
+        actions: [{ label: 'Close', onClick: 'closeReadyMenu()' }],
+    });
+    el.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-action]');
+        if (!button) return;
+        closeSheet(READY_SHEET_ID);
+        runEditorAction(button);
+    });
 }
 
 /**
@@ -738,7 +803,7 @@ export function showWorkoutEditor(templateId) {
 export async function closeWorkoutEditor() {
     await flushPendingTemplateEdits();
     activeEditorTemplateId = null;
-    expandedExerciseInTemplate = null;
+    openExercise = null;
     if (typeof window.navigateBack === 'function') {
         window.navigateBack();
     } else if (typeof window.navigateTo === 'function') {
@@ -756,8 +821,8 @@ export async function renderActiveWorkoutEditor() {
     const container = document.getElementById('workout-editor-content');
     if (!container) return;
 
-    const allTemplates = await ensureSelectorContext();
-    const template = allTemplates.find(t => t._id === activeEditorTemplateId);
+    await ensureSelectorContext();
+    const template = templateOf(activeEditorTemplateId);
     if (!template) {
         // Template gone (deleted while open) — bail back to the list.
         container.innerHTML = '';
@@ -766,15 +831,15 @@ export async function renderActiveWorkoutEditor() {
         return;
     }
 
-    keepClips(container, () => { container.innerHTML = renderWorkoutEditorPage(template); });
+    // Drawn again after every change: stay where they were.
+    const scrolled = container.dataset.shown === template._id ? container.querySelector('.we-body')?.scrollTop || 0 : 0;
+    container.dataset.shown = template._id;
+    container.innerHTML = renderWorkoutEditorPage(template);
+    if (scrolled) container.querySelector('.we-body').scrollTop = scrolled;
     setupSelectorDelegation(container);
     hydrateLastSession();
     hydrateRowPictures(container);
     drawWorkoutGearNote(document.getElementById('workout-gear-note'), activeEditorTemplateId, () => refreshEditorOrList());
-    if (typeof window.awAutoGrowNotes === 'function') {
-        container.querySelectorAll('.te-row__notes-field textarea')
-            .forEach((t) => window.awAutoGrowNotes(t));
-    }
 }
 
 /** Re-render whichever surface is live after an edit — editor page if it's
@@ -790,19 +855,38 @@ function refreshEditorOrList() {
     }
 }
 
+const MUSCLE_WORDS = { quads: 'front of legs' };
+
+/** "Chest 12 sets, triceps 4 sets": what the workout is for, at a glance. */
+function musclesLine(rows) {
+    const line = setsByMuscle(rows, AppState.exerciseDatabase || []).slice(0, 4)
+        .map(([m, n]) => `${MUSCLE_WORDS[m] || m} ${n} set${n === 1 ? '' : 's'}`).join(', ');
+    return line.charAt(0).toUpperCase() + line.slice(1);
+}
+
+/** What starting this one means for the plan's workout today. '' when it is that one, or there's no plan. */
+function planLine(templateId) {
+    if (!planTemplateIds(AppState._weekPlan).length) return '';
+    const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory, templates: loadedTemplates });
+    const { today, comingUp } = workoutsList({ templates: loadedTemplates, workouts: cachedWorkoutHistory || [], weekPlan, today: AppState.getTodayDateString() });
+    if (isOrderPlan(AppState._weekPlan)) {
+        const next = today?.template || comingUp[0]?.template;
+        return next && next._id !== templateId ? `${next._name} is still next in your plan` : '';
+    }
+    const planned = today && planTemplateIds(weekPlan).includes(today.template._id) ? today.template : null;
+    return planned && planned._id !== templateId ? `Your plan has ${planned._name} today` : '';
+}
+
 function renderWorkoutEditorPage(template) {
     const templateId = template._id;
     const templateName = template._name;
-    const exercisesArray = normalizeExercisesToArray(template.exercises);
-
-    const exerciseListHtml = exercisesArray.map((ex, i) =>
-        renderTemplateExerciseRow(ex, i, exercisesArray.length, templateId,
-            expandedExerciseInTemplate === `${templateId}_${i}`)
-    ).join('');
+    const rows = normalizeExercisesToArray(template.exercises);
+    const ready = template._ready;
+    const id = escapeAttr(templateId);
 
     // Archive suggestion (Phase 7): a workout untouched for 60+ days is clutter —
     // offer to tuck it away. Only when it has been done at least once.
-    const lastW = getLastWorkoutForTemplate(templateName, templateId);
+    const lastW = ready ? null : getLastWorkoutForTemplate(templateName, templateId);
     let archiveSuggestion = '';
     if (!template.archived && lastW?.date) {
         const days = Math.floor((Date.now() - new Date(lastW.date + 'T00:00:00').getTime()) / 86400000);
@@ -811,53 +895,54 @@ function renderWorkoutEditorPage(template) {
                 <div class="editor-archive-hint">
                     <i class="fas fa-box-archive"></i>
                     <span>Not done in ${days} days — archive it to keep your list tidy?</span>
-                    <button data-action="archiveTemplate" data-template-id="${escapeAttr(templateId)}">Archive</button>
+                    <button data-action="archiveTemplate" data-template-id="${id}">Archive</button>
                 </div>`;
         }
     }
 
-    const count = exercisesArray.length;
+    const beside = planLine(templateId);
     return `
         <div class="page-header page-header--editor">
             <button class="page-header__back" onclick="closeWorkoutEditor()" aria-label="Back to workouts">
                 <i class="fas fa-chevron-left"></i>
             </button>
             <div class="we-header__info">
-                <input class="we-title-input" data-action="renameTemplate"
-                       data-template-id="${escapeAttr(templateId)}"
-                       value="${escapeAttr(templateName)}" aria-label="Workout name" />
+                ${ready ? `<div class="we-title">${escapeHtml(templateName)}</div>` : `
+                <input class="we-title-input" data-action="renameTemplate" data-template-id="${id}"
+                       value="${escapeAttr(templateName)}" aria-label="Workout name" />`}
                 <div class="we-subtitle">${escapeHtml(editorSubtitle(template))}</div>
+            </div>
+            <div class="page-header__actions" data-stop-propagation>
+                <button type="button" class="page-header__icon-btn" data-action="${ready ? 'openReadyMenu' : 'openWorkoutSettings'}" data-template-id="${id}"
+                        aria-label="${ready ? 'Save this workout' : 'Day, type, copy or delete'}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
             </div>
         </div>
 
         <div class="we-body" data-stop-propagation>
-            ${count ? `
-            <div class="sec-head sec-head--tight">
-                <h3>${count} exercise${count === 1 ? '' : 's'}</h3>
-                <button type="button" class="btn-text-small te-reorder" data-action="toggleReorder" aria-pressed="${editorReordering}">${editorReordering ? 'Done' : 'Reorder or remove'}</button>
-            </div>
+            ${ready ? `
+            <div class="segmented ready-level" role="group" aria-label="How hard">${ready.levels.map(l => `
+                <button type="button" class="${l.key === ready.level ? 'active' : ''}" aria-pressed="${l.key === ready.level}" ${l.there ? '' : 'disabled'}
+                        data-action="setReadyLevel" data-level="${l.key}">${l.label}</button>`).join('')}
+            </div>` : ''}
+            ${rows.length ? `
+            <p class="we-muscles">${escapeHtml(musclesLine(rows))}</p>
             <div class="group">
-                ${exerciseListHtml}
-                ${editorReordering ? '' : `<button type="button" class="srow srow--button template-editor__add" data-action="addTemplateExercise" data-template-id="${escapeAttr(templateId)}">
+                ${rows.map((ex, i) => renderTemplateExerciseRow(ex, i, templateId)).join('')}
+                <button type="button" class="srow srow--button template-editor__add" data-action="addTemplateExercise" data-template-id="${id}">
                     <i class="fas fa-plus" aria-hidden="true"></i> Add exercise
-                </button>`}
+                </button>
             </div>` : `
             <div class="template-editor__empty">No exercises yet</div>
-            <button type="button" class="btn btn-primary btn-block" data-action="addTemplateExercise" data-template-id="${escapeAttr(templateId)}">
+            <button type="button" class="btn btn-primary btn-block" data-action="addTemplateExercise" data-template-id="${id}">
                 <i class="fas fa-plus" aria-hidden="true"></i> Add exercise
             </button>`}
             <div id="workout-gear-note"></div>
             ${archiveSuggestion}
-            <div class="group template-editor__more">
-                <button type="button" class="srow srow--button" data-action="openWorkoutSettings" data-template-id="${escapeAttr(templateId)}">
-                    <span class="srow-info"><span class="srow-name">Day, type, copy or delete</span></span>
-                    <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
-                </button>
-            </div>
         </div>
 
         <div class="we-start-bar" data-stop-propagation>
-            <button class="we-start-btn" data-action="startTemplateRow" data-workout="${escapeAttr(templateName)}" data-template-id="${escapeAttr(templateId)}">
+            ${beside ? `<p class="we-plan-line">${escapeHtml(beside)}</p>` : ''}
+            <button class="we-start-btn" data-action="${ready ? 'startReadyMade' : 'startTemplateRow'}" data-workout="${escapeAttr(templateName)}" data-template-id="${id}">
                 <i class="fas fa-play"></i> Start workout
             </button>
         </div>
@@ -921,8 +1006,11 @@ function planDaysOf(templateId, weekPlan) {
 
 const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '');
 
-/** "Tuesday, about 38 min". The plan's day wins, then the days it's usually done, then the days picked by hand. */
+/** "Tuesday, 6 exercises, about 38 min". The plan's day wins, then the days it's usually done, then the days picked by hand. */
 function editorSubtitle(template) {
+    const n = normalizeExercisesToArray(template.exercises).length;
+    const count = n ? `${n} exercise${n === 1 ? '' : 's'}` : '';
+    if (template._ready) return `${count}, about ${minutesOf(template.exercises)} min`;
     const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory });
     const planned = planDaysOf(template._id, weekPlan);
     const usual = deriveUsuallyDays(template._name);
@@ -933,7 +1021,7 @@ function editorSubtitle(template) {
     else if (usual.length) day = `Usually ${andList(usual)}`;
     else if (picked.length) day = andList(picked.map(d => DAY_LABELS[d.slice(0, 3)]));
     const length = durationText(template);
-    const text = [day, length && `about ${length}`].filter(Boolean).join(', ');
+    const text = [day, count, length && `about ${length}`].filter(Boolean).join(', ');
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -945,7 +1033,7 @@ const SETTINGS_SHEET_ID = 'workout-settings-sheet';
  * day buttons the plan would overrule.
  */
 function openWorkoutSettings(templateId) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     if (!template) return;
     const id = escapeAttr(templateId);
     const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory });
@@ -1002,153 +1090,227 @@ function openWorkoutSettings(templateId) {
     });
 }
 
-const ROW_CLIP_JS = 'event.stopPropagation(); toggleRowClip(this)';
+// ===================================================================
+// One exercise: a row on the page, and the sheet it opens
+// ===================================================================
 
-/** A row's picture. A tap opens the exercise with the clip large; in an open one it changes the size. */
-function rowPictureHtml(exName, isExpanded) {
-    // The mark says "this grows", so it's there only when the clip isn't already large below.
-    return guideSmallHtml(exName, { onclick: ROW_CLIP_JS, mark: isExpanded && !clipIsLarge(exName) }) || guideThumbHtml(exName);
+/** Held for time, so it has no reps to count and no weight to add. */
+function isHeld(ex) {
+    if (ex.progression) return ex.progression === 'hold';
+    return Number(ex.reps) <= 1 && (findInLibrary(getExerciseName(ex), AppState.exerciseDatabase || [])?.tags || []).includes('isometric');
 }
 
-function toggleRowClip(el) {
-    const row = el.closest('.te-row');
-    const exName = row?.querySelector('.te-row__pic')?.dataset.exercise;
-    if (!exName) return;
-    const isOpen = expandedExerciseInTemplate === row.dataset.rowKey;
-    setClipLarge(exName, !(isOpen && clipIsLarge(exName)));
-    expandedExerciseInTemplate = row.dataset.rowKey;
-    refreshEditorOrList();
+/**
+ * What a row changed from or takes turns with. TP-6 m — "was Pec Deck · Sep 15"
+ * is dated, and gone once the swap is old news (the same window the rotation
+ * engine remembers it for). TP-8 — "alternates with" replaces it.
+ */
+function rowHistory(ex) {
+    const alternates = (ex.alternates || []).filter(a => a?.name).map(a => a.name);
+    if (alternates.length) return `Alternates with ${alternates.join(', ')}`;
+    if (!ex.rotatedFrom) return '';
+    const on = ex.rotatedAt ? new Date(`${String(ex.rotatedAt).slice(0, 10)}T12:00:00`) : null;
+    if (on && (Date.now() - on.getTime()) / 86400000 > ROTATION_MEMORY_DAYS) return '';
+    return `Was ${ex.rotatedFrom}${on ? ` · ${on.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}`;
 }
-window.toggleRowClip = toggleRowClip;
 
-function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
+const lastTimeAttrs = (ex) => `data-pending data-exercise="${escapeAttr(getExerciseName(ex))}" data-equipment="${escapeAttr(ex.equipment || '')}"`;
+
+function renderTemplateExerciseRow(ex, idx, templateId) {
     const exName = getExerciseName(ex);
     const sets = ex.sets || 3;
-    const reps = ex.reps || 10;
-    const weight = ex.weight || 0;
+    const amount = isHeld(ex) ? ', hold' : ` of ${escapeHtml(String(ex.reps || 10))}`;
+    const weight = ex.weight ? `, ${escapeHtml(String(ex.weight))} ${unitLabel(AppState.globalUnit || 'lbs')}` : '';
+    const history = rowHistory(ex);
+    return `
+        <button type="button" class="ex-row te-row" data-action="openExercise" data-template-id="${escapeAttr(templateId)}" data-index="${idx}" data-exercise="${escapeAttr(exName)}">
+            ${exercisePicHtml(exName)}
+            <span class="te-row__info">
+                <span class="te-row__name">${escapeHtml(exName)}</span>
+                <span class="te-row__meta">${sets} set${Number(sets) === 1 ? '' : 's'}${amount}<span class="te-row__last" ${lastTimeAttrs(ex)}>${weight}</span></span>
+                ${history ? `<span class="te-row__history">${escapeHtml(history)}</span>` : ''}
+            </span>
+            <i class="fas fa-chevron-right te-row__chev" aria-hidden="true"></i>
+        </button>`;
+}
+
+const EXERCISE_SHEET_ID = 'workout-exercise-sheet';
+
+const exerciseAt = ({ templateId, index }) => normalizeExercisesToArray(templateOf(templateId)?.exercises)[index];
+
+/** Sets, reps, weight, the machine, notes, something similar, its place in the workout: one exercise, in one sheet. */
+function openExerciseSheet(templateId, index) {
+    const ex = exerciseAt({ templateId, index });
+    if (!ex) return;
+    openExercise = { templateId, index };
+    const { el, body } = openSheet({
+        id: EXERCISE_SHEET_ID,
+        title: getExerciseName(ex),
+        bodyHTML: '<div data-stop-propagation></div>',
+        actions: [{ label: 'Done', onClick: 'closeExerciseSheet()', primary: true }],
+        onClose: async () => {
+            openExercise = null;
+            await flushPendingTemplateEdits();
+            if (activeEditorTemplateId) refreshEditorOrList();
+        },
+    });
+    // The sheet sits outside the page, so the page's own listeners can't hear it.
+    setupSelectorDelegation(el);
+    body.scrollTop = 0;
+    drawExerciseSheet();
+    loadGuideIndex().then((there) => { if (there && !el.querySelector('.guide-clip')) drawExerciseSheet(); });
+}
+
+function drawExerciseSheet() {
+    const body = sheetById(EXERCISE_SHEET_ID)?.body.querySelector(':scope > [data-stop-propagation]');
+    const ex = openExercise && exerciseAt(openExercise);
+    if (!body || !ex) return;
+    const key = `${openExercise.templateId}|${getExerciseName(ex)}`;
+    const similar = body.dataset.key === key ? body.querySelector('.te-similar')?.innerHTML || '' : '';
+    body.dataset.key = key;
+    keepClips(body, () => { body.innerHTML = exerciseSheetHTML(ex, openExercise); });
+    body.querySelector('.te-similar').innerHTML = similar;
+    if (!similar) drawSimilar(key);
+    hydrateLastSession();
+    const notes = body.querySelector('textarea');
+    if (notes && typeof window.awAutoGrowNotes === 'function') window.awAutoGrowNotes(notes);
+}
+
+let _similar = []; // what the sheet offers now, from standIns()
+
+async function drawSimilar(key) {
+    const { templateId, index } = openExercise;
+    const template = templateOf(templateId);
+    try {
+        const { similarFor } = await import('./ready-workouts-ui.js');
+        const found = await similarFor(normalizeExercisesToArray(template.exercises), index, template._ready);
+        const body = sheetById(EXERCISE_SHEET_ID)?.body.querySelector(':scope > [data-stop-propagation]');
+        if (!openExercise || body?.dataset.key !== key) return; // another exercise is open by now
+        _similar = found;
+        body.querySelector('.te-similar').innerHTML = found.length ? `
+            <div class="group-label">Similar exercises</div>
+            <div class="te-similar__list">${found.map((o, i) => `<button type="button" class="chip" data-action="useSimilar" data-pick="${i}" aria-label="${escapeAttr(`Use ${o.name} instead`)}">${escapeHtml(o.name)}</button>`).join('')}</div>` : '';
+    } catch (e) {
+        debugLog('similar exercises: not shown', e);
+    }
+}
+
+function exerciseSheetHTML(ex, { templateId, index }) {
+    const exName = getExerciseName(ex);
     const unit = AppState.globalUnit || 'lbs';
     const equipment = ex.equipment || '';
-    const notes = ex.notes || '';
-    const rowKey = `${templateId}_${idx}`;
+    const at = `data-template-id="${escapeAttr(templateId)}" data-index="${index}"`;
+    const last = normalizeExercisesToArray(templateOf(templateId).exercises).length - 1;
 
-    // CP-4 — a rotated accessory says what it replaced (informational; the
-    // equipment picker and remove button stay the edit affordances).
-    // TP-6 m — "was Pec Deck · Sep 15": dated, and gone once the swap is old
-    // news (the same window the rotation engine remembers it for).
-    const rotatedOn = ex.rotatedAt ? String(ex.rotatedAt).slice(0, 10) : null;
-    const rotatedFresh = !rotatedOn || (Date.now() - new Date(`${rotatedOn}T12:00:00`).getTime()) / 86400000 <= ROTATION_MEMORY_DAYS;
-    const rotatedChip = ex.rotatedFrom && rotatedFresh
-        ? ` <span data-stop-propagation><button type="button" class="chip chip--sm te-row__rotated" data-action="putBackExercise" data-template-id="${escapeAttr(templateId)}" data-index="${idx}" aria-label="${escapeAttr(`Was ${ex.rotatedFrom}. Put it back`)}"><i class="fas fa-rotate" aria-hidden="true"></i> was ${escapeHtml(ex.rotatedFrom)}${rotatedOn ? ` · ${escapeHtml(new Date(`${rotatedOn}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}` : ''}</button></span>`
-        : '';
-    // TP-8 — a slot with an alternate says so ("alternates with Rope Face
-    // Pulls"); × removes it. It replaces the "was X" chip on that row.
-    const alternates = (ex.alternates || []).filter(a => a?.name);
-    const altChip = alternates.length
-        ? ` <span class="chip chip--sm te-row__rotated"><i class="fas fa-rotate" aria-hidden="true"></i> alternates with ${escapeHtml(alternates.map(a => a.name).join(', '))}<button type="button" class="te-row__alt-remove" data-action="removeTemplateAlternate" data-template-id="${escapeAttr(templateId)}" data-index="${idx}" aria-label="${escapeAttr(`Stop alternating ${exName}`)}"><i class="fas fa-times" aria-hidden="true"></i></button></span>`
-        : '';
-    const lastAttrs = `data-pending data-exercise="${escapeAttr(exName)}" data-equipment="${escapeAttr(equipment)}"`;
-
-    // Real tap targets around each value (mockup: workout-editor-ergonomics).
     // Tap the value itself for keyboard entry; +/− for one-handed adjustment.
-    const weightStep = unit === 'kg' ? 2.5 : 5;
     const stepper = (label, field, value, inputAttrs, delta) => `
         <div class="te-stepper">
             <div class="te-stepper__label">${label}</div>
             <div class="te-stepper__controls">
-                <button type="button" class="te-stepper__btn"
-                        data-action="stepExerciseField"
-                        data-template-id="${escapeAttr(templateId)}"
-                        data-index="${idx}" data-field="${field}" data-delta="-${delta}"
-                        aria-label="Decrease ${field}">−</button>
-                <input type="number" ${inputAttrs}
-                       value="${value}"
-                       data-action="updateExerciseField"
-                       data-template-id="${escapeAttr(templateId)}"
-                       data-index="${idx}" data-field="${field}">
-                <button type="button" class="te-stepper__btn"
-                        data-action="stepExerciseField"
-                        data-template-id="${escapeAttr(templateId)}"
-                        data-index="${idx}" data-field="${field}" data-delta="${delta}"
-                        aria-label="Increase ${field}">+</button>
+                <button type="button" class="te-stepper__btn" data-action="stepExerciseField" ${at} data-field="${field}" data-delta="-${delta}" aria-label="Decrease ${field}">−</button>
+                <input type="number" ${inputAttrs} value="${value}" data-action="updateExerciseField" ${at} data-field="${field}" aria-label="${label}">
+                <button type="button" class="te-stepper__btn" data-action="stepExerciseField" ${at} data-field="${field}" data-delta="${delta}" aria-label="Increase ${field}">+</button>
             </div>
-        </div>
-    `;
+        </div>`;
 
     // Same rule as the lift screen: a row where a machine is picked (or the
     // setting is on), otherwise a quiet link. Dumbbells get neither.
     const prompt = machinePrompt(ex, AppState.exerciseDatabase);
-    const equipAttrs = `data-action="openEquipmentForExercise" data-template-id="${escapeAttr(templateId)}" data-index="${idx}"`;
     let machineRow = '';
     if (equipment || AppState.settings?.showMachineAlways === true) {
-        machineRow = `<div class="te-row__equip" ${equipAttrs}>
-                <i class="fas fa-cog"></i>
+        machineRow = `
+            <button type="button" class="te-row__equip" data-action="openEquipmentForExercise" ${at}>
+                <i class="fas fa-cog" aria-hidden="true"></i>
                 <span class="te-row__equip-name">${equipment ? escapeHtml(equipment) : prompt.line}</span>
                 <span class="te-row__equip-action">${equipment ? 'Change' : 'Pick'}</span>
-            </div>`;
+            </button>`;
     } else if (prompt.link) {
-        machineRow = `<button type="button" class="btn-text-small te-row__equip-link" ${equipAttrs}>${prompt.link}</button>`;
+        machineRow = `<button type="button" class="btn-text-small te-row__equip-link" data-action="openEquipmentForExercise" ${at}>${prompt.link}</button>`;
     }
 
-    const expandedBody = isExpanded ? `
-        <div class="te-row__edit" data-stop-propagation>
-            ${clipIsLarge(exName) ? guideHeroHtml(exName, { onclick: ROW_CLIP_JS }) : ''}
+    const history = rowHistory(ex);
+    const takesTurns = history && ex.alternates?.length;
+    const held = isHeld(ex);
+    return `
+        <div class="te-sheet">
+            ${guideLargeHtml(exName)}
             <div class="te-row__steppers">
-                ${stepper('Sets', 'sets', sets, 'inputmode="numeric" min="1" max="20"', 1)}
-                ${stepper('Reps', 'reps', reps, 'inputmode="numeric" min="1" max="100"', 1)}
-                ${stepper('Weight', 'weight', weight, 'inputmode="decimal" step="0.5" min="0"', weightStep)}
+                ${stepper('Sets', 'sets', ex.sets || 3, 'inputmode="numeric" min="1" max="20"', 1)}
+                ${held ? '' : stepper('Reps', 'reps', ex.reps || 10, 'inputmode="numeric" min="1" max="100"', 1)}
+                ${held ? '' : stepper('Weight', 'weight', ex.weight || 0, 'inputmode="decimal" step="0.5" min="0"', unit === 'kg' ? 2.5 : 5)}
             </div>
+            <div class="te-row__last" data-detail="sets" ${lastTimeAttrs(ex)}></div>
+            ${history ? `
+            <div class="te-sheet__history">
+                <span>${escapeHtml(history)}</span>
+                <button type="button" class="btn-text-small" data-action="${takesTurns ? 'removeTemplateAlternate' : 'putBackExercise'}" ${at}>${takesTurns ? 'Stop alternating' : 'Put it back'}</button>
+            </div>` : ''}
             ${machineRow}
             <div class="te-row__notes-field">
-                <textarea rows="1" placeholder="Notes (optional)"
-                          data-action="updateExerciseField"
-                          data-template-id="${escapeAttr(templateId)}"
-                          data-index="${idx}" data-field="notes">${escapeHtml(notes)}</textarea>
+                <textarea rows="1" placeholder="Notes (optional)" aria-label="Notes" data-action="updateExerciseField" ${at} data-field="notes">${escapeHtml(ex.notes || '')}</textarea>
             </div>
-            <div class="te-row__last" data-detail="sets" ${lastAttrs}></div>
-        </div>
-    ` : '';
-
-    const info = `
-                <div class="te-row__info">
-                    <div class="te-row__name">${escapeHtml(exName)}</div>
-                    <div class="te-row__meta">${sets} set${Number(sets) === 1 ? '' : 's'} of ${escapeHtml(String(reps))}<span class="te-row__last" ${lastAttrs}>${weight ? `, ${escapeHtml(String(weight))} ${unitLabel(unit)}` : ''}</span></div>
-                    ${altChip || rotatedChip ? `<div>${altChip || rotatedChip}</div>` : ''}
-                </div>`;
-
-    if (editorReordering) {
-        const attrs = `data-template-id="${escapeAttr(templateId)}" data-index="${idx}"`;
-        return `
-        <div class="te-row">
-            <div class="te-row__head te-row__head--static">
-                <button type="button" class="btn-icon" ${idx === 0 ? 'disabled' : ''} data-action="moveExerciseUp" ${attrs} aria-label="${escapeAttr(`Move ${exName} up`)}">
-                    <i class="fas fa-chevron-up" aria-hidden="true"></i>
-                </button>
-                <button type="button" class="btn-icon" ${idx === total - 1 ? 'disabled' : ''} data-action="moveExerciseDown" ${attrs} aria-label="${escapeAttr(`Move ${exName} down`)}">
-                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
-                </button>
-                ${info}
-                <button type="button" class="btn-icon" data-action="removeTemplateExercise" ${attrs} aria-label="${escapeAttr(`Remove ${exName}`)}">
-                    <i class="fas fa-times" aria-hidden="true"></i>
-                </button>
+            <div class="te-similar"></div>
+            <div class="te-sheet__place">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="moveExerciseUp" ${at} ${index === 0 ? 'disabled' : ''}>Move up</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="moveExerciseDown" ${at} ${index === last ? 'disabled' : ''}>Move down</button>
+                <button type="button" class="btn btn-secondary btn-sm te-sheet__remove" data-action="removeTemplateExercise" ${at}>Remove</button>
             </div>
-        </div>
-    `;
-    }
+        </div>`;
+}
 
-    return `
-        <div class="te-row ${isExpanded ? 'te-row--expanded' : ''}"
-             data-action="toggleExerciseExpand"
-             data-template-id="${escapeAttr(templateId)}"
-             data-index="${idx}"
-             data-row-key="${rowKey}">
-            <div class="te-row__head">
-                <span class="te-row__pic" data-exercise="${escapeAttr(exName)}">${rowPictureHtml(exName, isExpanded)}</span>
-                ${info}
-                <i class="fas fa-chevron-down te-row__chev" aria-hidden="true"></i>
-            </div>
-            ${expandedBody}
-        </div>
-    `;
+/** Put the rows back the way they were. */
+const undoTo = (templateId, rows) => ({
+    label: 'Undo',
+    onClick: async () => {
+        const template = templateOf(templateId);
+        if (!template) return;
+        template.exercises = rows;
+        await saveTemplateInline(template, rows);
+        refreshEditorOrList();
+    },
+});
+
+/**
+ * Another exercise in this one's place. A workout in the plan keeps it with
+ * the week's changes, as every other change to a plan is.
+ */
+function useSimilar(pick) {
+    const to = _similar[pick];
+    if (!to || !openExercise) return null;
+    const { templateId, index } = openExercise;
+    return once('use-similar', async () => {
+        await flushPendingTemplateEdits();
+        const template = templateOf(templateId);
+        const rows = normalizeExercisesToArray(template?.exercises);
+        const row = rows[index];
+        if (!row) return;
+        const from = getExerciseName(row);
+        try {
+            let undo = null;
+            if (planTemplateIds(AppState._weekPlan).includes(templateId)) {
+                const plan = await import('../features/plan-changes.js');
+                const done = await plan.changeNow(templateId, from, to, { main: row.role === 'primary' });
+                if (done) {
+                    undo = { label: 'Undo', onClick: async () => { await plan.undoWeekChange(done.week, done.change, { hold: false }); refreshEditorOrList(); } };
+                }
+            }
+            if (!undo) {
+                const next = applyChange(row, { from, fromEquipment: row.equipment || null, why: 'you picked it', to: to.name, equipment: to.equipment, equipmentId: to.equipmentId,
+                    bodyPart: to.bodyPart, equipmentType: to.equipmentType, ...holdChange(row, to, AppState.exerciseDatabase || []) }, { today: AppState.getTodayDateString() });
+                // A ready-made workout isn't theirs yet, so it has no "was".
+                if (template._ready) for (const k of ['rotatedFrom', 'rotatedFromEquipment', 'rotatedAt', 'rotatedWhy']) delete next[k];
+                const changed = rows.map((r, i) => (i === index ? next : r));
+                if (!(await saveTemplateInline(template, changed))) return;
+                template.exercises = changed;
+                undo = undoTo(templateId, rows);
+            }
+            closeSheet(EXERCISE_SHEET_ID);
+            showNotification(`${to.name} is in for ${from}`, 'success', null, undo);
+        } catch (e) {
+            console.error('❌ Swap failed:', e);
+            showNotification("Couldn't change it — try again", 'error');
+        }
+    });
 }
 
 /**
@@ -1159,7 +1321,7 @@ function renderTemplateExerciseRow(ex, idx, total, templateId, isExpanded) {
  * derived UI (last-session hint, badges) stays in sync.
  */
 async function updateExerciseField(templateId, index, field, value, reRender = true) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     if (!template) return;
     const exercises = normalizeExercisesToArray(template.exercises);
     if (index < 0 || index >= exercises.length) return;
@@ -1198,7 +1360,7 @@ async function runPendingTemplateEdit(p) {
         // Don't re-render while typing — preserves focus + caret on mobile.
         await updateExerciseField(p.templateId, p.index, p.field, p.value, false);
     } else if (p.kind === 'rename') {
-        const template = loadedTemplates.find(t => t._id === p.templateId);
+        const template = templateOf(p.templateId);
         if (!template) return;
         const newName = (p.value || '').trim();
         if (!newName || newName === template._name) return;
@@ -1248,7 +1410,7 @@ export async function workoutsToAddTo() {
 /** @returns {Promise<boolean>} false when it wasn't saved */
 async function changeSavedExercises(templateId, next) {
     await ensureSelectorContext();
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     if (!template) return false;
     // A copy: the workout keeps what it had if this can't be saved.
     return saveTemplateInline(template, next([...normalizeExercisesToArray(template.exercises)]));
@@ -1287,7 +1449,7 @@ export async function workoutNamed(name) {
  * saves to Firestore.
  */
 async function openAddExerciseSheetForTemplate(templateId) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     if (!template) return;
     const exercises = normalizeExercisesToArray(template.exercises);
     const alreadyAdded = exercises.map(e => (e.name || e.machine || '').toLowerCase()).filter(Boolean);
@@ -1324,7 +1486,7 @@ async function openAddExerciseSheetForTemplate(templateId) {
  * exercise's current equipment, then write the selection back.
  */
 async function openEquipmentSheetForTemplate(templateId, index) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     if (!template) return;
     const exercises = normalizeExercisesToArray(template.exercises);
     const exercise = exercises[index];
@@ -1341,6 +1503,7 @@ async function openEquipmentSheetForTemplate(templateId, index) {
             template.exercises = exercises;
             await saveTemplateInline(template, exercises);
             refreshEditorOrList();
+            drawExerciseSheet();
         },
     });
 }
@@ -1375,6 +1538,11 @@ export function toggleTemplateEdit(templateId) {
  * For default templates, saves as a custom override with `overridesDefault` set.
  */
 async function saveTemplateInline(template, exercises) {
+    if (template._ready) {
+        // Not theirs until they save it: it only changes on the page.
+        Object.assign(template, { exercises, _changed: true });
+        return true;
+    }
     try {
         const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
         const wm = new FirebaseWorkoutManager(AppState);
@@ -1432,7 +1600,8 @@ async function saveTemplateInline(template, exercises) {
  * Move an exercise up or down within a template's exercise list (inline editor).
  */
 export async function moveTemplateExerciseInline(templateId, index, direction) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    await flushPendingTemplateEdits(); // a waiting edit is for the place it's in now
+    const template = templateOf(templateId);
     if (!template) return;
 
     const exercises = normalizeExercisesToArray(template.exercises);
@@ -1442,6 +1611,8 @@ export async function moveTemplateExerciseInline(templateId, index, direction) {
     // Swap
     [exercises[index], exercises[targetIndex]] = [exercises[targetIndex], exercises[index]];
     template.exercises = exercises;
+    if (openExercise) openExercise.index = targetIndex;
+    drawExerciseSheet(); // its buttons act on a place, so they move with it at once
 
     await saveTemplateInline(template, exercises);
     refreshEditorOrList();
@@ -1451,29 +1622,23 @@ export async function moveTemplateExerciseInline(templateId, index, direction) {
  * Remove an exercise from a template (inline editor).
  */
 export async function removeTemplateExerciseInline(templateId, index) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     if (!template) return;
 
-    const exercises = normalizeExercisesToArray(template.exercises);
-    const name = getExerciseName(exercises[index]);
-    const ok = await confirmSheet({
-        title: `Remove "${name}" from this workout?`,
-        confirmLabel: 'Remove exercise',
-        cancelLabel: 'Keep exercise',
-        destructive: true,
-    });
-    if (!ok) return;
-
-    exercises.splice(index, 1);
+    await flushPendingTemplateEdits();
+    const before = normalizeExercisesToArray(template.exercises);
+    if (!before[index]) return;
+    const exercises = before.filter((_, i) => i !== index);
+    if (!(await saveTemplateInline(template, exercises))) return;
     template.exercises = exercises;
-
-    await saveTemplateInline(template, exercises);
+    closeSheet(EXERCISE_SHEET_ID);
+    showNotification(`${getExerciseName(before[index])} removed`, 'success', null, undoTo(templateId, before));
     refreshEditorOrList();
 }
 
 /** TP-8 — stop a slot alternating: the row stays, its alternates go. */
 export async function removeTemplateAlternateInline(templateId, index) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     if (!template) return;
     const exercises = normalizeExercisesToArray(template.exercises);
     const row = exercises[index];
@@ -1485,11 +1650,12 @@ export async function removeTemplateAlternateInline(templateId, index) {
     await saveTemplateInline(template, exercises);
     showNotification(`${getExerciseName(row)} stays every week`, 'success', 1500);
     refreshEditorOrList();
+    drawExerciseSheet();
 }
 
 /** The plan changed this exercise: offer the one it replaced, with why. */
 export async function putBackExerciseInline(templateId, index) {
-    const template = loadedTemplates.find(t => t._id === templateId);
+    const template = templateOf(templateId);
     const row = normalizeExercisesToArray(template?.exercises)[index];
     if (!row?.rotatedFrom) return;
     const name = getExerciseName(row);
@@ -1505,19 +1671,12 @@ export async function putBackExerciseInline(templateId, index) {
         const saved = (AppState.workoutPlans || []).find(p => (p.id || p.day) === templateId);
         if (saved) template.exercises = saved.exercises;
         showNotification(`${row.rotatedFrom} is back`, 'success', 2000);
+        closeSheet(EXERCISE_SHEET_ID);
         refreshEditorOrList();
     } catch (e) {
         console.error('❌ Put back failed:', e);
         showNotification("Couldn't put it back — try again", 'error');
     }
-}
-
-/** Swap the rows between editing and "Reorder or remove". Anything just typed is saved first: the redraw replaces its field. */
-async function toggleReorder() {
-    await flushPendingTemplateEdits();
-    editorReordering = !editorReordering;
-    expandedExerciseInTemplate = null;
-    refreshEditorOrList();
 }
 
 /** Everything a button in the editor, or in its settings sheet, can do. */
@@ -1531,8 +1690,20 @@ function runEditorAction(actionEl) {
         openWorkoutSettings(templateId);
     } else if (action === 'openPlanFromSettings') {
         window.openBlockPage();
-    } else if (action === 'toggleReorder') {
-        toggleReorder();
+    } else if (action === 'openExercise') {
+        openExerciseSheet(templateId, index);
+    } else if (action === 'useSimilar') {
+        useSimilar(Number(actionEl.dataset.pick));
+    } else if (action === 'setReadyLevel') {
+        setReadyLevel(actionEl.dataset.level);
+    } else if (action === 'startReadyMade') {
+        startReadyMade();
+    } else if (action === 'openReadyMenu') {
+        openReadyMenu();
+    } else if (action === 'saveReadyMade') {
+        saveReadyMade();
+    } else if (action === 'saveReadyMadeForPlan') {
+        saveReadyMade({ thenPlan: true });
     } else if (action === 'startTemplateRow') {
         const workoutName = actionEl.dataset.workout;
         if (workoutName) window.startWorkout(workoutName, { templateId });
@@ -1562,7 +1733,7 @@ function runEditorAction(actionEl) {
         openEquipmentSheetForTemplate(templateId, index);
     } else if (action === 'setTemplateCategory') {
         const cat = actionEl.dataset.cat;
-        const t = loadedTemplates.find(x => x._id === templateId);
+        const t = templateOf(templateId);
         if (t) {
             t.category = cat;
             saveTemplateInline(t, normalizeExercisesToArray(t.exercises))
@@ -1570,7 +1741,7 @@ function runEditorAction(actionEl) {
         }
     } else if (action === 'toggleTemplateDay') {
         const day = actionEl.dataset.day;
-        const t = loadedTemplates.find(x => x._id === templateId);
+        const t = templateOf(templateId);
         if (t) {
             const cur = Array.isArray(t.suggestedDays) ? t.suggestedDays : [];
             t.suggestedDays = cur.includes(day) ? cur.filter(d => d !== day) : [...cur, day];
@@ -1599,13 +1770,6 @@ function runEditorAction(actionEl) {
                 value: next,
             });
         }
-    } else if (action === 'toggleExerciseExpand') {
-        // .te-row sits inside .template-editor's data-stop-propagation
-        // zone, so this action lands here (not the unreachable check
-        // below the if-block).
-        const rowKey = actionEl.dataset.rowKey;
-        expandedExerciseInTemplate = (expandedExerciseInTemplate === rowKey) ? null : rowKey;
-        refreshEditorOrList();
     }
 }
 
@@ -1680,7 +1844,7 @@ function setupSelectorDelegation(container) {
         if (renameInput) {
             const templateId = renameInput.dataset.templateId;
             const newName = renameInput.value.trim();
-            const template = loadedTemplates.find(t => t._id === templateId);
+            const template = templateOf(templateId);
             if (!template) return;
 
             // Committing now: drop the waiting rename, save any other edit first.
@@ -1944,6 +2108,11 @@ window.qsStartFromLast = qsStartFromLast;
 // Phase 7 — archive: group toggle + restore render in this module's strings.
 window.toggleWorkoutSearch = toggleWorkoutSearch;
 window.closeWorkoutSettings = () => closeSheet(SETTINGS_SHEET_ID);
+window.closeExerciseSheet = () => closeSheet(EXERCISE_SHEET_ID);
+window.closeReadyMenu = () => closeSheet(READY_SHEET_ID);
+// The ready-made page loads when it's first opened, so Home can link to it too.
+window.openReadyWorkouts = () => window.navigateTo('ready-workouts');
+window.openReadyWorkout = async (...pick) => (await import('./ready-workouts-ui.js')).openReady(...pick);
 window.unarchiveTemplate = unarchiveTemplate;
 window.archiveTemplate = archiveTemplate;
 

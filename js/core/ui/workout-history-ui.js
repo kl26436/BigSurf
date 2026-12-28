@@ -7,6 +7,7 @@ import { showNotification, setHeaderMode, escapeAttr } from './ui-helpers.js';
 import { formatDateShort } from '../utils/date-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
+import { findWorkout } from '../features/plan-sessions.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 
 // ===================================================================
@@ -227,9 +228,15 @@ export async function repeatWorkout(workoutId) {
             return;
         }
 
+        // Never saved (a ready-made one), or deleted since: the session has its exercises.
+        const rows = raw?.originalWorkout?.exercises;
+        const saved = findWorkout(AppState.workoutPlans, raw?.templateId) || findWorkout(AppState.workoutPlans, workoutName);
+        const unsaved = !saved && Array.isArray(rows) && rows.length
+            ? { planWeek: false, workout: { name: workoutName, exercises: rows.map(r => ({ ...r, name: r.name || r.machine })) } } : undefined;
+
         // Start a workout using the workout type/name
         if (typeof window.startWorkout === 'function') {
-            window.startWorkout(workoutName);
+            window.startWorkout(workoutName, unsaved);
         } else {
             console.error('❌ startWorkout function not available');
             showNotification("Couldn't start workout — refresh the page", 'error');

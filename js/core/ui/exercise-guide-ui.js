@@ -118,6 +118,18 @@ function clipHtml(guide) {
         </button>`;
 }
 
+/** The exercise large, moving when there's a clip, with a way to its steps. '' when there's no picture. */
+export function guideLargeHtml(exerciseName) {
+    const guide = guideFor(exerciseName);
+    const src = guide?.still || guide?.thumb;
+    if (!guide?.clip && !src) return '';
+    return `
+        <div class="guide-large">
+            ${clipHtml(guide) || `<img class="guide-large__still" src="${escapeAttr(src)}" alt="">`}
+            <button type="button" class="guide-large__steps" onclick="${openGuideJs(exerciseName)}"><span>How to do it</span></button>
+        </div>`;
+}
+
 function clipVideoHtml(guide) {
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return `

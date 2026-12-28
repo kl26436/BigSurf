@@ -326,11 +326,12 @@ function renderWorkoutHeader() {
 
     // Program presence (5.7.2), folded into the existing meta line: the
     // week's kind ("Build week", "Lighter week"), never "week N of M" (TP-6 c).
-    // Renders nothing without an active program.
+    // Renders nothing without an active program, or in a workout that isn't saved
+    // (a ready-made one), which the plan's week doesn't touch.
     let programMeta = '';
     try {
         const program = AppState._activeProgram;
-        if (programHeartbeat(program, AppState.getTodayDateString())) {
+        if (AppState.savedData?.templateId && programHeartbeat(program, AppState.getTodayDateString())) {
             programMeta = ` · ${weekKindLabel(deriveProgramWeek(program, AppState.getTodayDateString()).target).toLowerCase()}`;
         }
     } catch { /* no program, no line */ }
