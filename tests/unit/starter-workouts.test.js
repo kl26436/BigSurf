@@ -21,14 +21,17 @@ const { AppState } = await import('../../js/core/utils/app-state.js');
 const { FirebaseWorkoutManager } = await import('../../js/core/data/firebase-workout-manager.js');
 
 const UID = 'u1';
-const STARTERS = ['Chest – Push', 'Back – Pull', 'Legs – Lower', 'Shoulders', 'Arms', 'Core'];
+const { STARTER_WORKOUTS } = await import('../../js/core/data/starter-workouts.js');
+const STARTERS = STARTER_WORKOUTS.map(t => t.name);
+const OLD = ['Monday - Upper Body Push', 'DFriday - Lower Body'];
 const own = (id, data) => store.set(`users/${UID}/workoutTemplates/${id}`, data);
 const load = async () => (await new FirebaseWorkoutManager(AppState).getUserWorkoutTemplates()).map(t => t.name);
 
 beforeEach(() => {
     store.clear();
     AppState.currentUser = { uid: UID };
-    STARTERS.forEach((day, i) => store.set(`workouts/starter_${i}`, {
+    AppState._weekPlan = null;
+    OLD.forEach((day, i) => store.set(`workouts/starter_${i}`, {
         day, exercises: [{ name: 'Leg Press', sets: 3, reps: 10, weight: 100 }],
     }));
 });
@@ -39,24 +42,24 @@ describe('starter workouts on day two', () => {
     });
 
     it('a nameless usage-count entry (from starting a starter) still shows all six', async () => {
-        own('starter_0', { usageCount: 1, lastUsedDate: '2026-12-01' });
+        own('starter-full-a', { usageCount: 1, lastUsedDate: '2026-12-01' });
         const names = await load();
         expect(names).toEqual(STARTERS);
     });
 
     it('editing one starter keeps the other five, and replaces only its own', async () => {
-        own('custom_1', { name: 'Chest – Push', overridesDefault: 'starter_0', exercises: [{ name: 'Bench Press' }] });
+        own('custom_1', { name: 'Push', overridesDefault: 'starter-push', exercises: [{ name: 'Bench Press' }] });
         const templates = await new FirebaseWorkoutManager(AppState).getUserWorkoutTemplates();
         expect(templates.map(t => t.name).sort()).toEqual([...STARTERS].sort());
-        expect(templates.find(t => t.name === 'Chest – Push').isCustom).toBe(true);
+        expect(templates.find(t => t.name === 'Push').isCustom).toBe(true);
     });
 
     it('a starter edited twice and renamed shows once, under its new name', async () => {
         // The second edit saves under the starter's own id and drops overridesDefault.
-        own('starter_1', { name: 'My pull', exercises: [{ name: 'Lat Pulldown' }] });
+        own('starter-pull', { name: 'My pull', exercises: [{ name: 'Lat Pulldown' }] });
         const names = await load();
         expect(names).toContain('My pull');
-        expect(names).not.toContain('Back – Pull');
+        expect(names).not.toContain('Pull');
         expect(names).toHaveLength(6);
     });
 
@@ -82,14 +85,44 @@ describe('the Workouts page files starters under their own heading', () => {
     });
 });
 
-describe('starter weights follow the unit (PR 8)', () => {
-    it('a kg user sees the starters in kg, converted from the original pounds', async () => {
+describe('the starters in the app', () => {
+    it('use only exercises in the library, with its body part and equipment, and no weights', () => {
+        const lib = new Map(JSON.parse(fs.readFileSync('data/exercises.json', 'utf8')).map(e => [e.name, e]));
+        for (const t of STARTER_WORKOUTS) {
+            for (const e of t.exercises) {
+                expect(lib.get(e.name), `${t.name}: ${e.name}`).toMatchObject({ bodyPart: e.bodyPart, equipmentType: e.equipmentType });
+                expect(e.weight).toBeUndefined();
+            }
+        }
+    });
+
+    it('hands out copies, so marking one up never changes the next', async () => {
+        const manager = new FirebaseWorkoutManager(AppState);
+        (await manager.getUserWorkoutTemplates())[0].exercises[0].weight = 500;
+        expect((await manager.getUserWorkoutTemplates())[0].exercises[0].weight).toBeUndefined();
+    });
+});
+
+describe('the old starters', () => {
+    it('are gone, unless the week plan still uses one', async () => {
+        expect(await load()).toEqual(STARTERS);
+        AppState._weekPlan = { days: { mon: 'starter_0' } };
+        expect(await load()).toEqual([...STARTERS, OLD[0]]);
+        AppState._weekPlan = { mode: 'order', order: ['starter_1', 'rest'], place: null };
+        expect(await load()).toEqual([...STARTERS, OLD[1]]);
+    });
+
+    it('an edited one stays, and still is not a workout of your own', async () => {
+        own('custom_1', { name: 'My Monday', overridesDefault: 'starter_0', exercises: [{ name: 'Bench Press' }] });
+        expect(await load()).toEqual([...STARTERS, 'My Monday']);
+    });
+
+    it('a planned one still shows a kg user kilos', async () => {
+        AppState._weekPlan = { days: { mon: 'starter_0' } };
         AppState.globalUnit = 'kg';
         try {
-            const templates = await new FirebaseWorkoutManager(AppState).getUserWorkoutTemplates();
-            const row = templates[0].exercises[0];
-            expect(row.weight).toBe(45); // 100 lb
-            expect(row._builtInLbs).toBe(100);
+            const row = (await new FirebaseWorkoutManager(AppState).getUserWorkoutTemplates()).at(-1).exercises[0];
+            expect(row).toMatchObject({ weight: 45, _builtInLbs: 100 });
         } finally {
             AppState.globalUnit = 'lbs';
         }

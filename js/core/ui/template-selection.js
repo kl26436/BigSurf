@@ -307,7 +307,7 @@ async function renderWorkoutSelectorUI() {
         // Built-in starters are never "Older": never done reads as "not done
         // in 90 days", so a new user saw only "Older (6)" (Dec 2026). They
         // get their own heading instead.
-        starters = filtered.filter(t => t._isDefault);
+        starters = filtered.filter(t => t._isDefault).sort((a, b) => (a.starterRank ?? 99) - (b.starterRank ?? 99));
         filtered = filtered.filter(t => !t._isDefault);
         const g = groupMyWorkouts(filtered, {
             lastUsed: t => getLastWorkoutDate(t._name, t._id) || (String(t.createdAt || t.lastUpdated || '').slice(0, 10) || null),
@@ -791,7 +791,7 @@ function renderSingleTemplateRow(template) {
     const lastWorkout = getLastWorkoutForTemplate(templateName, templateId);
     const lastDone = lastWorkout?.date
         ? `Last done ${formatRelative(lastWorkout.date)}`
-        : 'Not done yet';
+        : template.note || 'Not done yet';
 
     return `
         <div class="row-card template-row" data-template-id="${escapeAttr(templateId)}" data-is-default="${template._isDefault}" data-action="openWorkoutEditor">

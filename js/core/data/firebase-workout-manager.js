@@ -34,6 +34,8 @@ import { matchOwnedEquipment, parseEquipmentName, knownBrands } from './equipmen
 import { mergeExerciseOverride, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { PATTERNS } from '../features/movement-patterns.js';
 import { localizeBuiltIn } from './builtin-weights.js';
+import { starterWorkouts } from './starter-workouts.js';
+import { planTemplateIds } from '../features/plan-days.js';
 import { exerciseKeysInOrder } from '../utils/template-helpers.js';
 
 // LB-5 — the static catalog, augmented once, loaded only when a catalog-
@@ -644,7 +646,14 @@ export class FirebaseWorkoutManager {
         return defaultTemplates;
     }
 
+    /** The starters in the app, then the old database ones, marked `retired`. */
     async getGlobalDefaultTemplates() {
+        return [...starterWorkouts(), ...await this.getOldStarters()];
+    }
+
+    // Named after weekdays and all machines. Only offered to someone whose week
+    // plan still uses one; read so an edited copy is still known as a starter.
+    async getOldStarters() {
         try {
             // Load from your existing 'workouts' collection
             const globalDefaultsRef = collection(this.db, 'workouts');
@@ -676,12 +685,9 @@ export class FirebaseWorkoutManager {
                     isDefault: true,
                     isCustom: false,
                     source: 'global-firebase',
+                    retired: true,
                 });
             });
-
-            if (globalDefaults.length === 0) {
-                console.warn('⚠️ No global default templates found in workouts collection.');
-            }
 
             return globalDefaults;
         } catch (error) {
@@ -756,6 +762,17 @@ export class FirebaseWorkoutManager {
         } else {
             return 'Other';
         }
+    }
+
+    /** Workout ids the user's week plan points at. */
+    async plannedTemplateIds() {
+        if (!this.appState.currentUser) return new Set();
+        let plan = this.appState._weekPlan;
+        if (plan === undefined) {
+            const { loadWeekPlan } = await import('../features/week-plan.js');
+            plan = await loadWeekPlan();
+        }
+        return new Set(planTemplateIds(plan));
     }
 
     async getUserWorkoutTemplates({ fromServer = false } = {}) {
@@ -840,10 +857,12 @@ export class FirebaseWorkoutManager {
             // stale day-named ghost in the list (owner report, 7/8). An edited
             // starter isn't "your own": editing one used to hide the other
             // five (Dec 2026).
+            const planned = ownWorkouts > 0 ? new Set() : await this.plannedTemplateIds();
             const visibleDefaults = ownWorkouts > 0
                 ? []
                 : defaultTemplates.filter(
                     (template) => !overriddenDefaultIds.has(template.id || template.day)
+                        && (!template.retired || planned.has(template.id))
                 );
 
             const allTemplates = [...visibleDefaults, ...customTemplates];
