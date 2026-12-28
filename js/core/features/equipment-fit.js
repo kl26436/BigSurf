@@ -108,6 +108,8 @@ export function fitProblem({ exercise, doc, library = [] }) {
     const pattern = inferPattern(entryFor(exercise, library), { equipment: doc });
     const jobs = machineJobs(doc);
     if (!pattern || !jobs.length) return null;
+    // Every leg press takes calf raises, whether or not its looked-up uses say so.
+    if (ex === 'leg press calf raise' && jobs.some((j) => /leg press/i.test(j.name))) return null;
     const mine = jobOf(exercise, pattern);
     if (jobs.some((j) => jobOf(j.name, j.pattern) === mine)) return null;
     return { why: 'movement', wants: null, does: [...new Set(jobs.map((j) => j.name))] };

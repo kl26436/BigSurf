@@ -43,6 +43,9 @@ describe('fitProblem', () => {
     });
     it('stays quiet when it fits', () => {
         expect(fit('Leg Press Calf Raise', legPress)).toBeNull();
+        const plain = doc('Test — Linear Leg Press', 'Plate-Loaded', uses(['Leg Press', 'knee-dominant']));
+        expect(fit('Leg Press Calf Raise', plain)).toBeNull();
+        expect(fit('Calf Raise Machine', plain)).not.toBeNull();
         expect(fit('Hack Squat Machine', legPress)).toBeNull();
         expect(fit('Barbell Back Squat', barbell)).toBeNull();
         expect(fit('Cable Rows', doc('Test — Seated Row', 'Selectorized', uses(['Seated Row Machine', 'horizontal-pull'])))).toBeNull();
