@@ -1073,11 +1073,6 @@ function renderWorkoutEditorPage(template) {
             expandedExerciseInTemplate === `${templateId}_${i}`)
     ).join('');
 
-    const unmappedCount = exercisesArray.filter(ex => isExerciseUnmappedAtGym(ex)).length;
-    const unmappedNote = (unmappedCount > 0 && unmappedCount < exercisesArray.length)
-        ? `<div class="template-editor__unmapped-note">${unmappedCount} without a machine here — pick one or a swap when you start. Asked once, remembered.</div>`
-        : '';
-
     const isArchived = !!template.archived;
 
     // Archive suggestion (Phase 7): a workout untouched for 60+ days is clutter —
@@ -1120,7 +1115,6 @@ function renderWorkoutEditorPage(template) {
             <div class="template-editor__exercise-list">
                 ${exerciseListHtml || '<div class="template-editor__empty">No exercises yet — add the first one below</div>'}
             </div>
-            ${unmappedNote}
             <button class="template-editor__add-btn" data-action="addTemplateExercise" data-template-id="${escapeAttr(templateId)}" data-is-default="${template._isDefault}">
                 <i class="fas fa-plus"></i> Add exercise
             </button>

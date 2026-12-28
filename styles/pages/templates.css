@@ -916,12 +916,6 @@
     padding: 2px 8px;
     align-self: center;
 }
-.template-editor__unmapped-note {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    padding: var(--space-4) var(--space-4) var(--space-8);
-}
-
 /* Collapsed-row expand cue (UX-3): separates "open the editor" from the
    adjacent play button. Rotates when the row is expanded. */
 .template-row__chev {

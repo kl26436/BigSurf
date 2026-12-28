@@ -92,6 +92,17 @@ describe('starting a workout', () => {
         expect(bar().textContent).toMatch(/Are you at Bellagio\?\s*Yes\s*Change/);
     });
 
+    it('at a gym where only some exercises have a machine: still straight to the first set', async () => {
+        gymDoc('g', 'Bellagio', near);
+        gps.coords = here;
+        store.set('users/u1/equipment/e1', { name: 'Bench', locations: ['Bellagio'], exerciseTypes: ['Bench Press'] });
+        AppState.workoutPlans[0].exercises.push({ machine: 'Pec Deck', name: 'Pec Deck', sets: 3, reps: 8 });
+        await expect(startWorkout('Push')).resolves.toBe(true);
+        expect(document.querySelector('.sheet')).toBeNull();
+        expect(document.body.textContent).not.toMatch(/mapped/);
+        expect(AppState.currentWorkout.exercises).toHaveLength(2);
+    });
+
     it('adding as you go: the bar is on the empty screen too', async () => {
         await startFreestyleWorkout();
         expect(bar().textContent).toMatch(/Choose/);
