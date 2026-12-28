@@ -1,13 +1,7 @@
 /* ============================================================================
-   LOCATION MANAGEMENT — location list, add/edit detail page, GPS search.
+   GYMS — gym details, adding a gym, and the line that says where you are.
    Extracted from js/core/features/location-ui.js inline styles.
    ============================================================================ */
-
-/* Empty state subtitle on locations list */
-.loc-empty-subtitle {
-    font-size: var(--font-sm);
-    margin-top: var(--space-6);
-}
 
 /* ── Map card (location detail) ── */
 .loc-map-card {
@@ -131,25 +125,8 @@
 }
 .loc-manual-coords__btn { padding: var(--space-8) var(--space-12); }
 
-/* ── OpenStreetMap iframe preview ── */
-.loc-map-iframe {
-    width: 100%;
-    height: 100%;
-    border: none;
-}
-
-/* ── Inline "current location" chip (session display) ── */
-.current-location-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-6);
-    padding: var(--space-6) var(--space-16);
-    background: var(--primary-bg);
-    border-radius: var(--radius-xs);
-    margin: var(--space-6) 0;
-}
-
-/* ── GPS status pill on the location list ── */
+/* ── Where you are, on Gyms & machines ── */
+#gym-status:not(:empty) { margin-top: var(--space-12); }
 .location-gps-status {
     display: flex;
     align-items: center;
@@ -177,6 +154,7 @@
     border-color: var(--danger);
 }
 .location-gps-status__retry {
+    position: relative;
     background: transparent;
     border: 1px solid currentColor;
     color: inherit;
@@ -185,5 +163,11 @@
     font-size: var(--font-xs);
     font-weight: 600;
     cursor: pointer;
+}
+/* A finger-sized target without a taller line. */
+.location-gps-status__retry::after {
+    content: '';
+    position: absolute;
+    inset: -12px -8px;
 }
 .location-gps-status__retry:active { opacity: 0.7; }

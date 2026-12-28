@@ -11,7 +11,7 @@
 // pieces (getCurrentPosition + findNearbyLocation) instead.
 
 import { AppState } from '../utils/app-state.js';
-import { getCurrentPosition, findNearbyLocation, getSessionLocation, matchRadius } from './location-service.js';
+import { getCurrentPosition, getLastGeoError, findNearbyLocation, getSessionLocation, matchRadius } from './location-service.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { Config, debugLog } from '../utils/config.js';
 
@@ -55,11 +55,7 @@ export async function resolveSessionGym() {
                 return null;
             }
 
-            const coords = await getCurrentPosition();
-            const usable = coords
-                && !(coords.accuracy && coords.accuracy > Config.GPS_UNUSABLE_ACCURACY_METERS);
-            const match = usable ? findNearbyLocation(saved, coords, matchRadius(coords)) : null;
-            sessionGym = match?.name || null;
+            await locateGym(saved);
             return sessionGym;
         } catch (e) {
             debugLog('resolveSessionGym failed:', e);
@@ -72,6 +68,19 @@ export async function resolveSessionGym() {
     })();
 
     return resolving;
+}
+
+/**
+ * Look for the person now, for a screen that shows the answer (Gyms & machines).
+ * @returns {Promise<{state: 'matched'|'unmatched'|'failed', gym?: string, error?: string}>}
+ */
+export async function locateGym(saved) {
+    const coords = await getCurrentPosition();
+    if (!coords) return { state: 'failed', error: getLastGeoError()?.label };
+    if (coords.accuracy > Config.GPS_UNUSABLE_ACCURACY_METERS) return { state: 'failed' };
+    sessionGym = findNearbyLocation(saved, coords, matchRadius(coords))?.name || null;
+    resolved = true;
+    return sessionGym ? { state: 'matched', gym: sessionGym } : { state: 'unmatched' };
 }
 
 /** Reset (e.g. after sign-out). Next resolve re-runs detection. */

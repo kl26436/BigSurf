@@ -370,123 +370,16 @@
    =========================================== */
 .location-management-content {
     padding: var(--space-16);
-    /* Location page uses .content-section.pinned-header (flex-column,
-       fills viewport). Its scroll body has to opt into flex:1 + overflow
-       explicitly — without this the content just sits at natural height,
-       and once the saved-locations list grows past the map + a couple of
-       rows, everything below the fold becomes unreachable. */
+    /* The page's scroll body: .pinned-header is a flex column. */
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
 }
-.location-map-container {
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    height: 200px; /* map display constraint */
-    margin-bottom: var(--space-20);
-    overflow: hidden;
-    position: relative;
-}
-.location-map-placeholder {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-}
-.location-map-placeholder i {
-    font-size: var(--font-display);
-    margin-bottom: var(--space-8);
-}
-.map-hint {
-    font-size: var(--font-sm);
-}
-.map-location-label {
-    position: absolute;
-    bottom: var(--space-10);
-    left: var(--space-10);
-    background: var(--overlay-heavy);
-    color: white;
-    padding: var(--space-6) var(--space-12);
-    border-radius: var(--radius-sm);
-    font-size: var(--font-sm);
-    font-weight: 500;
-}
-
-.location-count {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-}
 .location-management-list {
     margin-bottom: var(--space-20);
 }
 
-/* Location Items */
-/* UD-5 — a gym row is a .row-card that opens the gym's page (chevron =
-   opens a page, DS-1b); this class only spaces the list and marks "here now". */
-.location-management-item {
-    margin-bottom: var(--space-10);
-}
-.location-item-chev {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-}
-.location-management-item--add {
-    background: transparent;
-    border: 1px dashed var(--border-light);
-}
-.location-management-item--add .location-item-name {
-    margin: 0;
-    color: var(--primary);
-}
-.location-management-item.active {
-    border: 1px solid var(--primary);
-    background: var(--bg-card-hi);
-}
-.location-item-info {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    flex: 1;
-}
-.location-item-icon {
-    width: var(--icon-md);
-    height: var(--icon-md);
-    background: var(--primary-bg);
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--primary);
-    flex-shrink: 0;
-}
-.location-item-details {
-    flex: 1;
-}
-.location-item-name {
-    font-weight: 600;
-    margin-bottom: var(--space-2);
-}
-.location-item-name .current-badge {
-    background: var(--primary);
-    color: var(--bg-app);
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    padding: var(--space-2) var(--space-6);
-    border-radius: var(--radius-xs);
-    margin-left: var(--space-8);
-}
-.location-item-address {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    margin-bottom: var(--space-2);
-}
-.location-item-meta {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
 /* Add Location Modal Enhancements */
 .location-method-tabs {
     display: flex;

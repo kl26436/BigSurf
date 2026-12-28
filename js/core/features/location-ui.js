@@ -2,32 +2,18 @@
 // Handles location management UI - uses Firebase locations
 
 import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from '../ui/ui-helpers.js';
-import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
+import { confirmSheet } from '../ui/confirm-sheet.js';
 import { AppState } from '../utils/app-state.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { getSessionLocation, setSessionLocation, getCurrentPosition, getLastGeoError, geoErrorText, findNearbyLocation } from './location-service.js';
+import { getSessionLocation, setSessionLocation, getCurrentPosition, findNearbyLocation } from './location-service.js';
 import { functions, httpsCallable } from '../data/firebase-config.js';
 import { once } from '../ui/busy.js';
+import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
 
 let workoutManager = null;
 let cachedLocations = [];
 let currentLocationName = null;
-
-/**
- * Fetch city/state from coordinates via Cloud Function
- * Results are saved to Firebase so we only call once per location
- */
-async function reverseGeocode(latitude, longitude) {
-    try {
-        const reverseGeocodeFunc = httpsCallable(functions, 'reverseGeocode');
-        const result = await reverseGeocodeFunc({ latitude, longitude });
-        return result.data;
-    } catch (error) {
-        console.error('❌ Error reverse geocoding:', error);
-        return { city: null, state: null, formatted: null };
-    }
-}
 
 // Initialize workout manager
 function getWorkoutManager() {
@@ -38,173 +24,39 @@ function getWorkoutManager() {
 }
 
 // ===================================================================
-// LOCATION MANAGEMENT PAGE
+// GYM DETAILS (a gym's name, place and size; the list is Gyms & machines)
 // ===================================================================
 
-// A gym's own page is showing: the list must not be drawn over it when the
-// location answer lands a few seconds later.
-let gymPageOpen = false;
-// Gym details was tapped on the Gyms & machines page: open this gym, and Back
-// goes there instead of to this page's list.
-let openGymId = null;
-let cameFromMachines = false;
+// Which gym's details the page shows. Kept, so Back from one of its machines
+// comes back to it.
+let detailsId = null;
 
-/** "Gym details" on a gym in Gyms & machines: its name, place and size. */
+/** "Gym details" on a gym in Gyms & machines. */
 export function openGymDetails(locationId) {
-    openGymId = locationId;
-    window.navigateTo('location');
+    detailsId = locationId;
+    window.navigateTo('gym-details');
 }
 
-/**
- * Show the location management page
- */
-export async function showLocationManagement() {
-    const openId = openGymId;
-    openGymId = null;
-    gymPageOpen = false;
-    cameFromMachines = false;
-
-    // Hide all sections
-    const allSections = document.querySelectorAll('.content-section');
-    allSections.forEach((section) => section.classList.add('hidden'));
-
-    // Show location management section
+/** The page itself, by route. A gym that's gone goes to the list. */
+export async function showGymDetails() {
     const section = document.getElementById('location-management-section');
-    if (section) {
-        section.classList.remove('hidden');
+    if (!section) return;
+    section.classList.remove('hidden');
+    const title = section.querySelector('.page-header__title');
+    if (title) title.textContent = 'Gym details';
+    document.getElementById('location-management-list').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
 
-        // Restore the canonical .page-header for the list view (in case we're
-        // returning from a detail view that mutated it).
-        const staticHeader = section.querySelector('.page-header');
-        if (staticHeader) {
-            // UD-5 — "Gyms"; adding one is a row in the list, not a header link.
-            staticHeader.innerHTML = `
-                <div class="page-header__left">
-                    <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
-                        <i class="fas fa-chevron-left"></i>
-                    </button>
-                    <div class="page-header__title">Gyms</div>
-                </div>
-            `;
-        }
-    }
-
-    // Clear stale GPS coords first
-    window.currentGPSCoords = null;
-
-    // Show loading state
-    const container = document.getElementById('location-management-list');
-    if (container) {
-        container.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
-    }
-
-    // Load locations from Firebase
     await loadLocations();
-
-    // Render the UI
-    renderLocationManagementList();
-    updateCurrentLocationDisplay();
-    updateLocationMap(); // Shows placeholder initially
-    if (openId && cachedLocations.some((l) => l.id === openId)) {
-        cameFromMachines = true;
-        showLocationDetail(openId);
-        return;
-    }
-    renderGPSStatusPill('detecting');
-
-    // Auto-detect current GPS location and match to saved locations
-    try {
-        const coords = await getCurrentPosition();
-
-        if (coords) {
-            window.currentGPSCoords = coords;
-            updateLocationMap(); // Update map with current location
-
-            // Try to match GPS to a saved location
-            // Use a larger effective radius if GPS accuracy is poor (cap at 5km for reasonable matching)
-            const effectiveRadius = Math.min(Math.max(coords.accuracy || 500, 500), 5000);
-            const matchedLocation = findNearbyLocation(cachedLocations, coords, effectiveRadius);
-
-            if (matchedLocation) {
-                // Auto-set as current location based on GPS match
-                currentLocationName = matchedLocation.name;
-                setSessionLocation(matchedLocation.name);
-                updateCurrentLocationDisplay();
-                if (!gymPageOpen) renderLocationManagementList(); // Re-render to show CURRENT badge
-                renderGPSStatusPill('matched', { name: matchedLocation.name });
-            } else {
-                renderGPSStatusPill('unmatched');
-            }
-        } else {
-            // 7/9 "GPS isn't working" report: coords null with no user feedback.
-            // Surface the specific reason (permission / timeout / unavailable)
-            // and give a retry button so the user knows what to do.
-            renderGPSStatusPill('failed', { error: getLastGeoError() });
-        }
-    } catch (error) {
-        console.error('❌ Error auto-detecting GPS:', error);
-        renderGPSStatusPill('failed', { error: { label: 'unknown', message: error?.message || '' } });
-    }
+    if (section.classList.contains('hidden')) return; // left while it loaded
+    if (cachedLocations.some((l) => l.id === detailsId)) showLocationDetail(detailsId);
+    else window.openGymsAndMachines({ replace: true });
 }
 
-/**
- * Visible GPS status above the map. States: detecting | matched | unmatched
- * | failed. On failure surfaces the specific error label + a Try again button
- * — silent null-resolution left users with no idea what happened.
- */
-function renderGPSStatusPill(state, opts = {}) {
-    const container = document.querySelector('#location-management-section .location-management-content');
-    if (!container) return;
-    let pill = document.getElementById('location-gps-status');
-    if (!pill) {
-        pill = document.createElement('div');
-        pill.id = 'location-gps-status';
-        pill.className = 'location-gps-status';
-        container.insertBefore(pill, container.firstChild);
-    }
-    let html;
-    if (state === 'detecting') {
-        pill.className = 'location-gps-status location-gps-status--detecting';
-        html = '<i class="fas fa-spinner fa-spin"></i><span>Detecting your location…</span>';
-    } else if (state === 'matched') {
-        pill.className = 'location-gps-status location-gps-status--ok';
-        html = `<i class="fas fa-check-circle"></i><span>At ${escapeHtml(opts.name || 'a saved gym')}</span>`;
-    } else if (state === 'unmatched') {
-        pill.className = 'location-gps-status location-gps-status--ok';
-        html = '<i class="fas fa-location-crosshairs"></i><span>Not near a saved gym</span>';
-    } else {
-        pill.className = 'location-gps-status location-gps-status--err';
-        html = `
-            <i class="fas fa-exclamation-triangle"></i>
-            <span>${escapeHtml(geoErrorText(opts.error?.label))}</span>
-            <button class="location-gps-status__retry" onclick="retryLocationGPS()" aria-label="Try again">Try again</button>
-        `;
-    }
-    pill.innerHTML = html;
-}
+/** The gym list shows a change made here. */
+const gymsChanged = (opts) => window.refreshGymsPage?.(opts);
 
-// Retry the auto-detect flow — called from the failed-state pill.
-export async function retryLocationGPS() {
-    renderGPSStatusPill('detecting');
-    const coords = await getCurrentPosition();
-    if (coords) {
-        window.currentGPSCoords = coords;
-        updateLocationMap();
-        const effectiveRadius = Math.min(Math.max(coords.accuracy || 500, 500), 5000);
-        const matchedLocation = findNearbyLocation(cachedLocations, coords, effectiveRadius);
-        if (matchedLocation) {
-            currentLocationName = matchedLocation.name;
-            setSessionLocation(matchedLocation.name);
-            updateCurrentLocationDisplay();
-            renderLocationManagementList();
-            renderGPSStatusPill('matched', { name: matchedLocation.name });
-        } else {
-            renderGPSStatusPill('unmatched');
-        }
-    } else {
-        renderGPSStatusPill('failed', { error: getLastGeoError() });
-    }
-}
+/** Deleted, with Undo still showing: the list leaves it out already. */
+export const isGymBeingDeleted = (name) => _pendingLocationDelete?.name === name;
 
 /**
  * Load locations from Firebase
@@ -218,370 +70,6 @@ async function loadLocations() {
     } catch (error) {
         console.error('Error loading locations:', error);
         cachedLocations = [];
-    }
-}
-
-/**
- * Close location management and return to dashboard
- */
-export function closeLocationManagement() {
-    const section = document.getElementById('location-management-section');
-    if (section) {
-        section.classList.add('hidden');
-    }
-
-    // Show dashboard
-    const dashboard = document.getElementById('dashboard');
-    if (dashboard) {
-        dashboard.classList.remove('hidden');
-    }
-}
-
-/**
- * Update the current location display at top of page
- */
-function updateCurrentLocationDisplay() {
-    const nameSpan = document.getElementById('current-location-name');
-    if (nameSpan) {
-        nameSpan.textContent = currentLocationName || 'Not set';
-    }
-}
-
-// UD-5 — adding a gym is a row at the end of the list (one add flow: GPS,
-// address or map → name), not a header link.
-const ADD_GYM_ROW = `
-    <div class="row-card location-management-item location-management-item--add" data-action="addGym" role="button" tabindex="0">
-        <div class="location-item-info">
-            <div class="location-item-icon"><i class="fas fa-plus"></i></div>
-            <div class="location-item-details"><div class="location-item-name">Add a gym</div></div>
-        </div>
-    </div>`;
-
-/**
- * Render the locations list for management
- */
-function renderLocationManagementList() {
-    const container = document.getElementById('location-management-list');
-    const countSpan = document.getElementById('location-count');
-
-    if (!container) return;
-
-    // Update count
-    if (countSpan) {
-        countSpan.textContent = `${cachedLocations.length} gym${cachedLocations.length !== 1 ? 's' : ''}`;
-    }
-
-    if (cachedLocations.length === 0) {
-        // Hide map placeholder when no locations exist
-        const mapContainer = document.getElementById('location-map-container');
-        if (mapContainer) mapContainer.classList.add('hidden');
-
-        container.innerHTML = `
-            <div class="location-empty-state">
-                <i class="fas fa-map-marker-alt"></i>
-                <p>No gyms yet</p>
-                <p class="loc-empty-subtitle">Add the gym you train at — workouts there pick it up from GPS when you start.</p>
-            </div>
-            ${ADD_GYM_ROW}
-        `;
-        return;
-    }
-
-    // Show map container when locations exist
-    const mapContainer = document.getElementById('location-map-container');
-    if (mapContainer) mapContainer.classList.remove('hidden');
-
-    container.innerHTML = cachedLocations
-        .map((location) => {
-            const isCurrent = location.name === currentLocationName;
-            const lastVisit = formatLocationDate(location.lastVisit);
-            const hasGPS = location.latitude && location.longitude;
-
-            // Show city/state if available, otherwise GPS status
-            let gpsDisplay;
-            if (hasGPS && location.cityState) {
-                // Has GPS and city/state - show the city/state
-                gpsDisplay = `<span class="location-city-state"><i class="fas fa-map-marker-alt"></i> ${escapeHtml(location.cityState)}</span>`;
-            } else if (hasGPS) {
-                // Has GPS but no city/state yet - show "On the map" and fetch city/state
-                gpsDisplay = `<span class="location-gps-info" id="gps-info-${location.id}"><i class="fas fa-check-circle"></i> On the map</span>`;
-                // Fetch city/state in background and save it
-                fetchAndSaveCityState(location);
-            } else {
-                // No GPS
-                gpsDisplay = '<span class="location-no-gps"><i class="fas fa-map-marker-alt"></i> Not on the map yet</span>';
-            }
-
-            return `
-            <div class="row-card location-management-item ${isCurrent ? 'active' : ''}" data-action="showLocationDetail" data-location-id="${escapeAttr(location.id)}" role="button" tabindex="0">
-                <div class="location-item-info">
-                    <div class="location-item-icon">
-                        <i class="fas fa-map-marker-alt"></i>
-                    </div>
-                    <div class="location-item-details">
-                        <div class="location-item-name">
-                            ${escapeHtml(location.name)}
-                            ${isCurrent ? '<span class="current-badge">Here now</span>' : ''}
-                        </div>
-                        <div class="location-item-address">
-                            ${gpsDisplay}
-                        </div>
-                        <div class="location-item-meta">
-                            ${location.visitCount || 0} workout${(location.visitCount || 0) !== 1 ? 's' : ''} • Last: ${lastVisit}
-                        </div>
-                    </div>
-                </div>
-                <i class="fas fa-chevron-right location-item-chev" aria-hidden="true"></i>
-            </div>
-        `;
-        })
-        .join('') + ADD_GYM_ROW;
-
-    // Event delegation for location actions — attach the click listener
-    // ONCE per container. renderLocationManagementList is called many times
-    // (init, GPS match, after every delete), and the previous code added a
-    // fresh listener on each render. After N renders, a single trash tap
-    // fired N confirm() popups stacked on top of each other; users mashed
-    // through them and one accidentally landed on the wrong location.
-    // Marker on the element so we don't re-bind across renders.
-    if (!container.dataset.delegationBound) {
-        container.dataset.delegationBound = '1';
-        container.addEventListener('click', (e) => {
-            const target = e.target.closest('[data-action]');
-            if (!target) return;
-            e.stopPropagation();
-            const action = target.dataset.action;
-            const locationId = target.dataset.locationId;
-            if (action === 'showLocationDetail') showLocationDetail(locationId);
-            else if (action === 'addGym') detectAndAddLocation();
-        });
-    }
-}
-
-/**
- * Format date for location display
- */
-function formatLocationDate(isoString) {
-    if (!isoString) return 'Never';
-
-    const date = new Date(isoString);
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    if (date.toDateString() === today.toDateString()) {
-        return 'Today';
-    } else if (date.toDateString() === yesterday.toDateString()) {
-        return 'Yesterday';
-    } else {
-        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    }
-}
-
-/**
- * Fetch city/state from coordinates and save to Firebase
- * Called once per location, then cached in Firebase
- */
-async function fetchAndSaveCityState(location) {
-    if (!location.latitude || !location.longitude || location.cityState) return;
-
-    try {
-        const geoData = await reverseGeocode(location.latitude, location.longitude);
-        if (geoData.formatted) {
-            const manager = getWorkoutManager();
-            await manager.updateLocation(location.id, { cityState: geoData.formatted });
-            // Update cache
-            location.cityState = geoData.formatted;
-            // Re-render to show updated city/state
-            renderLocationManagementList();
-        }
-    } catch (error) {
-        console.error('❌ Error fetching city/state:', error);
-    }
-}
-
-/**
- * Show a location on the map without changing current session location
- * Used when user taps a location just to see it on the map
- */
-export function showLocationOnMapById(locationId) {
-    const location = cachedLocations.find((loc) => loc.id === locationId);
-    if (!location) return;
-
-    if (location.latitude && location.longitude) {
-        showLocationOnMap(location.latitude, location.longitude, location.name);
-    } else {
-        showNotification("This gym isn't on the map yet", 'info');
-    }
-}
-
-/**
- * Set a location as current (session location)
- * Shows the saved location on the map if it has GPS coords
- * Only updates GPS coords if the location doesn't have them yet
- */
-export async function setLocationAsCurrent(locationName) {
-    setSessionLocation(locationName);
-    currentLocationName = locationName;
-
-    // Find the location in cache
-    const location = cachedLocations.find((loc) => loc.name === locationName);
-
-    if (location) {
-        // If location has saved GPS coords, show them on the map
-        if (location.latitude && location.longitude) {
-            showLocationOnMap(location.latitude, location.longitude, location.name);
-        }
-        // If location has NO GPS coords but we have current GPS, silently update
-        else if (window.currentGPSCoords) {
-            try {
-                const manager = getWorkoutManager();
-                await manager.updateLocation(location.id, {
-                    latitude: window.currentGPSCoords.latitude,
-                    longitude: window.currentGPSCoords.longitude,
-                });
-                // Update cache
-                location.latitude = window.currentGPSCoords.latitude;
-                location.longitude = window.currentGPSCoords.longitude;
-                showLocationOnMap(location.latitude, location.longitude, location.name);
-            } catch (error) {
-                console.error('Error updating location GPS coords:', error);
-            }
-        }
-    }
-
-    renderLocationManagementList();
-    updateCurrentLocationDisplay();
-}
-
-/**
- * Update GPS for an existing location (re-save current position)
- */
-export async function updateLocationGPS(locationId) {
-    const location = cachedLocations.find((loc) => loc.id === locationId);
-    if (!location) return;
-
-    if (!window.currentGPSCoords) {
-        showNotification('Getting GPS…', 'info');
-        const coords = await getCurrentPosition();
-        if (!coords) {
-            showNotification("Couldn't get GPS location", 'error');
-            return;
-        }
-        window.currentGPSCoords = coords;
-    }
-
-    try {
-        const manager = getWorkoutManager();
-        await manager.updateLocation(locationId, {
-            latitude: window.currentGPSCoords.latitude,
-            longitude: window.currentGPSCoords.longitude,
-            radius: null, // Reset to use default radius
-        });
-
-        // Update cache
-        location.latitude = window.currentGPSCoords.latitude;
-        location.longitude = window.currentGPSCoords.longitude;
-        location.radius = null;
-
-        showNotification(`GPS updated for ${location.name}`, 'success');
-        renderLocationManagementList();
-        updateLocationMap();
-    } catch (error) {
-        console.error('Error updating location GPS:', error);
-        showNotification('Error updating GPS', 'error');
-    }
-}
-
-/**
- * Show a specific location on the map
- */
-function showLocationOnMap(lat, lon, name) {
-    const container = document.getElementById('location-map-container');
-    if (!container) return;
-
-    container.innerHTML = `
-        <iframe
-            src="https://www.openstreetmap.org/export/embed.html?bbox=${lon - 0.01}%2C${lat - 0.01}%2C${lon + 0.01}%2C${lat + 0.01}&layer=mapnik&marker=${lat}%2C${lon}"
-            class="loc-map-iframe">
-        </iframe>
-        <div class="map-location-label">${escapeHtml(name)}</div>
-    `;
-}
-
-/**
- * Add a new location from the management page
- */
-/** Single-flight (busy.js): a second tap while this runs is ignored. */
-export function addNewLocationFromManagement(...args) {
-    return once('gym-add', () => addNewLocationFromManagementNow(...args));
-}
-
-async function addNewLocationFromManagementNow() {
-    const input = document.getElementById('new-location-name-input');
-    if (!input) return;
-
-    const locationName = input.value.trim();
-
-    if (!locationName) {
-        showNotification('Add a gym name', 'warning');
-        return;
-    }
-
-    // Check if location already exists
-    if (cachedLocations.some((loc) => loc.name.toLowerCase() === locationName.toLowerCase())) {
-        showNotification('You already have a gym with that name', 'warning');
-        return;
-    }
-
-    const coords = window.currentGPSCoords;
-
-    // A saved gym already covering this spot is almost always the same place
-    // under a different name — a second doc here silently splits equipment
-    // and history between the two.
-    const nearby = findNearbyLocation(cachedLocations, coords);
-    if (nearby) {
-        const useExisting = await confirmSheet({
-            title: `Use ${nearby.name} instead?`,
-            message: `You're inside ${nearby.name}'s match area — a second gym here splits equipment and history.`,
-            confirmLabel: `Use ${nearby.name}`,
-            cancelLabel: 'Create new gym',
-        });
-        if (useExisting) {
-            setSessionLocation(nearby.name);
-            currentLocationName = nearby.name;
-            input.value = '';
-            showNotification(`Using ${nearby.name}`, 'success');
-            renderLocationManagementList();
-            updateCurrentLocationDisplay();
-            return;
-        }
-    }
-
-    try {
-        const manager = getWorkoutManager();
-
-        // Save to Firebase with GPS coords if available
-        await manager.saveLocation({
-            name: locationName,
-            latitude: coords?.latitude || null,
-            longitude: coords?.longitude || null,
-        });
-
-        // Set as current location
-        setSessionLocation(locationName);
-        currentLocationName = locationName;
-
-        input.value = '';
-        showNotification(`Added ${locationName}`, 'success');
-
-        // Reload and re-render
-        await loadLocations();
-        renderLocationManagementList();
-        updateCurrentLocationDisplay();
-    } catch (error) {
-        console.error('Error adding location:', error);
-        showNotification("Couldn't add the gym — try again", 'error');
     }
 }
 
@@ -758,8 +246,8 @@ function initAddLocationMap() {
         }
 
         // Default to user's GPS or a default location
-        const defaultLat = selectedLocationCoords?.latitude || window.currentGPSCoords?.latitude || 34.0522;
-        const defaultLon = selectedLocationCoords?.longitude || window.currentGPSCoords?.longitude || -118.2437;
+        const defaultLat = selectedLocationCoords?.latitude || 34.0522;
+        const defaultLon = selectedLocationCoords?.longitude || -118.2437;
 
         container.innerHTML = '';
         addLocationMap = L.map(container).setView([defaultLat, defaultLon], 15);
@@ -882,6 +370,7 @@ async function saveNewLocationFromModalNow() {
     }
 
     // Check if name already exists
+    await loadLocations();
     if (cachedLocations.some((loc) => loc.name.toLowerCase() === locationName.toLowerCase())) {
         showNotification('You already have a gym with that name', 'warning');
         return;
@@ -893,7 +382,7 @@ async function saveNewLocationFromModalNow() {
         coords = await getCurrentPosition();
     }
 
-    // Same-spot guard as addNewLocationFromManagement: creating a second gym
+    // Same-spot guard: creating a second gym
     // inside an existing gym's radius splits equipment and history.
     const nearby = findNearbyLocation(cachedLocations, coords);
     if (nearby) {
@@ -924,7 +413,7 @@ async function saveNewLocationFromModalNow() {
         // Close modal and refresh list
         closeAddLocationModal();
         await loadLocations();
-        renderLocationManagementList();
+        gymsChanged({ look: true });
 
         showNotification(`Added ${locationName}`, 'success');
     } catch (error) {
@@ -934,39 +423,19 @@ async function saveNewLocationFromModalNow() {
 }
 
 /**
- * Edit a location name
- */
-/**
- * Show a single-location detail/edit view (mockup-style).
- * Replaces the list view with name field, map, gym size, equipment list.
+ * One gym's details: name, map, size, what's there, its machines.
  */
 export function showLocationDetail(locationId) {
     const location = cachedLocations.find(loc => loc.id === locationId);
     if (!location) return;
 
-    gymPageOpen = true;
     const container = document.getElementById('location-management-list');
-    const mapContainer = document.getElementById('location-map-container');
-    if (mapContainer) mapContainer.classList.add('hidden');
-    if (cameFromMachines) document.getElementById('location-gps-status')?.remove();
-
-    // Update the canonical .page-header for the detail view. Title truncates
-    // automatically via .page-header__title ellipsis styling.
     const section = document.getElementById('location-management-section');
-    const staticHeader = section?.querySelector('.page-header');
-    if (staticHeader) {
-        staticHeader.innerHTML = `
-            <div class="page-header__left">
-                <button class="page-header__back" onclick="${cameFromMachines ? 'navigateBack()' : 'showLocationManagement()'}" aria-label="Back">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <div class="page-header__title">${escapeHtml(location.name)}</div>
-            </div>
-        `;
-    }
+    const title = section?.querySelector('.page-header__title');
+    if (title) title.textContent = location.name;
 
     const hasGPS = location.latitude && location.longitude;
-    const address = location.cityState || (hasGPS ? 'On the map' : 'Not on the map yet');
+    const address = location.cityState || location.address || (hasGPS ? 'On the map' : 'Not on the map yet');
 
     // Find equipment at this location
     const allEquip = AppState._cachedEquipment || [];
@@ -1093,7 +562,6 @@ export async function repinGymHere(locationId) {
             radius: null,
         });
         Object.assign(location, { latitude: coords.latitude, longitude: coords.longitude, radius: null });
-        window.currentGPSCoords = coords;
         showNotification(`${location.name} is set to where you are`, 'success');
         showLocationDetail(locationId);
     } catch (error) {
@@ -1149,51 +617,6 @@ export async function updateLocationLevel(locationId, level) {
 }
 if (typeof window !== 'undefined') window.updateLocationLevel = updateLocationLevel;
 
-export async function editLocationName(locationId) {
-    const location = cachedLocations.find((loc) => loc.id === locationId);
-    if (!location) return;
-
-    const newName = await promptSheet({
-        title: `Rename "${location.name}"`,
-        placeholder: 'Gym name',
-        initialValue: location.name,
-        confirmLabel: 'Rename',
-    });
-
-    if (!newName || newName.trim() === '' || newName.trim() === location.name) {
-        return;
-    }
-
-    // Check if new name already exists
-    if (
-        cachedLocations.some((loc) => loc.name.toLowerCase() === newName.trim().toLowerCase() && loc.id !== locationId)
-    ) {
-        showNotification('You already have a gym with that name', 'warning');
-        return;
-    }
-
-    try {
-        const manager = getWorkoutManager();
-        await manager.updateLocation(locationId, { name: newName.trim() });
-
-        // Update current location name if this was the current one
-        if (currentLocationName === location.name) {
-            setSessionLocation(newName.trim());
-            currentLocationName = newName.trim();
-        }
-
-        showNotification(`Renamed to ${newName.trim()}`, 'success');
-
-        // Reload and re-render
-        await loadLocations();
-        renderLocationManagementList();
-        updateCurrentLocationDisplay();
-    } catch (error) {
-        console.error('Error renaming location:', error);
-        showNotification("Couldn't rename the gym — try again", 'error');
-    }
-}
-
 /**
  * Delete a location
  */
@@ -1224,8 +647,8 @@ export async function deleteLocation(locationId) {
     const removedSnapshot = { ...location };
     const removedIndex = cachedLocations.findIndex((l) => l.id === locationId);
     cachedLocations = cachedLocations.filter((l) => l.id !== locationId);
-    renderLocationManagementList();
     showLocationUndoToast(removedSnapshot, removedIndex);
+    navigateBack();
 }
 
 // Track the pending delete so the undo button can intercept before the
@@ -1249,15 +672,17 @@ function showLocationUndoToast(location, originalIndex) {
     // cancel (undo) runs, no matter how timers and taps interleave.
     const pending = {
         id: location.id,
+        name: location.name,
         settled: false,
         timeoutId: null,
         commit: async () => {
             if (pending.settled) return;
             pending.settled = true;
-            if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
             try {
                 const manager = getWorkoutManager();
                 await manager.deleteLocation(location.id);
+                if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
+                gymsChanged();
             } catch (err) {
                 console.error('Error deleting location after undo window:', err);
                 // Restore on failure so the user doesn't lose data silently.
@@ -1266,7 +691,8 @@ function showLocationUndoToast(location, originalIndex) {
                 const restore = { ...location };
                 const insertAt = Math.min(originalIndex, cachedLocations.length);
                 cachedLocations.splice(insertAt, 0, restore);
-                renderLocationManagementList();
+                if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
+                gymsChanged();
                 showNotification("Couldn't delete the gym — it's back", 'error');
             }
         },
@@ -1298,7 +724,7 @@ function showLocationUndoToast(location, originalIndex) {
         if (!pending.cancel()) return;
         const insertAt = Math.min(originalIndex, cachedLocations.length);
         cachedLocations.splice(insertAt, 0, location);
-        renderLocationManagementList();
+        gymsChanged();
         toast.classList.remove('app-toast--show');
         setTimeout(() => toast.remove(), 200);
     });
@@ -1307,74 +733,4 @@ function showLocationUndoToast(location, originalIndex) {
         toast.classList.remove('app-toast--show');
         setTimeout(() => toast.remove(), 200);
     }, 6000);
-}
-
-/**
- * Update the map display
- */
-function updateLocationMap() {
-    const container = document.getElementById('location-map-container');
-    if (!container) return;
-
-    const coords = window.currentGPSCoords;
-
-    if (coords && coords.latitude && coords.longitude) {
-        const lat = coords.latitude;
-        const lon = coords.longitude;
-
-        container.innerHTML = `
-            <iframe
-                src="https://www.openstreetmap.org/export/embed.html?bbox=${lon - 0.01}%2C${lat - 0.01}%2C${lon + 0.01}%2C${lat + 0.01}&layer=mapnik&marker=${lat}%2C${lon}"
-                class="loc-map-iframe">
-            </iframe>
-        `;
-    } else {
-        container.innerHTML = `
-            <div class="location-map-placeholder">
-                <i class="fas fa-map-marked-alt"></i>
-                <p>Gym map</p>
-                <p class="map-hint">Tap "Use current GPS" to show the map</p>
-            </div>
-        `;
-    }
-}
-
-// ===================================================================
-// LEGACY EXPORTS (for compatibility)
-// ===================================================================
-
-export function showLocationSelector(onLocationSelected = null) {
-    // Skip location selector - just proceed with callback
-    if (onLocationSelected) onLocationSelected();
-}
-
-export function closeLocationSelector() {
-    // No-op for compatibility
-}
-
-export function selectSavedLocation() {
-    // No-op for compatibility - replaced by setLocationAsCurrent
-}
-
-export function selectNewLocation() {
-    // No-op for compatibility - replaced by addNewLocationFromManagement
-}
-
-export function skipLocationSelection() {
-    // No-op for compatibility
-}
-
-export function changeLocation() {
-    showLocationManagement();
-}
-
-export function displayCurrentLocation() {
-    const location = getSessionLocation();
-    if (!location) return null;
-    return `
-        <div class="current-location-chip">
-            <i class="fas fa-map-marker-alt text-primary"></i>
-            <span>${location}</span>
-        </div>
-    `;
 }

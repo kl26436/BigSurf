@@ -186,6 +186,7 @@
         <link rel="modulepreload" href="js/core/features/machine-id.js">
         <link rel="modulepreload" href="js/core/features/machines-list.js">
         <link rel="modulepreload" href="js/core/data/equipment-catalog-firestore.js">
+        <link rel="modulepreload" href="js/core/features/location-ui.js">
         <link rel="modulepreload" href="js/core/features/geocoding.js">
         <link rel="modulepreload" href="js/core/features/pr-tracker.js">
         <link rel="modulepreload" href="js/core/features/machine-exercise-matcher.js">
@@ -203,7 +204,6 @@
         <link rel="modulepreload" href="js/core/ui/add-to-workout.js">
         <link rel="modulepreload" href="js/core/ui/muscle-pictures.js">
         <link rel="modulepreload" href="js/core/ui/exercise-manager-ui.js">
-        <link rel="modulepreload" href="js/core/features/location-ui.js">
         <link rel="modulepreload" href="js/core/features/body-measurements-ui.js">
         <link rel="modulepreload" href="js/core/features/withings-integration.js">
         <link rel="modulepreload" href="js/core/features/coach-rules.js">
@@ -373,27 +373,18 @@
                     </div>
                 </section>
 
-                <!-- Location Management -->
+                <!-- Gym details -->
                 <section id="location-management-section" class="content-section pinned-header hidden">
                     <div class="page-header">
                         <div class="page-header__left">
                             <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
                                 <i class="fas fa-chevron-left"></i>
                             </button>
-                            <div class="page-header__title">Gyms</div>
+                            <div class="page-header__title">Gym details</div>
                         </div>
                     </div>
 
                     <div class="location-management-content">
-                        <!-- Map Container -->
-                        <div id="location-map-container" class="location-map-container">
-                            <div class="location-map-placeholder">
-                                <i class="fas fa-map-marked-alt"></i>
-                                <span>Your gyms show up on the map</span>
-                            </div>
-                        </div>
-
-                        <!-- Saved Locations List -->
                         <div id="location-management-list" class="location-management-list">
                             <!-- Populated dynamically -->
                         </div>

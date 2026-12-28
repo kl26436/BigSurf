@@ -250,29 +250,19 @@ import {
     handleExerciseCardClick,
 } from './core/ui/exercise-manager-ui.js';
 
-// Location selector functionality
+// Gym details and adding a gym
 import {
-    showLocationSelector,
-    closeLocationSelector,
-    selectSavedLocation,
-    selectNewLocation,
-    skipLocationSelection,
-    showLocationManagement,
+    showGymDetails,
     openGymDetails,
-    setLocationAsCurrent,
-    addNewLocationFromManagement,
     detectAndAddLocation,
     closeAddLocationModal,
     saveNewLocationFromModal,
-    editLocationName,
     deleteLocation,
-    showLocationOnMapById,
     showLocationDetail,
     switchLocationMethod,
     searchLocationAddress,
     selectAddressResult,
     applyManualCoords,
-    retryLocationGPS,
 } from './core/features/location-ui.js';
 
 // Location service (GPS-based location detection)
@@ -627,30 +617,18 @@ window.selectBodyPartCategory = selectBodyPartCategory;
 window.filterByEquipment = filterByEquipment;
 window.handleExerciseCardClick = handleExerciseCardClick;
 
-// Location Selector Functions
-window.showLocationSelector = showLocationSelector;
-window.closeLocationSelector = closeLocationSelector;
-window.selectSavedLocation = selectSavedLocation;
-window.selectNewLocation = selectNewLocation;
-window.skipLocationSelection = skipLocationSelection;
-
-// Location Management Functions
-window.showLocationManagement = showLocationManagement;
+// Gym details and adding a gym
+window.showGymDetails = showGymDetails;
 window.openGymDetails = openGymDetails;
-window.setLocationAsCurrent = setLocationAsCurrent;
-window.showLocationOnMapById = showLocationOnMapById;
-window.addNewLocationFromManagement = addNewLocationFromManagement;
 window.detectAndAddLocation = detectAndAddLocation;
 window.closeAddLocationModal = closeAddLocationModal;
 window.saveNewLocationFromModal = saveNewLocationFromModal;
-window.editLocationName = editLocationName;
 window.deleteLocation = deleteLocation;
 window.showLocationDetail = showLocationDetail;
 window.switchLocationMethod = switchLocationMethod;
 window.searchLocationAddress = searchLocationAddress;
 window.selectAddressResult = selectAddressResult;
 window.applyManualCoords = applyManualCoords;
-window.retryLocationGPS = retryLocationGPS;
 
 // Modal helpers (used by inline onclick in HTML)
 window.openModal = openModal;

@@ -63,7 +63,7 @@ const VIEW_ALIASES = {
     history: 'workout-history-section', 'workout-history': 'workout-history-section',
     workout: 'workout-selector', 'start-workout': 'workout-selector', templates: 'workout-selector', 'workout-management': 'workout-selector',
     'workout-editor': 'workout-editor-section',
-    equipment: 'equipment-library-section', location: 'location-management-section',
+    equipment: 'equipment-library-section', location: 'equipment-library-section', 'gym-details': 'location-management-section',
     exercises: 'exercise-manager-section',
     plan: 'block-section', // TP-3 — the Plan page lives in the old Block section
 };
@@ -244,6 +244,12 @@ function getCurrentView() {
  *   place, so Back from either leaves both).
  */
 export function navigateTo(view, { replace = false } = {}) {
+    // The old Gyms page: Gyms & machines is the one list now.
+    if (view === 'location' || view === 'location-management') {
+        window.openGymsAndMachines?.({ replace });
+        return;
+    }
+
     // Flush any pending inline template edit BEFORE we tear down or hide the
     // current view. Without this, a user who typed a new sets/reps/weight on
     // the workout-selector and tapped a nav button without blurring first
@@ -410,9 +416,9 @@ function routeToView(view) {
             break;
         }
 
-        case 'location':
-        case 'location-management':
-            showLocationManagement();
+        case 'gym-details':
+        case 'location-management': // by its section's id: Back to it
+            window.showGymDetails?.();
             break;
 
         case 'exercises':
@@ -666,13 +672,6 @@ function showHistory() {
     const { showWorkoutHistory } = window;
     if (showWorkoutHistory) {
         showWorkoutHistory();
-    }
-}
-
-function showLocationManagement() {
-    const { showLocationManagement: showManagement } = window;
-    if (showManagement) {
-        showManagement();
     }
 }
 

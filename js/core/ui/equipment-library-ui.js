@@ -7,7 +7,7 @@ import { formatRelative } from '../utils/date-helpers.js';
 import { groupMachines, machineMuscles, machinesAtGym, searchMachines } from '../features/machines-list.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
-import { navigateBack } from './navigation.js';
+import { navigateBack, isGoingBack } from './navigation.js';
 import { db, doc, updateDoc, arrayUnion, arrayRemove, deleteField, writeBatch } from '../data/firebase-config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { historyChanged } from '../data/data-manager.js';
@@ -17,7 +17,8 @@ import {
     resolveCatalogRef,
     augmentStaticCatalog,
 } from '../data/equipment-catalog-firestore.js';
-import { getSessionLocation } from '../features/location-service.js';
+import { getSessionLocation, geoErrorText } from '../features/location-service.js';
+import { isGymBeingDeleted } from '../features/location-ui.js';
 import { reverseGeocode } from '../features/geocoding.js';
 import { getExercisePRs, inLbs } from '../features/pr-tracker.js';
 import { findBestMatch } from '../features/fuzzy-match.js';
@@ -30,7 +31,7 @@ import { normalizeEquipName } from '../data/equipment-id-resolver.js';
 import { unmappedEquipment } from '../features/equipment-discovery.js';
 import { BODY_PARTS, canonicalBodyPart, labelLine } from '../features/exercise-taxonomy.js';
 import { once } from './busy.js';
-import { getSessionGym } from '../features/gym-session-context.js';
+import { getSessionGym, locateGym } from '../features/gym-session-context.js';
 import { machineVideos } from '../workout/form-video.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { guideThumbHtml } from './exercise-guide-ui.js';
@@ -169,6 +170,7 @@ export async function openEquipmentLibrary() {
     scanReviewActive = false; // always land on the normal list, not the review view
     _detailFromElsewhere = false; // a standalone open is the library's own list
     _addFlowAssignTo = null;
+    const goingBack = isGoingBack(); // read before the first await
 
     // First paint is a skeleton, not an empty section. The reads below can
     // take seconds on a slow connection and until they landed the page was
@@ -197,7 +199,7 @@ export async function openEquipmentLibrary() {
     // Back from Gym details: the gym may have a new name, or be gone.
     if (currentGymDetail?.id) {
         const gym = allLocations.find((l) => l.id === currentGymDetail.id);
-        currentGymDetail = gym ? { ...currentGymDetail, name: gym.name } : null;
+        currentGymDetail = gym && !isGymBeingDeleted(gym.name) ? { ...currentGymDetail, name: gym.name } : null;
     }
 
     // Routed here to open a specific equipment's detail (e.g. quick-edit "Full
@@ -222,6 +224,7 @@ export async function openEquipmentLibrary() {
     }
 
     renderEquipmentLibrary();
+    if (!goingBack) findMyGym();
 
     // Background scan for workout-history equipment names that don't appear in
     // the library. Non-blocking — banner appears on the next render once the
@@ -1182,14 +1185,14 @@ function applyGymMixBarFlex(root) {
  * More → Gyms & machines: the page's Gyms tab, whatever tab, gym or brand it
  * was left on last time.
  */
-export function openGymsAndMachines() {
+export function openGymsAndMachines({ replace = false } = {}) {
     currentTab = 'gyms';
     currentGymDetail = null;
     currentBrandCatalog = null;
     currentSearchTerm = '';
     currentLocationFilter = null;
     currentMuscleFilter = '';
-    window.navigateTo('equipment');
+    window.navigateTo('equipment', { replace });
 }
 
 /**
@@ -1200,6 +1203,67 @@ export function setEquipmentTab(tab) {
     if (!['gyms', 'library', 'catalog'].includes(tab)) return;
     currentTab = tab;
     renderEquipmentLibrary();
+    if (!gymStatus) findMyGym();
+}
+
+// Where the phone says you are, on the Gyms tab: null until it's looked.
+let gymStatus = null;
+
+/** Looks for the gym you're at when the Gyms tab is showing. `asked`: they tapped for it. */
+async function findMyGym({ asked = false } = {}) {
+    if (gymStatus?.state === 'looking' || !document.getElementById('gym-status')) return;
+    if (!asked && AppState.settings?.autoDetectLocation === false) {
+        gymStatus = { state: 'off' };
+    } else {
+        gymStatus = { state: 'looking' };
+        paintGymStatus();
+        const before = getSessionGym();
+        gymStatus = await locateGym(allLocations.filter((l) => !isGymBeingDeleted(l.name)));
+        // The gym you're at leads the list. Another page may be showing by now.
+        if (getSessionGym() !== before && document.getElementById('gym-status')) {
+            renderEquipmentLibrary();
+            return;
+        }
+    }
+    paintGymStatus();
+}
+
+export function retryFindMyGym() {
+    return findMyGym({ asked: true });
+}
+
+function gymStatusHTML() {
+    const { state, gym, error } = gymStatus || {};
+    const line = (kind, icon, text, button = '') => `
+        <div class="location-gps-status location-gps-status--${kind}">
+            <i class="fas ${icon}" aria-hidden="true"></i><span>${escapeHtml(text)}</span>
+            ${button ? `<button type="button" class="location-gps-status__retry" onclick="retryFindMyGym()">${button}</button>` : ''}
+        </div>`;
+    if (state === 'looking') return line('detecting', 'fa-spinner fa-spin', 'Finding where you are…');
+    if (state === 'off') return line('detecting', 'fa-location-crosshairs', 'Auto-detect gym is off', 'Find me');
+    if (state === 'failed') return line('err', 'fa-exclamation-triangle', geoErrorText(error), 'Try again');
+    if (state === 'unmatched') return line('detecting', 'fa-location-crosshairs', 'Not near a saved gym', 'Try again');
+    // The card under this already says "You're here" for the gym you're at.
+    if (state === 'matched' && gym !== getSessionGym()) return line('ok', 'fa-check-circle', `You're near ${gym}`);
+    return '';
+}
+
+function paintGymStatus() {
+    const el = document.getElementById('gym-status');
+    if (el) el.innerHTML = gymStatusHTML();
+}
+
+/** A gym was added, deleted or brought back: read again, if the list is showing. */
+export async function refreshGymsPage({ look = false } = {}) {
+    const showing = () => document.querySelector('#equipment-library-content .add-gym-btn');
+    if (!showing()) return;
+    const [equipment, locations] = await Promise.all([getManager().getUserEquipment(), getManager().getUserLocations()]);
+    allEquipment = equipment;
+    allLocations = locations;
+    AppState._cachedEquipment = allEquipment;
+    if (!showing()) return;
+    renderEquipmentLibrary();
+    if (look) findMyGym();
 }
 
 /**
@@ -1237,6 +1301,7 @@ export function closeGymDetail() {
     // Back lands where you left the list, not at the top.
     const content = document.getElementById('equipment-library-content');
     if (content) content.scrollTop = _landingScrollTop;
+    if (!gymStatus) findMyGym();
 }
 
 /**
@@ -2239,7 +2304,7 @@ function renderMyGymsTab() {
     const current = stats.find((g) => g.isCurrent) || null;
     const others = current ? stats.filter((g) => g !== current) : stats;
     const label = current && others.length ? '<div class="group-label gym-card-list__label eq-rise">Other gyms</div>' : '';
-    return scanBannerHTML + `
+    return `<div id="gym-status" role="status">${gymStatusHTML()}</div>` + scanBannerHTML + `
         <div class="gym-card-list">
             ${current ? renderGymHero(current) : ''}
             ${label}
@@ -2357,7 +2422,7 @@ function backfillGymAddresses(stats) {
  * with the new `location.equipment[]` catalog refs introduced by Phase 0.
  */
 function computeGymStats() {
-    const currentGym = getSessionLocation();
+    const currentGym = getSessionGym();
 
     // Union of all gym names: saved location docs + any gym name referenced
     // by an equipment record's `locations[]` (covers gyms that have equipment
@@ -2371,6 +2436,7 @@ function computeGymStats() {
 
     const stats = [];
     for (const name of gymNames) {
+        if (isGymBeingDeleted(name)) continue;
         const loc = locByName.get(name);
         const gymId = loc?.id || null;
 
@@ -4431,5 +4497,7 @@ window.closeEquipmentExerciseSheet = closeEquipmentExerciseSheet;
 window.removeExerciseFromEquipSheet = removeExerciseFromEquipSheet;
 window.closeAssignExerciseSheet = closeAssignExerciseSheet;
 window.addGymPrompt = addGymPrompt;
+window.retryFindMyGym = retryFindMyGym;
+window.refreshGymsPage = refreshGymsPage;
 // Tidy up — referenced only from this module's templates.
 window.discoveryOpenUnmapped = discoveryOpenUnmapped;

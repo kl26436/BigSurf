@@ -33,7 +33,7 @@ const _lastGeoWarn = {};
 export function geoErrorText(label) {
     if (label === 'permission-denied') {
         return /iPhone|iPad/.test(navigator.userAgent || '')
-            ? 'Your iPhone is blocking your location. In its Settings, go to Privacy & Security → Location Services → Safari Websites and allow it.' // copy-ok: the iPhone's own setting names
+            ? 'Your iPhone is blocking your location. In its Settings, allow it under Privacy & Security → Location Services → Safari Websites, and under Apps → Safari → Location.' // copy-ok: the iPhone's own setting names
             : 'Your location is blocked. Allow it for this site in your browser settings.';
     }
     if (label === 'timeout') return 'Finding you took too long. The signal can be weak indoors.';

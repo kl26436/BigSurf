@@ -74,12 +74,12 @@ describe('Gyms & machines', () => {
 
 describe('the gym page', () => {
     it('has no match distance, keeps the size, and leaves a saved distance alone', async () => {
-        document.body.innerHTML = `<div id="location-management-section" class="content-section"><div class="page-header"></div>
-            <div class="location-management-content"><div id="location-map-container"></div><div id="location-management-list"></div></div></div>`;
+        document.body.innerHTML = `<div id="location-management-section" class="content-section"><div class="page-header"><button class="page-header__back" onclick="navigateBack()"></button><div class="page-header__title"></div></div>
+            <div class="location-management-content"><div id="location-management-list"></div></div></div>`;
         store.set('users/u1/locations/a', { name: 'Gym A', latitude: 30.27, longitude: -97.74, radius: 100, cityState: 'Austin, TX' });
         navigator.geolocation = { getCurrentPosition: (_ok, fail) => fail({ code: 1 }) };
-        await loc.showLocationManagement();
-        loc.showLocationDetail('a');
+        loc.openGymDetails('a');
+        await loc.showGymDetails();
         const page = document.getElementById('location-management-list').textContent;
         expect(page).not.toMatch(/Match radius|500m|Pin it here/);
         expect(page).toContain('Set to where I am now');
@@ -91,32 +91,26 @@ describe('the gym page', () => {
 describe('Gym details', () => {
     const page = () => document.getElementById('location-management-list').textContent;
     beforeEach(() => {
-        document.body.innerHTML = `<div id="location-management-section" class="content-section"><div class="page-header"></div>
-            <div class="location-management-content"><div id="location-map-container"></div><div id="location-management-list"></div></div></div>`;
+        document.body.innerHTML = `<div id="location-management-section" class="content-section"><div class="page-header"><button class="page-header__back" onclick="navigateBack()"></button><div class="page-header__title"></div></div>
+            <div class="location-management-content"><div id="location-management-list"></div></div></div>`;
         store.set('users/u1/locations/a', { name: 'Gym A', latitude: 30.27, longitude: -97.74 });
         store.set('users/u1/locations/b', { name: 'Gym B' });
     });
 
     it('opens that gym, and Back goes back to its machines', async () => {
         navigator.geolocation = { getCurrentPosition: (ok) => ok({ coords: { latitude: 30.27, longitude: -97.74, accuracy: 10 } }) };
-        window.navigateTo = vi.fn(() => loc.showLocationManagement());
+        window.navigateTo = vi.fn(() => loc.showGymDetails());
         loc.openGymDetails('b');
-        expect(window.navigateTo).toHaveBeenCalledWith('location');
+        expect(window.navigateTo).toHaveBeenCalledWith('gym-details');
         await vi.waitFor(() => expect(page()).toContain('Size of this gym'));
         expect(document.querySelector('.page-header__title').textContent).toBe('Gym B');
         expect(document.querySelector('.page-header__back').getAttribute('onclick')).toBe('navigateBack()');
         expect(page()).toContain('Not on the map yet');
     });
 
-    it('shows no coordinates, and the location answer never closes an open gym', async () => {
-        let answer;
-        navigator.geolocation = { getCurrentPosition: (ok) => { answer = () => ok({ coords: { latitude: 30.27, longitude: -97.74, accuracy: 10 } }); } };
-        const loading = loc.showLocationManagement();
-        await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
-        loc.showLocationDetail('a');
-        answer();
-        await loading;
-        expect(page()).toContain('Size of this gym');
+    it('shows no coordinates', async () => {
+        loc.openGymDetails('a');
+        await loc.showGymDetails();
         expect(page()).toContain('On the map');
         expect(page()).not.toMatch(/30\.27|° N|GPS/);
     });
