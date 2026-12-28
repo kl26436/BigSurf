@@ -5,6 +5,8 @@
 // Every write is recorded in `writes` so a test can assert "this turn wrote
 // nothing" independently of which tools were called (AP-20d).
 
+import { written } from './merge-like-firestore.js';
+
 const OPS = {
     '==': (a, b) => a === b,
     '!=': (a, b) => a !== b,
@@ -66,9 +68,8 @@ export function fakeAdminDb(seed = {}) {
             collection: (name) => collectionRef(`${path}/${name}`),
             get: async () => snapOf(path),
             set: async (data, opts = {}) => {
-                const next = opts.merge && docs.has(path) ? { ...docs.get(path), ...structuredClone(data) } : structuredClone(data);
-                docs.set(path, next);
-                writes.push({ op: opts.merge ? 'merge' : 'set', path, data });
+                docs.set(path, written(docs.get(path), structuredClone(data), opts));
+                writes.push({ op: opts.merge || opts.mergeFields ? 'merge' : 'set', path, data });
             },
             update: async (data) => {
                 if (!docs.has(path)) throw new Error(`fakeAdminDb: update on missing doc ${path}`);
@@ -93,5 +94,13 @@ export function fakeAdminDb(seed = {}) {
         }
     };
 
-    return { collection: (name) => collectionRef(name), doc: (path) => docRef(path), recursiveDelete, _docs: docs, writes };
+    const batch = () => {
+        const ops = [];
+        return {
+            set: (ref, data, opts) => { ops.push(() => ref.set(data, opts)); },
+            commit: async () => { for (const op of ops) await op(); },
+        };
+    };
+
+    return { collection: (name) => collectionRef(name), doc: (path) => docRef(path), batch, recursiveDelete, _docs: docs, writes };
 }

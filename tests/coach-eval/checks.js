@@ -18,6 +18,7 @@ export const WRITE_TOOLS = new Set([
     'create_program', 'adjust_program', 'set_week_plan', 'set_primary_lifts',
     'set_goal', 'update_goal', 'add_event', // TP-1
     'update_plan', // TP-3
+    'use_plan_draft',
 ]);
 // Bookkeeping writes a question may make: advice log, memory, override audit.
 const BOOKKEEPING_PATH = /\/(coachAdvice|coachMemory|coachOverrides|coachTraces)\b|preferences\/coachMemory/;
@@ -240,16 +241,27 @@ export function runChecks(scenario, run) {
         check('travel-event', c?.input?.kind === 'travel', c ? `kind ${c.input?.kind}` : 'no add_event');
     }
 
-    // TP-8 — variety is alternation inside the plan: create_program set up
-    // alternates (not a replacement list) and the main lifts kept their slots.
-    if (expect.alternates) {
-        const c = calls.find(x => x.name === 'create_program' && !x.isError);
-        const pairs = c?.output?.alternates || [];
-        check('alternates-set', !!c && c.input?.alternateAccessories === true && pairs.length > 0,
-            !c ? 'no create_program' : c.input?.alternateAccessories !== true ? 'alternateAccessories not set' : `${pairs.length} pairs`);
+    // A whole plan: it got past the app's own checker, in a sensible number of
+    // tries, and it is the plan they asked for. Nothing was switched.
+    if (expect.planDraft) {
+        const want = expect.planDraft;
+        const tries = calls.filter(x => x.name === 'design_plan');
+        const made = tries.filter(x => !x.isError).at(-1);
+        check('plan-passes-check', !!made, made ? `try ${tries.indexOf(made) + 1}` : (tries.length ? `${tries.length} tries, all sent back` : 'no design_plan'));
+        check('plan-tries', tries.length <= 3, `${tries.length} tries`);
+        const order = made?.input?.order || [];
+        const days = made?.input?.days || [];
+        const perWeek = order.length ? (order.filter(k => k !== 'rest').length * 7) / order.length : 0;
+        const wrong = [];
+        if (want.length && order.length !== want.length) wrong.push(`${order.length} days long, not ${want.length}`);
+        if (want.workouts && (perWeek < want.workouts[0] - 0.5 || perWeek > want.workouts[1] + 0.5)) wrong.push(`${perWeek.toFixed(1)} workouts a week`);
+        if (want.dayLike && !days.some(d => new RegExp(want.dayLike, 'i').test(d.name))) wrong.push(`no ${want.dayLike} day`);
+        if (want.mustInclude && !days.some(d => (d.exercises || []).some(e => e.name === want.mustInclude))) wrong.push(`${want.mustInclude} is gone`);
+        if (days.some(d => /\b(mon|tues|wednes|thurs|fri|satur|sun)day\b/i.test(d.name))) wrong.push('a workout is named after a weekday');
+        check('plan-as-asked', !!made && !wrong.length, wrong.join('; ') || `${order.length} days, ${perWeek.toFixed(1)} a week`);
     }
 
-        if (expect.askOrBuild) {
+    if (expect.askOrBuild) {
         const { tool, check: ok } = expect.askOrBuild;
         const c = calls.find(x => x.name === tool && !x.isError);
         check('asks-or-builds', c ? ok(c.input) : /\?/.test(text), c ? `${tool} input ${ok(c.input) ? 'ok' : 'incomplete'}` : 'asked a question');

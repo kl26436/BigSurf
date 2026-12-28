@@ -19,6 +19,7 @@ import { summarizeWeekPlan, satisfiedDays, weekDates, DAY_KEYS } from './week-pl
 import { computeVerdicts, formatVerdictsContext } from './coach-rules.js';
 import { describeVolumeLandmarks, effortTag } from './plain-language.js';
 import { splitTemplatesForList, formatPlanSessionsContext } from './plan-sessions.js';
+import { aboutThem, trainingStory, gymsLine } from './coach-story.js';
 
 /**
  * Exercises with `name` resolved from the workout-level `exerciseNames` map
@@ -55,7 +56,7 @@ export function getWeeksSpan(workouts) {
 export function buildTrainingContext({
     workouts, settings = {}, unit = 'lbs', exerciseDatabase = [], today,
     templates = [], weekPlan = null, equipment = [], prList = [], healthSummary = '',
-    thresholds = RULE_THRESHOLDS,
+    thresholds = RULE_THRESHOLDS, withProfile = true, machineList = true,
 } = {}) {
     if (!workouts || workouts.length === 0) return 'No workout data available.';
     const t = { ...RULE_THRESHOLDS, ...(thresholds || {}) };
@@ -64,7 +65,7 @@ export function buildTrainingContext({
 
     // Who the coach is talking to comes first — goal/experience/injuries
     // reframe everything below it.
-    let summary = buildProfileContext(settings || {});
+    let summary = withProfile ? buildProfileContext(settings || {}) : '';
     if (summary) summary += '\n';
 
     // Volume by muscle group — a TRUE per-week average over the last 4 weeks
@@ -121,7 +122,8 @@ export function buildTrainingContext({
 
     // Training frequency
     const avgDaysPerWeek = weeks > 0 ? (workouts.length / weeks).toFixed(1) : workouts.length;
-    summary += `\nAvg training days/week: ${avgDaysPerWeek}\n`;
+    // The chat gets "really trains N days a week" instead: an all-time average hides a change.
+    summary += withProfile ? `\nAvg training days/week: ${avgDaysPerWeek}\n` : '\n';
     summary += `Total workouts analyzed: ${workouts.length} over ${weeks} weeks\n`;
     summary += `\nUnit: ${unit} | Weekly goal: ${settings?.weeklyGoal || 5} days\n`;
 
@@ -160,7 +162,7 @@ export function buildTrainingContext({
     }
 
     // Equipment by gym — staples and never-used gear both survive the cap.
-    if (equipment?.length > 0) {
+    if (equipment?.length > 0 && machineList) {
         summary += `\nAvailable equipment (${equipment.length} pieces; [unused] = never in a logged workout — good variety material; full inventory via list_equipment):\n`;
         const byLocation = {};
         for (const eq of equipment) {
@@ -178,6 +180,11 @@ export function buildTrainingContext({
             const items = [...g.used.slice(0, CAP - unusedTake), ...g.unused.slice(0, unusedTake)];
             summary += `  @ ${l}: ${items.join(', ')}${total > items.length ? `, …+${total - items.length} more (list_equipment has all)` : ''}\n`;
         }
+    } else {
+        // The chat coach can look machines up (list_equipment), so it gets a line
+        // per gym. The full list was over a third of its first message.
+        const gyms = gymsLine({ equipment, workouts });
+        if (gyms) summary += `\n${gyms}`;
     }
 
     if (healthSummary) summary += healthSummary;
@@ -195,6 +202,7 @@ export function buildChatContext({
     currentLocation = null, settings = {}, unit = 'lbs', exerciseDatabase = [], thresholds = RULE_THRESHOLDS,
     manualDeload = null, prList = [], equipment = [], healthSummary = '',
     outcomesBlock = '', threadsBlock = '', feedbackBlock = '', goalsBlock = '', planBlock = '',
+    plan = null, planChanges = [],
 } = {}) {
     const programBlock = program ? buildProgramContext(program, today) : '';
     const todayLine = buildTodayContext({ today, weekPlan, templates, workouts, program, intent, currentLocation });
@@ -209,8 +217,18 @@ export function buildChatContext({
         }));
     } catch { /* verdicts are best-effort; the rest of the block still helps */ }
 
+    // Who they are and how it's been going, before any numbers (coach-story.js).
+    let aboutBlock = buildProfileContext(settings || {});
+    let storyBlock = '';
+    try {
+        aboutBlock += aboutThem({ settings: settings || {}, plan, weekPlan, templates, workouts, today });
+        storyBlock = trainingStory({ plan, weekPlan, templates, workouts, changes: planChanges, today });
+    } catch (e) { console.error('❌ coach story failed (the rest of the block still goes):', e); }
+
     const sections = {
         today: todayLine,
+        about: aboutBlock,
+        story: storyBlock,
         // TP-3 / A2 — the plan in the user's words (plan-timeline.js#formatPlanContext).
         plan: planBlock,
         program: programBlock,
@@ -220,7 +238,7 @@ export function buildChatContext({
         goals: goalsBlock,
         training: buildTrainingContext({
             workouts, settings, unit, exerciseDatabase, today, templates, weekPlan,
-            equipment, prList, healthSummary, thresholds,
+            equipment, prList, healthSummary, thresholds, withProfile: false, machineList: false,
         }),
         outcomes: outcomesBlock,
         threads: threadsBlock,

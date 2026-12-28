@@ -182,6 +182,14 @@ function recentlyOut(row, { log = [], today } = {}) {
     return out;
 }
 
+/** Exercises a plan swapped out lately and hasn't gone back to, so a new plan doesn't bring them straight back. */
+function leftLately({ templates = [], log = [], today } = {}) {
+    const rows = templates.flatMap(t => t.exercises || []);
+    const now = new Set(rows.map(r => lc(rowName(r))));
+    return [...rows.map(r => ({ from: r.rotatedFrom, date: r.rotatedAt })), ...(log || [])]
+        .filter(c => c.from && !now.has(lc(c.from)) && !(c.date && today && days(c.date, today) > RECENT_DAYS)).map(c => c.from);
+}
+
 /**
  * This week's changes for a whole plan. Nothing is written here.
  *
@@ -320,4 +328,4 @@ function undoChanges(exercises = [], before = [], changes = [], { today } = {}) 
     return out;
 }
 
-module.exports = { VARIETY, DEFAULT_VARIETY, extrasFor, STUCK_VISITS, SKIPPED_TIMES, MAX_MAIN_LIFTS, MOST_EXTRAS, HOLD_WEEKS, mainLiftsOf, visitsTo, slotAge, clockOf, recentlyOut, planChanges, applyChange, applyChanges, undoChanges };
+module.exports = { VARIETY, DEFAULT_VARIETY, extrasFor, STUCK_VISITS, SKIPPED_TIMES, MAX_MAIN_LIFTS, MOST_EXTRAS, HOLD_WEEKS, mainLiftsOf, visitsTo, slotAge, clockOf, recentlyOut, leftLately, planChanges, applyChange, applyChanges, undoChanges };

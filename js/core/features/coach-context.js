@@ -287,6 +287,18 @@ export function contextTurn(context, question, reason = 'first') {
     return `${lead}\n\n${context}\n\nQuestion: ${question}`;
 }
 
+/**
+ * What the last answer put on screen. Only the words of a chat are sent back,
+ * so without this "the second one" means nothing to the coach.
+ * @param {Array<{kind:string, name?:string, choices?:Array<{name:string}>}>} cards
+ */
+export function cardsLine(cards) {
+    const said = (cards || []).map(c => (c.kind === 'program_choices'
+        ? `types to pick from: ${(c.choices || []).map((x, i) => `${i + 1}. ${x.name}`).join(', ')}`
+        : `a preview of the plan "${c.name}"`));
+    return said.length ? `(Cards on screen from your last answer: ${said.join('; ')}.)` : '';
+}
+
 /** The question the user typed, without any context block (history display). */
 export function visibleQuestion(content) {
     const marker = '\nQuestion: ';

@@ -6,14 +6,14 @@
 import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import {
-    firstAnswers, gymQuestion, rulesFrom, threeChoices, everyType, draftOf, restChoices, withOrder, swapOptions, swapIn,
-    byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, trainedOn, DAY_CHOICES, MINUTE_CHOICES, BRING_UP, JOINTS, GYM_SIZES, HOME_GEAR,
+    firstAnswers, gymQuestion, rulesFrom, threeChoices, everyType, draftOf, checkAgain, restChoices, withOrder, swapOptions, swapIn,
+    byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, trainedOn, DAY_CHOICES, MINUTE_CHOICES, BRING_UP, JOINTS, GYM_SIZES, HOME_GEAR, PROFILE_LEVEL,
 } from '../features/plan-start.js';
 import { NEW_LIFTER_WEEKS, MINUTES_PER_SET, PROGRAMS } from '../features/program-catalog.js';
 import { LEVEL_LABELS } from '../features/gym-profile.js';
-import { mainLiftsOf, planChanges } from '../features/exercise-clock.js';
-import { VARIETY_CHOICES, groupSlots } from '../features/change-words.js';
+import { VARIETY_CHOICES, fromOldPlan } from '../features/change-words.js';
 import { colorOf } from '../features/order-view.js';
+import { typeCard, daysStrip, roundLine, count } from './plan-type-card.js';
 import { planTemplateIds } from '../features/plan-days.js';
 import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
@@ -21,15 +21,13 @@ import { once } from './busy.js';
 
 const SHEET = 'plan-start';
 const SWAP = 'plan-start-swap';
-let _s = null; // { from, data, notes, settings, today, gym, answers, step, rules, found, draft, rests, back }
+let _s = null; // { from, data, notes, settings, today, gym, answers, step, rules, found, draft, rests, back, saved }
 
 const GOAL_WORDS = [['muscle', 'Muscle'], ['strength', 'Strength'], ['both', 'Both'], ['health', 'Health']];
 const LIFTING_WORDS = [['new', 'New'], ['some', 'A year or so'], ['years', 'Years']];
 const GEAR_WORDS = { dumbbell: 'Dumbbells', band: 'Bands', bar: 'Pull-up bar', bench: 'Bench', kettlebell: 'Kettlebell' };
 const GYM_WORDS = { ...LEVEL_LABELS, hotel: 'Hotel or small', home: 'Home' };
-const TO_PROFILE = { new: 'beginner', some: 'intermediate', years: 'advanced' };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: d.slice(0, 4) === _s.today.slice(0, 4) ? undefined : 'numeric' });
 
 // ── Opening ──────────────────────────────────────────────────────────
@@ -51,6 +49,30 @@ export function openPlanStart(from = 'plan') {
             return;
         }
         if (sheetById(SHEET)) show('questions');
+    });
+}
+
+/** A plan the coach made, day by day. */
+export function openPlanDraft(draftId) {
+    return once('plan-start', async () => {
+        if (!AppState.currentUser) return;
+        const actions = [{ label: 'Close', onClick: 'closePlanStart()' }];
+        openSheet({ id: SHEET, size: 'full', className: 'plan-start', title: 'Your plan from the coach', bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div>', actions });
+        const say = (title, hint) => sheetById(SHEET)?.setBody(`<div class="empty-state-compact"><p>${title}</p><p class="empty-state-hint">${hint}</p></div>`);
+        try {
+            const { readDraft } = await import('../features/plan-use.js');
+            const [s, saved] = await Promise.all([load('coach'), readDraft(draftId)]);
+            if (!saved) { say('This plan isn’t here any more', 'Ask the coach to make it again.'); return; }
+            const told = Object.fromEntries(Object.entries(saved.answers || {}).filter(([, v]) => v !== null));
+            const answers = { ...s.answers, ...told, ...(saved.gym ? { gymLevel: saved.gym.level } : {}) };
+            const rules = { ...rulesFrom(s.data, answers, s.gym, { today: s.today, notes: s.notes, settings: s.settings }), mains: s.mains, stale: s.stale };
+            _s = { ...s, saved, answers, rules, rests: [], found: { choices: [], closest: null }, draft: checkAgain(saved, answers, rules) };
+        } catch (e) {
+            console.error('❌ The coach’s plan failed to load:', e);
+            say('Couldn’t load this plan', 'Check your connection and try again.');
+            return;
+        }
+        if (sheetById(SHEET)) show('preview');
     });
 }
 
@@ -77,16 +99,9 @@ async function load(from) {
     const sore = rulesFrom(data, {}, gym, { today, notes, settings: AppState.settings || {} }).avoid.joints || [];
     return {
         from, data, notes, today, gym, answers, sore, settings: AppState.settings || {},
-        ...(inPlan.length ? fromOldPlan(await rulesFor({ weekPlan: AppState._weekPlan, templates, workouts: data.workouts, plan, today }), today) : { mains: [], stale: [] }),
+        ...(inPlan.length ? fromOldPlan(await rulesFor({ weekPlan: AppState._weekPlan, templates, workouts: data.workouts, plan, today })) : { mains: [], stale: [] }),
         hasPlan: inPlan.length > 0, current: plan?.paused === true && !inPlan.length ? null : plan?.programId || null,
     };
-}
-
-/** What a new plan takes from the one they're on: its main lifts stay, and what was about to change makes way. */
-function fromOldPlan(rules, today) {
-    const { slots, changes } = planChanges(rules);
-    const { soon } = groupSlots({ slots, changes, variety: rules.variety, today });
-    return { mains: mainLiftsOf(rules), stale: soon.filter(r => !r.main).map(r => r.name) };
 }
 
 const SCREENS = { questions: questionsScreen, choices: choicesScreen, types: typesScreen, preview: previewScreen };
@@ -179,30 +194,10 @@ export function planStartChoices() {
     show('choices');
 }
 
-/** One mark per day in the color of what it trains; a day off is gray. */
-function daysStrip(plan) {
-    return `<div class="order-strip plan-type__strip" aria-hidden="true">${plan.order.map(k => `<span class="order-strip__day cat-txt-${k === 'rest' ? 'none' : colorOf(plan.days.find(d => d.key === k))}"></span>`).join('')}</div>`;
-}
+/** The round as workout names, null for a day off. */
+const namesOf = (plan) => plan.order.map(k => plan.days.find(d => d.key === k)?.name || null);
 
-function roundLine(order) {
-    const off = order.filter(k => k === 'rest').length;
-    return `${count(order.length - off, 'workout')} and ${count(off, 'day')} off, then it starts again`;
-}
-
-function typeCard(c) {
-    const row = (label, text) => `<div class="plan-type__why"><span class="plan-type__label">${label}</span> ${escapeHtml(text)}</div>`;
-    return `
-        <section class="hero-card plan-type">
-            ${c.pick ? '<div class="plan-type__pick">Our pick</div>' : ''}
-            <h3 class="plan-type__name">${escapeHtml(c.name)}</h3>
-            ${daysStrip(c.plan)}
-            <p class="plan-type__about">${escapeHtml(c.about)} ${escapeHtml(roundLine(c.plan.order))}.</p>
-            ${row('Why it suits you', c.why)}
-            ${row('The catch', `${c.catch}.`)}
-            ${row('Stay on it', `${c.stay[0]} to ${c.stay[1]} weeks`)}
-            <button type="button" class="btn ${c.pick ? 'btn-primary' : 'btn-secondary'} btn-block" onclick="planStartSee('${c.id}')" aria-label="${escapeAttr(`See ${c.name}`)}">See this plan</button>
-        </section>`;
-}
+const choiceCard = (c) => typeCard({ ...c, days: namesOf(c.plan) }, { pick: c.pick ? 'Our pick' : '', onClick: `planStartSee('${c.id}')` });
 
 function choicesScreen() {
     const { choices, closest } = _s.found;
@@ -220,9 +215,16 @@ function choicesScreen() {
     return {
         title: n > 1 ? `${n === 3 ? 'Three' : 'Two'} that suit you` : n ? 'The one that suits you' : 'Not quite there',
         subtitle: `${_s.answers.days} days a week, ${_s.answers.minutes === 75 ? '75 minutes or more' : `${_s.answers.minutes} minutes`}`,
-        bodyHTML: n ? choices.map(typeCard).join('') : none,
+        bodyHTML: `${n ? choices.map(choiceCard).join('') : none}
+            <button type="button" class="btn btn-text btn-block" onclick="planStartAsk()">Ask the coach for something else</button>`,
         actions: [{ label: 'Back', onClick: "planStartBack('questions')" }, { label: 'See every type', onClick: 'planStartTypes()' }],
     };
+}
+
+/** Over to the coach, with the words typed in and not sent. */
+export async function planStartAsk() {
+    closeSheet(SHEET, { immediate: true });
+    (await import('../features/ai-coach-ui.js')).showAICoach({ prefill: 'I’d like a different plan: ' });
 }
 
 export function planStartBack(step) {
@@ -297,14 +299,14 @@ function previewScreen() {
     const problems = problemsOf(plan.check);
     const notes = notesOf(plan.check);
     const isNew = _s.answers.experience === 'new';
-    const next = afterThis(plan.programId, _s.answers, { today: _s.today, tried: _s.data.plan?.tried || [] });
+    const next = p ? afterThis(plan.programId, _s.answers, { today: _s.today, tried: _s.data.plan?.tried || [] }) : [];
     const open = _s.openDay || plan.order.find(k => k !== 'rest');
     const tomorrow = trainedOn(_s.data.workouts, _s.today);
     return {
-        title: plan.name, subtitle: roundLine(plan.order),
+        title: plan.name, subtitle: roundLine(namesOf(plan)),
         bodyHTML: `
-            ${daysStrip(plan)}
-            <p class="plan-type__about">${escapeHtml(p.about)}</p>
+            ${daysStrip(namesOf(plan))}
+            <p class="plan-type__about">${escapeHtml(_s.saved?.why || p?.about || '')}</p>
             ${_s.rests.length ? `
                 <div class="plan-ask"><div class="field-label" id="plan-ask-rest">Day off</div>
                 <div class="segmented" role="group" aria-labelledby="plan-ask-rest">${_s.rests.map((r, i) => {
@@ -313,15 +315,18 @@ function previewScreen() {
     }).join('')}</div></div>` : ''}
             ${problems.length ? `<div class="plan-notes plan-notes--problem"><b>Worth fixing first</b><ul class="plan-list">${problems.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
             ${notes.length ? `<div class="plan-notes"><b>Good to know</b><ul class="plan-list">${notes.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
-            <p class="plan-ask__hint">Tap an exercise to change it.</p>
+            ${_s.saved?.usedAt ? '' : '<p class="plan-ask__hint">Tap an exercise to change it.</p>'}
             <div class="plan-days">${byDay(plan).filter(d => !d.again).map(d => dayHTML(d, d.key === open)).join('')}</div>
             ${isNew ? `<p class="plan-type__about">Same exercises for the first ${NEW_LIFTER_WEEKS === 8 ? 'two months' : `${NEW_LIFTER_WEEKS} weeks`}. That’s how you learn them.</p>` : ''}
             ${next.length ? `
                 <div class="field-label">What probably comes next</div>
                 <ul class="plan-list">${next.map(n => `<li>Around ${escapeHtml(shortDate(n.from))}: ${escapeHtml(n.name)}</li>`).join('')}</ul>
                 <p class="plan-ask__hint">A guess for now. It’s worked out again as you go.</p>` : ''}
-            <p class="plan-ask__hint">${tomorrow ? 'You’ve trained today, so this starts tomorrow.' : 'This starts today.'}${_s.hasPlan ? ' Your old plan is kept for 30 days, so you can go back.' : ''}</p>`,
-        actions: [{ label: 'Back', onClick: `planStartBack('${_s.back}')` }, { label: 'Use this plan', onClick: 'planStartUse()', primary: true }],
+            <p class="plan-ask__hint">${_s.saved?.usedAt ? 'You’re on this plan now.' : `${tomorrow ? 'You’ve trained today, so this starts tomorrow.' : 'This starts today.'}${_s.hasPlan ? ' Your old plan is kept for 30 days, so you can go back.' : ''}`}</p>`,
+        actions: [
+            _s.saved ? { label: 'Close', onClick: 'closePlanStart()' } : { label: 'Back', onClick: `planStartBack('${_s.back}')` },
+            ...(_s.saved?.usedAt ? [] : [{ label: 'Use this plan', onClick: 'planStartUse()', primary: true }]),
+        ],
     };
 }
 
@@ -342,7 +347,7 @@ export function planStartRest(i) {
 
 export function planStartSwap(dayKey, index) {
     const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
-    if (!row) return;
+    if (!row || _s.saved?.usedAt) return;
     const options = swapOptions(_s.draft, dayKey, index, _s.answers, _s.rules);
     _s.swap = { dayKey, index, options };
     const last = (o) => (o.last ? `Last done ${new Date(`${o.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'New for you');
@@ -368,6 +373,12 @@ export function planStartSwapTo(i) {
     _s.openDay = dayKey;
     closeSheet(SWAP, { immediate: true });
     redrawPreview();
+    if (!_s.saved) return;
+    const { id, days } = { id: _s.saved.id, days: _s.draft.days };
+    import('../features/plan-use.js').then(m => m.saveDraftDays(id, days)).catch((e) => {
+        console.error('❌ Saving the change to the plan failed:', e);
+        showNotification("Couldn't save that change — try again", 'error');
+    });
 }
 
 // ── Using it, and going back ─────────────────────────────────────────
@@ -380,36 +391,83 @@ async function setSetting(key, value) {
     (await import('./settings-ui.js')).updateSetting(key, value);
 }
 
+const NOT_USED = { running: RUNNING, used: 'You’re already on this plan', 'signed-out': 'Sign in to save a plan' };
+
+/**
+ * Save it, set what they told us along with it, and offer the way back.
+ * @returns {Promise<boolean>} is it their plan now
+ */
+async function startPlan(draft, { workouts, gym, settings, hadPlan }) {
+    const { usePlan, goBackToOldPlan } = await import('../features/plan-use.js');
+    let r;
+    try {
+        r = await usePlan(draft, { workouts, gym, weeklyGoal: AppState.settings?.weeklyGoal ?? null });
+    } catch (e) {
+        console.error('❌ Using the plan failed:', e);
+        showNotification("Couldn't save your plan — try again", 'error');
+        return false;
+    }
+    if (!r.ok) { showNotification(NOT_USED[r.reason], 'warning'); return false; }
+    try {
+        for (const [key, value] of Object.entries(settings)) await setSetting(key, value);
+    } catch (e) { debugLog('plan: settings not updated', e); }
+    await markCard(draft.id, r.beforeId);
+    showNotification(`Your new plan starts ${r.startsTomorrow ? 'tomorrow' : 'today'}`, 'success', 6000, {
+        label: 'Undo',
+        onClick: () => bringBack(() => goBackToOldPlan(r.beforeId), hadPlan ? 'Your old plan is back' : 'Plan removed'),
+    });
+    return true;
+}
+
+/** The coach's card for it, if the chat is there. */
+async function markCard(draftId, beforeId = null) {
+    if (draftId) (await import('./coach-plan-cards.js')).markPlanCard(draftId, beforeId);
+}
+
 export function planStartUse() {
     return once('plan-use', async () => {
         if (!_s?.draft) return;
-        const { usePlan, goBackToOldPlan } = await import('../features/plan-use.js');
-        const { draft, answers, gym, from, data } = _s;
-        const why = _s.found.choices.find(c => c.id === draft.programId)?.why || PROGRAMS[draft.programId].about;
-        const oldGoal = AppState.settings?.weeklyGoal ?? null;
-        let r;
-        try {
-            r = await usePlan({
-                source: 'questions', name: draft.name, programId: draft.programId, order: draft.order, days: draft.days, why, answers: answersToSave(answers, gym),
-            }, { workouts: data.workouts, weeklyGoal: oldGoal, gym: gym.ask && gym.locationId && answers.gymLevel ? { locationId: gym.locationId, level: answers.gymLevel } : null });
-        } catch (e) {
-            console.error('❌ Using the plan failed:', e);
-            showNotification("Couldn't save your plan — try again", 'error');
-            return;
-        }
-        if (!r.ok) { showNotification(r.reason === 'running' ? RUNNING : 'Sign in to save a plan', 'warning'); return; }
-        try {
-            await setSetting('weeklyGoal', answers.days);
-            await setSetting('profileExperience', TO_PROFILE[answers.experience]);
-        } catch (e) { debugLog('plan: settings not updated', e); }
+        const { draft, answers, gym, from, data, saved, hasPlan } = _s;
+        const why = saved?.why || _s.found.choices.find(c => c.id === draft.programId)?.why || PROGRAMS[draft.programId].about;
+        const used = await startPlan({
+            ...(saved ? { id: saved.id } : {}), source: saved ? 'coach' : 'questions', name: draft.name, programId: draft.programId, order: draft.order, days: draft.days, why,
+            answers: saved ? saved.answers : answersToSave(answers, gym),
+        }, {
+            workouts: data.workouts, hadPlan: hasPlan,
+            gym: saved ? saved.gym || null : gym.ask && gym.locationId && answers.gymLevel ? { locationId: gym.locationId, level: answers.gymLevel } : null,
+            settings: saved ? saved.settings || {} : { weeklyGoal: answers.days, profileExperience: PROFILE_LEVEL[answers.experience] },
+        });
+        if (!used) return;
         closeSheet(SHEET);
+        if (from === 'coach') return; // back to the chat, where the card says they're on it
         if (from !== 'plan') (await import('./navigation.js')).navigateTo('dashboard');
         window.scrollTo(0, 0);
-        showNotification(`Your new plan starts ${r.startsTomorrow ? 'tomorrow' : 'today'}`, 'success', 6000, {
-            label: 'Undo',
-            onClick: () => bringBack(() => goBackToOldPlan(r.beforeId), from === 'plan' && _s.hasPlan ? 'Your old plan is back' : 'Plan removed'),
-        });
     }, { button: document.querySelector(`#${SHEET} .sheet__action--primary`), label: 'Saving…' });
+}
+
+/** Use this plan, straight from the coach's card. */
+export function usePlanDraft(draftId, button = null) {
+    return once('plan-use', async () => {
+        if (!AppState.currentUser) return;
+        let saved;
+        let workouts;
+        try {
+            const [{ readDraft }, { loadAllWorkouts }] = await Promise.all([import('../features/plan-use.js'), import('../data/data-manager.js')]);
+            if (AppState._weekPlan === undefined) await (await import('../features/week-plan.js')).loadWeekPlan();
+            [saved, workouts] = await Promise.all([readDraft(draftId), loadAllWorkouts(AppState)]);
+        } catch (e) {
+            console.error('❌ The coach’s plan failed to load:', e);
+            showNotification("Couldn't load this plan — try again", 'error');
+            return;
+        }
+        if (!saved) { showNotification('This plan isn’t here any more. Ask the coach to make it again.', 'warning'); return; }
+        await startPlan(saved, { workouts: workouts || [], gym: saved.gym || null, settings: saved.settings || {}, hadPlan: planTemplateIds(AppState._weekPlan).length > 0 });
+    }, { button, label: 'Saving…' });
+}
+
+/** Back to the old plan, from the coach's card. It asks nothing, because the plan can be used again. */
+export function undoPlanDraft(draftId, beforeId) {
+    return bringBack(async () => (await import('../features/plan-use.js')).goBackToOldPlan(beforeId), 'Your old plan is back');
 }
 
 function bringBack(run, said) {
@@ -418,6 +476,7 @@ function bringBack(run, said) {
             const r = await run();
             if (!r.ok) { showNotification(r.reason === 'running' ? RUNNING : 'That plan can’t be found any more', 'warning'); return; }
             await setSetting('weeklyGoal', r.weeklyGoal);
+            await markCard(r.draftId);
             showNotification(said, 'success', 2500);
         } catch (e) {
             console.error('❌ Going back failed:', e);
@@ -465,4 +524,8 @@ if (typeof window !== 'undefined') {
     window.planStartSwapTo = planStartSwapTo;
     window.planStartUse = planStartUse;
     window.planGoBack = planGoBack;
+    window.planStartAsk = planStartAsk;
+    window.openPlanDraft = openPlanDraft;
+    window.usePlanDraft = usePlanDraft;
+    window.undoPlanDraft = undoPlanDraft;
 }

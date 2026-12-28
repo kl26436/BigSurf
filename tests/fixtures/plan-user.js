@@ -1,5 +1,7 @@
 // One made-up person in an in-memory stand-in for the Admin SDK, so the real
 // server modules can run against it. Shared by the plan-* tests.
+import { written } from './merge-like-firestore.js';
+
 export const SUN = '2027-01-10';
 export const NOW = `${SUN}T23:30:00.000Z`;
 export const day = (n) => { const d = new Date(`${SUN}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
@@ -17,8 +19,12 @@ export function fakeUser(init = {}) {
             return { docs: l, empty: !l.length };
         },
     });
-    const ref = { collection: (n) => ({ ...query(n), doc: (id) => ({ get: async () => snap(id, coll(n).get(id)), set: async (d, o) => { coll(n).set(id, o?.merge ? { ...(coll(n).get(id) || {}), ...JSON.parse(JSON.stringify(d)) } : JSON.parse(JSON.stringify(d))); } }) }) };
-    return { ref, get: (n, id) => coll(n).get(id), size: (n) => coll(n).size };
+    const put = (n, id, d, o) => { coll(n).set(id, written(coll(n).get(id), JSON.parse(JSON.stringify(d)), o)); };
+    const ref = { collection: (n) => ({ ...query(n), doc: (id) => ({ get: async () => snap(id, coll(n).get(id)), set: async (d, o) => put(n, id, d, o), put: (d, o) => put(n, id, d, o) }) }) };
+    // Everything in a batch lands at once, or not at all.
+    const batch = () => { const ops = []; return { set: (r, d, o) => ops.push(() => r.put(d, o)), commit: async () => ops.forEach(op => op()) }; };
+    const db = { batch, collection: () => ({ doc: () => ref }) };
+    return { ref, db, get: (n, id) => coll(n).get(id), size: (n) => coll(n).size };
 }
 
 export const NAMES = ['Flat Barbell Bench Press', 'Shoulder Press Machine', 'Cable Chest Fly', 'Cable Lateral Raise', 'Triceps Pushdown', 'Cable Overhead Triceps Extension'];

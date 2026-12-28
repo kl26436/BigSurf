@@ -4,6 +4,11 @@
 // model, and the checks/grader/report behave.
 
 import { describe, it, expect } from 'vitest';
+import { buildPlanPeople } from '../fixtures/coach-scenarios/plan-people.js';
+import { buildProgram } from '../../js/core/features/program-catalog.js';
+import { buildPool, soreJoints } from '../../js/core/features/exercise-pool.js';
+import { gymLevel } from '../../js/core/features/gym-profile.js';
+import EXERCISES from '../../functions/data/exercises.json';
 import { buildScenarios } from '../fixtures/coach-scenarios/scenarios.js';
 import { runScenario } from '../coach-eval/runner.js';
 import { runChecks, weightsInText, isLoadable, wordCount, verdictQuoted } from '../coach-eval/checks.js';
@@ -304,5 +309,75 @@ describe('TP-5 — the planning conversation scenarios', () => {
         const ok = await runScenario(nb, { callRound: scripted([say('Your plan keeps going on its own: three build weeks then a lighter one, through January.')]).callRound });
         const checks = runChecks(nb, ok);
         expect(checks.filter(c => c.id.startsWith('not-mentions:') || c.id.startsWith('mentions:')).every(c => c.pass)).toBe(true);
+    });
+});
+
+describe('whole plans for made-up people', () => {
+    const { 'person-what-types': asking, 'person-static': fedUp, ...people } = Object.fromEntries(buildPlanPeople().map(p => [p.id, p]));
+    const asInput = (plan, o = {}) => ({
+        name: 'My new plan', why: 'It fits the days you have.', order: plan.order,
+        days: plan.days.map(d => ({ key: d.key, name: d.name, exercises: d.exercises.map(e => ({ name: e.name, sets: e.sets, ...(e.repRange ? { repRange: e.repRange } : { reps: 1 }) })) })), ...o,
+    });
+    const shape = {
+        'person-friend': ['eight-workouts', { days: 5, minutes: 60, goal: 'muscle', experience: 'years' }],
+        'person-eight-days': ['body-parts', { days: 5, minutes: 60, goal: 'muscle', experience: 'years' }], 'person-new': ['full-body', { days: 3, minutes: 45, goal: 'health', experience: 'new' }],
+        'person-home': ['full-body', { days: 3, minutes: 45, goal: 'both', experience: 'some' }], 'person-knee': ['upper-lower', { days: 4, minutes: 60, goal: 'both', experience: 'some' }],
+        'person-strength': ['strength-first', { days: 4, minutes: 75, goal: 'strength', experience: 'years' }], 'person-bored': ['upper-lower', { days: 4, minutes: 60, goal: 'both', experience: 'some' }],
+    };
+    const planFor = (p) => {
+        const [id, answers] = shape[p.id];
+        const gym = p.user.locations[0];
+        const avoid = { joints: soreJoints(p.user.settings.coachInjuries), names: [] };
+        const pool = buildPool({ library: EXERCISES, equipment: p.user.equipment, location: gym.name, level: gymLevel(gym, p.user.equipment.length), workouts: p.user.workouts });
+        const plan = buildProgram(id, { ...answers, pool, avoid, mains: ['Flat Barbell Bench Press'] });
+        // The friend's version of it: all eight, then the day off.
+        if (p.id === 'person-friend') plan.order = [...plan.order.filter(k => k !== 'rest'), 'rest'];
+        return { plan, answers };
+    };
+
+    it('each person can be given a plan that passes every check (a failure is the model, not the person)', async () => {
+        for (const p of Object.values(people)) {
+            const { plan, answers } = planFor(p);
+            const input = asInput(plan, { answers: { days: answers.days, minutes: answers.minutes, goal: answers.goal } });
+            const run = await runScenario(p, { callRound: scripted([tool('design_plan', input)], [say('Here is a preview. Tap "Use this plan" if you like it.')]).callRound });
+            expect(run.error, p.id).toBeNull();
+            expect(run.toolCalls[0].isError ? run.toolCalls[0].output : null, p.id).toBeNull();
+            expect(runChecks(p, run).filter(c => !c.pass).map(c => `${c.id}: ${c.detail}`), p.id).toEqual([]);
+        }
+    });
+
+    it('someone asking what types there are gets three to choose from, and nothing built', async () => {
+        const run = await runScenario(asking, { callRound: scripted([tool('offer_programs', { answers: { days: 5, minutes: 60, goal: 'both', bored: true, bringUp: ['shoulders', 'biceps', 'triceps'], joints: [] } })], [say('I’d pick the first one: shoulders and arms get their own day.')]).callRound });
+        expect(run.toolCalls[0].output.choices).toHaveLength(3);
+        expect(runChecks(asking, run).filter(c => !c.pass).map(c => `${c.id}: ${c.detail}`)).toEqual([]);
+        const eager = await runScenario(asking, { callRound: scripted([tool('design_plan', {})], [say('Done.')]).callRound });
+        expect(runChecks(asking, eager).some(c => !c.pass)).toBe(true);
+    });
+
+    it('someone fed up with the same workouts: the coach is told what is stale, and must say it', async () => {
+        const good = await runScenario(fedUp, { callRound: scripted([tool('get_plan_options', {})], [say('Fair point. Your Triceps Pushdown and Leg Extension have been the same for 6 months. Here are three other ways to train.')]).callRound });
+        expect(good.messages[0].content[0]?.text || good.messages[0].content).toMatch(/Unchanged longest: .* \d months/);
+        expect(good.route.tier).toBe('deep');
+        expect(runChecks(fedUp, good).filter(c => !c.pass).map(c => `${c.id}: ${c.detail}`)).toEqual([]);
+        const vague = await runScenario(fedUp, { callRound: scripted([say('Consistency matters. Try swapping one accessory.')]).callRound });
+        expect(runChecks(fedUp, vague).filter(c => !c.pass).length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('someone with one saved gym and no history is planned for that gym', async () => {
+        const p = people['person-home'];
+        const { plan } = planFor(people['person-knee']);   // cables and machines
+        const run = await runScenario(p, { callRound: scripted([tool('design_plan', asInput(plan))], [say('Here it is.')]).callRound });
+        expect(run.toolCalls[0].output.error.problems.join(' ')).toContain('can’t be done at this gym');
+    });
+
+    it('a plan that never passes, and one that isn’t what they asked for, both fail', async () => {
+        const p = people['person-eight-days'];
+        const { plan } = planFor(p);
+        const thin = asInput({ ...plan, days: plan.days.map(d => ({ ...d, exercises: d.exercises.slice(0, 1) })) });
+        const bad = await runScenario(p, { callRound: scripted([tool('design_plan', thin)], [tool('design_plan', thin)], [say('Here it is.')]).callRound });
+        expect(runChecks(p, bad).find(c => c.id === 'plan-passes-check')).toMatchObject({ pass: false, detail: '2 tries, all sent back' });
+        const three = planFor(people['person-knee']).plan;
+        const other = await runScenario(p, { callRound: scripted([tool('design_plan', asInput(three, { answers: { days: 4 } }))], [say('Here it is.')]).callRound });
+        expect(runChecks(p, other).find(c => c.id === 'plan-as-asked').pass).toBe(false);
     });
 });

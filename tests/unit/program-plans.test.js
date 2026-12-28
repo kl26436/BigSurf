@@ -94,6 +94,9 @@ describe('a new plan after an old one', () => {
     it('a main lift stays even when it’s on the list, and nothing goes missing when there’s no other choice', () => {
         expect(names({ workouts, stale: done, mains: ['Flat Barbell Bench Press'] })).toContain('Flat Barbell Bench Press');
         const all = buildPool({ library: seed, level: 'home' });
+        const leads = (stale) => buildProgram('eight-workouts', { days: 5, experience: 'years', pool: buildPool({ library: seed, level: 'full' }), stale }).days.map(d => d.exercises[0].name);
+        expect(leads([])).toContain('Barbell Romanian Deadlift');
+        expect(leads(['Barbell Romanian Deadlift'])).not.toContain('Barbell Romanian Deadlift');   // nor to open a day
         const build = (stale) => buildProgram('full-body', { days: 3, minutes: 45, experience: 'new', pool: all, stale }).days.flatMap(d => d.exercises).length;
         expect(build(all.map(o => o.name))).toBe(build([]));
     });

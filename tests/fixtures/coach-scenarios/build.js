@@ -253,7 +253,7 @@ export function chatMessages(user, question) {
         today: user.today, workouts: user.workouts, templates: user.templates, weekPlan: user.weekPlan,
         program: user.program, intent, currentLocation: GYM, settings: user.settings, unit: user.unit,
         exerciseDatabase: EXERCISES, manualDeload: weekOverrideOf(user.settings), prList: prList(user),
-        equipment: user.equipment,
+        equipment: user.equipment, plan: user.plan || null, planChanges: user.planChanges || [],
         planBlock: user.plan ? formatPlanContext({
             plan: user.plan, weekPlan: user.weekPlan, templates: user.templates, today: user.today, events: user.events || [],
             timeline: buildPlanTimeline({ plan: user.plan, weekPlan: user.weekPlan, programs: user.program ? [user.program] : [], templates: user.templates, workouts: user.workouts, today: user.today, unit: user.unit }),

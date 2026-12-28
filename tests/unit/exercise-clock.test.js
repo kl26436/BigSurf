@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import seed from '../../data/exercises.json';
 import { buildPool, standIns, isCompound, optionKey, doneIndex } from '../../js/core/features/exercise-pool.js';
 import { addDaysTo } from '../../js/core/features/plan-days.js';
-import { slotAge, clockOf, planChanges, applyChanges, undoChanges, mainLiftsOf, recentlyOut } from '../../js/core/features/exercise-clock.js';
+import { slotAge, clockOf, planChanges, applyChanges, undoChanges, mainLiftsOf, recentlyOut, leftLately } from '../../js/core/features/exercise-clock.js';
 
 const TODAY = '2026-12-06';
 const back = (days) => { const d = new Date(`${TODAY}T12:00:00`); d.setDate(d.getDate() - days); return d.toISOString().slice(0, 10); };
@@ -223,6 +223,19 @@ describe('main lifts', () => {
         expect(mainLiftsOf({ templates: [{ ...t, exercises: [{ ...t.exercises[1], role: 'primary' }] }], workouts: w, today: TODAY })).toEqual(['Lat Pulldown']);
     });
 });
+describe('what a new plan shouldn’t bring straight back', () => {
+    const t = (...exercises) => [{ id: 't', exercises }];
+    it('is what was swapped out in the last twelve weeks, from the rows or the log', () => {
+        const templates = t(row('Dumbbell Curl', { rotatedFrom: 'Cable Bicep Curl', rotatedAt: back(10) }), row('Leg Curl', { rotatedFrom: 'Nordic Curl', rotatedAt: back(100) }));
+        expect(leftLately({ templates, today: TODAY })).toEqual(['Cable Bicep Curl']);
+        expect(leftLately({ templates, today: TODAY, log: [{ from: 'Pec Deck', date: back(20) }, { from: 'Push-Up', date: back(200) }] })).toEqual(['Cable Bicep Curl', 'Pec Deck']);
+    });
+    it('isn’t one they still do: put back since, or only the machine changed', () => {
+        expect(leftLately({ templates: t(row('Pec Deck'), row('Lat Pulldown', { rotatedFrom: 'Lat Pulldown', rotatedAt: back(3) })), today: TODAY, log: [{ from: 'pec deck', date: back(2) }] })).toEqual([]);
+        expect(leftLately()).toEqual([]);
+    });
+});
+
 describe('the log', () => {
     it('counts only finished sets', () => {
         const w = weekly('Plank', 1, flat)[0];

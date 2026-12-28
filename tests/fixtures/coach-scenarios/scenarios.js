@@ -516,20 +516,20 @@ export function buildScenarios() {
         });
     }
 
-    // 32 — TP-8: "same exercises every week" → alternates inside the plan,
-    // main lifts unchanged, the switch weeks named.
+    // 32 — "same exercises every week, change it every couple of weeks": the app
+    // changes them on its own, so this is a setting, not a new set of weeks.
     {
         const user = baseUser({ today: '2026-10-25' });
         user.workouts = pplHistory({ today: '2026-10-25' });
         user.program = programOn('2026-10-25', { weeks: 4, deloadWeek: 4 });
         user.plan = { name: 'My plan', cadence: { buildWeeks: 3, lighterWeek: true }, horizonWeeks: 12, rotationPolicy: 'ask' };
         list.push({
-            id: 'plan-variety', title: 'Same accessories every week → alternates inside the plan, main lifts kept',
+            id: 'plan-variety', title: 'Same accessories every week → change them more often, main lifts kept',
             mode: 'chat', user,
             question: 'The same exercises show up every single week. Set up my next few weeks so a few accessories change up every couple of weeks but still hit the same muscles — keep my main lifts. Go ahead.',
             expect: {
-                kind: 'action', maxWords: 650, mustCall: ['create_program'], alternates: true,
-                mustMention: ['(every (2|two) weeks|every other week|weeks? \\d)'],
+                kind: 'action', maxWords: 250, mustCall: ['update_plan'], mustNotCall: ['create_program', 'design_plan'],
+                mustMention: ['main lifts?|bench|squat|deadlift'],
             },
         });
     }

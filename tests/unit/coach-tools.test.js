@@ -215,10 +215,10 @@ describe('TOOL_DEFINITIONS', () => {
         const names = TOOL_DEFINITIONS.map(t => t.name).sort();
         expect(names).toEqual([
             'add_event', 'adjust_program', 'archive_template', 'create_program',
-            'create_workout_template', 'draft_next_wave', 'forget_fact', 'get_add_ons', 'get_exercise_guide', 'get_exercise_history',
-            'get_plan', 'get_prs', 'get_report_card', 'get_rotation_candidates', 'get_verdicts', 'get_workouts', 'list_equipment', 'list_exercises', 'list_goals', 'list_templates',
-            'log_advice', 'propose_session_adjustments', 'propose_week_adjustment', 'remember_fact', 'replace_day',
-            'set_goal', 'set_primary_lifts', 'set_week_plan', 'update_goal', 'update_plan', 'update_workout_template',
+            'create_workout_template', 'design_plan', 'draft_next_wave', 'forget_fact', 'get_add_ons', 'get_exercise_guide', 'get_exercise_history',
+            'get_plan', 'get_plan_options', 'get_prs', 'get_report_card', 'get_rotation_candidates', 'get_verdicts', 'get_workouts', 'list_equipment', 'list_exercises', 'list_goals', 'list_templates',
+            'log_advice', 'offer_programs', 'propose_session_adjustments', 'propose_week_adjustment', 'remember_fact', 'replace_day',
+            'set_goal', 'set_primary_lifts', 'set_week_plan', 'update_goal', 'update_plan', 'update_workout_template', 'use_plan_draft',
         ]);
         for (const t of TOOL_DEFINITIONS) {
             expect(t.description.length).toBeGreaterThan(20);

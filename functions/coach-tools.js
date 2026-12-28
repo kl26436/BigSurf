@@ -7,6 +7,11 @@
  * users/{userId}/… — the model can never reach another user's data.
  */
 
+const { VARIETY } = require('./exercise-clock');
+const { PROGRAMS, GEAR, GOALS: PLAN_GOALS, EXPERIENCE } = require('./program-catalog');
+const { JOINTS, GYM_SIZES } = require('./plan-start');
+const { VARIETY_CHOICES } = require('./change-words');
+const { planOptions, offerPrograms, designPlan, latestPreview, applyPlanDraft } = require('./plan-design');
 const { isOrderPlan, weekViewOf, describeOrder, workoutsPerWeek, planTemplateIds, orderDaysBetween } = require('./plan-days');
 const {
     applyPrescriptionFields, prescriptionFieldErrors, ROLES, PATTERNS, PROGRESSIONS,
@@ -96,6 +101,25 @@ const OVERRIDE_PROPS = {
 
 // ── Tool definitions (Anthropic schema) ─────────────────────────────
 
+const PLAN_TYPES = Object.keys(PROGRAMS);
+/** The cards show a type's name, so "Show me Heavy and light" has to lead back to its id. */
+const TYPE_NAMES = PLAN_TYPES.map(id => `${id} = ${PROGRAMS[id].name}`).join('; ');
+
+/** What a trainer asks. Shared by offer_programs and design_plan. */
+const PLAN_ANSWERS = {
+    type: 'object', description: 'Only what they told you in this conversation',
+    properties: {
+        days: { type: 'integer', description: 'A week' }, minutes: { type: 'integer', description: 'Each workout' }, goal: { type: 'string', enum: PLAN_GOALS },
+        experience: { type: 'string', enum: EXPERIENCE, description: "How long they've lifted: 'new' = first months, 'some' = a year or so, 'years'" },
+        joints: { type: 'array', items: { type: 'string', enum: JOINTS }, description: 'Sore ones. [] when they say nothing hurts' },
+        bringUp: { type: 'array', items: { type: 'string', enum: MUSCLES } },
+        gym: { type: 'string', enum: GYM_SIZES, description: 'Only when get_plan_options asks about their gym' },
+        gear: { type: 'array', items: { type: 'string', enum: GEAR }, description: 'What they have at home or in a small gym besides dumbbells. bar = pull-up bar, ball = exercise ball' },
+        noDumbbells: { type: 'boolean', description: 'true when they train at home without dumbbells' }, variety: { type: 'string', enum: Object.keys(VARIETY), description: 'How often they want exercises to change' },
+        bored: { type: 'boolean' }, date: { type: 'string', description: 'YYYY-MM-DD they are working toward' }, disliked: { type: 'array', items: { type: 'string', enum: PLAN_TYPES }, description: 'Types they said no to' },
+    },
+};
+
 const TOOL_DEFINITIONS = [
     {
         name: 'get_exercise_history',
@@ -151,6 +175,69 @@ const TOOL_DEFINITIONS = [
             },
             required: ['name', 'exercises'],
         },
+    },
+    {
+        name: 'get_plan_options',
+        description: "Look-up, call it before design_plan: what this person has told the app (days, minutes, goal, experience), what's sore, their main lifts, how many workouts a week they really do, the sets a week each muscle gets now, what the check looks for, and every exercise their gym can do, by movement ('big' = press, row, squat, hinge; 'small' = raise, curl, fly). Exercises that hurt or are too hard for them are already left out; `hardOn` marks one that loads a sore joint but that they do every week. `askFirst` is what a trainer would still ask this person; `onNow` is the type of plan they're on and for how many weeks; `suggested` is a change the app has already put in front of them. Pass `type` once they have picked a program: `starter` is that program filled in for their gym, ready to adjust and send to design_plan. `preview` is the last plan you showed them: start from it when they want something in it changed.",
+        input_schema: { type: 'object', properties: { type: { type: 'string', enum: PLAN_TYPES, description: TYPE_NAMES } } },
+    },
+    {
+        name: 'offer_programs',
+        description: "Show the user three different ways they could train, as cards: what the days look like, why it suits them, and the catch. Use it whenever they ask what they could do, want something new, or are due a change, BEFORE building anything. Ask what you still need first (`askFirst` in get_plan_options), in one message. If they described something themselves, such as a friend's plan, put it in ownIdea so it's one of the choices.",
+        input_schema: {
+            type: 'object',
+            properties: {
+                answers: PLAN_ANSWERS,
+                reason: { type: 'string', enum: ['new', 'review', 'bored', 'fewer', 'more', 'stuck', 'goal', 'back', 'sore'], description: "Why now. 'new': no plan yet. 'review': they've had their weeks on this one. 'fewer' or 'more': they train less or more than it asks. 'back': a month or more away. 'sore': several things hurt." },
+                ownIdea: {
+                    type: 'object', description: 'A plan they described, in your words', required: ['name', 'days', 'why', 'catch'],
+                    properties: { name: { type: 'string' }, about: { type: 'string' }, days: { type: 'array', maxItems: 14, items: { type: 'string' }, description: 'One short name per day, "Rest" for rest' }, why: { type: 'string', description: 'What is good about it for them' }, catch: { type: 'string', description: 'The honest downside for them' } },
+                },
+            },
+        },
+    },
+    {
+        name: 'design_plan',
+        description: "Design a whole training plan of any length (7 days, 8 days, 10…) and show it to the user as a preview. Use when they want a new plan, a different split, their own body-part day, or to stop being bored. The app checks it like a trainer before they see it: enough weekly sets per muscle, rest, session length, exercises their gym has, sore joints, main lifts. A failed check comes back as problems to fix: fix ALL of them and call again with the WHOLE plan. It changes nothing until the user taps \"Use this plan\". Call get_plan_options first and copy exercise names from it exactly.",
+        input_schema: {
+            type: 'object',
+            properties: {
+                type: { type: 'string', enum: PLAN_TYPES, description: 'The type it started from, if any' },
+                name: { type: 'string', description: 'Plain and short: "8 days with an arms day"' },
+                why: { type: 'string', description: 'One or two sentences to the user: why this suits them, from their own numbers or words' },
+                order: { type: 'array', minItems: 1, maxItems: 14, items: { type: 'string' }, description: 'One entry per day, in order: a day key or "rest". It repeats when it ends and is not tied to weekdays.' },
+                days: {
+                    type: 'array', minItems: 1, maxItems: 10,
+                    items: {
+                        type: 'object',
+                        properties: {
+                            key: { type: 'string', description: 'Short id used in order, e.g. "arms"' },
+                            name: { type: 'string', description: 'What it is ("Shoulders and arms"), never a weekday' },
+                            exercises: {
+                                type: 'array', minItems: 1, maxItems: 12,
+                                items: {
+                                    type: 'object',
+                                    properties: {
+                                        name: { type: 'string' }, equipment: { type: 'string', description: 'Only to choose a particular machine; otherwise leave out' },
+                                        sets: { type: 'integer', minimum: 1, maximum: 8 }, repRange: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 }, reps: { type: 'integer', description: 'Only for a hold (1)' },
+                                        main: { type: 'boolean', description: 'true on the 2 to 4 lifts that stay put so progress shows' },
+                                    },
+                                    required: ['name', 'sets'],
+                                },
+                            },
+                        },
+                        required: ['key', 'name', 'exercises'],
+                    },
+                },
+                answers: PLAN_ANSWERS,
+            },
+            required: ['name', 'why', 'order', 'days'],
+        },
+    },
+    {
+        name: 'use_plan_draft',
+        description: 'Switch the user to a plan preview from design_plan. ONLY when they say yes to that preview in words; the card has its own button. Their old plan is kept and they can go back.',
+        input_schema: { type: 'object', properties: { draftId: { type: 'string', description: 'Leave out for the last one you showed them' } } },
     },
     {
         name: 'create_program',
@@ -409,6 +496,8 @@ const TOOL_DEFINITIONS = [
                 sessionMinutes: { type: 'integer', minimum: 15, maximum: 180 },
                 rotationPolicy: { type: 'string', enum: ['ask', 'auto'] },
                 varietyCadence: { type: 'string', enum: ['biweekly', 'weekly', 'wave'], description: "How often an accessory with an alternate switches: 'biweekly' (default — two weeks on each), 'weekly', or 'wave' (only when the next weeks are set up)." },
+                variety: { type: 'string', enum: ['steady', 'some', 'lots'], description: "How often exercises change on their own: 'steady' (smaller lifts every 2 to 3 months, main lifts stay), 'some' (default, smaller lifts every 4 to 6 weeks), 'lots' (the same, and pairs take turns)." },
+                avoid: { type: 'object', description: "What to leave out from now on. Each list replaces the old one, so start from get_plan_options' sore and neverPick; pass [] to clear.", properties: { joints: { type: 'array', items: { type: 'string', enum: JOINTS } }, names: { type: 'array', items: { type: 'string' }, description: 'Exercise names' } } },
                 paused: { type: 'boolean' },
                 name: { type: 'string' },
                 split: SPLIT_SCHEMA,
@@ -1656,7 +1745,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const v = validateProgramInput(input);
             if (!v.ok) return asToolError(v.error);
             const { name, goal, weeks, startDate, weekTargets, split, rationale } = v.normalized;
-            if (isOrderPlan((await loadCtx()).weekPlan)) return toolError('order_plan', 'Their plan runs in order, not by weekday, so a program with a weekday split would replace it.', 'This is changed on the Plan page.');
+            if (isOrderPlan((await loadCtx()).weekPlan)) return toolError('order_plan', 'Their plan runs in order, not by weekday, so a program with a weekday split would replace it.', 'To change the workouts or their order, use design_plan. To change how hard the coming weeks are, use adjust_program with weekTargets.');
             // AP-17 — split-level shape warnings need the templates.
             const ctxForShape = await loadCtx();
             const warnings = [
@@ -1685,7 +1774,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const actives = await userDoc().collection('programs').where('active', '==', true).get();
             const priorProgramId = actives.docs.length ? actives.docs[0].id : null;
             for (const d of actives.docs) {
-                await d.ref.set({ active: false, state: 'superseded', lastUpdated: new Date().toISOString() }, { merge: true });
+                await d.ref.set({ active: false, state: 'superseded', endedOn: date, lastUpdated: new Date().toISOString() }, { merge: true });
             }
 
             const id = `program_${Date.now()}`;
@@ -2246,6 +2335,8 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
 
         async update_plan(input) {
             const patch = {};
+            let leaveOut = null;
+            const said = [];
             const i = input || {};
             if (i.cadence !== undefined) {
                 const b = i.cadence?.buildWeeks;
@@ -2273,6 +2364,21 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 if (!VARIETY_CADENCES.includes(i.varietyCadence)) return toolError('invalid_input', `varietyCadence must be one of ${VARIETY_CADENCES.join(', ')}`);
                 patch.varietyCadence = i.varietyCadence;
             }
+            if (i.variety !== undefined) {
+                if (!Object.keys(VARIETY).includes(i.variety)) return toolError('invalid_input', `variety must be one of ${Object.keys(VARIETY).join(', ')}`);
+                patch.variety = i.variety;
+                said.push(`changing exercises: ${VARIETY_CHOICES.find(([k]) => k === i.variety)[1].toLowerCase()}`);
+            }
+            if (i.avoid !== undefined) {
+                const joints = Array.isArray(i.avoid?.joints) ? i.avoid.joints.filter(x => JOINTS.includes(x)) : null;
+                const names = Array.isArray(i.avoid?.names) ? i.avoid.names.map(x => clip(x, 80)).filter(Boolean).slice(0, 30) : null;
+                if (!joints && !names) return toolError('invalid_input', `avoid needs joints (${JOINTS.join(', ')}) or names (exercise names); each list replaces the old one`);
+                // Exercises are kept in plan/notes, next to what hurt on the lift
+                // screen, so there's one list and "it's fine again" clears it.
+                if (joints) patch.avoid = { joints };
+                if (names) leaveOut = names;
+                said.push(...(names ? [names.length ? `leaving out ${names.join(', ')}` : 'nothing left out'] : []), ...(joints?.length ? [`easy on the ${joints.join(' and ')}`] : joints ? ['no sore joints'] : []));
+            }
             if (i.name !== undefined) patch.name = clip(i.name, 40) || 'My plan';
             if (i.fixed !== undefined) {
                 // TP-5 — "I always bench Monday": stored on the plan, shown to the coach.
@@ -2294,20 +2400,47 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 if (out.error) return toolError('invalid_input', `split: ${errorText(out.error)}`);
                 splitSummary = out.result.summary;
             }
-            if (!Object.keys(patch).length && !splitSummary) return toolError('invalid_input', 'Nothing to change — pass cadence, horizonWeeks, sessionMinutes, rotationPolicy, varietyCadence, paused, name, fixed or split.');
+            if (!Object.keys(patch).length && !splitSummary && !leaveOut) return toolError('invalid_input', 'Nothing to change — pass cadence, horizonWeeks, sessionMinutes, rotationPolicy, variety, varietyCadence, avoid, paused, name, fixed or split.');
             const nowIso = new Date().toISOString();
             if (Object.keys(patch).length) {
                 const ref = userDoc().collection('plan').doc('current');
                 const snap = await ref.get();
                 await ref.set({ ...(snap.exists ? {} : { name: 'My plan', cadence: { buildWeeks: 3, lighterWeek: true }, horizonWeeks: 12, rotationPolicy: 'ask', createdAt: nowIso, createdVia: 'coach' }), ...patch, lastUpdated: nowIso }, { merge: true });
             }
+            if (leaveOut) {
+                const [notesRef, planRef] = ['notes', 'current'].map(id => userDoc().collection('plan').doc(id));
+                await notesRef.set({ avoid: { names: leaveOut }, lastUpdated: nowIso }, { merge: true });
+                const saved = await planRef.get();
+                if (saved.exists && saved.data().avoid?.names?.length) await planRef.set({ avoid: { ...saved.data().avoid, names: [] } }, { merge: true });
+            }
             planPromise = null;
             const d = await loadPlanCtx();
-            const summary = [describeCadence(cadenceOf(d.plan)), d.plan?.paused ? 'paused' : null, d.plan?.rotationPolicy === 'auto' ? 'swaps applied automatically' : null, splitSummary].filter(Boolean).join(' · ');
+            const summary = [...said, describeCadence(cadenceOf(d.plan)), d.plan?.paused ? 'paused' : null, d.plan?.rotationPolicy === 'auto' ? 'swaps applied automatically' : null, splitSummary].filter(Boolean).join(' · ');
             return {
-                result: { changed: [...Object.keys(patch), ...(splitSummary ? ['split'] : [])], plan: { cadence: cadenceOf(d.plan), paused: d.plan?.paused === true, rotationPolicy: d.plan?.rotationPolicy || 'ask' } },
+                result: { changed: [...Object.keys(patch), ...(leaveOut && !patch.avoid ? ['avoid'] : []), ...(splitSummary ? ['split'] : [])], plan: { cadence: cadenceOf(d.plan), paused: d.plan?.paused === true, rotationPolicy: d.plan?.rotationPolicy || 'ask' } },
                 actionCard: { kind: 'plan_set', name: 'Plan updated', summary },
             };
+        },
+
+        async get_plan_options(input = {}) {
+            const [d, preview] = await Promise.all([loadPlanCtx(), latestPreview(userDoc(), { today: date })]);
+            return { result: planOptions(d, { today: date, type: input?.type, preview }) };
+        },
+
+        async offer_programs(input = {}) {
+            return offerPrograms(input || {}, await loadPlanCtx(), { today: date });
+        },
+
+        async design_plan(input) {
+            return designPlan(userDoc(), input || {}, await loadPlanCtx(), { today: date, nowIso: new Date().toISOString() });
+        },
+
+        async use_plan_draft(input) {
+            const out = await applyPlanDraft(db, userDoc(), clip(input?.draftId, 60) || null, await loadPlanCtx(), { today: date, nowIso: new Date().toISOString() });
+            if (out.error) return out;
+            planPromise = null;
+            const { name, firstWorkout, starts, draftId, beforeId, settings } = out.result;
+            return { ...out, actionCard: { kind: 'plan_used', name, summary: `Starts ${starts} with ${firstWorkout}`, draftId, settings, undo: { beforeId } } };
         },
 
         async draft_next_wave(input) {
@@ -2510,7 +2643,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             const ref = userDoc().collection('preferences').doc('weekPlan');
             const snap = await ref.get();
             const current = snap.exists ? snap.data() : { days: {}, restDays: [] };
-            if (isOrderPlan(current)) return toolError('order_plan', 'Their plan runs in order, not by weekday, so there is no Monday to set.', 'This is changed on the Plan page.');
+            if (isOrderPlan(current)) return toolError('order_plan', 'Their plan runs in order, not by weekday, so there is no Monday to set.', 'Use design_plan with the whole order to change it. Only if they ask for fixed weekdays, tell them it is under Plan, Change, "Same days every week".');
             const days = { ...current.days };
             const restDays = new Set(current.restDays || []);
 
@@ -2829,6 +2962,11 @@ const TOOL_STATUS = {
     get_program: 'Checking your program…',
     create_program: 'Building your program…',
     adjust_program: 'Adjusting your program…',
+    get_plan_options: 'Looking at how you train…',
+    offer_programs: 'Finding types that suit you…',
+    design_plan: 'Checking your plan…',
+    use_plan_draft: 'Switching your plan…',
+    update_plan: 'Updating your plan…',
 };
 
 module.exports = {

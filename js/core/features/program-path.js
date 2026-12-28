@@ -147,7 +147,8 @@ export function roadAhead({ current, answers, startedOn, tried = [], steps = 2 }
 
 /**
  * What a trainer asks before writing anything, leaving out what's already known.
- * @param {object} known - answersFrom(), with `sore` (joints) and `reallyTrains` (workouts a week from the log)
+ * @param {object} known - answersFrom(), with `sore` (joints), `reallyTrains` (workouts a week from the log),
+ *   and `askLevel` and `askGym` when nothing says how long they've lifted or what their gym is like
  */
 export function stillToAsk(known = {}) {
     const real = known.reallyTrains ? Math.round(known.reallyTrains) : null;
@@ -155,6 +156,8 @@ export function stillToAsk(known = {}) {
         !known.goalAsked && { key: 'goal', ask: 'What do you want most from the next few months, and is there a date you’re working toward?' },
         !known.days && { key: 'days', ask: real ? `You’ve been training about ${real} days a week. Should I plan for that?` : 'How many days a week will you really get to the gym?' },
         !known.minutes && { key: 'minutes', ask: 'How long do you have each time?' },
+        known.askLevel && { key: 'level', ask: 'How long have you been lifting?' },
+        known.askGym && { key: 'gym', ask: 'Where do you train: a big gym, a regular one, a small or hotel gym, or at home? If it’s home, what do you have there?' },
         !known.soreAsked && { key: 'sore', ask: (known.sore || []).length ? `You’ve noted a sore ${known.sore.join(' and ')}. Is it still like that, and which movements set it off?` : 'Does anything hurt, and which movements set it off?' },
         !(known.bringUp || []).length && { key: 'bringUp', ask: 'Which parts would you most like to bring up?' },
         !known.likesAsked && { key: 'likes', ask: 'What have you liked or hated so far, and is there anything you want to try?' },

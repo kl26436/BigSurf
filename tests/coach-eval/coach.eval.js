@@ -21,6 +21,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildScenarios } from '../fixtures/coach-scenarios/scenarios.js';
+import { buildPlanPeople } from '../fixtures/coach-scenarios/plan-people.js';
 import { runScenario, gradeRun, anthropicRound } from './runner.js';
 import { runChecks } from './checks.js';
 import { toRecord, compareToBaseline, formatReport } from './report.js';
@@ -29,7 +30,7 @@ import { QUICK_COACH_MODEL } from '../../functions/coach-prompts.js';
 const KEY = process.env.ANTHROPIC_API_KEY;
 const ONLY = (process.env.EVAL_ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
 const DIR = path.resolve(__dirname);
-const scenarios = buildScenarios().filter(s => !ONLY.length || ONLY.includes(s.id));
+const scenarios = [...buildScenarios(), ...buildPlanPeople()].filter(s => !ONLY.length || ONLY.includes(s.id));
 const records = [];
 
 describe.skipIf(!KEY)('coach eval', () => {

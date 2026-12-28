@@ -266,13 +266,15 @@ const slotFits = (slot, o) => o.pattern === slot.p && o.compound === slot.c && (
 function pickFor(slot, pool, { used, machines, avoid, maxLearn, lead, light = false, mains, stale, experience, best = [], easy }) {
     const options = pool.filter(o => slotFits(slot, o) && !used.has(o.name.toLowerCase()) && (easy || !o.easyBodyweight) && allowed(o, { avoid, maxLearn }));
     const place = (o) => { const i = best.indexOf(o.name); return i < 0 ? best.length : i; };
+    const old = (o) => stale.has(o.name.toLowerCase());
     const score = (o) => [
         mains.has(o.name.toLowerCase()) === light ? 1 : 0, // their own main lifts stay, but not on a day of higher reps
-        lead && experience !== 'new' && o.times >= 4 && !stale.has(o.name.toLowerCase()) ? 0 : 1,
+        lead && experience !== 'new' && o.times >= 4 && !old(o) ? 0 : 1,
+        lead && old(o) ? 1 : 0,
         lead ? place(o) : 0,
         o.learn > 2 && !o.times ? 1 : 0,                 // hard ones only when they lead, or are already theirs
         o.easyBodyweight ? 1 : 0,
-        !lead && stale.has(o.name.toLowerCase()) ? 1 : 0,
+        !lead && old(o) ? 1 : 0,
         o.source === 'library' ? 1 : 0,
         o.equipment && machines.has(o.equipment) ? 1 : 0,
         experience === 'new' ? o.learn : 0,

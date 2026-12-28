@@ -16,6 +16,8 @@
 // real SDK does offline (code 'unavailable'); getDocs / getDocsFromCache keep
 // answering from the store, which stands in for the device's local cache.
 
+import { written } from './merge-like-firestore.js';
+
 export function createFirestoreMock(store, control = {}) {
     const pathOf = (segments) => segments.join('/');
 
@@ -112,7 +114,7 @@ export function createFirestoreMock(store, control = {}) {
         writeBatch: () => {
             const ops = [];
             return {
-                set: (ref, data, opts) => ops.push(() => store.set(ref.__path, { ...(opts?.merge ? store.get(ref.__path) : {}), ...clone(data) })),
+                set: (ref, data, opts) => ops.push(() => store.set(ref.__path, written(store.get(ref.__path), clone(data), opts))),
                 update: (ref, data) => ops.push(() => {
                     store.set(ref.__path, { ...(store.get(ref.__path) || {}), ...clone(data) });
                 }),

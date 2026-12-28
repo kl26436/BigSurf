@@ -88,3 +88,29 @@
     color: var(--text-strong);
 }
 .plan-notes--problem { color: var(--warning); }
+
+/* The coach's plan cards, in the chat */
+.coach-msg--plan {
+    width: 100%;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.coach-plans .plan-type:last-child,
+.coach-plan { margin-bottom: 0; }
+.coach-msg .coach-plan__days {
+    margin: 0 0 var(--space-12);
+    padding: 0;
+    list-style: none;
+}
+.coach-plan__days li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: var(--font-sm);
+}
+.coach-plan__name { flex: 1; min-width: 0; color: var(--text-strong); }
+.coach-plan__count { font-size: var(--font-xs); color: var(--text-secondary); }

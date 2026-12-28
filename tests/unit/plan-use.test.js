@@ -66,6 +66,27 @@ describe('using a plan', () => {
         expect((await usePlan(draft(), { workouts: log })).startsTomorrow).toBe(true);
         expect(planAhead(get('preferences/weekPlan'), { workouts: log, templates: h.AppState.workoutPlans, today: '2027-01-13' }).next.date).toBe('2027-01-14');
     });
+    it('answers for the last plan don’t stay on: no dumbbells then, dumbbells now', async () => {
+        h.store.set(`${U}plan/current`, { ...get('plan/current'), answers: { days: 3, noDumbbells: true, gymLevel: 'home' }, avoid: { joints: ['knee'], names: ['Dip'] } });
+        await usePlan(draft());
+        expect(get('plan/current').answers).toMatchObject({ days: 5, gymLevel: 'full' });
+        expect(get('plan/current').answers.noDumbbells).toBeUndefined();
+        expect(get('plan/current').avoid).toEqual({ joints: ['knee'], names: ['Dip'] });   // what hurts isn't an answer: it stays
+        expect(get('plan/current')).toMatchObject({ rotationPolicy: 'auto', variety: 'some' });
+    });
+    it('a saved preview is used once, and going back frees it', async () => {
+        const saved = { ...draft(), id: 'd1', createdAt: '2027-01-13T14:00:00Z' };
+        h.store.set(`${U}planDrafts/d1`, saved);
+        const { beforeId } = await usePlan(saved);
+        expect(get('planDrafts/d1')).toMatchObject({ beforeId });
+        expect(get('planDrafts/d1').usedAt).toBeTruthy();
+        const after = JSON.stringify(get('preferences/weekPlan'));
+        expect(await usePlan(saved)).toEqual({ ok: false, reason: 'used' });     // a second tap, or the same card on another device
+        expect(JSON.stringify(get('preferences/weekPlan'))).toBe(after);
+        expect((await goBackToOldPlan(beforeId)).draftId).toBe('d1');
+        expect(get('planDrafts/d1').usedAt).toBeNull();
+        expect((await usePlan(saved)).ok).toBe(true);
+    });
     it('waits while a workout is running', async () => {
         h.AppState.currentWorkout = { name: 'Push' };
         expect(workoutRunning()).toBe(true);
@@ -92,7 +113,7 @@ describe('going back', () => {
         const ids = get('preferences/weekPlan').order.filter(x => x !== 'rest').slice(0, 3);
         ids.forEach((id, i) => h.store.set(`${U}workouts/w${i}`, did(id, `2027-01-1${3 + i}`, 'X')));
         expect(await oldPlan(get('plan/current'))).toMatchObject({ name: 'Mine', id: beforeId });
-        expect(await goBackToOldPlan(beforeId)).toEqual({ ok: true, name: 'Mine', weeklyGoal: 6 });
+        expect(await goBackToOldPlan(beforeId)).toEqual({ ok: true, name: 'Mine', draftId: null, weeklyGoal: 6 });
         expect(h.commits).toBe(2);
         expect(get('preferences/weekPlan')).toMatchObject({ mode: 'week', days: { mon: 'push' }, restDays: ['sun'] });
         expect(get('plan/current')).toMatchObject({ name: 'Mine', variety: 'lots', programId: null, beforeId: null, avoid: { names: ['Dip'] } });

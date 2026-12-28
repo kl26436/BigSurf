@@ -12,7 +12,7 @@ import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { formatCoachResponse } from './coach-markdown.js';
 import {
     templatesChangedNote, buildRecentThreadsContext,
-    contextRefreshReason, contextTurn, visibleQuestion, shouldAskExperience,
+    contextRefreshReason, contextTurn, cardsLine, visibleQuestion, shouldAskExperience,
 } from './coach-context.js';
 import { once } from '../ui/busy.js';
 import { buildChatContext, buildTrainingContext as buildTrainingContextPure } from './coach-context-builder.js';
@@ -23,7 +23,7 @@ import { scaleSessionSetTargets } from './program-session.js';
 import { weightIncrement, scaleLoadableWeight } from './progression.js';
 import { buildOutcomesContext, buildFeedbackContext, computeAdviceOutcome } from './coach-outcomes.js';
 import { micButtonHtml } from './coach-voice.js';
-import { painNotesNow } from './pain-notes.js';
+import { painNotesNow, loadPainNotes } from './pain-notes.js';
 import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 
 
@@ -44,6 +44,12 @@ let _coachThreadId = null;
 // has landed since. Either one stale → the next turn re-sends the block.
 let _coachContextAt = 0;
 let _coachWroteSinceContext = false;
+// The plan cards the last answer showed. They change nothing, so they aren't a
+// write; the next question says what they were (cardsLine).
+let _coachPreviews = [];
+let _coachAnswering = false;
+// Using a plan from its card, or going back, changes what the coach was told.
+if (typeof window !== 'undefined') window.addEventListener?.('bigsurf:data-changed', (e) => { if (e.detail?.what === 'plan') _coachWroteSinceContext = true; });
 
 // ===================================================================
 // AI COACH MODAL
@@ -58,7 +64,7 @@ let _coachWroteSinceContext = false;
 // the external entry points (dashboard starter row, Settings program row,
 // week-plan sheet cross-sell).
 // TP-5 — the intake starts here: the coach asks what it can't compute (days, minutes, anything fixed, goals) and builds the rest.
-const PROGRAM_STARTER_PROMPT = 'Build my plan — ask me what you need to know first, then set it up.';
+const PROGRAM_STARTER_PROMPT = 'Which types of plan would suit me? Ask me what you need to know first.';
 
 function getContextualPrompts() {
     const workouts = AppState.workouts || [];
@@ -132,13 +138,13 @@ function getContextualPrompts() {
             icon: 'fa-flag-checkered',
             iconClass: '',
             text: PROGRAM_STARTER_PROMPT,
-            html: `Plan a <strong>4-week plan</strong> with a lighter week at the end.`,
+            html: `Which <strong>types of plan</strong> would suit me?`,
         }] : []),
         {
             icon: 'fa-calendar-alt',
             iconClass: 'coach-prompt-card__icon--warm',
-            text: 'Plan a 5-day training split optimized for my goals and recent performance.',
-            html: `Plan a <strong>5-day split</strong> for my goals.`,
+            text: 'Does my plan still fit how I really train? If not, what would you change?',
+            html: `Does <strong>my plan</strong> still fit how I train?`,
         },
         {
             icon: 'fa-balance-scale',
@@ -535,7 +541,8 @@ export async function askCoach(question) {
 
     // Freshness state before this turn — restored if the turn fails, so a
     // dropped refresh turn re-sends its block on the retry (AP-15e).
-    const freshnessBefore = { at: _coachContextAt, wrote: _coachWroteSinceContext };
+    const freshnessBefore = { at: _coachContextAt, wrote: _coachWroteSinceContext, previews: _coachPreviews };
+    _coachAnswering = true;
 
     try {
         // The first turn is the only one that carries the equipment block —
@@ -578,15 +585,18 @@ export async function askCoach(question) {
         let feedbackBlock = '';
         let threadsBlock = '';
         let program = null;
+        let planChanges = [];
         const todayStr = AppState.getTodayDateString();
         try {
             const { db, collection, query, orderBy, limit, getDocs, where } = await import('../data/firebase-config.js');
             const uid = AppState.currentUser.uid;
-            const [advSnap, histSnap, progSnap] = await Promise.all([
+            const [advSnap, histSnap, progSnap, changeSnap] = await Promise.all([
                 getDocs(query(collection(db, 'users', uid, 'coachAdvice'), orderBy('date', 'desc'), limit(25))),
                 getDocs(query(collection(db, 'users', uid, 'coachHistory'), orderBy('timestamp', 'desc'), limit(10))),
                 getDocs(query(collection(db, 'users', uid, 'programs'), where('active', '==', true), limit(1))),
+                getDocs(query(collection(db, 'users', uid, 'planChanges'), orderBy('week', 'desc'), limit(13))),
             ]);
+            planChanges = changeSnap.docs.map(d => d.data());
             const advice = advSnap.docs.map(d => d.data());
             outcomesBlock = buildOutcomesContext(advice, allWorkouts, todayStr, { unit: AppState.globalUnit || 'lbs' });
             const recentFeedback = histSnap.docs.flatMap(d => Object.values(d.data().feedback || {}));
@@ -602,6 +612,7 @@ export async function askCoach(question) {
         // sentences the Goals page shows). Non-fatal.
         let goalsBlock = '';
         let planBlock = '';
+        let currentPlan = null;
         try {
             const [{ loadGoalsWithStatus }, { formatGoalsContext }] = await Promise.all([import('./goals.js'), import('./goal-progress.js')]);
             const g = await loadGoalsWithStatus();
@@ -610,6 +621,8 @@ export async function askCoach(question) {
             try {
                 const [{ loadPlan, loadPrograms }, { buildPlanTimeline, formatPlanContext }] = await Promise.all([import('./plan.js'), import('./plan-timeline.js')]);
                 const [plan, programs] = await Promise.all([loadPlan(), loadPrograms()]);
+                const notes = await loadPainNotes();
+                currentPlan = { ...plan, hurts: notes.hurts, avoid: { ...plan?.avoid, names: [...new Set([...(plan?.avoid?.names || []), ...notes.avoid.names])] } };
                 const weekPlan = currentWeekPlan({ workouts: g.data.workouts, templates: g.data.templates, today: g.data.today });
                 const timeline = buildPlanTimeline({ plan, weekPlan, programs, templates: g.data.templates, workouts: g.data.workouts, goals: g.goals, events: g.events, measurements: g.data.measurements, dexa: g.data.dexa, override: weekOverrideOf(AppState.settings), today: g.data.today, unit: g.data.unit });
                 planBlock = formatPlanContext({ plan, weekPlan, templates: g.data.templates, timeline, goalsRows: g.rows, events: g.events, today: g.data.today });
@@ -657,6 +670,8 @@ export async function askCoach(question) {
             feedbackBlock,
             goalsBlock,
             planBlock,
+            plan: currentPlan,
+            planChanges,
         });
         if (Config.DEBUG_MODE) {
             const size = Object.fromEntries(Object.entries(sections).map(([k, v]) => [k, (v || '').length]));
@@ -675,18 +690,20 @@ export async function askCoach(question) {
             contextAt: _coachContextAt,
             wroteSinceContext: _coachWroteSinceContext,
         });
+        const cards = cardsLine(_coachPreviews);
         let userTurn;
         if (refresh) {
             _coachThreadTemplateNames = templateNames;
             _coachThreadId = _coachThreadId || `thread_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-            userTurn = contextTurn(context, question.trim(), refresh);
+            userTurn = contextTurn(cards ? `${context}\n${cards}` : context, question.trim(), refresh);
             _coachContextAt = Date.now();
             _coachWroteSinceContext = false;
         } else {
             const note = templatesChangedNote(_coachThreadTemplateNames || [], templateNames);
             if (note) _coachThreadTemplateNames = templateNames;
-            userTurn = note + question.trim();
+            userTurn = note + (cards ? `${cards}\nQuestion: ${question.trim()}` : question.trim());
         }
+        _coachPreviews = [];
         _coachConversation.push({ role: 'user', content: userTurn });
 
         // Streaming with ONE automatic retry. The old fallback to the
@@ -699,7 +716,7 @@ export async function askCoach(question) {
         // rendered an action card or proposal, a server-side write already
         // ran — re-driving the whole turn would execute it AGAIN (duplicate
         // template, double advice log, double quota). Fail honestly instead.
-        const streamStats = { sideEffects: 0, partialText: '' };
+        const streamStats = { sideEffects: 0, previews: 0, partialText: '' };
         let recommendation = await streamCoachResponse(question.trim(), loadingBubble, streamStats);
         if (recommendation == null && streamStats.sideEffects === 0) {
             if (loadingBubble) {
@@ -717,12 +734,13 @@ export async function askCoach(question) {
             if (streamStats.sideEffects > 0) {
                 // Keep the turn and record what did happen so a follow-up
                 // ("continue") has context instead of re-instructing the writes.
+                const onlyPreviews = streamStats.previews === streamStats.sideEffects;
                 _coachConversation.push({
                     role: 'assistant',
                     content: streamStats.partialText
-                        || '[Answer interrupted — the actions shown above were already applied.]',
+                        || (onlyPreviews ? '[Answer interrupted — the cards above are previews, nothing was changed.]' : '[Answer interrupted — the actions shown above were already applied.]'),
                 });
-                throw new Error('stream-died-after-actions');
+                throw new Error(onlyPreviews ? 'stream-died-after-previews' : 'stream-died-after-actions');
             }
             throw new Error('stream-failed');
         }
@@ -747,6 +765,7 @@ export async function askCoach(question) {
             _coachConversation.pop();
             _coachContextAt = freshnessBefore.at;
             _coachWroteSinceContext = freshnessBefore.wrote || _coachWroteSinceContext;
+            _coachPreviews = freshnessBefore.previews;
         }
 
         const errorMessage = error.message || '';
@@ -754,6 +773,8 @@ export async function askCoach(question) {
 
         if (errorMessage === 'stream-died-after-actions') {
             errorHtml = `<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> Connection dropped mid-answer — anything shown above was already applied. Ask me to continue for the rest.`;
+        } else if (errorMessage === 'stream-died-after-previews') {
+            errorHtml = `<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> Connection dropped mid-answer. The cards above still work, and your plan hasn’t changed. Ask me to continue for the rest.`;
         } else if (!isOnline() || isOfflineError(error)) {
             errorHtml = offlineBubbleHtml();
         } else if (errorMessage.includes('resource-exhausted') || errorMessage.includes('limit') || errorMessage.includes('rate')) {
@@ -767,7 +788,18 @@ export async function askCoach(question) {
         if (loadingBubble) {
             loadingBubble.innerHTML = errorHtml;
         }
+    } finally {
+        _coachAnswering = false;
     }
+}
+
+/** See this plan, on one of the coach's cards: the coach builds it for them. */
+export function coachSeePlan(name) {
+    if (_coachAnswering) {
+        showNotification('The coach is still answering', 'info');
+        return undefined;
+    }
+    return askCoach(`Show me ${name}`);
 }
 
 /** Says what was noted, and where to change it. Nobody should wonder what the coach keeps. */
@@ -854,6 +886,7 @@ async function streamCoachResponse(question, bubble, stats = {}) {
                     scrollCoachChatIfNearBottom();
                 } else if (ev.type === 'action_card' && ev.card) {
                     stats.sideEffects = (stats.sideEffects || 0) + 1;
+                    if (PREVIEW_CARDS.includes(ev.card.kind)) stats.previews = (stats.previews || 0) + 1;
                     handleCoachActionCard(ev.card, bubble);
                 } else if (ev.type === 'proposal' && ev.proposal?.kind === 'session_adjustments') {
                     stats.sideEffects = (stats.sideEffects || 0) + 1;
@@ -887,12 +920,38 @@ async function streamCoachResponse(question, bubble, stats = {}) {
     }
 }
 
+/** Cards that only show something: types to pick from, and a plan to look over. */
+const PREVIEW_CARDS = ['program_choices', 'plan_draft'];
+
+/** The plan cards are drawn by their own file, loaded when the first one arrives. */
+async function showPlanCard(card, streamingBubble = null) {
+    // Its place is taken now, so cards stay in order and above the answer.
+    const spot = addChatBubble('bot', '<div class="coach-loading"><i class="fas fa-spinner fa-spin"></i></div>');
+    if (!spot) return;
+    spot.classList.add('coach-msg--plan');
+    if (streamingBubble?.parentElement) streamingBubble.parentElement.appendChild(streamingBubble);
+    try {
+        const { planCardHTML, markPlanCard } = await import('../ui/coach-plan-cards.js');
+        spot.innerHTML = planCardHTML(card);
+        if (card.kind === 'plan_used') markPlanCard(card.draftId, card.undo?.beforeId);
+    } catch (e) {
+        console.error('❌ Plan card failed to load:', e);
+        spot.innerHTML = '<p>Couldn’t show this card. Check your connection, then ask me to show it again.</p>';
+    }
+    scrollCoachChatIfNearBottom();
+}
+
 /**
  * A write-tool completed server-side: render its action card as a chat bubble
  * (keeping the streaming text bubble last) and refresh the Workouts tab data
  * so the created/updated template is live without a reload.
  */
 function handleCoachActionCard(card, streamingBubble) {
+    if (PREVIEW_CARDS.includes(card.kind)) {
+        _coachPreviews.push(card);
+        showPlanCard(card, streamingBubble);
+        return;
+    }
     // A server-side write landed — the next turn's context block is stale.
     _coachWroteSinceContext = true;
     if (card.kind === 'program_set' && card.program) {
@@ -970,6 +1029,15 @@ function handleCoachActionCard(card, streamingBubble) {
         // (programs set the week plan too).
         AppState._weekPlan = undefined;
         AppState._activeProgram = undefined;
+    } else if (card.kind === 'plan_used') {
+        // They said yes in words, so the server switched the plan.
+        showPlanCard(card, streamingBubble);
+        AppState._weekPlan = undefined;
+        AppState._activeProgram = undefined;
+        Promise.all([import('./plan.js'), import('../ui/settings-ui.js')]).then(([plan, settings]) => {
+            plan.clearPlanCache();
+            for (const [key, value] of Object.entries(card.settings || {})) if (AppState.settings?.[key] !== value) settings.updateSetting(key, value);
+        }).catch((e) => debugLog('coach: plan caches not cleared', e));
     } else if (card.kind === 'primaries_set') {
         // AP-23d — the scoreboard's main lifts were set in conversation.
         addChatBubble('bot', `
@@ -1474,6 +1542,7 @@ export function resetCoachUI() {
     _coachThreadId = null;
     _coachContextAt = 0;
     _coachWroteSinceContext = false;
+    _coachPreviews = [];
 }
 
 // ===================================================================
@@ -1685,6 +1754,17 @@ export function loadMoreCoachHistory() {
     loadCoachHistory();
 }
 
+/** A plan made in this chat can still be used, so its card comes back with it. */
+async function bringBackPlanCard(threadId, timestamp) {
+    try {
+        const { cardFromChat } = await import('../ui/coach-plan-cards.js');
+        const card = await cardFromChat({ threadId, timestamp });
+        if (!card || _coachThreadId !== threadId) return;
+        if (!card.usedAt) _coachPreviews.push(card);
+        showPlanCard(card);
+    } catch (e) { debugLog('coach: plan card not brought back', e); }
+}
+
 /**
  * Show a past coaching session in the response area.
  */
@@ -1711,6 +1791,7 @@ export function showPastCoachSession(sessionId) {
         // day later re-sends a fresh one on the next question (AP-15e).
         _coachContextAt = Date.parse(session.timestamp) || 0;
         _coachWroteSinceContext = false;
+        _coachPreviews = [];
 
         for (const m of _coachConversation) {
             if (m.role === 'user') {
@@ -1728,6 +1809,7 @@ export function showPastCoachSession(sessionId) {
             label.innerHTML = `<i class="fas fa-history"></i> From ${formatRelativeDate(session.timestamp, { daysAgo: true })}`;
             firstBubble.insertBefore(label, firstBubble.firstChild);
         }
+        bringBackPlanCard(_coachThreadId, session.timestamp);
         return;
     }
 
@@ -2227,6 +2309,7 @@ window.applyWeekAdjustment = applyWeekAdjustment;
 window.dismissWeekAdjustment = dismissWeekAdjustment;
 window.rateCoachAnswer = rateCoachAnswer;
 window.undoProgramCreate = undoProgramCreate;
+window.coachSeePlan = coachSeePlan;
 window.undoReplaceDay = undoReplaceDay;
 window.requestWeeklyReviewNow = requestWeeklyReviewNow;
 window.loadMoreCoachHistory = loadMoreCoachHistory;

@@ -14,6 +14,7 @@ import {
     contextRefreshReason,
     contextTurn,
     visibleQuestion,
+    cardsLine,
     CONTEXT_STALE_MS,
     firstSentence,
     buildRecentThreadsContext,
@@ -327,6 +328,13 @@ describe('AP-15e — context freshness', () => {
         }
         expect(contextTurn('X', 'Q', 'stale')).toContain('over a day old');
         expect(visibleQuestion('plain follow-up')).toBe('plain follow-up');
+    });
+
+    it('says which cards were on screen, so "the second one" means something', () => {
+        expect(cardsLine([])).toBe('');
+        const line = cardsLine([{ kind: 'program_choices', choices: [{ name: 'Strength first' }, { name: 'Heavy and light' }] }, { kind: 'plan_draft', name: 'Eight days' }]);
+        expect(line).toBe('(Cards on screen from your last answer: types to pick from: 1. Strength first, 2. Heavy and light; a preview of the plan "Eight days".)');
+        expect(visibleQuestion(`${line}\nQuestion: The second one`)).toBe('The second one');
     });
 });
 
