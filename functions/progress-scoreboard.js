@@ -474,4 +474,4 @@ function formatScoreboardContext(sb) {
     return `${lines.join('\n')}\n`;
 }
 
-module.exports = { SCOREBOARD_WINDOW_DAYS, SPINE_PATTERNS, PATTERN_LABELS, epley1RM, pickPrimaries, applyPrimaryChoice, bestE1rmBetween, buildScoreboard, describePrimary, formatScoreboardContext };
+module.exports = { SCOREBOARD_WINDOW_DAYS, SPINE_PATTERNS, PATTERN_LABELS, epley1RM, pickPrimaries, applyPrimaryChoice, liftSessions, bestE1rmBetween, trendOf, buildScoreboard, describePrimary, formatScoreboardContext };

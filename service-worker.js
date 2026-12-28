@@ -46,6 +46,7 @@ const STATIC_ASSETS = [
   '/styles/pages/edit-history.css',
   '/styles/pages/dashboard-v2.css',
   '/styles/pages/detail-pages.css',
+  '/styles/pages/progress.css',
   '/styles/pages/exercise-lib.css',
   '/styles/pages/equipment-library.css',
   '/styles/pages/locations.css',

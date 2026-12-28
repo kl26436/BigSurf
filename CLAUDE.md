@@ -70,7 +70,6 @@ js/
     │   ├── charts/                 # Hand-rolled inline-SVG chart primitives (no library)
     │   │   ├── chart-line.js           # Line chart w/ optional goal line + gradient fill
     │   │   ├── chart-sparkline.js      # Mini line for metric cards
-    │   │   ├── chart-combo-bars-line.js # Bars + line overlay for drill-down pages
     │   │   ├── chart-donut.js          # Multi-arc donut for body composition
     │   │   └── chart-area-stacked.js   # Stacked area, body-part volume over time
     │   ├── metrics/                # Aggregation layer for dashboard/drill-downs
@@ -120,8 +119,8 @@ js/
     │   │                           #   TP-6: Plan settings sheet (gear), Rotate sheet (rules-only swaps + undo)
     │   ├── goals-ui.js             # TP-1: Goals page (#goals-section, route 'goals') + add-goal / add-date sheets
     │   ├── report-card-ui.js       # TP-2: Sunday report card page (#reportcard-section, route 'reportcard'), recompute on open, one-tap option
-    │   ├── dashboard-ui.js         # Dashboard render + renderProgressPage (#progress-section)
-    │   ├── muscle-group-detail-ui.js # Level-2 drill-down from dashboard body-part cards
+    │   ├── dashboard-ui.js         # Dashboard render
+    │   ├── progress-ui.js          # Progress tab (#progress-section) and one muscle's page
     │   ├── exercise-detail-ui.js   # Level-3 drill-down from muscle-group exercise list
     │   ├── metric-detail-ui.js     # Body-weight drill-down (the only metric renderer with a door)
     │   ├── composition-detail-ui.js # Drill-down from composition card
@@ -130,7 +129,7 @@ js/
     │   ├── exercise-manager-ui.js  # Exercise library modal
     │   ├── error-log-ui.js         # Error log page (Settings → Data)
     │   ├── navigation.js           # Bottom nav, routing, navStack (10 deep), enterSection, system-back guard wiring, the logo-bar rule (LOGO_VIEWS)
-    │   ├── library-switcher.js     # Landing v2: the Equipment ⇄ Exercises title dropdown (replace, not push) + collapsing title
+    │   ├── library-switcher.js     # The library's three tabs: Exercises, Progress, Equipment (replace, not push)
     │   ├── more-menu.js            # UD-1: the More tab — openSheet() rendered from moreMenuGroups() (the app's map)
     │   ├── back-guard.js           # SH-6: one history entry so Android back / iOS edge swipe does an in-app back
     │   ├── settings-ui.js          # Settings page, onboarding flow, profile detail
@@ -174,11 +173,11 @@ js/
 
 There is no Stats tab — `stats-ui.js`, `exercise-progress.js`, and `styles/pages/stats.css` were **deleted** in the Dashboard V2 rewrite (the bottom-nav slot became AI Coach). Stats live in a 3-level drill-down instead:
 
-1. **Dashboard** (`dashboard-ui.js`) — body-part cards, metric chips, composition → tap through to
-2. **Muscle group detail** (`muscle-group-detail-ui.js`) → tap an exercise to
+1. **Dashboard** (`dashboard-ui.js`) and **Progress** (`progress-ui.js`, sets per muscle) → tap through to
+2. **One muscle** (`renderMusclePage` in `progress-ui.js`) → tap an exercise to
 3. **Exercise detail** (`exercise-detail-ui.js`)
 
-Plus `metric-detail-ui.js` / `composition-detail-ui.js` for metric-card drill-downs and `renderProgressPage()` (in dashboard-ui.js, `#progress-section`) as a consolidated view. All math comes from `js/core/features/metrics/aggregators.js`; all charts are the SVG primitives in `js/core/features/charts/` — NOT Chart.js. Back navigation uses the navStack in navigation.js.
+Plus `metric-detail-ui.js` / `composition-detail-ui.js` for metric-card drill-downs. Math comes from `js/core/features/metrics/aggregators.js` and `js/core/features/exercise-trends.js`; all charts are the SVG primitives in `js/core/features/charts/` — NOT Chart.js. Back navigation uses the navStack in navigation.js.
 
 ### CSS Architecture
 

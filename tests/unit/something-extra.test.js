@@ -9,6 +9,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => (await import('../f
 vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), showNotification: (msg) => h.toasts.push(msg) }));
 vi.mock('../../js/core/ui/navigation.js', async (orig) => ({ ...(await orig()), navigateTo: () => {}, enterSection: () => {} }));
 
+const { groupOfMuscle, muscleKey } = await import('../../js/core/features/muscle-map.js');
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const aw = await import('../../js/core/workout/active-workout-ui.js');
 const manager = await import('../../js/core/ui/exercise-manager-ui.js');
@@ -123,7 +124,8 @@ describe('the lists', () => {
         const grid = document.getElementById('exercise-manager-grid');
         expect(grid.textContent).not.toContain('Zottman Curl');
         const n = Number(grid.textContent.match(/Show more exercises \((\d+)\)/)?.[1]);
-        expect(n).toBe(extras.filter(e => e.bodyPart === 'Arms').length);
+        // Arms by its label, or by the muscle it's for (a triceps press labelled Chest).
+        expect(n).toBe(extras.filter(e => e.bodyPart === 'Arms' || groupOfMuscle(muscleKey(e.name, e.bodyPart)) === 'Arms').length);
         window.showLessCommonExercises();
         expect(grid.textContent).toContain('Zottman Curl');
         expect(grid.textContent).toContain('Like ');

@@ -170,7 +170,7 @@ export function applyPrimaryChoice(exercises, chosen) {
 }
 
 /** Newest-first sessions of one lift: best e1RM and every set, in `unit`. */
-function liftSessions(workouts, name, unit, today, machine = null) {
+export function liftSessions(workouts, name, unit, today, machine = null) {
     const key = norm(name);
     const out = [];
     for (const w of workouts || []) {
@@ -205,7 +205,7 @@ export function bestE1rmBetween(workouts, name, unit, from, to, machine = null) 
     return vals.length ? Math.max(...vals) : null;
 }
 
-function trendOf(now, prev, increment) {
+export function trendOf(now, prev, increment) {
     if (!now || !prev) return null;
     const band = Math.max(prev * FLAT_BAND_PCT, increment);
     const d = now - prev;

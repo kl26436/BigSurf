@@ -578,18 +578,18 @@ async function showMuscleGroupDetailView() {
     const section = document.getElementById('muscle-group-detail-section');
     if (section) section.classList.remove('hidden');
     setBottomNavVisible(true);
-    updateBottomNavActive('dashboard');
-    const { renderMuscleGroupDetail } = await import('./muscle-group-detail-ui.js');
+    updateBottomNavActive('more');
+    const { renderMusclePage } = await import('./progress-ui.js');
     const { AppState } = await import('../utils/app-state.js');
-    renderMuscleGroupDetail(AppState.activeMuscleGroup);
+    await renderMusclePage(AppState.activeMuscleGroup);
 }
 
 async function showProgressView() {
     const section = document.getElementById('progress-section');
     if (section) section.classList.remove('hidden');
     setBottomNavVisible(true);
-    updateBottomNavActive('dashboard');
-    const { renderProgressPage } = await import('./dashboard-ui.js');
+    updateBottomNavActive('more');
+    const { renderProgressPage } = await import('./progress-ui.js');
     await renderProgressPage();
 }
 
@@ -779,16 +779,10 @@ export function setWorkoutActiveState(active) {
 // DASHBOARD DRILL-DOWN NAVIGATION
 // ===================================================================
 
-export function showMuscleGroupDetail(bodyPart) {
+/** @param {string} muscle - a key from muscle-map.js, e.g. 'lats' */
+export function showMuscleGroupDetail(muscle) {
     const { AppState } = window;
-    if (AppState) {
-        AppState.activeMuscleGroup = bodyPart;
-        // Body-part cards are a weekly view ("Volume · wk", sets/wk vs target),
-        // so open the drill-down on the same week — otherwise the numbers visibly
-        // jump between the card you tapped and the page you land on. Not persisted:
-        // picking a range in the drill-down still sticks via setMuscleRange.
-        AppState.dashboardRange = 'W';
-    }
+    if (AppState) AppState.activeMuscleGroup = muscle;
     navigateTo('muscle-group-detail');
 }
 

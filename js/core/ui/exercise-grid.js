@@ -40,6 +40,15 @@ export function exerciseTileHtml(name, { line = '', attrs = '', badge = '', corn
         </div>`;
 }
 
+/** Just the picture, for a row in a list. */
+export function exercisePicHtml(name) {
+    const guide = guideFor(name);
+    const src = guide?.thumb || guide?.still;
+    return `<span class="ex-row__pic">${src
+        ? `<img src="${escapeAttr(src)}" alt="" loading="lazy" decoding="async" width="64" height="64">`
+        : '<i class="fas fa-dumbbell" aria-hidden="true"></i>'}</span>`;
+}
+
 /**
  * What's worth saying under a name: the top set of the last time, else what a
  * less common one is like, else the muscle.

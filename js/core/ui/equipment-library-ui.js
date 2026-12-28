@@ -31,7 +31,6 @@ import { unmappedEquipment } from '../features/equipment-discovery.js';
 import { BODY_PARTS, canonicalBodyPart, labelLine } from '../features/exercise-taxonomy.js';
 import { once } from './busy.js';
 import { getSessionGym } from '../features/gym-session-context.js';
-import { librarySwitcherHTML } from './library-switcher.js';
 import { machineVideos } from '../workout/form-video.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { guideThumbHtml } from './exercise-guide-ui.js';
@@ -942,7 +941,7 @@ function restoreLibraryHeader() {
             <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
                 <i class="fas fa-chevron-left"></i>
             </button>
-            ${librarySwitcherHTML('equipment')}
+            <h1 class="page-header__title">Library</h1>
         </div>
     `;
     delete header.dataset.mutated;

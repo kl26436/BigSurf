@@ -6,7 +6,7 @@ import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escape
 import { confirmSheet } from './confirm-sheet.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { countReassignmentImpact, reassignEquipment, loadAllWorkouts } from '../data/data-manager.js';
-import { setBottomNavVisible, enterSection, forgetPage, isGoingBack, navigateBack, showExerciseDetail } from './navigation.js';
+import { setBottomNavVisible, updateBottomNavActive, enterSection, forgetPage, isGoingBack, navigateBack, showExerciseDetail } from './navigation.js';
 import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from './exercise-grid.js';
 import { addButtonHtml, doneAdding } from './add-to-workout.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -92,6 +92,7 @@ export function openExerciseManager() {
 
         // Keep bottom nav visible for consistency
         setBottomNavVisible(true);
+        updateBottomNavActive('more');
 
         // Setup event delegation on the grid (once)
         if (!exerciseGridDelegationSetup) {

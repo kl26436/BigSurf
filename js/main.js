@@ -14,7 +14,7 @@ import { exportWorkoutData, exportDataForAI } from './core/data/data-manager.js'
 import { dismissFirstUseTip } from './core/features/first-use-tips.js';
 import { openLiveCoach } from './core/features/coach-live.js';
 import { openMachineIdCamera } from './core/features/machine-id.js';
-import { toggleLibrarySwitcher, pickLibrary } from './core/ui/library-switcher.js';
+import './core/ui/library-switcher.js';
 import {
     openEquipmentLibrary, openEquipmentDetail, backToEquipmentList,
     filterEquipmentByLocation, filterEquipmentBySearch,
@@ -671,11 +671,7 @@ window.showExerciseDetail = showExerciseDetail;
 window.showCompositionDetail = showCompositionDetail;
 window.showProgressPage = showProgressPage;
 
-// Muscle group + exercise detail range setters (lazy-loaded)
-window.setMuscleRange = async function (range) {
-    const { setMuscleRange } = await import('./core/ui/muscle-group-detail-ui.js');
-    setMuscleRange(range);
-};
+// Exercise detail range setter (lazy-loaded)
 window.setExerciseRange = async function (range) {
     const { setExerciseRange } = await import('./core/ui/exercise-detail-ui.js');
     setExerciseRange(range);
@@ -785,8 +781,6 @@ window.dismissFirstUseTip = dismissFirstUseTip;
 window.openLiveCoach = openLiveCoach;
 // Machine photo ID (Phase 8) — camera button renders in the equipment library header.
 window.openMachineIdCamera = openMachineIdCamera;
-window.toggleLibrarySwitcher = toggleLibrarySwitcher;
-window.pickLibrary = pickLibrary;
 
 // Body Measurements (Phase 12)
 window.showWeightEntryModal = showWeightEntryModal;

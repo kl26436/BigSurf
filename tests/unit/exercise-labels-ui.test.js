@@ -63,7 +63,7 @@ describe('library rows and the picker filter (LB-3)', () => {
         const hip = ui.toLibraryRow(LIBRARY[0]);
         expect(hip.tags).toEqual(['glutes']);
         expect(hip.pattern).toBe('hip-dominant');
-        expect(hip._view).toEqual({ bodyPart: 'Glutes', pattern: 'hip-dominant', movement: 'Hip thrust & deadlift' });
+        expect(hip._view).toEqual({ bodyPart: 'Glutes', pattern: 'hip-dominant', movement: 'Hip thrust & deadlift', muscle: 'glutes' });
     });
 
     it('body-part cards filter through the one classifier', () => {

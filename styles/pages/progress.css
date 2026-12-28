@@ -1,0 +1,57 @@
+/* Progress, and one muscle's page. */
+.prog-title {
+    margin: var(--space-24) 0 var(--space-4);
+    font-size: var(--font-md);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.prog-title:first-child { margin-top: 0; }
+.prog-title span { color: var(--text-muted); font-weight: 500; }
+.prog-note { margin: 0 0 var(--space-12); font-size: var(--font-sm); color: var(--text-secondary); }
+
+.muscle-board {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-12) var(--space-8);
+    margin-bottom: var(--space-12);
+}
+.muscle-board__one { padding: 0; background: none; border: none; font: inherit; text-align: center; cursor: pointer; }
+.muscle-board__one.is-empty .muscle-pic { opacity: 0.45; }
+.muscle-board__name {
+    display: block;
+    margin-top: var(--space-4);
+    font-size: var(--font-2xs);
+    line-height: 1.15;
+    color: var(--text-secondary);
+}
+.muscle-board__sets { display: block; font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.is-empty .muscle-board__sets { color: var(--warning); }
+
+.prog-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    width: 100%;
+    min-height: 56px;
+    padding: 0;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    font: inherit;
+    color: var(--text-muted);
+    text-align: left;
+    cursor: pointer;
+}
+.prog-link__title { flex: none; font-weight: 600; color: var(--text-strong); }
+.prog-link__line { flex: 1; min-width: 0; font-size: var(--font-sm); color: var(--text-secondary); text-align: right; }
+
+/* One muscle */
+.muscle-page__pic { flex: 0 0 72px; margin-left: auto; }
+.muscle-page__all { margin-top: var(--space-24); }
+.week-bars { display: flex; align-items: flex-end; gap: var(--space-8); height: 104px; border-bottom: 1px solid var(--border-subtle); }
+.week-bars__one { flex: 1; text-align: center; font-size: var(--font-sm); font-weight: 600; color: var(--text-muted); }
+.week-bars__one div { margin-top: var(--space-4); border-radius: var(--radius-xs) var(--radius-xs) 0 0; background: var(--border-light); }
+.week-bars__one.is-now { color: var(--text-strong); }
+.week-bars__one.is-now div { background: var(--primary); }
+.week-bars__ends { display: flex; justify-content: space-between; margin-top: var(--space-4); font-size: var(--font-xs); color: var(--text-muted); }

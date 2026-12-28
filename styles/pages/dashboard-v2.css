@@ -27,8 +27,6 @@
 .dash-skel--row   { height: 48px; }
 
 
-/* Body-part cell icon tints (e.g., trophy beside hero-lift max) */
-.bp-cell__icon--gold { color: var(--badge-gold); }
 
 /* ── Alternative list under the hero (V3): quiet divider rows, no card
    chrome, no play circles — the hero must be the only card in For Today. ── */
@@ -62,45 +60,6 @@
 .cat-txt-shoulders { color: var(--cat-shoulders); }
 .cat-txt-other     { color: var(--text-secondary); }
 
-/* ===== BODY PART CARDS ===== */
-.bp-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 12px;
-    margin-bottom: 8px;
-    position: relative;
-    cursor: pointer;
-    transition: transform 100ms;
-}
-.bp-card:active { transform: scale(0.99); }
-/* Stale muscle groups are already sorted to the bottom and carry a .stale-warn line.
-   Keep a slight de-emphasis (0.85) rather than 0.55, which read as "disabled". */
-.bp-card.stale { opacity: 0.85; }
-.bp-card__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-}
-.bp-card__label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--font-sm);
-    color: var(--text-strong);
-    font-weight: 700;
-}
-.bp-card__icon {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-xs);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
 .ic-chest { background: var(--cat-push-bg); color: var(--cat-push); }
 .ic-back { background: var(--cat-pull-bg); color: var(--cat-pull); }
 .ic-legs { background: var(--cat-legs-bg); color: var(--cat-legs); }
@@ -109,55 +68,6 @@
 .ic-core { background: var(--cat-core-bg); color: var(--cat-core); }
 
 .dash-chev { color: var(--text-muted); font-size: var(--font-xs); }
-.bp-card__grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    margin-bottom: 6px;
-}
-.bp-cell {
-    background: var(--bg-card-hi);
-    border-radius: var(--radius-xs);
-    padding: 8px 10px;
-}
-.bp-cell__label {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    margin-bottom: 2px;
-    display: flex;
-    align-items: center;
-    gap: 3px;
-}
-.bp-cell__val {
-    font-size: var(--font-base);
-    font-weight: 800;
-    color: var(--text-strong);
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-}
-.bp-cell__unit {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    font-weight: 500;
-    margin-left: 2px;
-}
-.bp-cell__sub {
-    font-size: var(--font-2xs);
-    color: var(--success);
-    font-weight: 600;
-    margin-top: 2px;
-}
-.bp-cell__sub.down { color: var(--danger); }
-.bp-spark { width: 100%; height: 24px; }
-.stale-warn {
-    font-size: var(--font-2xs);
-    color: var(--warning);
-    font-weight: 600;
-    text-align: center;
-    margin-top: 2px;
-}
 
 /* ===== BODY CARD (V3: weight + composition merged) ===== */
 .dash-body-card {
