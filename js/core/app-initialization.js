@@ -483,6 +483,12 @@ export async function signOutUser() {
 
         showSignInPrompt();
 
+        // While still signed in: the server only takes a cancel from its owner.
+        // Not for long, so no signal can't hold up signing out.
+        AppState.stopRest?.();
+        const { cancelRestNotification } = await import('./utils/push-notification-manager.js');
+        await Promise.race([cancelRestNotification(), new Promise(r => setTimeout(r, 3000))]);
+
         // NOW sign out (auth listener will skip UI updates due to flag)
         await signOut(auth);
 

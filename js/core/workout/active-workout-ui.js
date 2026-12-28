@@ -713,6 +713,18 @@ export function awRestSkip() {
     cancelRestNotification().catch(() => {});
 }
 
+/**
+ * The workout is over, or another one starts: no countdown, border, buzz,
+ * chime or phone alert may run on into the next. AppState.reset() calls this,
+ * so every way a workout ends does.
+ */
+export function stopRest() {
+    AppState._nextRestOverride = null;
+    restTimerDuration = 0;
+    awRestSkip();
+}
+AppState.stopRest = stopRest;
+
 // Dismiss the "Ready" banner once the user has seen it (or is moving on without
 // logging another set). Replaces the old awEditRestDuration no-op.
 export function awRestDismiss() {

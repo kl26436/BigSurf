@@ -122,7 +122,7 @@ export async function duringHtml(allWorkouts) {
 
 function drawRest() {
     const time = document.getElementById('home-rest-time');
-    if (!time || !live || document.getElementById('dashboard')?.classList.contains('hidden')) { stopHomeClock(); return; }
+    if (!time || !live || !(AppState.currentWorkout || window.inProgressWorkout) || document.getElementById('dashboard')?.classList.contains('hidden')) { stopHomeClock(); return; }
     const { rest, next } = live;
     const left = rest ? Math.max(0, Math.ceil((rest.endsAt - Date.now()) / 1000)) : 0;
     const go = Boolean(rest) && left === 0;

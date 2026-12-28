@@ -26,7 +26,6 @@ import { decideGym } from '../features/gym-ask.js';
 import { haptic } from '../utils/haptics.js';
 import { Config } from '../utils/config.js';
 import { formatDuration, getDayName } from '../utils/date-helpers.js';
-import { cancelRestNotification } from '../utils/push-notification-manager.js';
 import { confirmSheet, promptSheet, saveWorkoutSheet } from '../ui/confirm-sheet.js';
 import { once } from '../ui/busy.js';
 import { closeAllSheets } from '../ui/sheet.js';
@@ -264,6 +263,7 @@ async function startWorkoutNow(workoutType, { planWeek = true, templateId = null
     // A saved row can carry session-only `_` fields written by an older
     // "Update workout" (`_addedLive` turned the row's planned set count off for
     // good); a fresh session starts without them.
+    AppState.stopRest?.(); // a rest from the workout before isn't this one's
     AppState.currentWorkout = JSON.parse(JSON.stringify(workout));
     AppState.currentWorkout.exercises = (AppState.currentWorkout.exercises || []).map((row, i) => ({ ...rowHere(stripSessionFields(row), getSessionLocation()), ...marks[i] }));
     AppState.workoutStartTime = new Date();
@@ -442,6 +442,7 @@ async function startFreestyleWorkoutNow(focus, seedExercises) {
     // empty list ("add as you go"); Repeat on a past freestyle session seeds it
     // with that session's exercises instead (deep-cloned — never mutate history).
     const seeded = Array.isArray(seedExercises) && seedExercises.length > 0;
+    AppState.stopRest?.();
     AppState.currentWorkout = {
         name: displayName,
         category: (focus || '').toLowerCase() || 'other',
@@ -681,12 +682,9 @@ async function completeWorkoutNow() {
 
     // Stop duration timer and rest timer display
     AppState.clearTimers();
+    AppState.stopRest?.(); // now, not after the records are checked below
     stopActiveWorkoutRestTimer();
     setWorkoutActiveState(false);
-
-    // Cancel any pending server-side rest push so the user doesn't get a
-    // lock-screen "Rest Complete" notification minutes after they've finished.
-    cancelRestNotification().catch(() => {});
 
     const isEditingHistorical = window.editingHistoricalWorkout === true;
 
@@ -1538,10 +1536,6 @@ export async function cancelWorkout(skipConfirmation = false) {
         console.error('Error saving cancelled workout:', err);
     });
 
-    // Cancel any pending rest push so it doesn't fire after the workout
-    // has been cancelled.
-    cancelRestNotification().catch(() => {});
-
     AppState.reset();
     resetLocationState();
     AppState.clearTimers();
@@ -1743,7 +1737,8 @@ export async function editHistoricalWorkout(docIdOrDate) {
         });
     }
 
-    // Set up the current workout state
+    // Set up the current workout state. The live one, if any, is set aside, its rest too.
+    AppState.stopRest?.();
     AppState.currentWorkout = {
         day: workoutData.workoutType,
         name: workoutData.workoutType,

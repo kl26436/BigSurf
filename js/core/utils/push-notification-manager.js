@@ -12,9 +12,6 @@ import { AppState } from './app-state.js';
 // Push subscription for this device
 let pushSubscription = null;
 
-// Active scheduled notification ID (for cancellation)
-let activeNotificationId = null;
-
 // Service worker registration
 let swRegistration = null;
 
@@ -185,82 +182,117 @@ async function saveSubscriptionToServer(subscription) {
  * @returns {string|null} - Notification ID for cancellation, or null if failed
  */
 export async function scheduleRestNotification(delaySeconds, exerciseName) {
-    // Lazy-recover: if the in-memory pushSubscription went missing (PWA reload
-    // before initializeFCM completed, SW update, etc.) try to pull it from the
-    // SW registration before giving up. This closes a class of "no lock-screen
-    // notification" bugs where the app-side state is stale but the underlying
-    // browser subscription is still valid.
-    if (!pushSubscription && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        try {
-            const reg = swRegistration || await navigator.serviceWorker.ready;
-            swRegistration = reg;
-            const existing = await reg.pushManager.getSubscription();
-            // One made with an older key can't receive anything; initializeFCM
-            // replaces it, so don't schedule against it here.
-            if (existing && subscriptionUsesKey(existing, urlBase64ToUint8Array(VAPID_PUBLIC_KEY))) {
-                pushSubscription = existing;
-                debugLog('🔄 Recovered push subscription from SW');
+    const endsAt = Date.now() + delaySeconds * 1000;
+    const mine = ++_restTurn;
+    _cancelled = false;
+    return inTurn(async () => {
+        if (mine !== _restTurn) return null; // skipped, or the next set was ticked, before its turn
+        // Lazy-recover: if the in-memory pushSubscription went missing (PWA reload
+        // before initializeFCM completed, SW update, etc.) try to pull it from the
+        // SW registration before giving up. This closes a class of "no lock-screen
+        // notification" bugs where the app-side state is stale but the underlying
+        // browser subscription is still valid.
+        if (!pushSubscription && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+            try {
+                const reg = swRegistration || await navigator.serviceWorker.ready;
+                swRegistration = reg;
+                const existing = await reg.pushManager.getSubscription();
+                // One made with an older key can't receive anything; initializeFCM
+                // replaces it, so don't schedule against it here.
+                if (existing && subscriptionUsesKey(existing, urlBase64ToUint8Array(VAPID_PUBLIC_KEY))) {
+                    pushSubscription = existing;
+                    debugLog('🔄 Recovered push subscription from SW');
+                }
+            } catch {
+                // Fall through to the normal guard below.
             }
-        } catch {
-            // Fall through to the normal guard below.
         }
-    }
 
-    if (!pushSubscription || !auth.currentUser) {
-        console.warn('⚠️ Cannot schedule notification: Push not initialized or user not signed in');
-        console.warn('  pushSubscription:', pushSubscription ? 'present' : 'missing');
-        console.warn('  auth.currentUser:', auth.currentUser ? 'present' : 'missing');
-        return null;
-    }
+        if (!pushSubscription || !auth.currentUser) {
+            console.warn('⚠️ Cannot schedule notification: Push not initialized or user not signed in');
+            console.warn('  pushSubscription:', pushSubscription ? 'present' : 'missing');
+            console.warn('  auth.currentUser:', auth.currentUser ? 'present' : 'missing');
+            return null;
+        }
 
-    // Cancel any existing scheduled notification
-    await cancelRestNotification();
-
-    try {
-        debugLog('📅 Scheduling notification for', delaySeconds, 'seconds -', exerciseName);
-        const scheduleNotification = httpsCallable(functions, 'scheduleRestNotification');
+        await cancelScheduled();
+        const left = Math.ceil((endsAt - Date.now()) / 1000);
+        if (left <= 0 || mine !== _restTurn) return null;
 
         const notificationId = `rest_${auth.currentUser.uid}_${Date.now()}`;
-
-        // Send the full subscription object for Web Push
-        const subscriptionJson = pushSubscription.toJSON();
-
-        const result = await scheduleNotification({
-            subscription: subscriptionJson,
-            delaySeconds: delaySeconds,
-            exerciseName: exerciseName,
-            notificationId: notificationId,
-        });
-        debugLog('✅ Notification scheduled:', result.data);
-
-        if (result.data.success) {
-            activeNotificationId = notificationId;
-            return notificationId;
+        try {
+            debugLog('📅 Scheduling notification for', left, 'seconds -', exerciseName);
+            // Before the call: with no answer it may still have been scheduled.
+            saveScheduled([...scheduledIds(), notificationId]);
+            const result = await httpsCallable(functions, 'scheduleRestNotification')({
+                subscription: pushSubscription.toJSON(), // the full object, for Web Push
+                delaySeconds: left,
+                exerciseName: exerciseName,
+                notificationId: notificationId,
+            });
+            debugLog('✅ Notification scheduled:', result.data);
+            return result.data.success ? notificationId : null;
+        } catch (error) {
+            console.error('❌ Error scheduling notification:', error);
+            return null;
         }
+    });
+}
 
-        return null;
-    } catch (error) {
-        console.error('❌ Error scheduling notification:', error);
-        return null;
+// The rest alert waits on the server, so scheduling and cancelling take turns:
+// a cancel that overtook its own schedule cancelled nothing, and the phone
+// buzzed for a workout that was over (Dec 2026). The ids are kept on the phone
+// so a rest from before a reload can still be cancelled.
+const SCHEDULED_KEY = 'bigsurf_rest_alerts';
+let _restTurn = 0;
+let _cancelled = false; // the last thing asked for was a cancel, not a new rest
+let _turns = Promise.resolve();
+function inTurn(job) {
+    const done = _turns.then(job);
+    _turns = done.catch(() => {});
+    return done;
+}
+
+let _scheduled = null;
+function scheduledIds() {
+    if (!_scheduled) {
+        try { _scheduled = JSON.parse(localStorage.getItem(SCHEDULED_KEY)) || []; } catch { _scheduled = []; }
+        if (!Array.isArray(_scheduled)) _scheduled = [];
+    }
+    return _scheduled;
+}
+function saveScheduled(ids) {
+    _scheduled = ids.slice(-5);
+    try { localStorage.setItem(SCHEDULED_KEY, JSON.stringify(_scheduled)); } catch { /* storage blocked: kept in memory */ }
+}
+
+/** Cancel what this person has scheduled. One that can't be reached stays listed for the next try. */
+async function cancelScheduled() {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    for (const id of scheduledIds().filter(i => String(i).startsWith(`rest_${uid}_`))) {
+        try {
+            await httpsCallable(functions, 'cancelRestNotification')({ notificationId: id });
+            saveScheduled(scheduledIds().filter(i => i !== id));
+        } catch (error) {
+            console.error('❌ Error cancelling notification:', error);
+        }
     }
 }
 
 /**
- * Cancel the active scheduled notification
- * Called when user skips rest timer or navigates away
+ * Cancel the rest alert, also one still on its way to the server. Called when
+ * the rest is skipped and whenever a workout ends.
  */
-export async function cancelRestNotification() {
-    if (!activeNotificationId || !auth.currentUser) {
-        return;
-    }
+export function cancelRestNotification() {
+    const mine = ++_restTurn;
+    _cancelled = true;
+    return inTurn(() => (mine === _restTurn ? cancelScheduled() : undefined)); // else a newer rest cancels it
+}
 
-    try {
-        const cancelNotification = httpsCallable(functions, 'cancelRestNotification');
-        await cancelNotification({ notificationId: activeNotificationId });
-        activeNotificationId = null;
-    } catch (error) {
-        console.error('❌ Error cancelling notification:', error);
-    }
+// Cancelled with no signal: try again as soon as there is some.
+if (typeof window !== 'undefined') {
+    window.addEventListener?.('online', () => { if (_cancelled) cancelRestNotification(); });
 }
 
 /**

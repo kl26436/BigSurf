@@ -55,7 +55,11 @@ export const AppState = {
     },
 
     // State update helpers
+    /** Stops the rest countdown and its phone alert. Set by active-workout-ui.js, which owns the timer. */
+    stopRest: null,
+
     reset() {
+        this.stopRest?.();
         // Clear workout data
         this.currentWorkout = null;
         this.savedData = {};
