@@ -3,6 +3,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { Config, APP_VERSION } from '../utils/config.js';
+import { buildLabel } from '../utils/app-update.js';
 import { showNotification, escapeHtml, escapeAttr, formatHeight, parseHeightToCm, escapeJsArg } from './ui-helpers.js';
 import { confirmSheet, promptSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -614,7 +615,7 @@ export function renderSettings() {
             </div>
 
             <div class="settings-footer">
-                Big Surf v${escapeHtml(APP_VERSION)}
+                Big Surf v${escapeHtml(APP_VERSION)}${buildLabel() ? `<br>Build ${escapeHtml(buildLabel())}` : ''}
             </div>
         </div>
     `;

@@ -143,6 +143,7 @@ js/
     │   └── workout-history-ui.js   # History modal
     ├── utils/                  # Utilities
     │   ├── app-state.js            # Global state object
+    │   ├── app-update.js           # A page left open notices a new deploy: reloads on Home, else offers Reload
     │   ├── config.js               # Config constants, CATEGORY_ICONS/COLORS, debugLog
     │   ├── date-helpers.js         # Date parsing/formatting, getDayName()
     │   ├── equipment-name.js       # composeEquipmentName() — the SINGLE brand/line/function → name composer
@@ -707,6 +708,10 @@ firebase deploy --only hosting:dev
 # Promote to prod ONLY after verifying on dev
 firebase deploy --only hosting:prod
 ```
+
+Each hosting deploy runs `scripts/stamp-version.mjs` first (firebase.json `predeploy`), which writes `version.json` (git commit + time, not committed). The build shows at the bottom of Settings, and a page left open compares it to the server's when you come back (`js/core/utils/app-update.js`).
+
+**After changing a completed workout, call `historyChanged(AppState)`** (data-manager.js): it drops every cached copy and refills `AppState.workouts`, which the exercise, muscle and machine pages read.
 
 Bare `firebase deploy` or `firebase deploy --only hosting` deploys BOTH targets — don't use those forms.
 

@@ -1230,6 +1230,8 @@ export function initializeModules() {
 
 export function startApplication() {
     registerServiceWorker();
+    // New deploys reach a page that was left open (app-update.js).
+    import('./utils/app-update.js').then((m) => m.watchForUpdates()).catch(() => {});
     setupGlobalVariables();
     initializeWorkoutApp();
     setupEventListeners();
@@ -1257,16 +1259,6 @@ function registerServiceWorker() {
         window.addEventListener('load', () => {
             navigator.serviceWorker
                 .register('./service-worker.js')
-                .then((registration) => {
-                    registration.addEventListener('updatefound', () => {
-                        const newWorker = registration.installing;
-                        newWorker.addEventListener('statechange', () => {
-                            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                                showNotification('App update available! Refresh to update.', 'info');
-                            }
-                        });
-                    });
-                })
                 .catch((error) => {
                     console.error('Service Worker registration failed:', error);
                 });

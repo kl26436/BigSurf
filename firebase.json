@@ -3,6 +3,7 @@
     {
       "target": "prod",
       "public": ".",
+      "predeploy": ["node scripts/stamp-version.mjs"],
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -39,6 +40,24 @@
         }
       ],
       "headers": [
+        {
+          "source": "/",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/version.json",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
         {
           "source": "**/*.@(js|css)",
           "headers": [
@@ -66,6 +85,7 @@
     {
       "target": "dev",
       "public": ".",
+      "predeploy": ["node scripts/stamp-version.mjs"],
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -102,6 +122,24 @@
         }
       ],
       "headers": [
+        {
+          "source": "/",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/version.json",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
         {
           "source": "**/*.@(js|css)",
           "headers": [

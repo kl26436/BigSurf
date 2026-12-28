@@ -38,6 +38,7 @@ service-account*.json
 backups/
 
 # Build outputs
+version.json
 dist/
 build/
 *.min.js

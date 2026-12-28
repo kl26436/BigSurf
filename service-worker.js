@@ -1,7 +1,7 @@
 // Big Surf Workout Tracker - Service Worker
 // Provides basic offline functionality and faster loading
 
-const CACHE_NAME = 'big-surf-v8.19-offline';
+const CACHE_NAME = 'big-surf-v8.20-offline';
 // Precache list (offline first launch) — its CSS mirrors styles/index.css @import
 // order exactly; service-worker.test.js fails when they drift or a path is gone.
 const STATIC_ASSETS = [
@@ -207,6 +207,13 @@ self.addEventListener('fetch', (event) => {
   // The app shell: any navigation is the single-page app's index.html.
   if (request.mode === 'navigate') {
     event.respondWith(networkFirst(request, '/index.html', 'text/html'));
+    return;
+  }
+
+  // Which build is live (app-update.js). The check must never be answered from
+  // the cache; the copy read at launch may be, offline, beside the cached code.
+  if (url.pathname === '/version.json') {
+    if (!url.search) event.respondWith(networkFirst(request, request, 'json'));
     return;
   }
 
