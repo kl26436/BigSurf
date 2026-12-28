@@ -63,6 +63,9 @@ if (fromCode) {
 
 // ── Plan ────────────────────────────────────────────────────────────
 const plan = undoFile ? planCatalogUndo(readJson(undoFile), brands) : planCatalogFacts({ facts: readJson(factsFile).machines, brands });
+// The file says which machines the catalog already had. One that is missing means the live copy is not what we think.
+const had = new Set((undoFile ? [] : readJson(factsFile).machines).filter(f => f.inCatalog).map(f => f.ref));
+const missing = (plan.added || []).filter(ref => had.has(ref));
 const list = (title, lines) => { if (lines?.length) console.log(`\n${title}: ${lines.length}\n${lines.map(l => `  ${l}`).join('\n')}`); };
 
 if (undoFile) {
@@ -82,9 +85,11 @@ if (undoFile) {
     const names = (uses) => uses.map(u => u.exercise).join(', ');
     list('Guessed exercises to replace', plan.filled.filter(f => f.was).map(f => `${f.ref}: ${names(f.was.uses)} becomes ${names(f.set.uses)}`));
     console.log(`\nMachines already there that get exercises: ${has('uses').length}, videos: ${has('videos').length}`);
+    list('STOP. Expected in the live catalog but not there, so adding them could make doubles', missing);
     list('Skipped', plan.skipped.map(s => `${s.ref}: ${s.why}`));
     console.log(`\nTotal: ${plan.added.length} machines added, ${plan.filled.length} filled in, across ${plan.brands.length} brands.`);
 }
+if (missing.length && apply) { console.error('Nothing written.'); process.exit(1); }
 const tooBig = plan.brands.filter(b => !b.remove && Buffer.byteLength(JSON.stringify(b.after)) > MAX_DOC_BYTES).map(b => b.id);
 if (tooBig.length) { console.error(`\nToo big to save in one document: ${tooBig.join(', ')}. Nothing written.`); process.exit(1); }
 if (!plan.brands.length) { console.log('Nothing to change.'); process.exit(0); }
