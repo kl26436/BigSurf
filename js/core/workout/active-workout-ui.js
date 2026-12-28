@@ -26,7 +26,7 @@ import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
 import { augmentStaticCatalog } from '../data/equipment-catalog-helpers.js';
 import { ownedEquipmentKeys, searchCatalogMachines, matchesAllTokens } from '../data/catalog-search.js';
 import {
-    fillDownFrom, mergeSeededSets, reindexAfterInsert, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
+    fillDownFrom, loggedTotal, mergeSeededSets, reindexAfterInsert, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
     plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap, setCountLabel,
 } from './set-seeding.js';
 import { isBuiltInWeight } from '../data/builtin-weights.js';
@@ -1418,7 +1418,7 @@ function ensurePersistentSets(idx, targetSets) {
 function beatBadgeFor(set, lastSet, displayUnit) {
     if (!set || !lastSet) return null;
     const curW = set.weight, curR = set.reps;
-    const lastW = lastSet.weight, lastR = lastSet.reps;
+    const lastW = loggedTotal(lastSet), lastR = lastSet.reps;
     if (!curW || !curR || !lastW || !lastR) return null;
     const cw = convertWeight(curW, set.originalUnit || 'lbs', 'lbs');
     const lw = convertWeight(lastW, lastSet.originalUnit || 'lbs', 'lbs');

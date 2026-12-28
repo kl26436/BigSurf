@@ -273,6 +273,14 @@ export function isBlankSet(set) {
 }
 
 /**
+ * Last time's set as a total. getLastSessionDefaults hands sets back as plates,
+ * so comparing one with a ticked set (a total) counted the machine's own
+ * weight as progress.
+ */
+export const loggedTotal = (s) => (typeof s?._plateWeight === 'number' && s._equipBaseWeight > 0
+    ? s._plateWeight + s._equipBaseWeight : s?.weight);
+
+/**
  * Replace every untouched row with the freshly seeded one. Touched rows stay
  * exactly where they are. Untouched rows past the end of the new seed are
  * cleared (an old machine's 4th set must not survive a switch to a machine

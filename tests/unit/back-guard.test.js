@@ -60,3 +60,19 @@ describe('back guard (SH-6)', () => {
         expect(g.state()).toEqual({ armed: false, ignoreNextPop: false });
     });
 });
+
+describe('a sheet that opens as another closes', () => {
+    it('waits for the pending back, then arms its own entry', () => {
+        const history = fakeHistory();
+        let depth = 1;
+        const g = createBackGuard({ history, canGoBack: () => depth > 0, goBack: () => { depth--; } });
+        g.sync();
+        depth = 0; g.sync();              // closed: back() is on its way
+        depth = 1; g.sync();              // opened before it landed
+        expect(history.pushes).toBe(1);
+        g.onPopState();                   // it lands
+        expect(history.pushes).toBe(2);
+        expect(history.entries).toBe(2);  // the app's own entry, and the guard
+        expect(g.state()).toEqual({ armed: true, ignoreNextPop: false });
+    });
+});

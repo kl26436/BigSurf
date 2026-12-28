@@ -28,6 +28,10 @@ export function createBackGuard({ history, canGoBack, goBack }) {
 
     /** Bring the guard in line with whether in-app back has anywhere to go. */
     function sync() {
+        // history.back() is still on its way. A guard pushed now would be the
+        // entry it removes, and the next close would then leave the app.
+        // onPopState syncs again once it lands.
+        if (ignoreNextPop) return;
         const want = !!canGoBack();
         if (want && !armed) {
             history.pushState({ bigsurfBackGuard: true }, '');
@@ -42,7 +46,7 @@ export function createBackGuard({ history, canGoBack, goBack }) {
     }
 
     function onPopState() {
-        if (ignoreNextPop) { ignoreNextPop = false; return; }
+        if (ignoreNextPop) { ignoreNextPop = false; sync(); return; }
         armed = false; // the guard entry was just popped
         if (!canGoBack()) return; // at the root: let the browser leave
         goBack();
