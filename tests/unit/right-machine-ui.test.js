@@ -29,4 +29,7 @@ describe('the weight question', () => {
         expect(weightQuestion({ why: 'light', weight: 20.04, usual: 100, unit: 'kg' }, { inTotal: true }))
             .toBe('20 kg in total is well below your usual 100. Is that right?');
     });
+    it('asks about reps', () => {
+        expect(weightQuestion({ why: 'reps', reps: 70, usual: 10 })).toBe('70 reps is far more than your most, 10. Is that right?');
+    });
 });

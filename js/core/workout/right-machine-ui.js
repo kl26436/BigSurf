@@ -31,7 +31,8 @@ export function machineQuestion({ exercise, doc, library }) {
 }
 
 /** The question for a weight that looks wrong. `inTotal`: the number includes a bar or a machine. */
-export function weightQuestion({ why, weight, usual, unit }, { onMachine = false, inTotal = false } = {}) {
+export function weightQuestion({ why, weight, usual, unit, reps }, { onMachine = false, inTotal = false } = {}) {
+    if (why === 'reps') return `${reps} reps is far more than your most, ${usual}. Is that right?`;
     const n = (x) => String(Math.round(x * 10) / 10);
     const compared = why === 'heavy' ? `well above your best of ${n(usual)}` : `well below your usual ${n(usual)}`;
     return `${n(weight)} ${unitLabel(unit)}${inTotal ? ' in total' : ''} is ${compared}${onMachine ? ' on this machine' : ''}. Is that right?`;
@@ -42,7 +43,7 @@ export function weightAskHTML(exerciseIdx, setIdx, problem, opts) {
         <div class="aw-weight-ask" role="status">
             <div class="aw-weight-ask__text">${escapeHtml(weightQuestion(problem, opts))}</div>
             <div class="aw-weight-ask__actions">
-                <button type="button" class="btn btn-sm btn-primary" onclick="awFixWeight(${exerciseIdx}, ${setIdx})">Fix the weight</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick="awFixWeight(${exerciseIdx}, ${setIdx}, '${problem.why === 'reps' ? 'reps' : 'weight'}')">Fix the ${problem.why === 'reps' ? 'reps' : 'weight'}</button>
                 <button type="button" class="btn btn-sm btn-ghost" onclick="awWeightIsRight(${exerciseIdx}, ${setIdx})">It's right</button>
             </div>
         </div>`;

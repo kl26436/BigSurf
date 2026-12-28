@@ -153,3 +153,26 @@ export function weightProblem({ set, sessions = [], today = [] }) {
     if (set.type !== 'dropset' && set.weight < light) return { why: 'light', weight: set.weight, usual, unit };
     return null;
 }
+
+// ── Reps ──
+
+const MANY_REPS = 25;
+const TOO_MANY = 2.5;
+const REPS_MIN_SETS = 2;
+
+/**
+ * Do the reps look like a slip, 70 for 7? Only far above everything done
+ * before on this machine and earlier today: few reps are just a hard set.
+ * @returns {{why:'reps', reps:number, usual:number}|null}
+ */
+export function repsProblem({ set, sessions = [], today = [] }) {
+    const reps = Number(set?.reps) || 0;
+    if (reps < MANY_REPS) return null;
+    const known = [...sessions.flatMap((s) => s?.sets || []), ...today].map((s) => Number(s?.reps) || 0).filter((n) => n > 0);
+    if (known.length < REPS_MIN_SETS) return null;
+    const usual = Math.max(...known);
+    return reps > usual * TOO_MANY ? { why: 'reps', reps, usual } : null;
+}
+
+/** The first thing that looks like a slip in a set: its weight, then its reps. */
+export const setProblem = (args) => (args.set?.weightOk ? null : weightProblem(args) || repsProblem(args));

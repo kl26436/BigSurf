@@ -48,7 +48,8 @@ import { loadPainNotes, painNotesNow, toAskAbout } from '../features/pain-notes.
 import { nameInPlan } from '../features/session-swap.js';
 import { machineLineState, machinePrompt, freeWeightOf, machineTypeLabel, needsNoMachine } from '../features/machine-display.js';
 import { freestyleFocusOf } from '../features/freestyle-memory.js';
-import { weightProblem } from '../features/equipment-fit.js';
+import { setProblem } from '../features/equipment-fit.js';
+import { askSameExercise } from '../ui/same-exercise-ui.js';
 import { sessionsOn } from '../features/log-check.js';
 import { askRightMachine, isMachine, machineQuestion, weightAskHTML } from './right-machine-ui.js';
 
@@ -1861,7 +1862,7 @@ async function maybeCelebratePR(exercise, set, equipName, equipId = null) {
     }
 }
 
-// The one weight question on screen: { row, set, problem }. The set itself is
+// The one question about a set on screen, on its weight or reps: { row, set, problem }. The set itself is
 // kept, so a moved or replaced row can't show another set's question.
 let _weightAsk = null;
 
@@ -1873,17 +1874,17 @@ function weightAskFor(idx, setIdx, set) {
     return weightAskHTML(idx, setIdx, _weightAsk.problem, { onMachine: isMachine(doc), inTotal: set._equipBaseWeight > 0 });
 }
 
-/** After a set is ticked and saved: does its weight look like a slip? Never blocks logging. */
+/** After a set is ticked and saved: do its weight and reps look like a slip? Never blocks logging. */
 async function maybeAskWeight(exerciseIdx, exName, machine, set) {
     try {
         if (!exName || set.weightOk) return;
-        const weight = set.weight;
+        const { weight, reps } = set;
         const workouts = await loadAllWorkouts(AppState);
-        if (!set.completed || set.weight !== weight) return; // changed while we looked
+        if (!set.completed || set.weight !== weight || set.reps !== reps) return; // changed while we looked
         const sets = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets || [];
         const setIdx = sets.indexOf(set);
         if (setIdx < 0) return;
-        const problem = weightProblem({
+        const problem = setProblem({
             set,
             sessions: sessionsOn(workouts, exName, machine),
             today: sets.filter(s => s !== set && s.completed),
@@ -1898,11 +1899,11 @@ async function maybeAskWeight(exerciseIdx, exName, machine, set) {
     }
 }
 
-/** "Fix the weight": open the set again with the cursor in its weight. */
-export function awFixWeight(exerciseIdx, setIdx) {
+/** "Fix the weight" or "Fix the reps": open the set again with the cursor there. */
+export function awFixWeight(exerciseIdx, setIdx, field = 'weight') {
     const set = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets?.[setIdx];
     if (set?.completed) awToggleSet(exerciseIdx, setIdx);
-    document.querySelector(`.aw-set-row[data-ex-idx="${exerciseIdx}"][data-set-idx="${setIdx}"] [data-field="weight"]`)?.focus();
+    document.querySelector(`.aw-set-row[data-ex-idx="${exerciseIdx}"][data-set-idx="${setIdx}"] [data-field="${field}"]`)?.focus();
 }
 
 export function awWeightIsRight(exerciseIdx, setIdx) {
@@ -2035,10 +2036,8 @@ export function awToggleSet(exerciseIdx, setIdx) {
             savedEx.equipmentId || exercise.equipmentId || equipDoc?.id || null);
 
         _weightAsk = null;
-        if (!isBW) {
-            maybeAskWeight(exerciseIdx, getExerciseName(exercise),
-                { name: equipName, id: savedEx.equipmentId || exercise.equipmentId || null }, set);
-        }
+        maybeAskWeight(exerciseIdx, getExerciseName(exercise),
+            { name: equipName, id: savedEx.equipmentId || exercise.equipmentId || null }, set);
 
         // Check if exercise is complete (all target sets done)
         const targetSets = exercise.sets || 3;
@@ -2389,9 +2388,14 @@ export async function awReplaceExercise(idx, { onPick = null, subtitle = '' } = 
  * 8/20). Mirrors awCreateAndInsertExercise, then reuses commitReplaceExercise
  * so the swap semantics stay in exactly one place.
  */
-export function awCreateAndReplaceExercise(idx, rawName, onPick = null) {
+export function awCreateAndReplaceExercise(idx, rawName, onPick = null, { sure = false } = {}) {
     const name = (rawName || '').trim();
     if (!name) return;
+    if (!sure && askSameExercise(name, {
+        onUse: (record) => (onPick || ((r) => commitReplaceExercise(idx, r)))(record),
+        onAdd: () => awCreateAndReplaceExercise(idx, name, onPick, { sure: true }),
+        onBack: () => awReplaceExercise(idx, { onPick }),
+    })) return;
     if (!AppState.currentUser) {
         showNotification('Sign in to add custom exercises', 'warning');
         return;
@@ -4320,9 +4324,13 @@ export function awInsertExercise(exerciseName) {
  * use the active category filter when one is selected so the new exercise
  * lands in a sensible bucket.
  */
-export function awCreateAndInsertExercise(rawName) {
+export function awCreateAndInsertExercise(rawName, { sure = false } = {}) {
     const name = (rawName || '').trim();
     if (!name) return;
+    if (!sure && askSameExercise(name, {
+        onUse: (record) => awInsertExercise(getExerciseName(record)),
+        onAdd: () => awCreateAndInsertExercise(name, { sure: true }),
+    })) return;
     if (!AppState.currentUser) {
         showNotification('Sign in to add custom exercises', 'warning');
         return;

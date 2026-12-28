@@ -4,6 +4,7 @@ import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
 import { openSheet, closeSheet } from '../ui/sheet.js';
+import { confirmNewExercise } from '../ui/same-exercise-ui.js';
 import { saveWorkoutData } from '../data/data-manager.js';
 import { normalizeWorkoutToTemplate } from '../utils/template-helpers.js';
 import { getSessionLocation, detectLocation } from '../features/location-service.js';
@@ -896,6 +897,7 @@ export async function createNewExercise(event) {
         showNotification('Pick a category', 'warning');
         return;
     }
+    if (!(await confirmNewExercise(name))) return;
 
     // Map category to bodyPart for backward compatibility
     const categoryToBodyPart = {

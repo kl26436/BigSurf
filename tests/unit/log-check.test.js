@@ -53,3 +53,43 @@ describe('sessionsOn', () => {
         expect(sessionsOn(workouts, 'Lat Pulldown').map((s) => s.date)).toEqual([day(3)]);
     });
 });
+
+describe('leftovers', () => {
+    const rowed = (n, extra = {}) => ({ ...log(n, 'Seated Row', row, [100]), ...extra });
+    const lib = [...library, { name: 'Seated Row', pattern: 'horizontal-pull' }];
+    const kinds = (workouts, more = {}) => find(workouts, { library: lib, ...more }).map((p) => p.kind);
+
+    it('finds 70 reps after tens, and stops when told it is right', () => {
+        const w = rowed(1);
+        const slip = (extra) => ({ ...w, exercises: { exercise_0: { ...w.exercises.exercise_0, sets: [10, 10, 70].map((reps, i) => ({ weight: 100, reps, completed: true, ...(i === 2 ? extra : {}) })) } } });
+        expect(find([slip({})], { library: lib })).toMatchObject([{ kind: 'weight', problem: { why: 'reps', reps: 70, usual: 10 } }]);
+        expect(kinds([slip({ weightOk: true })])).toEqual([]);
+    });
+    it('finds an exercise logged under a second name, with the right one', () => {
+        expect(find([log(1, 'Lat Pulldowns', pulldown, [100])], { library: lib })).toMatchObject([{ kind: 'name', to: 'Lat Pulldown', equipmentId: 'pd', count: 1 }]);
+    });
+    it('finds a machine that is not on the list, but knows an old name', () => {
+        const old = log(1, 'Seated Row', { name: 'Old Row' }, [100]);
+        expect(find([old], { library: lib })).toMatchObject([{ kind: 'gone', machine: 'Old Row', docId: 'w1' }]);
+        expect(kinds([old], { equipment: [{ ...row, aliases: ['Old Row'] }] })).toEqual([]);
+    });
+    it('finds a saved workout with an old machine', () => {
+        const templates = [{ id: 't', name: 'Pull', exercises: [{ name: 'Seated Row', equipment: 'Old Row' }, { name: 'Seated Row', equipment: 'Row Machine' }] }];
+        expect(find([], { library: lib, templates })).toMatchObject([{ kind: 'plan', templateId: 't', machine: 'Old Row' }]);
+        expect(kinds([], { templates: [{ ...templates[0], archived: true }] })).toEqual([]);
+    });
+    it('finds a gym a machine was never used at, once it has been used enough elsewhere', () => {
+        const equipment = [{ ...row, locations: ['Big Gym', 'Home'] }];
+        const at = (n) => rowed(n, { location: 'Big Gym' });
+        expect(find([at(1), at(2), at(3)], { library: lib, equipment })).toMatchObject([{ kind: 'gym', gym: 'Home', usedAt: 'Big Gym', count: 3 }]);
+        expect(kinds([at(1), at(2)], { equipment })).toEqual([]);
+        expect(kinds([at(1), at(2), at(3), rowed(4, { location: 'Home' })], { equipment })).toEqual([]);
+    });
+    it('offers to remove only a machine nothing uses', () => {
+        const twin = { ...row, id: 'row2' };
+        const spareOf = (more) => find([rowed(1)], { library: lib, equipment: [row, twin], ...more }).find((p) => p.kind === 'twice').spare;
+        expect(spareOf({})).toBe('row2');
+        expect(spareOf({ templates: [{ id: 't', exercises: [{ name: 'Seated Row', equipment: 'Row Machine', equipmentId: 'row2' }] }] })).toBeNull();
+        expect(find([], { equipment: [{ id: 'x', name: 'Precor', brand: 'Precor' }] })).toMatchObject([{ kind: 'blank', spare: 'x' }]);
+    });
+});

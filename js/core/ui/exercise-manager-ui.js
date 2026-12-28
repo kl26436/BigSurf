@@ -10,6 +10,7 @@ import { setBottomNavVisible, updateBottomNavActive, enterSection, forgetPage, i
 import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from './exercise-grid.js';
 import { addButtonHtml, doneAdding } from './add-to-workout.js';
 import { openSheet, closeSheet } from './sheet.js';
+import { confirmNewExercise } from './same-exercise-ui.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
 import {
     BODY_PARTS as TAXONOMY_BODY_PARTS, BODY_PART_FOCUS, FOCUS_TAGS,
@@ -1247,6 +1248,8 @@ export async function saveExercise(event) {
         return;
     }
 
+    if (!currentEditingExercise && !(await confirmNewExercise(formData.name))) return;
+
     try {
         // Save to Firebase using FirebaseWorkoutManager
         if (!workoutManager) {
@@ -1446,6 +1449,8 @@ export async function saveExerciseFromSection() {
         document.getElementById('edit-exercise-name')?.focus();
         return;
     }
+
+    if (!currentEditingExercise && !(await confirmNewExercise(formData.name))) return;
 
     try {
         // Save to Firebase using FirebaseWorkoutManager
@@ -1841,9 +1846,10 @@ let reassignmentState = {
 
 /**
  * Move a machine's logged workouts to another exercise. From the machine's
- * page, or from Check your log, which knows the exercise already.
+ * page, or from Check your log, which knows the exercise already, and with
+ * `to` the right one too: then only the last question is left.
  */
-export async function showReassignEquipment({ equipment = editingEquipmentData, exercise = null } = {}) {
+export async function showReassignEquipment({ equipment = editingEquipmentData, exercise = null, to = null } = {}) {
     if (!equipment) {
         showNotification('No equipment selected', 'warning');
         return;
@@ -1946,6 +1952,10 @@ export async function showReassignEquipment({ equipment = editingEquipmentData, 
     // A top-layer <dialog> over the editor — the page stays where it is, so
     // any way the dialog closes (button, Escape, system back) lands on it.
     openModal(modal);
+    if (to) {
+        reassignmentState.newExerciseName = to;
+        await confirmReassignmentTarget();
+    }
 }
 
 /** The search and Next belong to picking an exercise, not to the step after or before it. */

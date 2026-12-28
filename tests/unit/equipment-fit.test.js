@@ -2,7 +2,7 @@
 // when both sides are known.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { kindOf, kindWanted, fitProblem, weightProblem } from '../../js/core/features/equipment-fit.js';
+import { kindOf, kindWanted, fitProblem, weightProblem, repsProblem } from '../../js/core/features/equipment-fit.js';
 
 const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
 const doc = (name, equipmentType, extra = {}) => ({ id: name, name, equipmentType, ...extra });
@@ -84,5 +84,19 @@ describe('weightProblem', () => {
         expect(check(s(33), [], sessions.map(() => ({ sets: [s(22)] })))).toBeNull();
         expect(check(s(500), [], sessions.slice(0, 4))).toBeNull();
         expect(check(s(500, { isBodyweight: true }))).toBeNull();
+    });
+});
+
+describe('reps far from usual', () => {
+    const sets = (...reps) => reps.map((r) => ({ reps: r }));
+    it('asks about 70 after tens', () => {
+        expect(repsProblem({ set: { reps: 70 }, today: sets(10, 10) })).toEqual({ why: 'reps', reps: 70, usual: 10 });
+        expect(repsProblem({ set: { reps: '100' }, sessions: [{ sets: sets('12', '10') }] })).toMatchObject({ reps: 100, usual: 12 });
+    });
+    it('is silent about long sets, a first set, and few reps', () => {
+        expect(repsProblem({ set: { reps: 50 }, sessions: [{ sets: sets(40, 30) }] })).toBeNull();
+        expect(repsProblem({ set: { reps: 20 }, today: sets(6, 6) })).toBeNull();
+        expect(repsProblem({ set: { reps: 60 }, today: sets(10) })).toBeNull();
+        expect(repsProblem({ set: { reps: 2 }, today: sets(10, 10) })).toBeNull();
     });
 });
