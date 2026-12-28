@@ -322,6 +322,10 @@ Active workout is the most user-critical surface. Two safety patterns:
 - **`progressionTarget(…, intent, today)`** (AU-11): pass `today` (stale → `reacquaint`); every action is in `PROGRESSION_ACTIONS` — a new action must be handled by every consumer (the characterization test in progression-crosscheck.test.js enforces it).
 - Today's deload/peak/build lives on `savedData.sessionIntent` (session-intent.js). A week override (`settings.weekOverride`, legacy `manualDeload` — read both via `weekOverrideOf`) beats the program week. Progression, seeding, the card nudge and dashboard insights read it — don't re-derive "is this a deload" from labels or the program elsewhere; use `isRecoveryWorkout(w)` for completed docs.
 
+### Notifications (Web Push) key
+
+The public key sits in `push-notification-manager.js` and `functions/index.js` (a test keeps them equal); the private key is only in Secret Manager. Replace them only with `node scripts/new-push-key.mjs`. A phone's subscription is locked to the key it was made with, and `ensureSubscription` renews it when the app opens. So **never deploy hosting or functions from a branch older than the last key change**: phones would move back to the old key and notifications would stop with no error on screen. Merge `main` in first. `PUSH KEY MISMATCH` in the functions log means this happened.
+
 ## Debugging
 
 Debug utilities in [debug-utilities.js](js/core/utils/debug-utilities.js):

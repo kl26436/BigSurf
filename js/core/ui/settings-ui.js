@@ -1431,7 +1431,7 @@ function statusRow(iconClass, iconTint, name, desc, statusText, statusTone) {
     `;
 }
 
-function renderNotificationDiagnostics() {
+export function renderNotificationDiagnostics() {
     const d = getNotificationDiagnostics();
 
     const rows = [];
@@ -1467,24 +1467,27 @@ function renderNotificationDiagnostics() {
     rows.push(statusRow(
         'fa-bell', 'ic-warm',
         'Push subscription',
-        d.subscribed ? 'Ready to receive scheduled notifications' : 'No subscription — sign-in + permission needed',
+        d.subscribed ? 'Ready to receive scheduled notifications' : 'Not connected yet',
         d.subscribed ? 'Ready' : 'Missing',
         d.subscribed ? 'ok' : 'err',
     ));
 
-    let actionRow = '';
-    if (d.permission !== 'granted') {
+    let actionRow;
+    if (!d.subscribed || d.permission !== 'granted') {
+        // Allowed but not subscribed needs a way back too: renewing after a key
+        // change can fail at launch, and a tap is what a phone may ask for.
+        const allowed = d.permission === 'granted';
         actionRow = `
             <div class="srow srow--clickable" onclick="notifDiagEnable()">
                 <div class="srow-icon ic-primary"><i class="fas fa-bell"></i></div>
                 <div class="srow-info">
-                    <div class="srow-name">Enable notifications</div>
-                    <div class="srow-desc">Request permission and set up push subscription</div>
+                    <div class="srow-name">${allowed ? 'Reconnect notifications' : 'Enable notifications'}</div>
+                    <div class="srow-desc">${allowed ? 'This phone isn’t connected. Tap to set it up again' : 'Request permission and set up push subscription'}</div>
                 </div>
                 <i class="fas fa-chevron-right srow-chev"></i>
             </div>
         `;
-    } else if (d.subscribed) {
+    } else {
         actionRow = `
             <div class="srow srow--clickable" onclick="notifDiagTest()">
                 <div class="srow-icon ic-primary"><i class="fas fa-paper-plane"></i></div>

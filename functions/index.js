@@ -19,6 +19,7 @@ const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const webpush = require('web-push');
+const { isKeyPair, describePushError } = require('./push-key');
 const https = require('https');
 const { makeToolExecutors, deriveTemplateUsage } = require('./coach-tools');
 const { routeCoachTurn, buildTraceDoc } = require('./coach-routing');
@@ -85,8 +86,8 @@ async function enforceAiDailyLimit(userId, kind, maxPerDay) {
 
 // VAPID keys for Web Push (generated using web-push library).
 // Public key is also in push-notification-manager.js on the client. The
-// PRIVATE key lives in Secret Manager (functions:secrets:set VAPID_PRIVATE_KEY)
-// — it used to be hardcoded here, i.e. committed to the repo.
+// PRIVATE key lives in Secret Manager as VAPID_PRIVATE_KEY. Replace the two
+// together, only with scripts/new-push-key.mjs.
 const VAPID_PUBLIC_KEY = 'BCCpd5gMslosl6OBbQe5mSwa6YWG2AK8q7pNKAm2MdSIUR41iWFKsUarOxbb4NathzspJ9XdbvYtPTexZxNdrxs';
 const vapidPrivateKey = defineSecret('VAPID_PRIVATE_KEY');
 
@@ -97,6 +98,9 @@ const vapidPrivateKey = defineSecret('VAPID_PRIVATE_KEY');
 let _vapidConfigured = false;
 function ensureVapidConfigured() {
     if (_vapidConfigured) return;
+    if (!isKeyPair(VAPID_PUBLIC_KEY, vapidPrivateKey.value())) {
+        console.error('❌ PUSH KEY MISMATCH: VAPID_PRIVATE_KEY does not belong to VAPID_PUBLIC_KEY, so no notification will arrive. Were functions deployed from an old branch?');
+    }
     webpush.setVapidDetails(
         'mailto:support@bigsurf.app',
         VAPID_PUBLIC_KEY,
@@ -216,7 +220,7 @@ exports.sendDueNotifications = functions.runWith({ secrets: [vapidPrivateKey] })
                         console.log(`✅ Sent notification: ${doc.id}`);
                     })
                     .catch((error) => {
-                        console.error(`❌ Failed to send notification ${doc.id}:`, error.message);
+                        console.error(`❌ Failed to send notification ${doc.id}:`, describePushError(error));
                         // If subscription is invalid, mark for cleanup
                         if (error.statusCode === 410 || error.statusCode === 404) {
                             console.log(`   Subscription expired or invalid, will clean up`);
@@ -276,7 +280,7 @@ exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKe
         console.log('✅ Sent immediate notification');
         return { success: true };
     } catch (error) {
-        console.error('❌ Failed to send immediate notification:', error.message);
+        console.error('❌ Failed to send immediate notification:', describePushError(error));
         throw new functions.https.HttpsError('internal', 'Failed to send notification');
     }
 });
@@ -1718,7 +1722,7 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
                 }));
             }
         } catch (pushErr) {
-            console.log(`weeklyCoachReview push skipped for ${userRef.id}:`, pushErr.message);
+            console.log(`weeklyCoachReview push skipped for ${userRef.id}:`, describePushError(pushErr));
         }
     }
 
@@ -1852,7 +1856,7 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
                 }));
             }
         } catch (pushErr) {
-            console.log(`reportCard push skipped for ${userRef.id}:`, pushErr.message);
+            console.log(`reportCard push skipped for ${userRef.id}:`, describePushError(pushErr));
         }
     }
     return { status: 'ok', weekKey: built.week.weekKey };
