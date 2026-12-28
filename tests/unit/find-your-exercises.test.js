@@ -55,6 +55,12 @@ describe('exercises that are only in your workouts', () => {
         expect(usedOutsideLibrary(null, null, null)).toEqual([]);
     });
 
+    it('leaves out what was only in a cancelled workout', () => {
+        const log = [{ cancelledAt: '2026-01-01T00:00:00Z', exercises: { exercise_0: { name: 'Test' } }, exerciseNames: { exercise_0: 'Test' } }];
+        expect(usedOutsideLibrary(LIBRARY, [], log)).toEqual([]);
+        expect(usedOutsideLibrary(LIBRARY, [], [{ ...log[0], cancelledAt: null }]).map(u => u.name)).toEqual(['Test']);
+    });
+
     describe('on the Exercises page', () => {
         beforeEach(async () => {
             h.store.clear();

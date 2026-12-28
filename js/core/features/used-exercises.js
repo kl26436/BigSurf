@@ -31,6 +31,8 @@ export function usedOutsideLibrary(library = [], templates = [], workouts = []) 
         for (const r of rowsOf(t?.exercises)) add(r?.machine || r?.name, r, 'workout');
     }
     for (const w of workouts || []) {
+        // A cancelled workout isn't in the log: a test typed there stays off the list.
+        if (w?.cancelledAt) continue;
         for (const [k, r] of Object.entries(w?.exercises || {})) add(w.exerciseNames?.[k] || r?.name || r?.machine, r, 'log');
     }
     return [...out.values()];
