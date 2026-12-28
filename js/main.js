@@ -391,6 +391,7 @@ import {
 } from './core/ui/dashboard-ui.js';
 
 // Metric detail (drill-down from dashboard cards)
+import { openLogCheck, closeLogCheck } from './core/ui/log-check-ui.js';
 import { openMetricDetail, closeMetricDetail, setDetailRange, deleteBodyWeightEntry } from './core/ui/metric-detail-ui.js';
 
 // Range filter
@@ -522,6 +523,8 @@ window.awOpenEquipmentSheet = awOpenEquipmentSheet;
 window.awSelectEquipment = awSelectEquipment;
 window.awFixWeight = awFixWeight;
 window.awWeightIsRight = awWeightIsRight;
+window.openLogCheck = openLogCheck;
+window.closeLogCheck = closeLogCheck;
 window.awShowFormVideo = awShowFormVideo;
 window.awCloseFormVideo = awCloseFormVideo;
 window.awAddExercise = awAddExercise;

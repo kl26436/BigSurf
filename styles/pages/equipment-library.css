@@ -401,6 +401,9 @@
 }
 
 /* Gym details — the way from a gym's machines to its name, place and size. */
+/* A button, so it needs its own full width and left-hand text. */
+.eq-move { width: 100%; margin-top: var(--space-8); text-align: left; }
+.eq-move > i { color: var(--text-muted); }
 .eq-gym-details {
     width: 100%;
     margin-bottom: var(--space-12);
@@ -1069,3 +1072,17 @@
     from { opacity: 0; transform: translateY(14px); }
     to   { opacity: 1; transform: none; }
 }
+
+/* === CHECK YOUR LOG === */
+.log-check { display: flex; flex-direction: column; gap: var(--space-12); }
+.log-check__intro { margin: 0; font-size: var(--font-sm); color: var(--text-secondary); }
+.log-check__card {
+    padding: var(--space-12);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+}
+.log-check__tag { font-size: var(--font-xs); font-weight: 600; color: var(--warning); }
+.log-check__title { margin-top: var(--space-4); font-weight: 600; color: var(--text-strong); }
+.log-check__detail { margin-top: var(--space-4); font-size: var(--font-sm); color: var(--text-secondary); }
+.log-check__actions { display: flex; gap: var(--space-8); margin-top: var(--space-12); }

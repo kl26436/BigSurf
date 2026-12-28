@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('More menu model', () => {
     it('has a door to every newer page (plan, goals, report card, log weight, gyms)', () => {
         const all = ids(more.moreMenuGroups());
-        for (const id of ['plan', 'goals', 'reportcard', 'progress', 'log-weight', 'body', 'exercises', 'gyms', 'plate-calculator', 'settings']) {
+        for (const id of ['plan', 'goals', 'reportcard', 'progress', 'log-weight', 'body', 'exercises', 'gyms', 'log-check', 'plate-calculator', 'settings']) {
             expect(all, id).toContain(id);
         }
     });

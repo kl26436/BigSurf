@@ -3324,7 +3324,15 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                         </div>
                     </div>
                 `).join('')}
-                ${exercises.length === 0 ? '<div class="equip-locations-empty">No exercises yet — tap Assign to link one.</div>' : ''}
+                ${exercises.length === 0 ? '<div class="equip-locations-empty">No exercises yet — tap Assign to link one.</div>' : `
+                <button type="button" class="row-card eq-move" onclick="moveMachineToExercise('${escapeJsArg(equipmentId)}')">
+                    <div class="row-card__icon"><i class="fas fa-right-left" aria-hidden="true"></i></div>
+                    <div class="row-card__content">
+                        <div class="row-card__title">Move to a different exercise</div>
+                        <div class="row-card__subtitle">If you logged the wrong exercise on it</div>
+                    </div>
+                    <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                </button>`}
 
                 <!-- 6. NOTES — inline (the one edit-often field on the page) -->
                 <div class="sec-head"><h4>Notes</h4></div>
@@ -3347,6 +3355,9 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     if (prevScroll) container.scrollTop = prevScroll;
     hydrateGuidePics(container);
 }
+
+/** "Move to a different exercise" on the machine's page. */
+window.moveMachineToExercise = (id) => window.showReassignEquipment?.({ equipment: allEquipment.find((e) => e.id === id) });
 
 /** The machine's own footage, one row per video. '' when it has none. */
 function machineVideosHTML(equipment) {

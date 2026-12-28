@@ -433,7 +433,7 @@ dialog.modal:not([open]) {
     padding: 0 var(--space-16);
 }
 .reassign-search {
-    padding: var(--space-8) var(--space-16) 0;
+    margin: var(--space-8) var(--space-16) 0;
 }
 .reassign-exercise-list {
     padding: var(--space-8) var(--space-16) var(--space-16);

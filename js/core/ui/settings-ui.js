@@ -37,6 +37,8 @@ const DEFAULT_SETTINGS = {
     // "Show machine on every exercise". null = not decided yet, counts as off;
     // Home decides once from history (machine-display.js startsWithMachinesShown).
     showMachineAlways: null,
+    // Check your log: what someone said is right, so it isn't listed again.
+    logCheckAnswers: [],
     // Manual deload week (AP-10) — { from: 'YYYY-MM-DD', weeks: 1, weightPct: -30 }
     // or null. Expires by its date window; no cleanup job. A program's own
     // week target wins when both exist (session-intent.js).

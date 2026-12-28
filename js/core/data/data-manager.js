@@ -390,6 +390,7 @@ export async function getLastSessionDefaults(exerciseName, equipment = null, loc
                     // (different equipment than the user's current selection).
                     equipment: exEquipment,
                     equipmentId: exEquipmentId,
+                    bar: exData.bar || null,
                     location: wLoc || null,
                     recovery,
                 };
@@ -1446,6 +1447,10 @@ export async function reassignEquipment(equipmentId, equipmentName, oldExerciseN
     } catch (err) {
         console.error('❌ PR migration failed during equipment reassignment:', err);
     }
+
+    // History and the machine list on screen still hold the old exercise.
+    clearAllWorkoutsCache();
+    AppState._cachedEquipment = null;
 
     return {
         workouts: workoutCount,

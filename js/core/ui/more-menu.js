@@ -24,6 +24,7 @@ const ROW_ACTIONS = {
     body: () => window.showCompositionDetail?.(),
     exercises: () => window.navigateTo?.('exercises'),
     gyms: () => window.openGymsAndMachines?.(),
+    'log-check': () => window.openLogCheck?.(),
     'plate-calculator': () => window.navigateTo?.('plate-calculator'),
     settings: () => window.navigateTo?.('settings'),
 };
@@ -61,6 +62,7 @@ export function moreMenuGroups({ gymCount = null, lastWeight = null, email = '' 
             rows: [
                 { id: 'exercises', icon: 'fa-list', tint: 'ic-muted', title: 'Exercises' },
                 { id: 'gyms', icon: 'fa-location-dot', tint: 'ic-muted', title: 'Gyms & machines', status: gymsStatus },
+                { id: 'log-check', icon: 'fa-clipboard-list', tint: 'ic-muted', title: 'Check your log' },
                 { id: 'plate-calculator', icon: 'fa-calculator', tint: 'ic-muted', title: 'Plate calculator' },
             ],
         },

@@ -1863,18 +1863,18 @@ let reassignmentState = {
 };
 
 /**
- * Show the reassignment modal — lets user pick a new exercise for this equipment.
- * Called from the equipment editor UI.
+ * Move a machine's logged workouts to another exercise. From the machine's
+ * page, or from Check your log, which knows the exercise already.
  */
-export async function showReassignEquipment() {
-    if (!editingEquipmentData) {
+export async function showReassignEquipment({ equipment = editingEquipmentData, exercise = null } = {}) {
+    if (!equipment) {
         showNotification('No equipment selected', 'warning');
         return;
     }
 
-    const equipmentId = editingEquipmentData.id;
-    const equipmentName = editingEquipmentData.name;
-    const exerciseTypes = editingEquipmentData.exerciseTypes || [];
+    const equipmentId = equipment.id;
+    const equipmentName = equipment.name;
+    const exerciseTypes = exercise ? [exercise] : equipment.exerciseTypes || [];
 
     // We need to know which exercise this equipment is currently assigned to.
     // If multiple, show a picker for the source exercise too.
@@ -1887,7 +1887,7 @@ export async function showReassignEquipment() {
         oldExerciseName = await showSourceExercisePicker(exerciseTypes);
         if (!oldExerciseName) return; // Cancelled
     } else {
-        showNotification('This equipment has no associated exercises', 'warning');
+        showNotification('No exercises on this machine yet', 'warning');
         return;
     }
 
@@ -1914,6 +1914,7 @@ export async function showReassignEquipment() {
     const headerEl = modal?.querySelector('.reassign-header-info');
 
     if (!modal || !content) return;
+    showReassignStep(modal, true);
 
     // Set header
     if (headerEl) {
@@ -1970,6 +1971,12 @@ export async function showReassignEquipment() {
     openModal(modal);
 }
 
+/** The search and Next belong to picking an exercise, not to the step after or before it. */
+function showReassignStep(modal, picking) {
+    modal.querySelector('.reassign-search')?.classList.toggle('hidden', !picking);
+    modal.querySelector('.reassign-actions')?.classList.toggle('hidden', !picking);
+}
+
 /**
  * Prompt user to pick which exercise to reassign FROM (when equipment has multiple exerciseTypes).
  */
@@ -1982,10 +1989,11 @@ function showSourceExercisePicker(exerciseTypes) {
         const modal = document.getElementById('reassign-equipment-modal');
         if (!modal) { resolve(null); return; }
 
+        showReassignStep(modal, false);
         const content = modal.querySelector('.reassign-exercise-list');
         const headerEl = modal.querySelector('.reassign-header-info');
         if (headerEl) {
-            headerEl.innerHTML = `<div class="reassign-current"><strong>Which exercise should this equipment move FROM?</strong></div>`;
+            headerEl.innerHTML = `<div class="reassign-current"><strong>Which exercise did you log by mistake?</strong></div>`;
         }
         if (content) {
             content.innerHTML = choices;
@@ -2022,6 +2030,7 @@ export async function confirmReassignmentTarget() {
     const headerEl = modal?.querySelector('.reassign-header-info');
     if (!content || !headerEl) return;
 
+    showReassignStep(modal, false);
     // Show loading
     content.innerHTML = `<div class="reassign-loading"><i class="fas fa-spinner fa-spin"></i> Scanning workouts…</div>`;
 
@@ -2032,7 +2041,7 @@ export async function confirmReassignmentTarget() {
 
     // Show confirmation preview
     headerEl.innerHTML = `
-        <h3 class="reassign-preview__title">Confirm reassignment</h3>
+        <h3 class="reassign-preview__title">Move these workouts?</h3>
         <div class="reassign-preview">
             <div class="reassign-from">
                 <span class="text-muted">From:</span>
@@ -2050,11 +2059,11 @@ export async function confirmReassignmentTarget() {
         <div class="reassign-impact">
             <p>
                 <i class="fas fa-database"></i>
-                This will update <strong>${impact.workouts}</strong> session${impact.workouts !== 1 ? 's' : ''}
-                and <strong>${impact.templates}</strong> workout${impact.templates !== 1 ? 's' : ''}.
+                This changes <strong>${impact.workouts}</strong> logged workout${impact.workouts !== 1 ? 's' : ''}
+                and <strong>${impact.templates}</strong> saved workout${impact.templates !== 1 ? 's' : ''}.
             </p>
             <p class="text-muted reassign-impact__hint">
-                The equipment record "${escapeHtml(reassignmentState.equipmentName)}" will be moved to "${escapeHtml(reassignmentState.newExerciseName)}".
+                They stay on ${escapeHtml(reassignmentState.equipmentName)}, with the same sets and weights.
             </p>
         </div>
         <div id="reassign-progress" class="reassign-progress hidden">
@@ -2062,9 +2071,9 @@ export async function confirmReassignmentTarget() {
             <span class="reassign-progress-text">Updating…</span>
         </div>
         <div class="reassign-confirm-actions">
-            <button class="btn btn-secondary" onclick="closeReassignModal()">Keep assignment</button>
+            <button class="btn btn-secondary" onclick="closeReassignModal()">Keep as logged</button>
             <button class="btn btn-primary" id="reassign-commit-btn" onclick="commitReassignment()">
-                <i class="fas fa-check"></i> Reassign
+                <i class="fas fa-check"></i> Move
             </button>
         </div>
     `;
@@ -2102,14 +2111,14 @@ export async function commitReassignment() {
         const extras = [];
         if (result.prsMigrated) {
             extras.push(result.prMergeConflicts
-                ? `PRs migrated (${result.prMergeConflicts} merged)`
-                : 'PRs migrated');
+                ? `PRs moved (${result.prMergeConflicts} merged)`
+                : 'PRs moved');
         }
         if (result.videoMigrated) extras.push('form video moved');
         const tail = extras.length ? ` · ${extras.join(' · ')}` : '';
 
         showNotification(
-            `Reassigned to ${newExerciseName} (${result.workouts} session${result.workouts !== 1 ? 's' : ''}, ${result.templates} workout${result.templates !== 1 ? 's' : ''})${tail}`,
+            `Moved ${result.workouts} workout${result.workouts !== 1 ? 's' : ''} to ${newExerciseName}${tail}`,
             'success',
             3500
         );
@@ -2123,7 +2132,7 @@ export async function commitReassignment() {
         }
     } catch (error) {
         console.error('❌ Equipment reassignment failed:', error);
-        showNotification("Couldn't reassign — try again", 'error');
+        showNotification("Couldn't move them. Try again", 'error');
         if (commitBtn) commitBtn.disabled = false;
     }
 }
