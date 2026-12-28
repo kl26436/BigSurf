@@ -207,11 +207,10 @@ function renderBodyWeightSection(entries, unit) {
     if (!entries || entries.length === 0) {
         return `
             <div class="sec-head sec-head--inset"><h3>Body weight</h3></div>
-            <div class="stat-card comp-boxed comp-bw-empty">
-                <div class="comp-bw-empty__msg">No weight entries yet</div>
-                <button class="dash-template-play comp-bw-empty__btn" onclick="showWeightEntryModal()">
-                    <i class="fas fa-plus"></i> Add weight
-                </button>
+            <div class="empty-state-compact">
+                <p>No weigh-ins yet</p>
+                <p class="empty-state-hint">Log your weight and the trend shows up here.</p>
+                <button class="btn btn-primary btn-sm" onclick="showWeightEntryModal()">Log weight</button>
             </div>
         `;
     }
@@ -246,14 +245,12 @@ function renderBodyWeightSection(entries, unit) {
 
 function renderNoDexaState() {
     return `
-        <div class="comp-empty-state">
-            <div class="comp-empty-state__icon">
-                <i class="fas fa-circle-nodes"></i>
-            </div>
-            <div class="comp-empty-state__title">No DEXA scan yet</div>
-            <div class="comp-empty-state__desc">Upload your DEXA scan results to see body composition breakdown, regional lean mass, and track changes over time.</div>
-            <button class="dash-template-play comp-empty-state__btn" onclick="showDexaUploadModal()">
-                <i class="fas fa-file-upload"></i> Upload DEXA scan
+        <div class="empty-state">
+            <div class="empty-state-icon"><i class="fas fa-x-ray"></i></div>
+            <div class="empty-state-title">No DEXA scan yet</div>
+            <div class="empty-state-description">Upload one to see your body fat and muscle, and how they change.</div>
+            <button class="btn btn-primary btn-sm" onclick="showDexaUploadModal()">
+                <i class="fas fa-upload"></i> Upload scan
             </button>
         </div>
     `;

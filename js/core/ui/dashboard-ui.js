@@ -142,9 +142,9 @@ export async function renderDashboard() {
         container.innerHTML = `
             <div class="dashboard-error">
                 <i class="fas fa-exclamation-triangle"></i>
-                <p>Error loading dashboard</p>
+                <p>Couldn't load your home page</p>
                 <button class="btn btn-primary" onclick="navigateTo('dashboard')">
-                    <i class="fas fa-redo"></i> Retry
+                    <i class="fas fa-redo"></i> Try again
                 </button>
             </div>
         `;

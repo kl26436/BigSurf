@@ -223,7 +223,7 @@ export function awSwapSearch() {
     awSwapClose();
     if (idx < 0) return;
     awReplaceExercise(idx, {
-        subtitle: `${goesInPlan(s) ? 'Changes your plan too' : 'Just for today'} · in place of ${s.name}`,
+        subtitle: `${goesInPlan(s) ? 'Changes your plan too' : 'Just today'} · in place of ${s.name}`,
         onPick: (record) => once('aw-swap', () => pickSomethingElse(s, { ...record, name: rowName(record) })),
     });
 }

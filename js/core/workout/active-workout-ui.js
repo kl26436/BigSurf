@@ -4376,7 +4376,7 @@ function buildAddExerciseListHTML() {
         + lessCommonHTML(library, addExerciseFilter, addExerciseSearch, tileOf)
         // Under the matches: on top, a half-typed "Ex" was the first thing to tap.
         + createRowHTML
-        + (filtered.length === 0 && !createRowHTML && !recentHTML ? '<div class="aw-add-ex-empty">No exercises found</div>' : '');
+        + (filtered.length === 0 && !createRowHTML && !recentHTML ? '<div class="empty-state-compact"><p>No exercises match</p></div>' : '');
 }
 
 function renderAddExerciseSheet() {
@@ -4686,7 +4686,7 @@ function renderSharedAddListBody() {
     }
 
     const empty = (filtered.length === 0 && !createRow)
-        ? '<div class="aw-add-ex-empty">No exercises found</div>'
+        ? '<div class="empty-state-compact"><p>No exercises match</p></div>'
         : '';
 
     return rowsHtml + truncated + empty + createRow + more;

@@ -124,7 +124,7 @@ function draw() {
     const other = found.filter(w => w.fit.bad);
     let list;
     if (!found.length) {
-        list = `<div class="template-empty-state"><div class="template-empty-state__text">Nothing for ${escapeHtml(_pick.part.toLowerCase() || 'this')} with this gear. Try another level or other gear.</div></div>`;
+        list = `<div class="empty-state"><div class="empty-state-title">Nothing for ${escapeHtml(_pick.part.toLowerCase() || 'this')} with this gear</div><div class="empty-state-description">Try another level or other gear.</div></div>`;
     } else if (_pick.part || forDay) {
         list = workoutGroupHTML('', found.map(card));
     } else {

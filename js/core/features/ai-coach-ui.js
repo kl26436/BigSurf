@@ -204,7 +204,7 @@ export function renderAICoachSection() {
         <div class="page-header">
             <div class="page-header__left">
                 <button class="page-header__back" onclick="closeAICoach()" aria-label="Back"><i class="fas fa-chevron-left"></i></button>
-                <div class="page-header__title">AI Coach</div>
+                <div class="page-header__title">Coach</div>
             </div>
             <div class="page-header__actions">
                 ${Config.MACHINE_ID_ENABLED ? `
@@ -782,7 +782,7 @@ export async function askCoach(question) {
         } else if (errorMessage.includes('not-found') || errorMessage.includes('internal')) {
             errorHtml = `<i class="fas fa-cloud text-muted coach-msg-icon"></i> The coach isn't set up on this server yet. The insights on your dashboard are always available.`;
         } else {
-            errorHtml = `<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> Unable to reach coach. Check your connection and try again.`;
+            errorHtml = `<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> Couldn't reach the coach. Check your connection and try again.`;
         }
 
         if (loadingBubble) {

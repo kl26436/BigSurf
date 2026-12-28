@@ -186,7 +186,7 @@ export async function searchLocationAddress() {
 
         if (!Array.isArray(results) || results.length === 0) {
             resultsContainer.innerHTML =
-                '<div class="empty-state"><div class="empty-state-description">No results found. Try a different search.</div></div>';
+                '<div class="empty-state"><div class="empty-state-title">No addresses match</div><div class="empty-state-description">Try the street and the town.</div></div>';
             return;
         }
 

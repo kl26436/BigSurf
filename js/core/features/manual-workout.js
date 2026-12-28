@@ -206,8 +206,8 @@ async function loadWorkoutLibraryForManual() {
             container.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon"><i class="fas fa-dumbbell"></i></div>
-                    <div class="empty-state-title">No saved workouts found</div>
-                    <div class="empty-state-description">Create a custom workout instead!</div>
+                    <div class="empty-state-title">No saved workouts yet</div>
+                    <div class="empty-state-description">Start with an empty one instead.</div>
                 </div>
             `;
             return;

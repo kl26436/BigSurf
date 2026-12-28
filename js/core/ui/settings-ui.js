@@ -428,7 +428,7 @@ export function renderSettings() {
             </div>
 
             <!-- AI coach profile -->
-            <div class="group-label">AI coach profile</div>
+            <div class="group-label">Coach profile</div>
             <div class="group">
                 <div class="srow srow--clickable" onclick="editCoachInjuries()">
                     <div class="srow-icon ic-warning"><i class="fas fa-band-aid"></i></div>

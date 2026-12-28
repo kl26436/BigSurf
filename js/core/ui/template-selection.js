@@ -346,9 +346,10 @@ function searchResultsHTML({ comingUp }) {
     const found = sortTemplatesByRecency(loadedTemplates.filter(matches));
     if (!found.length) {
         return `
-            <div class="template-empty-state">
-                <div class="template-empty-state__icon"><i class="fas fa-search"></i></div>
-                <div class="template-empty-state__text">No workouts match</div>
+            <div class="empty-state">
+                <div class="empty-state-icon"><i class="fas fa-search"></i></div>
+                <div class="empty-state-title">No workouts match</div>
+                <div class="empty-state-description">Try another word, or one of its exercises.</div>
             </div>`;
     }
     const when = new Map(comingUp.map(x => [x.template, x.label]));

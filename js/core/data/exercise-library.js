@@ -152,8 +152,8 @@ export function getExerciseLibrary(appState) {
                 grid.innerHTML = `
                     <div class="empty-state">
                         <div class="empty-state-icon"><i class="fas fa-search"></i></div>
-                        <div class="empty-state-title">No exercises found</div>
-                        <div class="empty-state-description">Try adjusting your search or filters.</div>
+                        <div class="empty-state-title">No exercises match</div>
+                        <div class="empty-state-description">Try another word, or fewer filters.</div>
                     </div>
                 `;
                 return;
