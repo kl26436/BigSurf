@@ -42,6 +42,7 @@ const {
     TEMPLATE_CATEGORIES, TEMPLATE_KINDS, PROGRAM_GOALS, ADVICE_TYPES,
 } = require('./coach-guards');
 const { fitProblem } = require('./equipment-fit');
+const { exerciseTwin } = require('./same-exercise');
 
 // Shared schema for a program week target (CP-3). A week can move load,
 // set counts, rep bands and effort — not just a percentage.
@@ -1336,6 +1337,8 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
      * (canonical equipment names). Returns a tool error or null.
      */
     const checkExercises = async (exercises) => {
+        const renamed = await secondName(exercises);
+        if (renamed) return renamed;
         const withEquip = exercises.filter(e => e.equipment);
         const withWeight = exercises.filter(e => typeof e.weight === 'number' && e.weight > 0);
         if (!withEquip.length && !withWeight.length) return null;
@@ -1365,6 +1368,19 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
             if (stall) return toolError('invalid_input', stall, 'Use the rule\'s target weight, or explain the deviation to the user without writing it.');
             const load = loadabilityGuard({ ...args, ...stackOf(ctx, e.equipment) });
             if (load) return toolError('invalid_input', load);
+        }
+        return null;
+    };
+    /** A new name for an exercise the app already has would split its history. */
+    const secondName = async (exercises) => {
+        const builtIn = require('./data/exercises.json');
+        for (const e of exercises) {
+            const twin = exerciseTwin(e.machine, builtIn);
+            if (!twin) continue;
+            const { workouts, templates } = await loadCtx();
+            const theirs = workouts.some(w => Object.values(w.exerciseNames || {}).includes(e.machine))
+                || templates.some(t => Object.values(t.exercises || {}).some(x => (x?.name || x?.machine) === e.machine));
+            if (!theirs) return toolError('invalid_input', `"${e.machine}" is called "${twin.name}" in the app.`, `Use "${twin.name}".`);
         }
         return null;
     };

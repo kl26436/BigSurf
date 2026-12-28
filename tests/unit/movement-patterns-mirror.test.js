@@ -42,6 +42,7 @@ const MIRRORS = [
     ['js/core/features/gym-profile.js', 'functions/gym-profile.js'],
     // Right machine — the coach refuses the pairs the app asks about.
     ['js/core/features/equipment-fit.js', 'functions/equipment-fit.js'],
+    ['js/core/features/same-exercise.js', 'functions/same-exercise.js'],
     // Fresh workouts — the pool, the clocks, the order of days, types of plan and the checker.
     ['js/core/features/exercise-pool.js', 'functions/exercise-pool.js'],
     ['js/core/features/look-alikes.js', 'functions/look-alikes.js'],

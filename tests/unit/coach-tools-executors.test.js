@@ -276,6 +276,13 @@ describe('write guards in the executors (AP-17 / AP-18)', () => {
         expect((await legs({ confirmedFor: ['Leg Press'] })).error).toBeUndefined();
     });
 
+    it('a second name for a built-in exercise is refused, unless the user logs it that way', async () => {
+        const arms = (seed) => exec(base(seed)).create_workout_template({ name: 'Calves', exercises: [{ name: 'Calf Raises' }] });
+        expect((await arms({})).error).toMatchObject({ code: 'invalid_input', message: '"Calf Raises" is called "Calf Raise Machine" in the app.', hint: 'Use "Calf Raise Machine".' });
+        const logged = { date: '2026-10-01', completedAt: 'x', exerciseNames: { exercise_0: 'Calf Raises' }, exercises: { exercise_0: { sets: [] } } };
+        expect((await arms({ [`${U}/workouts/calves`]: logged })).error).toBeUndefined();
+    });
+
     it('create_workout_template refuses a near-duplicate unless it is a variation', async () => {
         const exercises = ['Bench Press', 'Incline Press', 'Cable Fly', 'Dips', 'Pushdown'].map(name => ({ name }));
         const dup = await exec(base()).create_workout_template({ name: 'Chest', exercises });
