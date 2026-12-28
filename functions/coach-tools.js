@@ -103,7 +103,8 @@ const OVERRIDE_PROPS = {
 
 // ── Tool definitions (Anthropic schema) ─────────────────────────────
 
-const PLAN_TYPES = Object.keys(PROGRAMS);
+/** `more` types are only on the screens for now: offering them here needs the coach test run again. */
+const PLAN_TYPES = Object.keys(PROGRAMS).filter(id => !PROGRAMS[id].more);
 /** The cards show a type's name, so "Show me Heavy and light" has to lead back to its id. */
 const TYPE_NAMES = PLAN_TYPES.map(id => `${id} = ${PROGRAMS[id].name}`).join('; ');
 

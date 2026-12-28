@@ -58,6 +58,7 @@ const d = (name, slots, strong = 0, light = 0) => ({ name, slots: slots.split(' 
  * `style` keeps the choices different from each other; `builds` is what it leans
  * toward, so the next one can lean the other way; `stay` is weeks, least and most.
  * `suits`, `good` and `catch` are what a trainer would say out loud.
+ * `more`: offered on the screens only, see below.
  */
 const PROGRAMS = {
     'full-body': {
@@ -95,7 +96,7 @@ const PROGRAMS = {
     },
     'body-parts': {
         style: 'parts', builds: 'size', stay: [8, 14], suits: 'Five days or more, and wants shoulders and arms to get their own day', good: 'More for arms and shoulders without losing the big lifts', catch: 'Rest days move around the calendar',
-        name: '8-day body parts', about: 'Push and pull days, then a second visit built around chest and back, and shoulders and arms.',
+        name: 'Body parts', about: 'Push and pull days, then a second visit built around chest and back, and shoulders and arms.',
         days: {
             push: d('Push', 'press overhead press sideRaise triceps fly'),
             pull: d('Pull', 'pulldown row row biceps rearDelt'),
@@ -192,8 +193,109 @@ const PROGRAMS = {
     },
 };
 
+const dayOf = (id, key, name = PROGRAMS[id].days[key].name) => ({ ...PROGRAMS[id].days[key], name });
+
+/**
+ * More kinds, so the screens have new ones to show each time. All are splits
+ * trainers use, many made of the same days as the ones above. The coach knows
+ * them by name when someone is on one, but doesn't offer them: what it offers
+ * is what its own test was run with.
+ */
+const MORE = {
+    'upper-lower-arms': {
+        style: 'halves', builds: 'both', stay: [8, 14], suits: 'Five or six days, and wants the big lifts twice plus an arms day', good: 'The big lifts twice, and arms and shoulders still get a day to themselves', catch: 'Upper days are long',
+        name: 'Upper, lower and arms', about: 'Upper and lower twice, with a day for shoulders and arms.',
+        days: { u1: dayOf('upper-lower', 'u1'), l1: dayOf('upper-lower', 'l1'), u2: dayOf('upper-lower', 'u2'), l2: dayOf('upper-lower', 'l2'), sa: dayOf('body-parts', 'arms') },
+        order: { 5: 'u1 l1 - u2 l2 sa -', 6: 'u1 l1 sa - u2 l2' },
+    },
+    'three-heavy': {
+        style: 'strength', builds: 'strength', stay: [8, 12], suits: 'Four days or more, and wants to get stronger without losing size work', good: 'You get stronger and still get enough work to grow', catch: 'The heavy half is tiring, so sleep and food matter',
+        name: 'Heavy days, then size days', about: 'Squat, bench and deadlift heavy, then lighter days with more sets.',
+        days: {
+            sq: dayOf('strength-first', 'sq'), be: dayOf('strength-first', 'be'), dl: dayOf('strength-first', 'dl'), up: dayOf('ppl-upper-lower', 'upper'), lo: dayOf('heavy-light', 'll', 'Lower, higher reps'),
+            push: dayOf('ppl-upper-lower', 'push'), pull: dayOf('ppl-upper-lower', 'pull'), legs: dayOf('heavy-light', 'll'),
+        },
+        order: { 4: 'sq be - dl push - -', 5: 'sq be dl - up lo -', 6: 'sq be dl push pull legs -' },
+    },
+    'area-legs-twice': {
+        style: 'parts', builds: 'size', stay: [6, 12], suits: 'Experienced, six days, and wants legs to keep up', good: 'A full session for each area, and legs don’t get left behind', catch: 'Miss a day and that area waits until next time',
+        name: 'One area a day, legs twice', about: 'Chest, back, shoulders and arms each get a day. Legs get two, front and back.',
+        days: { ch: dayOf('one-area', 'chest'), q: dayOf('eight-workouts', 'l1'), ba: dayOf('one-area', 'back'), sh: dayOf('one-area', 'shoulders'), h: dayOf('eight-workouts', 'l2'), ar: dayOf('one-area', 'arms') },
+        order: { 6: 'ch q ba sh h ar -' },
+    },
+    opposites: {
+        style: 'pairs', builds: 'size', stay: [8, 14], suits: 'Three or four days, and likes to keep moving', good: 'One muscle rests while the other works, so workouts move fast', catch: 'Chest and back get one long day each time round',
+        name: 'Opposites', about: 'Chest with back, front of legs, shoulders with arms, back of legs.',
+        days: { cb: dayOf('body-parts', 'cb'), q: dayOf('body-parts', 'quads'), sa: dayOf('body-parts', 'arms'), h: dayOf('body-parts', 'hams') },
+        order: { 3: 'cb - q - sa - h -', 4: 'cb q - sa h - -' },
+    },
+    'three-way': {
+        style: 'pairs', builds: 'size', stay: [8, 14], suits: 'Five or six days, and wants arms trained with what they help', good: 'Triceps finish off chest day and biceps finish off back day', catch: 'Shoulders come after legs, when you’re already tired',
+        name: 'Chest and triceps, back and biceps, legs and shoulders', about: 'Each big muscle shares a day with the small one that already helps it.',
+        days: {
+            ct1: d('Chest and triceps A', 'press press fly triceps triceps abs'),
+            bb1: d('Back and biceps A', 'row pulldown row biceps biceps rearDelt'),
+            ls1: d('Legs and shoulders A', 'squat overhead legCurl legExtension sideRaise calf'),
+            ct2: d('Chest and triceps B', 'press fly press triceps triceps brace'),
+            bb2: d('Back and biceps B', 'pulldown row pulldown biceps biceps rearDelt'),
+            ls2: d('Legs and shoulders B', 'hinge overhead squat thrust sideRaise legCurl calf'),
+        },
+        order: { 5: 'ct1 bb1 ls1 - ct2 bb2 ls2 -', 6: 'ct1 bb1 ls1 ct2 bb2 ls2 -' },
+    },
+    'torso-limbs': {
+        style: 'halves', builds: 'both', stay: [8, 14], suits: 'Any number of days from three, and wants arms trained fresh', good: 'Arms get trained fresh instead of at the end of a long upper day', catch: 'Leg days run longer with arms on the end',
+        name: 'Torso and limbs', about: 'Chest, back and shoulders one day. Legs and arms the next.',
+        days: {
+            t1: d('Torso A', 'press row overhead pulldown sideRaise'), i1: d('Legs and arms A', 'squat legCurl biceps triceps legExtension calf'),
+            t2: d('Torso B', 'pulldown press row fly rearDelt'), i2: d('Legs and arms B', 'hinge squat triceps biceps thrust abs'),
+            t3: d('Torso C', 'overhead row press sideRaise pulldown'), i3: d('Legs and arms C', 'squat thrust biceps triceps legCurl calf'),
+        },
+        order: { 3: 't1 - i1 - t2 - i2 -', 4: 't1 i1 - t2 i2 - -', 5: 't1 i1 - t2 i2', 6: 't1 i1 t2 i2 t3 i3 -' },
+    },
+    'push-legs-pull-legs': {
+        style: 'movement', builds: 'size', stay: [8, 14], suits: 'Four days or more, and wants a break between upper days', good: 'A leg day between the upper days, so your upper body is always rested', catch: 'Legs come up a lot',
+        name: 'Push, legs, pull, legs', about: 'Upper and leg days take turns.',
+        days: { push: dayOf('body-parts', 'push'), q: dayOf('body-parts', 'quads'), pull: dayOf('body-parts', 'pull'), h: dayOf('body-parts', 'hams'), sa: dayOf('body-parts', 'arms') },
+        order: { 4: 'push q - pull h - -', 5: 'push q pull h sa - -', 6: 'push q pull h sa -' },
+    },
+    'five-plus-arms': {
+        style: 'movement', builds: 'size', stay: [8, 12], suits: 'Six days, and wants six different workouts', good: 'Six different workouts, and everything still comes round twice', catch: 'Needs all six days to work well',
+        name: 'Push, pull, legs, upper, lower, arms', about: 'Three themed days, the whole body again in two, then shoulders and arms.',
+        days: { push: dayOf('ppl-upper-lower', 'push'), pull: dayOf('ppl-upper-lower', 'pull'), legs: dayOf('ppl-upper-lower', 'legs'), up: dayOf('ppl-upper-lower', 'upper'), lo: dayOf('ppl-upper-lower', 'lower'), sa: dayOf('body-parts', 'arms') },
+        order: { 6: 'push pull legs up lo sa -' },
+    },
+    'strength-arms': {
+        style: 'strength', builds: 'strength', stay: [8, 14], suits: 'Five or six days, wants bigger lifts and still wants an arms day', good: 'The main lifts move, and arms and shoulders still get their own day', catch: 'Four heavy days take a lot out of you',
+        name: 'Strength first, with an arms day', about: 'Bench, squat, press and deadlift each lead a day, plus a lighter day for shoulders and arms.',
+        days: { be: dayOf('strength-first', 'be'), sq: dayOf('strength-first', 'sq'), op: dayOf('strength-first', 'op'), dl: dayOf('strength-first', 'dl'), sa: dayOf('body-parts', 'arms') },
+        order: { 5: 'be sq - op dl sa -', 6: 'be sq sa - op dl' },
+    },
+    'four-areas': {
+        style: 'parts', builds: 'size', stay: [6, 12], suits: 'Experienced, four days, likes a clear job for each day', good: 'Four short lists that are easy to remember', catch: 'Most muscles come round once a week',
+        name: 'Four body parts', about: 'Chest and triceps, back and biceps, legs, then shoulders.',
+        days: { ct: d('Chest and triceps', 'press press fly triceps triceps press'), bb: d('Back and biceps', 'row pulldown row biceps biceps pulldown'), le: dayOf('one-area', 'legs'), sh: dayOf('one-area', 'shoulders') },
+        order: { 4: 'ct bb - le sh - -' },
+    },
+    'upper-lower-whole': {
+        style: 'whole', builds: 'both', stay: [8, 14], suits: 'Three days, and wants more than full body', good: 'Everything twice in three days', catch: 'The whole body day is a busy one',
+        name: 'Upper, lower, whole body', about: 'Upper body, then legs, then a day that does a bit of everything.',
+        days: { u: dayOf('upper-lower', 'u1', 'Upper'), l: dayOf('upper-lower', 'l1', 'Lower'), f: d('Whole body', 'press squat row hinge sideRaise biceps triceps') },
+        order: { 3: 'u - l - f - -' },
+    },
+    'whole-heavy-light': {
+        style: 'mixed', builds: 'both', stay: [8, 14], suits: 'Three days, and wants strength and size together', good: 'You practise the big lifts often without wearing out', catch: 'You have to hold back on the light day',
+        name: 'Whole body, heavy to light', about: 'The whole body each time: one heavy day, one in the middle, one light with higher reps.',
+        days: { h: d('Whole body, heavy', 'squat press row legCurl triceps', 1), m: d('Whole body, medium', 'hinge overhead pulldown legExtension biceps sideRaise'), l: d('Whole body, higher reps', 'thrust fly row squat sideRaise triceps biceps', 0, 1) },
+        order: { 3: 'h - m - l - -' },
+    },
+};
+for (const [id, p] of Object.entries(MORE)) PROGRAMS[id] = { ...p, more: true };
+
 /** Not for someone in their first months. */
-const NOT_NEW = new Set(['strength-first', 'body-parts', 'heavy-light', 'chest-back', 'one-area', 'eight-workouts']);
+const NOT_NEW = new Set([
+    'strength-first', 'body-parts', 'heavy-light', 'chest-back', 'one-area', 'eight-workouts',
+    ...Object.keys(MORE).filter(id => !['upper-lower-whole', 'torso-limbs', 'push-legs-pull-legs'].includes(id)),
+]);
 
 function orderFor(id, days) {
     const p = PROGRAMS[id];
@@ -201,9 +303,9 @@ function orderFor(id, days) {
     return o ? o.split(' ').map(k => (k === '-' ? 'rest' : k)) : null;
 }
 
-/** Which programs could work: enough days for one, and not above someone new. */
-function programsFor({ days = 3, experience = 'some' } = {}) {
-    return Object.keys(PROGRAMS).filter(id => PROGRAMS[id].order[days] && !PROGRAMS[id].gentle && !(experience === 'new' && NOT_NEW.has(id)));
+/** Which programs could work: enough days for one, and not above someone new. `more`: the ones only the screens offer, too. */
+function programsFor({ days = 3, experience = 'some', more = false } = {}) {
+    return Object.keys(PROGRAMS).filter(id => PROGRAMS[id].order[days] && !PROGRAMS[id].gentle && (more || !PROGRAMS[id].more) && !(experience === 'new' && NOT_NEW.has(id)));
 }
 
 /** The pick, then two that train differently, so it's a real choice and not one plan in three sizes. */
@@ -296,10 +398,13 @@ const TENDER = { sets: 3, repRange: [10, 15] };
  * @returns {{programId, name, order: string[], days: Array<{key, name, exercises: Array}>, gaps: Array}}
  *   gaps: slots nothing at this gym could fill
  */
-function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experience = 'some', pool = [], avoid = null, mains = [], stale = [] } = {}) {
-    const program = PROGRAMS[id];
-    const order = orderFor(id, days);
-    if (!program || !order) return null;
+function buildProgram(id, answers = {}) {
+    const order = orderFor(id, answers.days || 3);
+    return order ? buildFrom({ id, ...PROGRAMS[id] }, order, answers) : null;
+}
+
+/** The same for days that aren't in the catalog as they stand. @param {{id, name, days, gentle?}} program */
+function buildFrom(program, order, { minutes = 60, goal = 'both', experience = 'some', pool = [], avoid = null, mains = [], stale = [] } = {}) {
     const maxLearn = experience === 'new' ? 2 : 3;
     const budget = Math.floor(minutes / MINUTES_PER_SET);
     // A new plan starts from the usual exercises. The less common ones come in later, as changes, or where nothing else fits.
@@ -354,7 +459,7 @@ function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experience = 
     if (experience !== 'new') {
         for (const k of keys) for (const r of built[k]) if (left[k] > 0 && r.sets === 3 && SLOT_BIG.has(r.pattern) && r.repRange?.[0] <= 8) { r.sets += 1; left[k] -= 1; }
     }
-    return { programId: id, name: program.name, ...(program.gentle ? { gentle: true } : {}), order, days: keys.map(k => ({ key: k, name: program.days[k].name, exercises: built[k] })), gaps };
+    return { programId: program.id, name: program.name, ...(program.gentle ? { gentle: true } : {}), order, days: keys.map(k => ({ key: k, name: program.days[k].name, exercises: built[k] })), gaps };
 }
 
 /** What a plan in the order shape is called on screen: "8 days, then repeat". */
@@ -364,4 +469,4 @@ function describeLength(order) {
     return `${n} days, then repeat. ${work} workout${work === 1 ? '' : 's'}, ${n - work} rest day${n - work === 1 ? '' : 's'}.`;
 }
 
-module.exports = { GOALS, EXPERIENCE, answersFrom, MINUTES_PER_SET, NEW_LIFTER_WEEKS, GEAR, SLOTS, PROGRAMS, orderFor, programsFor, choosePrograms, prescribe, repsFor, buildProgram, describeLength };
+module.exports = { GOALS, EXPERIENCE, answersFrom, MINUTES_PER_SET, NEW_LIFTER_WEEKS, GEAR, SLOTS, PROGRAMS, orderFor, programsFor, choosePrograms, prescribe, repsFor, buildProgram, buildFrom, describeLength };

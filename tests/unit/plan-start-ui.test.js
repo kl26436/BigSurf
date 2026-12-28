@@ -91,13 +91,16 @@ describe('three to pick from, and the preview', () => {
         expect(document.querySelectorAll('.plan-type').length).toBe(3);
         expect(document.querySelectorAll('.plan-type__pick').length).toBe(1);
         const first = words(document.querySelector('.plan-type'));
-        for (const part of ['Our pick', 'Full body', 'Why it suits you', 'The catch', 'Stay on it 8 to 16 weeks', 'See this plan']) expect(first).toContain(part);
+        for (const part of ['Our pick', 'Why it suits you', 'Each workout', 'How it runs', 'The catch', 'Stay on it 8 to 16 weeks', 'See this plan']) expect(first).toContain(part);
     });
     it('every type is listed, and one they can’t pick says why and isn’t a button', async () => {
         await open();
         tap('Show my plan'); tap('See every type');
         const rows = [...document.querySelectorAll('#plan-start .order-day')];
-        expect(rows.length).toBe(12); // eleven, and Build my own
+        expect(rows.length).toBe(24); // eleven, twelve more, and Build my own
+        // The ones they can pick come first.
+        const can = rows.slice(0, -1).map(r => r.tagName === 'BUTTON');
+        expect(can.lastIndexOf(true)).toBeLessThan(can.indexOf(false));
         const eight = rows.find(r => r.textContent.includes('Eight different workouts'));
         expect(eight.tagName).toBe('DIV');
         expect(words(eight)).toContain('Made for 5 to 6 days a week');
@@ -112,7 +115,7 @@ describe('three to pick from, and the preview', () => {
         expect(days()).toBe('on on on on on on on on off');
         tap('After 4 workouts');
         expect(days()).toBe('on on on on off on on on on off');
-        tap('Back');
+        tap('Back to the list');
         expect(words()).toContain('Every type');
     });
     it('an exercise can be changed before anything is saved', async () => {
@@ -135,6 +138,149 @@ describe('three to pick from, and the preview', () => {
         expect(button('Change my answers')).toBeTruthy();
         tap('See it anyway');
         expect(words()).toContain('Worth fixing first');
+    });
+});
+
+describe('three plans that keep changing', () => {
+    const cards = () => [...document.querySelectorAll('#plan-start .plan-type__name')].map(e => e.textContent);
+    const said = () => document.getElementById('plan-said').textContent.trim();
+    const seen = () => [...document.querySelectorAll('#plan-seen button')].map(e => e.textContent.trim());
+    const lifting = async (change = {}) => {
+        Object.assign(h.AppState.settings, { profileExperience: 'intermediate' });
+        await open('plan');
+        tap('Big gym'); tap(change.days || '5'); tap('Show my plan');
+    };
+    beforeEach(() => ui.forgetShownPlans());
+
+    it('5 days, 6 days, then 5 again: nine different plans, without leaving the page', async () => {
+        await lifting();
+        const all = [...cards()];
+        tap('6');
+        expect(said()).toBe('Three for 6 days a week. You haven’t seen any of these yet.');
+        expect(document.querySelector('#plan-start .sheet__subtitle').textContent).toBe('6 days a week, 60 minutes');
+        all.push(...cards());
+        tap('5');
+        all.push(...cards());
+        expect(all).toHaveLength(9);
+        expect(new Set(all).size).toBe(9);
+        expect(document.activeElement).not.toBe(null);
+    });
+    it('“Show me three more” brings others, and the ones before are kept to go back to', async () => {
+        await lifting();
+        const first = cards();
+        tap('Show me three more');
+        expect(cards().filter(n => first.includes(n))).toEqual([]);
+        expect(seen()).toEqual(first.map(n => `${n}, 5 days`));
+        document.querySelector('#plan-seen button').click();
+        expect(document.querySelector('#plan-start .sheet__title').textContent).toBe(first[0]);
+        tap('Back to the plans');
+        expect(seen()).toHaveLength(3);
+    });
+    it('only the time changed: the same three with fewer exercises', async () => {
+        await lifting();
+        const first = cards();
+        tap('45 min');
+        expect(cards()).toEqual(first);
+        expect(said()).toMatch(/^The same three, built again for 45 minutes: \d+( to \d+)? fewer exercises in each\./);
+        expect(seen()).toEqual([]);
+    });
+    it('goal and what they want more of bring new ones, and say what for', async () => {
+        await lifting();
+        tap('Strength');
+        expect(said()).toMatch(/^Three for getting stronger\./);
+        tap('Arms');
+        expect(said()).toMatch(/^Three with more for arms\./);
+        expect(words(document.querySelector('.plan-type'))).toMatch(/What you want more of Biceps \d+ sets a week and triceps \d+\./);
+        tap('Arms');
+        expect(said()).toMatch(/^Three that spread the work evenly\./);
+    });
+    it('back to the questions and forward again with the same answers shows the same three', async () => {
+        await lifting();
+        const first = cards();
+        tap('Change answers'); tap('Show my plan');
+        expect(cards()).toEqual(first);
+        tap('Change answers'); tap('A lot'); tap('Show my plan');
+        expect(cards()).toEqual(first);
+        tap('Change answers'); tap('4'); tap('Strength'); tap('Show my plan');
+        expect(said()).toMatch(/^Three for your new answers\./);
+        expect(cards().filter(n => first.includes(n))).toEqual([]);
+    });
+    it('once every kind has been shown they come round again, and the card says what’s different', async () => {
+        await lifting();
+        for (let i = 0; i < 6 && !/come round again/.test(said()); i += 1) tap('Show me three more');
+        expect(said()).toBe('Three more. You’ve seen every kind that fits, so these come round again with different exercises.');
+        expect(words(document.querySelector('.plan-type'))).toMatch(/You’ve seen this kind\. \d+ exercises are different this time\./);
+    });
+    it('closing doesn’t forget what was shown; using a plan or another person does', async () => {
+        await lifting();
+        const first = cards();
+        tap('Change answers'); tap('Close');
+        await open('plan'); tap('Big gym'); tap('5'); tap('Show my plan');
+        expect(cards().filter(n => first.includes(n))).toEqual([]);
+        expect(seen()).toHaveLength(3);
+        h.AppState.currentUser = { uid: 'u2' };
+        await open('plan'); tap('Big gym'); tap('5'); tap('Show my plan');
+        expect(cards()).toEqual(first);
+        expect(seen()).toEqual([]);
+        h.AppState.currentUser = { uid: 'u1' };
+    });
+    it('someone who has answered before starts on the plans, with their other answers a tap away', async () => {
+        h.AppState.settings.profileExperience = 'intermediate';
+        h.store.set('users/u1/plan/current', { name: 'Mine', programId: 'push-pull-legs', answers: { days: 5, minutes: 75, goal: 'both', gymLevel: 'full' } });
+        await open('plan');
+        expect(cards()).toHaveLength(3);
+        expect(cards()).not.toContain('Push, pull, legs');
+        expect(words()).toMatch(/\d+ kinds of plan fit these answers\. You’re on Push, pull, legs, so that one is left out\./);
+        expect(button('Close')).toBeTruthy();
+        tap('Your gym, experience and anything sore');
+        expect(words()).toContain('Is anything sore?');
+        tap('Show my plan');
+        expect(button('Change answers')).toBeTruthy();
+    });
+    it('one they saw for another number of days is used with those days', async () => {
+        await lifting();
+        tap('6');
+        document.querySelector('#plan-seen button').click();
+        tap('Use this plan');
+        await says('Your new plan starts today');
+        expect(saved('plan/current').answers.days).toBe(5);
+        expect(h.AppState.settings.weeklyGoal).toBe(5);
+    });
+    it('when one kind is all there is, it doesn’t promise three more', async () => {
+        await lifting({ days: '2' });
+        expect(cards()).toHaveLength(1);
+        expect(button('Show me three more')).toBeUndefined();
+        expect(words()).toContain('This is the only kind that fits these answers.');
+    });
+    it('a day can be about something else, and that can be undone', async () => {
+        await lifting();
+        button('See this plan').click();
+        const day = document.querySelector('.plan-day[data-day]');
+        day.dispatchEvent(new Event('toggle'));
+        expect(words(day)).toContain('Make this day about something else');
+        const names = () => [...document.querySelectorAll('.plan-day__name')].map(e => e.textContent);
+        const before = names();
+        const chip = day.querySelector('.plan-day__else .chip');
+        const to = chip.textContent.trim();
+        chip.click();
+        expect(names()[0]).toBe(`Day 1 · ${to}`);
+        expect(names().slice(1)).toEqual(before.slice(1));
+        expect(document.querySelector('#plan-start .sheet__title').textContent).toMatch(/, your way$/);
+        h.toasts.at(-1)[3].onClick();
+        expect(names()).toEqual(before);
+        expect(h.store.size).toBe(0);
+    });
+    it('says why the plan looks like it does', async () => {
+        await lifting();
+        button('See this plan').click();
+        expect(words()).toMatch(/Why it looks like this .*Most work goes to .* \(\d+ sets a week\).*If you miss a day, the next workout waits for you\./);
+    });
+    it('someone new isn’t asked to redesign a day', async () => {
+        await open();
+        tap('Show my plan'); button('See this plan').click();
+        const day = document.querySelector('.plan-day[data-day]');
+        day.dispatchEvent(new Event('toggle'));
+        expect(words()).not.toContain('Make this day about something else');
     });
 });
 

@@ -1,14 +1,16 @@
 // Get a plan from a few questions: how you train, three types to pick from,
 // the plan day by day, and Use this plan. Opened from the Plan page, Home and
-// the setup screen. What's asked, offered and checked is worked out in
-// features/plan-start.js; features/plan-use.js saves it.
+// the setup screen. What's asked and checked is worked out in
+// features/plan-start.js, which three to show in features/plan-shape.js;
+// features/plan-use.js saves the one they pick.
 
 import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import {
-    firstAnswers, gymQuestion, rulesFrom, threeChoices, everyType, draftOf, checkAgain, restChoices, withOrder, swapOptions, swapIn,
-    byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, goalFor, trainedOn, DAY_CHOICES, MINUTE_CHOICES, BRING_UP, JOINTS, GYM_SIZES, HOME_GEAR, PROFILE_LEVEL,
+    firstAnswers, gymQuestion, rulesFrom, everyType, checkAgain, restChoices, withOrder, swapOptions, swapIn,
+    byDay, setsLine, afterThis, problemsOf, notesOf, answersToSave, goalFor, trainedOn, DAY_CHOICES, MINUTE_CHOICES, JOINTS, GYM_SIZES, HOME_GEAR, PROFILE_LEVEL,
 } from '../features/plan-start.js';
+import { dealThree, rebuildThree, shapedDraft, dayThemes, whyThisPlan, minutesPerSet } from '../features/plan-shape.js';
 import { NEW_LIFTER_WEEKS, MINUTES_PER_SET, PROGRAMS } from '../features/program-catalog.js';
 import { LEVEL_LABELS } from '../features/gym-profile.js';
 import { VARIETY_CHOICES, fromOldPlan } from '../features/change-words.js';
@@ -21,13 +23,18 @@ import { once } from './busy.js';
 
 const SHEET = 'plan-start';
 const SWAP = 'plan-start-swap';
-let _s = null; // { from, data, notes, settings, today, gym, answers, step, rules, found, draft, rests, back, saved }
+let _s = null; // { from, data, notes, settings, today, gym, answers, step, rules, found, news, draft, draftAnswers, rests, themes, back, saved }
 
 const GOAL_WORDS = [['muscle', 'Muscle'], ['strength', 'Strength'], ['both', 'Both'], ['health', 'Health']];
 const LIFTING_WORDS = [['new', 'New'], ['some', 'A year or so'], ['years', 'Years']];
 const GEAR_WORDS = { dumbbell: 'Dumbbells', band: 'Bands', bar: 'Pull-up bar', bench: 'Bench', kettlebell: 'Kettlebell' };
 const GYM_WORDS = { ...LEVEL_LABELS, hotel: 'Hotel or small', home: 'Home' };
+/** What they can ask for more of. One word can be several muscles. */
+const MORE_OF = {
+    shoulders: ['shoulders'], arms: ['biceps', 'triceps'], chest: ['chest'], back: ['back'], legs: ['quads', 'hamstrings'], glutes: ['glutes'], calves: ['calves'], core: ['core'],
+};
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: d.slice(0, 4) === _s.today.slice(0, 4) ? undefined : 'numeric' });
 
 // ── Opening ──────────────────────────────────────────────────────────
@@ -48,7 +55,8 @@ export function openPlanStart(from = 'plan') {
             sheetById(SHEET)?.setBody('<div class="empty-state-compact"><p>Couldn’t load your gym and workouts</p><p class="empty-state-hint">Check your connection and try again.</p></div>');
             return;
         }
-        if (sheetById(SHEET)) show('questions');
+        if (!sheetById(SHEET)) return;
+        if (from === 'plan' && _s.data.plan?.answers?.days && !(_s.gym.ask && !_s.answers.gymLevel)) { showThree(); show('choices'); } else show('questions');
     });
 }
 
@@ -72,11 +80,10 @@ export function openSuggestedPlan(s, { other = false } = {}) {
             return;
         }
         if (s.days) _s.answers.days = s.days;
-        const lead = s.programId ? [{ id: s.programId, why: s.why }] : [];
-        makeChoices(other ? { without: s.programId } : { lead });
-        const plan = other || !s.programId ? null : draftOf(s.programId, _s.answers, _s.rules);
+        deal(other ? { without: s.programId } : { lead: s.programId ? [{ id: s.programId, why: s.why }] : [] });
+        const plan = other || !s.programId ? null : _s.found.choices.find(c => c.id === s.programId)?.plan;
         if (!sheetById(SHEET)) return;
-        if (!plan?.check.ok) { show('choices'); return; }
+        if (!plan) { show('choices'); return; }
         _s.why = s.why;
         see(plan, 'choices');
     });
@@ -96,7 +103,7 @@ export function openPlanDraft(draftId) {
             const told = Object.fromEntries(Object.entries(saved.answers || {}).filter(([, v]) => v !== null));
             const answers = { ...s.answers, ...told, ...(saved.gym ? { gymLevel: saved.gym.level } : {}) };
             const rules = { ...rulesFrom(s.data, answers, s.gym, { today: s.today, notes: s.notes, settings: s.settings }), mains: s.mains, stale: s.stale };
-            _s = { ...s, saved, answers, rules, rests: [], found: { choices: [], closest: null }, draft: checkAgain(saved, answers, rules) };
+            _s = { ...s, saved, answers, draftAnswers: answers, rules, rests: [], found: { choices: [], closest: null }, draft: checkAgain(saved, answers, rules) };
         } catch (e) {
             console.error('❌ The coach’s plan failed to load:', e);
             say('Couldn’t load this plan', 'Check your connection and try again.');
@@ -167,9 +174,12 @@ function pickMany(key, label, options, isOn, hint = '') {
 const homeNow = () => (_s.gym.ask ? _s.answers.gymLevel : _s.gym.level) === 'home';
 const hasGear = (g) => (g === 'dumbbell' ? !_s.answers.noDumbbells : (_s.answers.gear || []).includes(g));
 const isSore = (j) => (_s.answers.joints || _s.sore).includes(j);
+const MORE_CHOICES = Object.keys(MORE_OF).map(k => [k, cap(k)]);
+const wantsMore = (k) => MORE_OF[k].some(m => (_s.answers.bringUp || []).includes(m));
 
 function questionsScreen() {
     const a = _s.answers;
+    _s.asked = true;
     const more = (a.bringUp || []).length || (a.joints || _s.sore).length;
     return {
         title: 'How do you train?', subtitle: 'Skip any you like. You can change them later.',
@@ -183,7 +193,7 @@ function questionsScreen() {
             ${pickMany('gear', 'What do you have at home?', HOME_GEAR.map(g => [g, GEAR_WORDS[g]]), hasGear, 'Your plan only uses what you pick here, plus the floor.')}
             <details class="plan-past plan-ask__more" ${more ? 'open' : ''}>
                 <summary>Anything else? Optional</summary>
-                ${pickMany('bringUp', 'Anything you want to bring up?', BRING_UP.map(m => [m, cap(m)]), m => (a.bringUp || []).includes(m))}
+                ${pickMany('bringUp', 'Anything you want to bring up?', MORE_CHOICES, wantsMore)}
                 ${pickMany('joints', 'Is anything sore?', JOINTS.map(j => [j, cap(j)]), isSore,
         'We’ll leave out new exercises that are hard on it. What you already do stays, unless you tell us it hurts.')}
             </details>`,
@@ -202,44 +212,175 @@ export function planStartPick(key, value, btn) {
     btn?.parentElement?.querySelectorAll('button').forEach(b => press(b, b === btn));
     const home = document.getElementById('plan-ask-home');
     if (home) home.hidden = !homeNow();
+    if (_s.step === 'choices') showOthers(key);
 }
 
 export function planStartToggle(key, value, btn) {
     if (!_s) return;
     const a = _s.answers;
     if (key === 'gear' && value === 'dumbbell') a.noDumbbells = !a.noDumbbells;
-    else {
+    else if (key === 'bringUp') {
+        const others = (a.bringUp || []).filter(m => !MORE_OF[value].includes(m));
+        a.bringUp = wantsMore(value) ? others : [...others, ...MORE_OF[value]];
+    } else {
         const now = key === 'joints' ? (a.joints || _s.sore) : (a[key] || []);
         a[key] = now.includes(value) ? now.filter(x => x !== value) : [...now, value];
     }
-    press(btn, key === 'gear' ? hasGear(value) : key === 'joints' ? isSore(value) : a[key].includes(value));
+    press(btn, { gear: hasGear, joints: isSore, bringUp: wantsMore }[key](value));
+    if (_s.step === 'choices') showOthers(key);
 }
 
 // ── Three types to pick from ─────────────────────────────────────────
 
+/**
+ * What has been shown since the app was opened, so an answer changed and changed
+ * back brings new plans and not the same three. Kept when the sheet closes, and
+ * gone once a plan is used. seen: types, oldest first · had: the exercises of each ·
+ * last: the cards showing now · earlier: the ones before, newest first
+ */
+let _shown = null;
+const MOST_EARLIER = 12;
+
+function shown() {
+    const uid = AppState.currentUser?.uid;
+    if (_shown?.uid !== uid) _shown = { uid, seen: [], had: {}, last: [], earlier: [] };
+    return _shown;
+}
+
+export function forgetShownPlans() {
+    _shown = null;
+}
+
+const exercisesOf = (plan) => [...new Set(plan.days.flatMap(d => d.exercises.map(e => e.name)))];
+
+/** Put these cards up, and remember them. */
+function put(found, answers) {
+    const m = shown();
+    _s.found = found;
+    m.last = found.choices.map(c => ({ ...c, answers }));
+    for (const c of found.choices) m.had[c.id] = exercisesOf(c.plan);
+}
+
+/** Three they haven't seen. lead: a type to put first, with its reason · without: one they've just passed on */
+function deal({ lead = [], without = null, said = '' } = {}) {
+    const m = shown();
+    const answers = { ..._s.answers };
+    if (without) answers.disliked = [...(answers.disliked || []), without];
+    setRules();
+    const found = dealThree(answers, _s.rules, { current: _s.current, lead, seen: m.seen, had: m.had });
+    const now = found.choices.map(c => c.id);
+    m.earlier = [...m.last, ...m.earlier].filter((e, i, all) => !now.includes(e.id) && all.findIndex(x => x.id === e.id) === i).slice(0, MOST_EARLIER);
+    m.seen = [...m.seen.filter(id => !now.includes(id)), ...now];
+    put(found, { ..._s.answers });
+    _s.dealt = keysOf(_s.answers);
+    _s.news = said ? `${said} ${newsOf(found)}`.trim() : 'Look inside one, or change an answer.';
+}
+
+function setRules() {
+    _s.rules = { ...rulesFrom(_s.data, _s.answers, _s.gym, { today: _s.today, notes: _s.notes, settings: _s.settings }), mains: _s.mains, stale: _s.stale };
+}
+
+/** `kinds`: answers that call for other plans. `fit`: ones the same plans can be built again for. */
+const keysOf = (a) => ({
+    kinds: JSON.stringify([a.days, a.goal, a.experience, [...(a.bringUp || [])].sort(), a.disliked || []]),
+    fit: JSON.stringify([a.minutes, [...(a.joints || _s.sore)].sort(), [...(a.gear || [])].sort(), Boolean(a.noDumbbells), a.gymLevel]),
+});
+
+function newsOf({ choices }) {
+    const back = choices.filter(c => !c.isNew);
+    const other = back.some(c => c.changed) ? (one) => (one ? 'it has different exercises this time' : 'they have different exercises this time') : null;
+    if (!choices.length) return '';
+    if (!back.length) return `You haven’t seen ${choices.length === 1 ? 'this' : 'any of these'} yet.`;
+    if (back.length === choices.length) return `You’ve seen every kind that fits, so these come round again${other ? ' with different exercises' : ''}.`;
+    return `You’ve seen ${back.length === 1 ? 'one' : back.length} of these before${other ? `, so ${other(back.length === 1)}` : ''}.`;
+}
+
+/** The cards for the answers as they are now: the same three, the same three built again, or three others. */
+function showThree(said = 'for your new answers') {
+    const now = keysOf(_s.answers);
+    if (!_s.dealt || now.kinds !== _s.dealt.kinds) { deal({ said: _s.dealt ? sayThree(said) : '' }); return; }
+    if (now.fit === _s.dealt.fit) return;
+    setRules();
+    const old = _s.found.choices;
+    const next = old.length ? rebuildThree(old, _s.answers, _s.rules) : null;
+    if (!next) { deal({ said: sayThree(said) }); return; }
+    const size = (c) => c.plan.days.reduce((n, d) => n + d.exercises.length, 0);
+    const change = next.map((c, i) => size(c) - size(old[i]));
+    const [lo, hi] = [Math.min(...change.map(Math.abs)), Math.max(...change.map(Math.abs))];
+    const oneWay = change.every(n => n >= 0) || change.every(n => n <= 0);
+    const same = old.length === 1 ? 'The same plan' : `The same ${NUMBERS[old.length].toLowerCase()}`;
+    put({ ..._s.found, choices: next }, { ..._s.answers });
+    _s.dealt = now;
+    _s.news = [
+        `${same}, built again for ${said.startsWith('for ') ? said.slice(4) : said}${hi && oneWay ? `: ${lo === hi ? hi : `${lo} to ${hi}`} ${change.some(n => n > 0) ? 'more' : 'fewer'} exercises${old.length > 1 ? ' in each' : ''}` : ''}.`,
+        moreToCome() ? 'Tap “Show me three more” for different ones.' : '',
+    ].join(' ').trim();
+}
+
+const NUMBERS = ['None', 'One', 'Two', 'Three'];
+/** Counted once they're dealt, so the words match what's there. */
+const sayThree = (what) => `# ${what}.`;
+const GOAL_NEWS = { muscle: 'for building muscle', strength: 'for getting stronger', both: 'for muscle and strength together', health: 'for staying healthy' };
+
+/** An answer changed on this page. */
+function showOthers(key) {
+    const a = _s.answers;
+    const more = Object.keys(MORE_OF).filter(wantsMore);
+    showThree({
+        days: `for ${a.days} days a week`, minutes: a.minutes === 75 ? 'for 75 minutes or more' : `for ${a.minutes} minutes`, goal: GOAL_NEWS[a.goal],
+        bringUp: more.length ? `with more for ${listed(more)}` : 'that spread the work evenly',
+    }[key]);
+    redrawChoices();
+}
+
 export function planStartChoices() {
     if (!_s) return;
     _s.why = null;
-    makeChoices();
+    showThree();
     show('choices');
+    document.getElementById('plan-said')?.scrollIntoView({ block: 'start' }); // the answers above are the ones they just gave
 }
 
-/** lead: a type to put first, with its reason · without: one they've just passed on */
-function makeChoices({ lead = [], without = null } = {}) {
-    _s.rules = { ...rulesFrom(_s.data, _s.answers, _s.gym, { today: _s.today, notes: _s.notes, settings: _s.settings }), mains: _s.mains, stale: _s.stale };
-    const answers = without ? { ..._s.answers, disliked: [...(_s.answers.disliked || []), without] } : _s.answers;
-    _s.found = threeChoices(answers, _s.rules, { current: _s.current, lead });
+export function planStartMore() {
+    if (!_s?.found) return;
+    deal({ said: '# more.' });
+    redrawChoices();
+    document.getElementById('plan-said')?.scrollIntoView({ block: 'start' });
 }
 
 /** The round as workout names, null for a day off. */
 const namesOf = (plan) => plan.order.map(k => plan.days.find(d => d.key === k)?.name || null);
 
-const choiceCard = (c) => typeCard({ ...c, days: namesOf(c.plan) }, { pick: c.pick ? 'Our pick' : '', onClick: `planStartSee('${c.id}')` });
+/** "6 workouts and 2 days off, then it starts again. That's about 5.5 workouts a week." */
+function runsLine(plan) {
+    const n = plan.order.filter(k => k !== 'rest').length;
+    return `${roundLine(namesOf(plan))}.${plan.order.length === 7 ? '' : ` That’s about ${Math.round((n * 14) / plan.order.length) / 2} workouts a week.`}`;
+}
 
-function choicesScreen() {
-    const { choices, closest } = _s.found;
+const minutesOf = (exercises, perSet = MINUTES_PER_SET) => Math.max(5, Math.round((exercises.reduce((n, r) => n + r.sets, 0) * perSet) / 5) * 5);
+
+function choiceCard(c) {
+    const longest = Math.max(...c.plan.days.map(d => minutesOf(d.exercises, minutesPerSet(_s.answers.goal))));
+    const others = _s.found.choices.length - 1;
+    return typeCard({ ...c, days: namesOf(c.plan) }, {
+        pick: c.pick ? 'Our pick' : '', note: c.isNew || !c.changed ? '' : `You’ve seen this kind. ${count(c.changed, 'exercise')} ${c.changed === 1 ? 'is' : 'are'} different this time.`,
+        facts: [
+            ['What you want more of', c.wanted.length ? `${cap(listed(c.wanted.map((w, i) => `${w.muscle} ${w.sets}${i ? '' : ' sets a week'}`)))}.` : ''],
+            ['Each workout', `${c.least === c.most ? c.most : `${c.least} to ${c.most}`} exercises, up to ${longest} minutes.${others ? ` ${c.own} of its ${c.exercises} exercises aren’t in the other ${others === 1 ? 'one' : 'two'}.` : ''}`],
+            ['How it runs', runsLine(c.plan)],
+        ],
+        onClick: `planStartSee('${c.id}')`,
+    });
+}
+
+const moreToCome = () => _s.found.fits > _s.found.choices.length;
+
+/** The cards, three more, and the ones before. */
+function cardsHTML() {
+    const { choices, closest, fits } = _s.found;
     const n = choices.length;
-    const none = closest ? `
+    if (!n) {
+        return closest ? `
         <section class="hero-card plan-type">
             <h3 class="plan-type__name">${escapeHtml(closest.name)} comes closest</h3>
             <p class="plan-type__about">Nothing fits these answers well. With this one:</p>
@@ -249,13 +390,56 @@ function choicesScreen() {
             <button type="button" class="btn btn-secondary btn-block" onclick="planStartSee('${closest.programId}')">See it anyway</button>
         </section>` : `
         <div class="empty-state-compact"><p>Nothing fits these answers</p><p class="empty-state-hint">Try a different number of days, or a bit more time.</p></div>`;
+    }
+    const on = PROGRAMS[_s.current]?.order[_s.answers.days] ? ` You’re on ${PROGRAMS[_s.current].name}, so that one is left out.` : '';
+    const { earlier } = shown();
+    return `${choices.map(choiceCard).join('')}
+        ${moreToCome() ? '<button type="button" class="btn btn-secondary btn-block" onclick="planStartMore()">Show me three more</button>' : ''}
+        <p class="plan-ask__hint">${escapeHtml(`${fits === 1 ? 'This is the only kind that fits these answers.' : `${fits} kinds of plan fit these answers.`}${on}`)}</p>
+        ${earlier.length ? `
+            <div class="plan-ask plan-seen"><div class="field-label" id="plan-seen-label">Ones you’ve seen</div>
+            <div class="plan-ask__chips" id="plan-seen" role="group" aria-labelledby="plan-seen-label">${earlier.map((e, i) => `
+                <button type="button" class="chip" onclick="planStartSeen(${i})">${escapeHtml(`${e.name}, ${e.answers.days} days`)}</button>`).join('')}</div></div>` : ''}`;
+}
+
+const choicesTitle = () => { const n = _s.found.choices.length; return n > 1 ? `${NUMBERS[n]} that suit you` : n ? 'The one that suits you' : 'Not quite there'; };
+const choicesUnder = () => `${_s.answers.days} days a week, ${_s.answers.minutes === 75 ? '75 minutes or more' : `${_s.answers.minutes} minutes`}`;
+const newsText = () => _s.news.replace(/^# more/, `${NUMBERS[_s.found.choices.length]} more`).replace(/^#/, NUMBERS[_s.found.choices.length]);
+
+function choicesScreen() {
     return {
-        title: n > 1 ? `${n === 3 ? 'Three' : 'Two'} that suit you` : n ? 'The one that suits you' : 'Not quite there',
-        subtitle: `${_s.answers.days} days a week, ${_s.answers.minutes === 75 ? '75 minutes or more' : `${_s.answers.minutes} minutes`}`,
-        bodyHTML: `${n ? choices.map(choiceCard).join('') : none}
+        title: choicesTitle(), subtitle: choicesUnder(),
+        bodyHTML: `
+            <div class="plan-answers">
+                ${pickOne('days', 'Days a week', DAY_CHOICES.map(d => [d, String(d)]))}
+                ${pickOne('minutes', 'Time for each workout', MINUTE_CHOICES.map(m => [m, m === 75 ? '75+' : `${m} min`]))}
+                ${pickOne('goal', 'What you want most', GOAL_WORDS)}
+                ${pickMany('bringUp', 'What you want more of', MORE_CHOICES, wantsMore)}
+                <button type="button" class="btn btn-text btn-block" onclick="planStartBack('questions')">Your gym, experience and anything sore</button>
+            </div>
+            <div class="plan-said" id="plan-said" role="status">${escapeHtml(newsText())}</div>
+            <div id="plan-cards">${cardsHTML()}</div>
             <button type="button" class="btn btn-text btn-block" onclick="planStartAsk()">Ask the coach for something else</button>`,
-        actions: [{ label: 'Back', onClick: "planStartBack('questions')" }, { label: 'See every type', onClick: 'planStartTypes()' }],
+        actions: [_s.asked ? { label: 'Change answers', onClick: "planStartBack('questions')" } : { label: 'Close', onClick: 'closePlanStart()' }, { label: 'See every type', onClick: 'planStartTypes()' }],
     };
+}
+
+/** New cards in the page that's open, so the place and the button they tapped stay put. */
+function redrawChoices() {
+    const sheet = sheetById(SHEET);
+    if (!sheet) return;
+    sheet.el.querySelector('.sheet__title').textContent = choicesTitle();
+    sheet.el.querySelector('.sheet__subtitle').textContent = choicesUnder();
+    document.getElementById('plan-said').textContent = newsText();
+    document.getElementById('plan-cards').innerHTML = cardsHTML();
+}
+
+/** One of the earlier ones, with the answers it was made for. */
+export function planStartSeen(i) {
+    const e = _s?.rules && shown().earlier[i];
+    if (!e) return;
+    _s.why = e.why;
+    see(e.plan, 'choices', e.answers);
 }
 
 /** Over to the coach, with the words typed in and not sent. */
@@ -273,10 +457,11 @@ export function planStartTypes() {
 }
 
 function typesScreen() {
-    const rows = everyType(_s.answers, { current: _s.current }).map((t) => {
+    const can = (t) => t.fits && !t.current;
+    const rows = everyType(_s.answers, { current: _s.current, more: true }).sort((x, y) => can(y) - can(x)).map((t) => {
         const under = t.current ? 'You’re on this one' : t.whyNot || t.suits;
         const inner = `<span class="row-card__content"><span class="row-card__title">${escapeHtml(t.name)}</span><span class="row-card__detail">${escapeHtml(under)}</span></span>`;
-        return t.fits && !t.current
+        return can(t)
             ? `<button type="button" class="row-card row-card--flat order-day" onclick="planStartSee('${t.id}')">${inner}<i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i></button>`
             : `<div class="row-card row-card--flat row-card--static order-day plan-type--off">${inner}</div>`;
     });
@@ -300,38 +485,69 @@ export function planStartOwn() {
 
 export function planStartSee(id) {
     if (!_s?.rules) return;
-    const ready = _s.found.choices.find(c => c.id === id)?.plan || (_s.found.closest?.programId === id ? _s.found.closest : null) || draftOf(id, _s.answers, _s.rules);
+    const ready = _s.found.choices.find(c => c.id === id)?.plan || (_s.found.closest?.programId === id ? _s.found.closest : null) || shapedDraft(id, _s.answers, _s.rules);
     if (!ready) return;
     _s.why = null;
     see(ready, _s.step === 'types' ? 'types' : 'choices');
 }
 
-function see(plan, back) {
-    _s.back = back;
-    _s.draft = plan;
-    _s.rests = restChoices(plan.programId, _s.answers.days);
+/** @param {object} [answers] - what it was made for, when that isn't what's picked now */
+function see(plan, back, answers = _s.answers) {
+    Object.assign(_s, { back, draft: plan, draftAnswers: answers, openDay: null, rests: restChoices(plan.programId, answers.days) });
     show('preview');
 }
 
 const sameOrder = (a, b) => a.join() === b.join();
-const minutesOf = (exercises) => Math.max(5, Math.round((exercises.reduce((n, r) => n + r.sets, 0) * MINUTES_PER_SET) / 5) * 5);
+
+/** Someone new, on easy weeks, or looking at the coach's plan takes the days as they are. */
+const canRetheme = () => !_s.saved && _s.draftAnswers.experience !== 'new' && PROGRAMS[_s.draft.programId] && !_s.draft.gentle;
 
 function dayHTML(d, open) {
-    if (d.rest) return `<div class="plan-day plan-day--rest"><span class="order-day__color cat-txt-none" aria-hidden="true"></span><span>Day ${d.n} · Day off</span></div>`;
+    if (d.rest) return `<div class="plan-day plan-day--rest">Day ${d.n} · Day off</div>`;
+    const rows = d.exercises;
+    const few = `${rows.slice(0, 3).map(r => r.name).join(', ')}${rows.length > 3 ? `, ${rows.length - 3} more` : ''}`;
     return `
-        <details class="plan-day" data-day="${escapeAttr(d.key)}" ${open ? 'open' : ''}>
+        <details class="plan-day plan-day--${colorOf({ name: d.name })}" data-day="${escapeAttr(d.key)}" ${open ? 'open' : ''} ${canRetheme() ? `ontoggle="planStartDay('${escapeJsArg(d.key)}', this)"` : ''}>
             <summary>
-                <span class="order-day__color cat-txt-${colorOf({ name: d.name })}" aria-hidden="true"></span>
-                <span class="plan-day__txt"><span class="plan-day__name">Day ${d.n} · ${escapeHtml(d.name)}</span>
-                <span class="plan-day__meta">${count(d.exercises.length, 'exercise')} · about ${minutesOf(d.exercises)} min</span></span>
+                <span class="plan-day__name">Day ${d.n} · ${escapeHtml(d.name)}</span>
+                <span class="plan-day__time">${minutesOf(rows, _s.saved ? MINUTES_PER_SET : minutesPerSet(_s.draftAnswers.goal))} min</span>
+                <span class="plan-day__meta">${escapeHtml(few)}</span>
             </summary>
-            <div class="order-list">${d.exercises.map((r, i) => `
+            <div class="order-list">${rows.map((r, i) => `
                 <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwap('${escapeJsArg(d.key)}', ${i})" aria-label="${escapeAttr(`${r.name}, ${setsLine(r)}. Change it`)}">
                     <span class="row-card__content"><span class="row-card__title">${escapeHtml(r.name)}</span>
                     <span class="row-card__detail">${escapeHtml([setsLine(r), r.equipment].filter(Boolean).join(' · '))}</span></span>
                     <i class="fas fa-arrow-right-arrow-left row-card__action" aria-hidden="true"></i>
                 </button>`).join('')}</div>
+            <div class="plan-day__else"></div>
         </details>`;
+}
+
+/** A day was opened: what it could be about instead. Worked out then, because it means building the day some twenty ways. */
+export function planStartDay(dayKey, el) {
+    const spot = el?.querySelector('.plan-day__else');
+    if (!spot || !el.open || spot.childElementCount || !_s?.draft || !canRetheme()) return;
+    const { fit, not } = dayThemes(_s.draft, dayKey, _s.draftAnswers, _s.rules);
+    _s.themes = { ..._s.themes, [dayKey]: fit };
+    if (!fit.length) return;
+    spot.innerHTML = `
+        <div class="field-label" id="plan-else-${escapeAttr(dayKey)}">Make this day about something else</div>
+        <div class="plan-ask__chips" role="group" aria-labelledby="plan-else-${escapeAttr(dayKey)}">${fit.map((t, i) => `
+            <button type="button" class="chip" onclick="planStartTheme('${escapeJsArg(dayKey)}', ${i})">${escapeHtml(t.name)}</button>`).join('')}</div>
+        ${not.length ? `<p class="plan-ask__hint">Left out, because they’d work the same muscles two days running or leave something short: ${escapeHtml(listed(not.map(n => n.toLowerCase())))}.</p>` : ''}`;
+}
+
+export function planStartTheme(dayKey, i) {
+    const to = _s?.themes?.[dayKey]?.[i];
+    if (!to) return;
+    const before = _s.draft;
+    const was = before.days.find(d => d.key === dayKey).name;
+    const redraw = (plan) => { Object.assign(_s, { draft: plan, openDay: dayKey, themes: null }); redrawPreview(); };
+    redraw(to.plan);
+    showNotification(`“${was}” is now “${to.name}”`, 'success', 6000, {
+        label: 'Undo',
+        onClick: () => { if (_s?.draft === to.plan && _s.step === 'preview' && sheetById(SHEET)) redraw(before); },
+    });
 }
 
 function previewScreen() {
@@ -340,8 +556,9 @@ function previewScreen() {
     const workouts = plan.order.filter(k => k !== 'rest').length;
     const problems = problemsOf(plan.check);
     const notes = notesOf(plan.check);
-    const isNew = _s.answers.experience === 'new';
-    const next = p ? afterThis(plan.programId, _s.answers, { today: _s.today, tried: _s.data.plan?.tried || [] }) : [];
+    const answers = _s.draftAnswers;
+    const isNew = answers.experience === 'new';
+    const next = p ? afterThis(plan.programId, answers, { today: _s.today, tried: _s.data.plan?.tried || [] }) : [];
     const open = _s.openDay || plan.order.find(k => k !== 'rest');
     const tomorrow = trainedOn(_s.data.workouts, _s.today);
     return {
@@ -359,6 +576,7 @@ function previewScreen() {
             ${notes.length ? `<div class="plan-notes"><b>Good to know</b><ul class="plan-list">${notes.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
             ${_s.saved?.usedAt ? '' : '<p class="plan-ask__hint">Tap an exercise to change it.</p>'}
             <div class="plan-days">${byDay(plan).filter(d => !d.again).map(d => dayHTML(d, d.key === open)).join('')}</div>
+            ${_s.saved ? '' : `<div class="plan-notes"><b>Why it looks like this</b><ul class="plan-list">${whyThisPlan(plan, _s.rules).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`}
             ${isNew ? `<p class="plan-type__about">Same exercises for the first ${NEW_LIFTER_WEEKS === 8 ? 'two months' : `${NEW_LIFTER_WEEKS} weeks`}. That’s how you learn them.</p>` : ''}
             ${next.length ? `
                 <div class="field-label">What probably comes next</div>
@@ -366,7 +584,7 @@ function previewScreen() {
                 <p class="plan-ask__hint">A guess for now. It’s worked out again as you go.</p>` : ''}
             <p class="plan-ask__hint">${_s.saved?.usedAt ? 'You’re on this plan now.' : `${tomorrow ? 'You’ve trained today, so this starts tomorrow.' : 'This starts today.'}${_s.hasPlan ? ' Your old plan is kept for 30 days, so you can go back.' : ''}`}</p>`,
         actions: [
-            _s.saved ? { label: 'Close', onClick: 'closePlanStart()' } : { label: 'Back', onClick: `planStartBack('${_s.back}')` },
+            _s.saved ? { label: 'Close', onClick: 'closePlanStart()' } : { label: _s.back === 'types' ? 'Back to the list' : 'Back to the plans', onClick: `planStartBack('${_s.back}')` }, // a chip here can say just "Back"
             ...(_s.saved?.usedAt ? [] : [{ label: 'Use this plan', onClick: 'planStartUse()', primary: true }]),
         ],
     };
@@ -383,14 +601,14 @@ function redrawPreview() {
 export function planStartRest(i) {
     const r = _s?.rests?.[i];
     if (!r) return;
-    _s.draft = withOrder(_s.draft, r.order, _s.answers, _s.rules);
+    _s.draft = withOrder(_s.draft, r.order, _s.draftAnswers, _s.rules);
     redrawPreview();
 }
 
 export function planStartSwap(dayKey, index) {
     const row = _s?.draft?.days.find(d => d.key === dayKey)?.exercises[index];
     if (!row || _s.saved?.usedAt) return;
-    const options = swapOptions(_s.draft, dayKey, index, _s.answers, _s.rules);
+    const options = swapOptions(_s.draft, dayKey, index, _s.draftAnswers, _s.rules);
     _s.swap = { dayKey, index, options };
     const last = (o) => (o.last ? `Last done ${new Date(`${o.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'New for you');
     openSheet({
@@ -411,7 +629,7 @@ export function planStartSwapTo(i) {
     const { dayKey, index, options } = _s?.swap || {};
     const to = options?.[i];
     if (!to) return;
-    _s.draft = swapIn(_s.draft, dayKey, index, to, _s.answers, _s.rules);
+    _s.draft = swapIn(_s.draft, dayKey, index, to, _s.draftAnswers, _s.rules);
     _s.openDay = dayKey;
     closeSheet(SWAP, { immediate: true });
     redrawPreview();
@@ -469,7 +687,7 @@ async function markCard(draftId, beforeId = null) {
 export function planStartUse() {
     return once('plan-use', async () => {
         if (!_s?.draft) return;
-        const { draft, answers, gym, from, data, saved, hasPlan } = _s;
+        const { draft, draftAnswers: answers, gym, from, data, saved, hasPlan } = _s;
         const why = saved?.why || _s.why || _s.found.choices.find(c => c.id === draft.programId)?.why || PROGRAMS[draft.programId].about;
         const used = await startPlan({
             ...(saved ? { id: saved.id } : {}), source: saved ? 'coach' : 'questions', name: draft.name, programId: draft.programId, order: draft.order, days: draft.days, why,
@@ -480,6 +698,7 @@ export function planStartUse() {
             settings: saved ? saved.settings || {} : { weeklyGoal: goalFor(draft, answers), profileExperience: PROFILE_LEVEL[answers.experience] },
         });
         if (!used) return;
+        forgetShownPlans();
         closeSheet(SHEET);
         if (from === 'coach') return; // back to the chat, where the card says they're on it
         if (from !== 'plan') (await import('./navigation.js')).navigateTo('dashboard');
@@ -556,6 +775,10 @@ if (typeof window !== 'undefined') {
     window.planStartPick = planStartPick;
     window.planStartToggle = planStartToggle;
     window.planStartChoices = planStartChoices;
+    window.planStartMore = planStartMore;
+    window.planStartSeen = planStartSeen;
+    window.planStartDay = planStartDay;
+    window.planStartTheme = planStartTheme;
     window.planStartBack = planStartBack;
     window.planStartTypes = planStartTypes;
     window.planStartOwn = planStartOwn;

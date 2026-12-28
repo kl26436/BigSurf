@@ -112,10 +112,10 @@ function threeChoices(answers, rules, { current = null, lead = [] } = {}) {
     return { choices, closest: choices.length ? null : (failed.sort(fewest)[0] || null) };
 }
 
-/** Every type there is, and why some aren't for them right now. */
-function everyType(answers, { current = null } = {}) {
-    const fits = programsFor(answers);
-    return Object.entries(PROGRAMS).map(([id, p]) => {
+/** Every type there is, and why some aren't for them right now. `more`: the ones only the screens offer, too. */
+function everyType(answers, { current = null, more = false } = {}) {
+    const fits = programsFor({ ...answers, more });
+    return Object.entries(PROGRAMS).filter(([, p]) => more || !p.more).map(([id, p]) => {
         const days = Object.keys(p.order).map(Number);
         const forDays = p.gentle || days.includes(answers.days);
         const span = days.length > 1 ? `${days[0]} to ${days[days.length - 1]}` : `${days[0]}`;

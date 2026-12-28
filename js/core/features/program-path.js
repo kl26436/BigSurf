@@ -31,12 +31,12 @@ export const weeksFor = (id) => (PROGRAMS[id]?.gentle ? EASE_WEEKS : PROGRAMS[id
 /** Why this one, for them. The strongest reason first, and never the same reason for two of the choices. */
 export function whyFor(id, { days, goal = 'both', bored = false, bringUp = [], date = null } = {}, said = new Set()) {
     const p = PROGRAMS[id];
-    const arms = bringUp.some(m => ['shoulders', 'biceps', 'triceps'].includes(m)) && Object.values(p.days).some(d => /shoulders|arms/i.test(d.name));
+    const arms = bringUp.some(m => ['shoulders', 'biceps', 'triceps'].includes(m)) && Object.values(p.days).some(d => /^(shoulders|arms)/i.test(d.name));
     const reasons = [
         arms && 'It gives shoulders and arms their own day, which is what you want to bring up.',
         bored && ['parts', 'pairs'].includes(p.style) && `You said you’re bored, and this has ${roundOf(id, days).workouts} workouts before anything repeats.`,
-        goal !== 'health' && p.style === 'strength' && 'It puts one heavy lift first every day, which is the straightest road to getting stronger.',
-        goal !== 'health' && p.style === 'mixed' && 'Two heavy days for strength and two lighter ones for size, so you work on both.',
+        goal !== 'health' && p.style === 'strength' && !p.more && 'It puts one heavy lift first every day, which is the straightest road to getting stronger.',
+        goal !== 'health' && p.style === 'mixed' && !p.more && 'Two heavy days for strength and two lighter ones for size, so you work on both.',
         date && p.builds === 'size' && 'You have a date to look your best for, and this has plenty of work for size.',
         goal === 'muscle' && p.builds === 'size' && 'You want muscle, and this has plenty of work for each part.',
     ].filter(Boolean);
@@ -103,7 +103,7 @@ export function nextPrograms({ current = null, answers, reason, weeksOn = 0, tri
     const now = PROGRAMS[current] || null;
     // Coming off the easy weeks: back to what they were on before them.
     if (now?.gentle) {
-        const before = tried.find(id => id !== current && programsFor(answers).includes(id)) || choosePrograms(answers).pick;
+        const before = tried.find(id => id !== current && programsFor({ ...answers, more: true }).includes(id)) || choosePrograms(answers).pick;
         return [{ id: before, code: 'ready', why: 'The easy weeks have done their job. Time to go back to full training.' }];
     }
     const fits = programsFor(answers).filter(id => id !== current);

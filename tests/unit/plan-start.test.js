@@ -90,7 +90,8 @@ describe('three choices', () => {
 describe('every type', () => {
     it('lists them all, and says why some aren’t for them', () => {
         const list = everyType({ days: 3, experience: 'new' }, { current: 'full-body' });
-        expect(list).toHaveLength(Object.keys(PROGRAMS).length);
+        expect(list).toHaveLength(Object.values(PROGRAMS).filter(p => !p.more).length);
+        expect(everyType({ days: 3, experience: 'new' }, { more: true })).toHaveLength(Object.keys(PROGRAMS).length);
         const of = (id) => list.find(t => t.id === id);
         expect(of('full-body')).toMatchObject({ fits: true, current: true });
         expect(of('eight-workouts').whyNot).toBe('Made for 5 to 6 days a week');

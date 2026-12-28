@@ -19,18 +19,21 @@ export function roundLine(days) {
 
 /**
  * @param {{name:string, about?:string, why?:string, catch?:string, stay?:[number,number]|null, days:Array<string|null>}} type
- * @param {{pick?: string, onClick: string}} opts - pick: the words over the one we'd choose
+ * @param {{pick?: string, note?: string, facts?: Array<[string, string]>, onClick: string}} opts - pick: the words over the one we'd choose ·
+ *   note: under that, about this showing of it · facts: more rows after the reason; with them, how the days run is one of the rows
  */
-export function typeCard({ name, about = '', why = '', catch: snag = '', stay = null, days }, { pick = '', onClick }) {
+export function typeCard({ name, about = '', why = '', catch: snag = '', stay = null, days }, { pick = '', note = '', facts = null, onClick }) {
     const row = (label, text) => (text ? `<div class="plan-type__why"><span class="plan-type__label">${label}</span> ${escapeHtml(text)}</div>` : '');
     const said = about && !/[.!?]$/.test(about) ? `${about}.` : about;
     return `
         <section class="hero-card plan-type">
             ${pick ? `<div class="plan-type__pick">${escapeHtml(pick)}</div>` : ''}
+            ${note ? `<div class="plan-type__pick">${escapeHtml(note)}</div>` : ''}
             <h3 class="plan-type__name">${escapeHtml(name)}</h3>
             ${daysStrip(days)}
-            <p class="plan-type__about">${escapeHtml(`${said} ${roundLine(days)}.`.trim())}</p>
+            <p class="plan-type__about">${escapeHtml((facts ? said : `${said} ${roundLine(days)}.`).trim())}</p>
             ${row('Why it suits you', why)}
+            ${(facts || []).map(([label, text]) => row(label, text)).join('')}
             ${row('The catch', snag && !/[.!?]$/.test(snag) ? `${snag}.` : snag)}
             ${row('Stay on it', Array.isArray(stay) ? `${stay[0]} to ${stay[1]} weeks` : '')}
             <button type="button" class="btn ${pick ? 'btn-primary' : 'btn-secondary'} btn-block" onclick="${onClick}" aria-label="${escapeAttr(`See ${name}`)}">See this plan</button>

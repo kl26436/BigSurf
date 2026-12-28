@@ -430,11 +430,11 @@ describe('whole plans for made-up people', () => {
 
     it('a coach that offers cards to someone who said “build me that”, or asks again after a tap, fails', async () => {
         const friend = people['person-friend'];
-        const stops = await runScenario(friend, { callRound: scripted([offer({ days: 5, minutes: 60, goal: 'muscle' })], [say('8-day body parts is my pick. Tap one.')]).callRound });
+        const stops = await runScenario(friend, { callRound: scripted([offer({ days: 5, minutes: 60, goal: 'muscle' })], [say('Body parts is my pick. Tap one.')]).callRound });
         expect(stops.turns).toHaveLength(MAX_TURNS);
         expect(failed(friend, stops)).toEqual(expect.arrayContaining(['must-call:design_plan', 'plan-in-time', 'builds-when-picked']));
         const { plan } = planFor(friend);
-        const late = await runScenario(friend, { callRound: scripted([offer({ days: 5, minutes: 60, goal: 'muscle' })], [say('8-day body parts is my pick. Tap one.')], [tool('design_plan', asInput(plan))], [say('Here it is.')]).callRound });
+        const late = await runScenario(friend, { callRound: scripted([offer({ days: 5, minutes: 60, goal: 'muscle' })], [say('Body parts is my pick. Tap one.')], [tool('design_plan', asInput(plan))], [say('Here it is.')]).callRound });
         expect(failed(friend, late)).toEqual(['plan-in-time']);
         const home = people['person-home'];
         const asks = await runScenario(home, { callRound: scripted([offer()], [say('Full body is my pick.')], [say('Before I build it, does anything hurt?')], [tool('design_plan', asInput(planFor(home).plan))], [say('Here it is.')]).callRound });
