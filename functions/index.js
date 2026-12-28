@@ -263,7 +263,7 @@ exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKe
     }
 
     const payload = JSON.stringify({
-        title: title || 'Big Surf',
+        title: title || 'Big Surf Fit',
         body: body || 'Notification',
         icon: '/assets/brand/web-192.png',
         badge: '/assets/brand/badge-96.png',
@@ -1704,7 +1704,7 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
             if (sub) {
                 ensureVapidConfigured();
                 await webpush.sendNotification(sub, JSON.stringify({
-                    title: 'Big Surf',
+                    title: 'Big Surf Fit',
                     body: 'Your weekly training review is ready',
                     icon: '/assets/brand/web-192.png',
                     badge: '/assets/brand/badge-96.png',
@@ -1723,7 +1723,8 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
 }
 
 /**
- * Weekly coach review (Phase 5) — proactive digest every Monday 14:00 UTC.
+ * Weekly coach review (Phase 5) — proactive digest every Monday 08:00
+ * Chicago (with no time zone it ran on Los Angeles time).
  * For each user active in the last 7 days: generateWeeklyReviewForUser, push
  * "Your weekly training review is ready".
  *
@@ -1736,7 +1737,7 @@ exports.weeklyCoachReview = functions.runWith({
     timeoutSeconds: 540,
     memory: '512MB',
     maxInstances: 1,
-}).pubsub.schedule('every monday 14:00').onRun(async () => {
+}).pubsub.schedule('every monday 08:00').timeZone('America/Chicago').onRun(async () => {
     const apiKey = anthropicApiKey.value();
     if (!apiKey) { console.error('❌ weeklyCoachReview: no API key'); return null; }
 
@@ -1839,7 +1840,7 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
             if (sub) {
                 ensureVapidConfigured();
                 await webpush.sendNotification(sub, JSON.stringify({
-                    title: 'Big Surf',
+                    title: 'Big Surf Fit',
                     body: "Your week's report card is ready",
                     icon: '/assets/brand/web-192.png',
                     badge: '/assets/brand/badge-96.png',
