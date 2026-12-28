@@ -48,6 +48,9 @@ export function buildProfileContext(settings = {}) {
     if (settings.coachInjuries) {
         lines.push(`Injuries / limitations: ${settings.coachInjuries}`);
     }
+    if (settings.leftOut?.length) {
+        lines.push(`Left out because they hurt, never suggest: ${settings.leftOut.join(', ')}`);
+    }
     if (settings.coachNotes) {
         lines.push(`Notes: ${settings.coachNotes}`);
     }

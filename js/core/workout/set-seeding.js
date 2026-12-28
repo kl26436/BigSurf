@@ -189,6 +189,17 @@ export function reindexAfterDelete(map, deletedIdx) {
     return out;
 }
 
+/** Re-key the same maps after putting something new in at `at`: from there on, everything shifts up one. Pure. */
+export function reindexAfterInsert(map, at) {
+    const out = {};
+    for (const [key, value] of Object.entries(map || {})) {
+        const m = /^(exercise_)?(\d+)$/.exec(key);
+        const i = m ? Number(m[2]) : -1;
+        out[m && i >= at ? `${m[1] || ''}${i + 1}` : key] = value;
+    }
+    return out;
+}
+
 /**
  * The week's set change (`_weekSetDelta`) after the user adds (+1) or removes
  * (−1) a set by hand. A tap against the week's change answers the week first:

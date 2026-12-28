@@ -22,6 +22,7 @@ import { scaleSessionSetTargets } from './program-session.js';
 import { weightIncrement, scaleLoadableWeight } from './progression.js';
 import { buildOutcomesContext, buildFeedbackContext, computeAdviceOutcome } from './coach-outcomes.js';
 import { micButtonHtml } from './coach-voice.js';
+import { painNotesNow } from './pain-notes.js';
 import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 
 
@@ -1483,7 +1484,7 @@ function buildTrainingContext(workouts, healthSummary = '', prList = []) {
     // AP-20c — pure builder; this wrapper only supplies AppState.
     return buildTrainingContextPure({
         workouts,
-        settings: AppState.settings || {},
+        settings: { ...(AppState.settings || {}), leftOut: painNotesNow().avoid.names },
         unit: AppState.globalUnit || 'lbs',
         exerciseDatabase: AppState.exerciseDatabase || [],
         today: AppState.getTodayDateString(),

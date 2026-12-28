@@ -25,7 +25,7 @@ import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
 import { augmentStaticCatalog } from '../data/equipment-catalog-helpers.js';
 import { ownedEquipmentKeys, searchCatalogMachines, matchesAllTokens } from '../data/catalog-search.js';
 import {
-    mergeSeededSets, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
+    mergeSeededSets, reindexAfterInsert, isBlankSet, isTouchedSet, historyFromSameMachine, seedSetsFromLastSession, seedSetsFromTemplate,
     plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap, setCountLabel,
 } from './set-seeding.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
@@ -37,6 +37,8 @@ import { programHeartbeat } from '../features/program-session.js';
 import { deriveProgramWeek } from '../features/week-targets.js';
 import { weekKindLabel } from '../features/plain-language.js';
 import { footerMode, matchesFocus, isFocus } from '../features/add-as-you-go.js';
+import { loadPainNotes, painNotesNow, toAskAbout } from '../features/pain-notes.js';
+import { nameInPlan } from '../features/session-swap.js';
 import { machineLineState, machinePrompt, freeWeightOf, machineTypeLabel } from '../features/machine-display.js';
 import { freestyleFocusOf } from '../features/freestyle-memory.js';
 
@@ -826,6 +828,7 @@ function renderExerciseView(exercise, idx, savedEx) {
                 <button class="aw-hero__more" onclick="awToggleExerciseMenu(${idx})" aria-label="Edit exercise" title="Edit exercise"><i class="fas fa-cog"></i></button>
             </div>
             ${contextBanner}
+            ${renderHurtQuestion(exercise, idx)}
             ${lastSessionHtml}
         </div>
         ${exerciseMenuOpen ? renderExerciseMenu(idx) : ''}
@@ -1130,12 +1133,24 @@ function seedFromTarget(exercise, lastSession) {
  * Only once the look-up has come back empty, and gone after the first set.
  */
 function newExerciseNote(exercise, idx) {
-    if (!exercise?.rotatedAt || exercise._noHistory !== true) return '';
+    if ((!exercise?.rotatedAt && exercise?._inPlanAs === undefined) || exercise._noHistory !== true) return '';
     if ((AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || []).some(s => s?.completed)) return '';
     return `
         <div class="aw-last aw-last--new">
             <i class="fas fa-seedling" aria-hidden="true"></i>
             <div class="aw-last__info">New for you. Start light and stop with two or three left in the tank.</div>
+        </div>`;
+}
+
+/** It hurt last time: ask once how the next morning was. */
+function renderHurtQuestion(exercise, idx) {
+    const h = toAskAbout(painNotesNow(), getExerciseName(exercise), AppState.getTodayDateString());
+    if (!h) return '';
+    return `
+        <div class="aw-last aw-last--new aw-hurt">
+            <div class="aw-last__info">This hurt last time, ${h.score} out of 10. Was it worse the next morning?</div>
+            <button class="btn btn-secondary btn-sm" onclick="awNextMorning(${idx}, false)">No</button>
+            <button class="btn btn-secondary btn-sm" onclick="awNextMorning(${idx}, true)">Yes</button>
         </div>`;
 }
 
@@ -1496,6 +1511,21 @@ function buildSetRows(exercise, idx, savedEx, unit, baseEquipDoc = null) {
 // EXERCISE MENU
 // ===================================================================
 
+/** The person's own saved workout behind this session, or null (freestyle, built-in). */
+export function savedWorkoutNow() {
+    const id = AppState.savedData?.templateId;
+    if (!id || AppState.savedData?.templateIsDefault || AppState.savedData?.isFreestyle) return null;
+    const t = (AppState.workoutPlans || []).find(x => x.id === id);
+    return t && !t.isDefault && !t._isDefault && Array.isArray(t.exercises) ? t : null;
+}
+
+/** This exercise's row in that workout, found by name. */
+export function savedRowOf(exercise) {
+    if (!exercise || exercise._inPlanAs === false) return null;
+    const name = nameInPlan(exercise).toLowerCase();
+    return savedWorkoutNow()?.exercises.find(r => getExerciseName(r).toLowerCase() === name) || null;
+}
+
 function renderExerciseMenu(idx) {
     const exercise = AppState.currentWorkout.exercises[idx];
     const savedEx = AppState.savedData?.exercises?.[`exercise_${idx}`] || {};
@@ -1516,6 +1546,7 @@ function renderExerciseMenu(idx) {
     const trackLink = equipName ? null : machinePrompt(exercise, AppState.exerciseDatabase).link;
     // The library's default can show a different machine, so it's never named as this one's.
     const videoTitle = exercise._formVideoIsDefault ? `${exName} — general example` : equipName || exName;
+    const planRow = exercise._inPlanAs === undefined ? savedRowOf(exercise) : null;
 
     return `
         <div class="aw-ex-menu">
@@ -1532,9 +1563,13 @@ function renderExerciseMenu(idx) {
                 <i class="fas fa-ellipsis-h"></i> Edit equipment
             </button>` : ''}
             ${videoUrl || equipName || eq?.id ? '<div class="aw-ex-menu__divider"></div>' : ''}
-            <button class="aw-ex-menu__item" onclick="awReplaceExercise(${idx})">
+            <button class="aw-ex-menu__item" onclick="awSomethingElse(${idx})">
                 <i class="fas fa-exchange-alt"></i> Swap exercise
             </button>
+            ${planRow ? `
+            <button class="aw-ex-menu__item" onclick="awKeepInPlan(${idx})" aria-pressed="${planRow.keep === true}">
+                <i class="fas fa-thumbtack"></i> ${planRow.keep ? 'Stop keeping it in my plan' : 'Keep this in my plan'}
+            </button>` : ''}
             ${trackLink ? `
             <button class="aw-ex-menu__item" onclick="awCloseMenus(); awOpenEquipmentSheet(${idx});">
                 <i class="fas fa-cog"></i> ${trackLink}
@@ -2129,7 +2164,7 @@ export function removeExerciseAt(idx) {
  * section, not a new picker. Falls back to the plain sheet with no gym.
  * (The legacy exercise-ui replaceExercise flow is untouched.)
  */
-export async function awReplaceExercise(idx) {
+export async function awReplaceExercise(idx, { onPick = null, subtitle = '' } = {}) {
     exerciseMenuOpen = false;
     awCloseMenus();
 
@@ -2170,11 +2205,11 @@ export async function awReplaceExercise(idx) {
 
     openSharedAddExerciseSheet({
         title: 'Replace exercise',
-        targetWorkoutLabel: `Replacing ${currentName}`,
+        targetWorkoutLabel: subtitle || `Replacing ${currentName}`,
         alreadyAdded: (AppState.currentWorkout.exercises || []).map(getExerciseName),
         gymSection,
-        onSelect: (exerciseRecord) => commitReplaceExercise(idx, exerciseRecord),
-        onCreateRequested: (query) => awCreateAndReplaceExercise(idx, query),
+        onSelect: (exerciseRecord) => (onPick || ((r) => commitReplaceExercise(idx, r)))(exerciseRecord),
+        onCreateRequested: (query) => awCreateAndReplaceExercise(idx, query, onPick),
     });
 }
 
@@ -2186,7 +2221,7 @@ export async function awReplaceExercise(idx) {
  * 8/20). Mirrors awCreateAndInsertExercise, then reuses commitReplaceExercise
  * so the swap semantics stay in exactly one place.
  */
-export function awCreateAndReplaceExercise(idx, rawName) {
+export function awCreateAndReplaceExercise(idx, rawName, onPick = null) {
     const name = (rawName || '').trim();
     if (!name) return;
     if (!AppState.currentUser) {
@@ -2205,7 +2240,25 @@ export function awCreateAndReplaceExercise(idx, rawName) {
         sets: current?.sets || 3,
         reps: current?.defaultReps || current?.reps || 10,
     });
-    commitReplaceExercise(idx, record);
+    if (onPick) onPick(record);
+    else commitReplaceExercise(idx, record);
+}
+
+// The swap sheet lives in its own file and loads with the first tap that needs it.
+const swapSheet = () => import('./something-else-ui.js');
+/** Exercise menu → Swap exercise. */
+export function awSomethingElse(idx) {
+    awCloseMenus();
+    return swapSheet().then(m => m.openSomethingElse(idx));
+}
+/** Exercise menu → Keep this in my plan. */
+export function awKeepInPlan(idx) {
+    awCloseMenus();
+    return swapSheet().then(m => m.awKeepInPlan(idx));
+}
+/** The question under an exercise that hurt last time. */
+export function awNextMorning(idx, worse) {
+    return swapSheet().then(m => m.awNextMorning(idx, worse));
 }
 
 /** Swap the exercise at `idx` — same semantics as the legacy confirmExerciseReplace. */
@@ -2234,6 +2287,65 @@ function commitReplaceExercise(idx, exercise) {
     renderAll();
     loadAutofillForExercise(idx, { reseed: true, trigger: 'replace' });
     showNotification(`Replaced with ${exerciseName}`, 'success');
+}
+
+/**
+ * Put a ready-made row in a slot of the live session. Sets already done on what
+ * was there are never thrown away: that exercise closes with those sets, and the
+ * new one goes in right after it.
+ * @param {number} idx
+ * @param {object} row
+ * @param {object} [closed] - fields for the exercise that stays, when it does
+ * @returns {{at: number, kept: number, undo: () => boolean}} undo: false when the new one has sets done by then
+ */
+export function swapInSession(idx, row, closed = {}) {
+    const exercises = AppState.currentWorkout.exercises;
+    const was = exercises[idx];
+    const saved = AppState.savedData.exercises?.[`exercise_${idx}`];
+    const unit = AppState.exerciseUnits?.[idx];
+    const done = (saved?.sets || []).filter(s => s?.completed);
+    const at = done.length ? idx + 1 : idx;
+    const all = AppState.savedData.exercises || (AppState.savedData.exercises = {});
+    if (done.length) {
+        exercises[idx] = { ...was, sets: done.length, ...closed };
+        all[`exercise_${idx}`] = { ...saved, sets: done };
+        exercises.splice(at, 0, row);
+        AppState.savedData.exercises = reindexAfterInsert(all, at);
+        if (AppState.exerciseUnits) AppState.exerciseUnits = reindexAfterInsert(AppState.exerciseUnits, at);
+    } else {
+        exercises[idx] = row;
+        delete all[`exercise_${idx}`];
+        if (AppState.exerciseUnits) delete AppState.exerciseUnits[idx];
+    }
+    if (saved?.group) AppState.savedData.exercises[`exercise_${at}`] = { sets: [], group: saved.group };
+    // A look-up still on its way for a slot that moved must not land on what's there now.
+    for (let i = idx; i <= exercises.length; i++) _autofillGen.set(i, (_autofillGen.get(i) || 0) + 1);
+    setExerciseIdx(at);
+    exerciseMenuOpen = false;
+    saveWorkoutData(AppState);
+    renderAll();
+    loadAutofillForExercise(at, { reseed: true, trigger: 'replace' });
+
+    const undo = () => {
+        const list = AppState.currentWorkout?.exercises;
+        const i = list ? list.indexOf(row) : -1;
+        if (i < 0 || (AppState.savedData.exercises?.[`exercise_${i}`]?.sets || []).some(s => s?.completed)) return false;
+        let back = i;
+        if (done.length) {
+            removeExerciseAt(i);
+            back = Math.max(0, i - 1);
+        } else _autofillGen.set(i, (_autofillGen.get(i) || 0) + 1);
+        list[back] = was;
+        if (saved) AppState.savedData.exercises[`exercise_${back}`] = saved;
+        else delete AppState.savedData.exercises[`exercise_${back}`];
+        if (unit && AppState.exerciseUnits) AppState.exerciseUnits[back] = unit;
+        setExerciseIdx(back);
+        saveWorkoutData(AppState);
+        renderAll();
+        if (!saved) loadAutofillForExercise(back, { reseed: true, trigger: 'replace' });
+        return true;
+    };
+    return { at, kept: done.length, undo };
 }
 
 export async function awConfirmExit() {
@@ -4352,6 +4464,11 @@ export function awCloseSheet() {
 
 export async function loadAutofillForAllExercises({ trigger = 'start', reseed = false } = {}) {
     const exercises = AppState.currentWorkout.exercises;
+    // In the background: only an exercise that hurt lately needs it.
+    loadPainNotes().then((notes) => {
+        const today = AppState.getTodayDateString();
+        if (exercises === AppState.currentWorkout?.exercises && exercises.some(ex => toAskAbout(notes, getExerciseName(ex), today))) renderAll();
+    });
     for (let i = 0; i < exercises.length; i++) {
         await loadAutofillForExercise(i, { trigger, reseed });
     }
@@ -4955,6 +5072,9 @@ export function resumeExerciseIdx(savedData, exercises) {
 window.awOpenCatalogQuickAdd = awOpenCatalogQuickAdd;
 window.awSharedOpenCatalogQuickAdd = awSharedOpenCatalogQuickAdd;
 window.awSkipEquipment = awSkipEquipment;
+window.awSomethingElse = awSomethingElse;
+window.awKeepInPlan = awKeepInPlan;
+window.awNextMorning = awNextMorning;
 window.awEquipFastPath = awEquipFastPath;
 window.awSharedPickSuggestedMachine = awSharedPickSuggestedMachine;
 window.awSharedEquipFastPath = awSharedEquipFastPath;

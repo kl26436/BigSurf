@@ -246,6 +246,19 @@ export async function markExercise(templateId, name, mark) {
     return true;
 }
 
+/** Who a row takes turns with; null = nobody any more, when the other half of a pair hurts. */
+export async function setTurns(templateId, name, alternates = null) {
+    if (!uid()) return false;
+    const rows = await readRows(templateId);
+    const at = rows ? rows.findIndex(r => lc(rowName(r)) === lc(name)) : -1;
+    if (at < 0) return false;
+    const next = { ...rows[at] };
+    if (alternates?.length) next.alternates = alternates;
+    else delete next.alternates;
+    await writeRows(templateId, rows.map((r, i) => (i === at ? next : r)));
+    return true;
+}
+
 /** How much changes, in one setting. A lot also makes pairs take turns weekly. */
 export function setVariety(value) {
     return savePlan({ variety: value, varietyCadence: value === 'lots' ? 'weekly' : 'biweekly' });

@@ -10,10 +10,9 @@ const { planTemplateIds, addDaysTo, isOrderPlan, rebaseOrder } = require('./plan
 const { loadPlanData } = require('./plan-roll');
 const { answersFrom } = require('./program-catalog');
 const { reportWeek, DEFAULT_TIME_ZONE } = require('./report-card');
-const { soreJoints } = require('./exercise-pool');
 const { planChanges, applyChanges } = require('./exercise-clock');
 const { travelOn } = require('./gym-profile');
-const { poolFor } = require('./plan-pool');
+const { poolFor, avoidFor } = require('./plan-pool');
 const { getSessionIntent, weekOverrideOf } = require('./session-intent');
 
 const AWAY_DAYS = 14;
@@ -47,7 +46,7 @@ async function freshenPlanForUser(userRef, data, { today, nowIso }) {
     const templates = ids.map(id => data.templates.find(t => t.id === id)).filter(t => t && !t.archived);
     const { pool } = poolFor(data, { today });
     const rules = weekRules({ plan: data.plan, programs: data.programs, workouts: data.workouts, events: data.events, settings: data.settings, today, monday });
-    const avoid = { names: data.plan?.avoid?.names || [], joints: data.plan?.avoid?.joints || soreJoints(data.settings?.coachInjuries) };
+    const avoid = avoidFor(data);
     const { changes } = planChanges({
         templates, workouts: data.workouts, pool, library: data.library, today, variety: data.plan?.variety || 'some',
         mainsMayChange: rules.firstWeekOfRun, onlyAsked: rules.onlyAsked, avoid, log: data.changeLog || [],

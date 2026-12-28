@@ -7,12 +7,14 @@ import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-help
 import { once } from './busy.js';
 import { debugLog } from '../utils/config.js';
 import { planChanges, DEFAULT_VARIETY } from '../features/exercise-clock.js';
-import { soreJoints } from '../features/exercise-pool.js';
-import { poolFor } from '../features/plan-pool.js';
+import { poolFor, avoidFor } from '../features/plan-pool.js';
+import { loadPainNotes, painNotesNow } from '../features/pain-notes.js';
 import { planTemplateIds } from '../features/plan-days.js';
 import { answersFrom } from '../features/program-catalog.js';
 import { mondayOf } from '../features/plan-timeline.js';
 import { groupSlots, varietyLine, changeTitle, sentence, VARIETY_CHOICES } from '../features/change-words.js';
+
+const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 let _ctx = null;     // the Plan page's data
 let _redraw = null;  // draws the whole page again
@@ -34,19 +36,19 @@ async function loadGear() {
     return { equipment: AppState._cachedEquipment || [], locations: AppState._cachedLocations || [] };
 }
 
-/** Everything the rules need to pick a stand-in, the same way the Sunday job does. */
-export async function rulesFor(ctx) {
+/** Everything the rules need to pick a stand-in, the same way the Sunday job does. `location`: the gym they're at now. */
+export async function rulesFor(ctx, { location: at = null } = {}) {
     const { loadChangeLog } = await import('../features/plan-changes.js');
-    const [gear, log] = await Promise.all([loadGear(), loadChangeLog()]);
+    const [gear, log, notes] = await Promise.all([loadGear(), loadChangeLog(), loadPainNotes()]);
     const settings = AppState.settings || {};
     const library = AppState.exerciseDatabase || [];
     const ids = planTemplateIds(ctx.weekPlan);
-    const { pool, location } = poolFor({ ...gear, library, workouts: ctx.workouts, plan: ctx.plan }, { today: ctx.today });
+    const { pool, location } = poolFor({ ...gear, library, workouts: ctx.workouts, plan: ctx.plan }, { today: ctx.today, location: at });
     return {
         templates: ids.map(id => (ctx.templates || []).find(t => t.id === id)).filter(t => t && !t.archived),
         workouts: ctx.workouts, pool, library, location, today: ctx.today, log,
         variety: ctx.plan?.variety || DEFAULT_VARIETY,
-        avoid: { names: ctx.plan?.avoid?.names || [], joints: ctx.plan?.avoid?.joints || soreJoints(settings.coachInjuries) },
+        avoid: avoidFor({ plan: ctx.plan, notes, settings }),
         maxLearn: answersFrom(settings, ctx.plan).experience === 'new' ? 2 : 3,
     };
 }
@@ -110,7 +112,22 @@ function slotRow(r, soon) {
         </div>`;
 }
 
-function staysHTML(groups, ctx, restOpen = false) {
+/** Exercises no rule picks any more, each with a way back. */
+function leftOutHTML(names) {
+    if (!names.length) return '';
+    const hurts = painNotesNow().hurts;
+    return `<div class="field-label">Left out</div>${names.map((n) => {
+        const h = hurts.find(x => x.name.toLowerCase() === n.toLowerCase());
+        const why = !h ? 'You asked to leave it out' : h.warning ? `It hurt on ${shortDate(h.date)}` : `It hurt, ${h.score} out of 10, on ${shortDate(h.date)}`;
+        return `
+        <div class="js-row">
+            <div class="js-row__info"><div class="js-row__name">${escapeHtml(n)}</div><div class="js-row__meta">${escapeHtml(why)}</div></div>
+            <button class="btn btn-secondary btn-sm" onclick="planAllowAgain('${escapeJsArg(n)}')" aria-label="${escapeAttr(`Allow ${n} again`)}">Allow again</button>
+        </div>`;
+    }).join('')}`;
+}
+
+function staysHTML(groups, ctx, { restOpen = false, names = [] } = {}) {
     const list = (title, rows, soon = false) => (rows.length ? `<div class="field-label">${title}</div>${rows.map(r => slotRow(r, soon)).join('')}` : '');
     const variety = ctx.plan?.variety || DEFAULT_VARIETY;
     const sum = [groups.soon.length ? `${groups.soon.length} changing soon` : null, groups.staying.length ? `${groups.staying.length} staying` : null].filter(Boolean).join(' · ');
@@ -129,6 +146,7 @@ function staysHTML(groups, ctx, restOpen = false) {
             </button>
             ${list('Still improving, so left alone', groups.improving)}
             ${groups.rest.length ? `<details class="block-rationale__more plan-stays__rest" ${restOpen ? 'open' : ''}><summary>Not due yet (${groups.rest.length})</summary>${groups.rest.map(r => slotRow(r, false)).join('')}</details>` : ''}
+            ${leftOutHTML(names)}
         </details>`;
 }
 
@@ -154,7 +172,7 @@ export async function drawPlanChanges(ctx, redraw) {
         const { slots, changes } = planChanges(rules);
         const goTo = _open === 'scroll';
         if (goTo) _open = true;
-        stays.innerHTML = staysHTML(groupSlots({ slots, changes, variety: rules.variety, today: ctx.today }), ctx, stays.querySelector('.plan-stays__rest')?.open);
+        stays.innerHTML = staysHTML(groupSlots({ slots, changes, variety: rules.variety, today: ctx.today }), ctx, { restOpen: stays.querySelector('.plan-stays__rest')?.open, names: rules.avoid.names });
         if (goTo) stays.scrollIntoView({ block: 'start', behavior: 'smooth' });
         else if (_scrollTo != null) window.scrollTo(0, _scrollTo);
         _scrollTo = null;
@@ -233,6 +251,14 @@ export function planSkipChanges() {
     }, "Couldn't save it — try again");
 }
 
+export function planAllowAgain(name) {
+    return act('plan-allow', async () => {
+        if (!(await (await import('../features/pain-notes.js')).allowAgain(name))) throw new Error('not saved');
+        if (_ctx?.plan?.avoid) _ctx.plan = { ..._ctx.plan, avoid: { ..._ctx.plan.avoid, names: (_ctx.plan.avoid.names || []).filter(n => n.toLowerCase() !== name.toLowerCase()) } };
+        showNotification(`${name} can be picked again`, 'success', 1500);
+    }, "Couldn't save it — try again", { page: false });
+}
+
 /** @param {number|null} [i] - place in the week's list; none = all of them */
 export function planPutBack(i = null) {
     return act('plan-changes', async (m) => {
@@ -251,4 +277,5 @@ if (typeof window !== 'undefined') {
     window.planMakeChanges = planMakeChanges;
     window.planSkipChanges = planSkipChanges;
     window.planPutBack = planPutBack;
+    window.planAllowAgain = planAllowAgain;
 }

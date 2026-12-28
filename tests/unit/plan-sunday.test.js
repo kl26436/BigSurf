@@ -51,4 +51,21 @@ describe('Sunday changes', () => {
         expect(names(u)[3]).not.toBe('Cable Lateral Raise');
         expect(u.get('workoutTemplates', 'push').exercises[3].change).toBeUndefined();
     });
+    it.each([['with a plan', {}], ['with only a week of workouts', { plan: null }]])('an exercise that hurt is never brought in: %s', async (_, o) => {
+        const came = (u) => (u.get('planChanges', '2027-01-11')?.changes || []).map(c => c.to);
+        const first = user(o);
+        await freshen(first);
+        const u = user(o);
+        await u.ref.collection('plan').doc('notes').set({ avoid: { names: came(first) }, hurts: [] });
+        await freshen(u);
+        expect(came(first).length).toBeGreaterThan(0);
+        for (const n of came(first)) expect(came(u)).not.toContain(n);
+    });
+    it('the notes reach the plan under the names the rules read', async () => {
+        const u = user();
+        await u.ref.collection('plan').doc('notes').set({ avoid: { names: ['Dip'] }, hurts: [{ name: 'Dip', score: 7, date: SUN }] });
+        const data = await loadPlanData(u.ref, { today: SUN });
+        expect(data.plan.avoid.names).toContain('Dip');
+        expect(data.plan.hurts).toHaveLength(1);
+    });
 });

@@ -29,7 +29,7 @@ export const logs = (last = 3) => Object.fromEntries(Array.from({ length: 14 }, 
 }]));
 export const user = (o = {}) => fakeUser({
     preferences: { weekPlan: { days: { mon: 'push' }, restDays: [] }, settings: { ...(o.settings || {}) } },
-    plan: { current: { rotationPolicy: 'auto', ...(o.plan || {}) } }, workoutTemplates: { push: JSON.parse(JSON.stringify(o.template || push)) },
+    plan: o.plan === null ? {} : { current: { rotationPolicy: 'auto', ...(o.plan || {}) } }, workoutTemplates: { push: JSON.parse(JSON.stringify(o.template || push)) },
     workouts: o.workouts || logs(), programs: o.programs || {}, events: o.events || {},
 });
 export const names = (u) => u.get('workoutTemplates', 'push').exercises.map(r => r.name);

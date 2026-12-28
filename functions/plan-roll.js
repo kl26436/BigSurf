@@ -14,10 +14,11 @@ const { applyRotation, fillAlternates, rotationHistory, DEFAULT_VARIETY_CADENCE 
 const { reportWeek, DEFAULT_TIME_ZONE } = require('./report-card');
 const { planTemplatesToArchive } = require('./plan-sessions');
 const { usualGym } = require('./gym-profile');
+const { leftOut } = require('./plan-pool');
 
 /** Everything the roller (and get_plan / draft_next_wave) read, for one user. */
 async function loadPlanData(userRef, { today }) {
-    const [planSnap, weekPlanSnap, progSnap, tSnap, woSnap, gSnap, eSnap, mSnap, dSnap, eqSnap, customSnap, settingsSnap, locSnap, changeSnap] = await Promise.all([
+    const [planSnap, weekPlanSnap, progSnap, tSnap, woSnap, gSnap, eSnap, mSnap, dSnap, eqSnap, customSnap, settingsSnap, locSnap, changeSnap, notesSnap] = await Promise.all([
         userRef.collection('plan').doc('current').get(),
         userRef.collection('preferences').doc('weekPlan').get(),
         userRef.collection('programs').get(),
@@ -32,14 +33,19 @@ async function loadPlanData(userRef, { today }) {
         userRef.collection('preferences').doc('settings').get(),
         userRef.collection('locations').get(),
         userRef.collection('planChanges').orderBy('week', 'desc').limit(13).get(),
+        userRef.collection('plan').doc('notes').get(),
     ]);
+    // What hurts lives next to the plan, so it's known with or without one.
+    const notes = notesSnap.exists ? (notesSnap.data() || {}) : {};
+    const plan = planSnap.exists ? (planSnap.data() || null) : null;
     const settings = settingsSnap.exists ? (settingsSnap.data() || {}) : {};
     const workouts = woSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.completedAt && !w.cancelledAt);
     const byName = new Map([...require('./data/exercises.json'), ...customSnap.docs.map(d => d.data())]
         .filter(e => e?.name).map(e => [e.name.toLowerCase(), e]));
     const unit = settings.weightUnit === 'kg' ? 'kg' : 'lbs';
     return {
-        plan: planSnap.exists ? (planSnap.data() || null) : null,
+        plan: plan && { ...plan, avoid: { ...plan.avoid, names: leftOut(notes, plan) }, hurts: notes.hurts || [] },
+        notes,
         // An order reads as this week's days everywhere that asks by weekday.
         weekPlan: weekPlanSnap.exists ? weekViewOf(weekPlanSnap.data() || null, { workouts, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today }) : null,
         programs: progSnap.docs.map(d => ({ id: d.id, ...d.data() })),

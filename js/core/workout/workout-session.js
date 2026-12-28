@@ -25,6 +25,7 @@ import { closeAllSheets } from '../ui/sheet.js';
 import { getSessionIntent, weekOverrideOf } from '../features/session-intent.js';
 import { stripSessionFields, templateSetCount, lastWorkingSet, normalizeExercisesToArray } from '../utils/template-helpers.js';
 import { setRowEquipment, loggedMachine, completedTemplateRows, machineChanges } from '../data/equipment-row.js';
+import { namesAsPlanned } from '../features/session-swap.js';
 
 // ===================================================================
 // TEMPLATE CHANGE DETECTION
@@ -34,7 +35,8 @@ function detectTemplateChanges(currentExercises, originalWorkout) {
     const original = originalWorkout?.exercises || [];
     if (!currentExercises || original.length === 0) return null;
 
-    const currentNames = currentExercises.map(ex => ex.machine || ex.name || 'Unknown');
+    // By the names the saved workout knows them by: a swap for today only is no change.
+    const currentNames = namesAsPlanned(currentExercises);
     const originalNames = original.map(ex => ex.machine || ex.name || 'Unknown');
 
     const added = currentNames.length - originalNames.length;
@@ -1018,7 +1020,9 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
 
             // Build updated exercises from the completed workout
             // In exercise order, on the machines you logged, name and id together.
-            const updatedExercises = completedTemplateRows(workoutData, AppState._cachedEquipment);
+            const stored = workoutData.templateIsDefault ? null
+                : (AppState.workoutPlans || []).find(t => t.id === workoutData.templateId)?.exercises;
+            const updatedExercises = completedTemplateRows(workoutData, AppState._cachedEquipment, { stored: Array.isArray(stored) ? stored : null });
 
             if (workoutData.templateIsDefault) {
                 // Defaults are shared seed data — we can't mutate them. Save
@@ -1176,11 +1180,14 @@ export async function updateExistingTemplate(workoutData) {
         const storedOf = (n) => storedRows.find(r => (r?.machine || r?.name) === n) || null;
 
         // Build updated template from actual workout performance
-        const exercises = (workoutData.originalWorkout?.exercises || []).map((ex, i) => {
+        const exercises = (workoutData.originalWorkout?.exercises || []).flatMap((ex, i) => {
             const key = `exercise_${i}`;
             const actual = workoutData.exercises?.[key];
             const name = ex.machine || ex.name || workoutData.exerciseNames?.[key] || 'Unknown';
-            const stored = storedOf(ex.variantOf || name);
+            const stored = storedOf(ex.variantOf || ex._inPlanAs || name);
+            // Extra today, or standing in for today: the saved row stays as it is.
+            if (ex._inPlanAs === false) return [];
+            if (ex._inPlanAs && stored) return [stored];
 
             // The set count is the plan's, not the row count: prefilled rows
             // you never did and warmups used to count, so each "Update workout"

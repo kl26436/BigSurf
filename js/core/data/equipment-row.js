@@ -103,15 +103,26 @@ export function loggedMachine(savedEx, orig) {
  * A finished workout's exercises as saved-workout rows, on the machines
  * actually logged (Workout complete → Update workout / Save as new /
  * Save as workout).
+ *
+ * `stored`: the saved workout's rows now, when it is being updated in place.
+ * They keep what a session doesn't carry (main lift, pairs, "keep this"), an
+ * exercise that only stood in for today leaves its row alone, and one that was
+ * extra today isn't added (session-swap.js).
  */
-export function completedTemplateRows(workoutData, docs = []) {
+export function completedTemplateRows(workoutData, docs = [], { stored = null } = {}) {
     const exercises = workoutData?.exercises || {};
-    return exerciseKeysInOrder(exercises).map((key) => {
+    const storedOf = (n) => (stored || []).find((r) => exKey(rowName(r)) === exKey(n)) || null;
+    return exerciseKeysInOrder(exercises).flatMap((key) => {
         const idx = key.replace('exercise_', '');
         const orig = workoutData.originalWorkout?.exercises?.[idx] || {};
         const savedEx = exercises[key] || {};
         const named = workoutData.exerciseNames?.[key];
+        const was = stored ? storedOf(orig.variantOf || orig._inPlanAs || named || rowName(orig)) : null;
+        if (stored && orig._inPlanAs === false) return [];
+        if (was && orig._inPlanAs) return [was];
+        if (was && orig.variantOf) return [{ ...was, sets: templateSetCount(orig, savedEx), reps: orig.reps || was.reps || 10 }];
         const row = {
+            ...(was || {}),
             ...stripSessionFields(orig),
             machine: named || orig.machine || orig.name,
             name: named || orig.name || orig.machine,
@@ -119,7 +130,9 @@ export function completedTemplateRows(workoutData, docs = []) {
             reps: orig.reps || 10,
             weight: orig.weight || 0,
         };
-        return setRowEquipment(row, loggedMachine(savedEx, orig), docs);
+        delete row.variantOf;
+        if (was && !row.bodyPart) row.bodyPart = was.bodyPart || null;
+        return [setRowEquipment(row, loggedMachine(savedEx, orig), docs)];
     });
 }
 
@@ -147,7 +160,9 @@ export function machineChanges(workout, template) {
     const exercises = workout?.exercises || {};
     if (!rows.length) return [];
 
-    const logged = Object.keys(exercises).map((k) => ({
+    // A stand-in picked for today only was already asked about.
+    const today = (k) => workout.originalWorkout?.exercises?.[k.replace('exercise_', '')]?._inPlanAs !== undefined;
+    const logged = Object.keys(exercises).filter((k) => !today(k)).map((k) => ({
         name: exKey(workout.exerciseNames?.[k] || exercises[k]?.name),
         ex: exercises[k] || {},
     }));

@@ -26,9 +26,15 @@ import {
 import { micButtonHtml, ttsToggleHtml, speakCoachAnswer, stopSpeaking } from './coach-voice.js';
 import { buildLiveSessionLine, buildLiveWorkoutContext } from './coach-live-context.js';
 import { openSheet, closeSheet } from '../ui/sheet.js';
+import { painNotesNow } from './pain-notes.js';
 import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 
 const LIVE_COACH_SHEET_ID = 'live-coach-sheet';
+
+function leftOutLine() {
+    const names = painNotesNow().avoid.names;
+    return names.length ? `Left out because they hurt, never suggest: ${names.join(', ')}` : '';
+}
 
 // Ephemeral per-session thread (never saved to coachHistory).
 let _liveThread = [];
@@ -256,7 +262,7 @@ export async function liveCoachSend() {
             elapsedMinutes,
             plates: (AppState.globalUnit === 'kg' ? AppState.settings?.plateKg : AppState.settings?.plateLbs) || null,
             sessionIntent: AppState.savedData?.sessionIntent || null,
-            injuries: AppState.settings?.coachInjuries || '',
+            injuries: [AppState.settings?.coachInjuries, leftOutLine()].filter(Boolean).join('. '),
             exerciseUnits: AppState.exerciseUnits || {},
         })}\n\nQuestion: ${text}`
         : text;
