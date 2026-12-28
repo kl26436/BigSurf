@@ -2,7 +2,7 @@
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from '../ui/ui-helpers.js';
 import { getDateString, formatDateShort, formatDuration, formatRelativeDate } from '../utils/date-helpers.js';
 import { enterSection, navigateBack } from '../ui/navigation.js';
-import { getExerciseName, formatStatus, formatCategory, CATEGORY_LABELS } from '../utils/workout-helpers.js';
+import { getExerciseName, formatStatus, formatCategory, CATEGORY_LABELS, workoutCategory } from '../utils/workout-helpers.js';
 import { debugLog, CATEGORY_ICONS } from '../utils/config.js';
 import { classifyBodyPart } from '../features/metrics/aggregators.js';
 import { DASHBOARD_BODY_PARTS } from '../features/exercise-taxonomy.js';
@@ -41,6 +41,8 @@ export function getWorkoutHistory(appState) {
 
         return raw || 'Workout';
     }
+
+    const categoryOf = (workout) => workoutCategory(workout, (appState?.workoutPlans || []).find((p) => p.id && p.id === workout?.templateId));
 
     return {
         currentHistory,
@@ -260,31 +262,7 @@ export function getWorkoutHistory(appState) {
         },
 
         formatWorkoutForCalendar(workout) {
-            // Prefer the canonical `workout.category` field; fall back to name-based
-            // inference for legacy entries that don't carry one.
-            let category = workout.category || 'other';
-            if (category === 'other') {
-                const workoutType = workout.workoutType?.toLowerCase() || '';
-                if (
-                    workoutType.includes('push') ||
-                    workoutType.includes('chest') ||
-                    workoutType.includes('shoulder') ||
-                    workoutType.includes('tricep')
-                ) {
-                    category = 'push';
-                } else if (workoutType.includes('pull') || workoutType.includes('back') || workoutType.includes('bicep')) {
-                    category = 'pull';
-                } else if (
-                    workoutType.includes('leg') ||
-                    workoutType.includes('quad') ||
-                    workoutType.includes('glute') ||
-                    workoutType.includes('hamstring')
-                ) {
-                    category = 'legs';
-                } else if (workoutType.includes('cardio') || workoutType.includes('core')) {
-                    category = 'cardio';
-                }
-            }
+            const category = categoryOf(workout);
 
             // Determine status
             let status = 'completed';
@@ -588,19 +566,12 @@ export function getWorkoutHistory(appState) {
                     ? Object.values(workout.exercises).reduce((sum, ex) => sum + (ex.sets?.length || 0), 0)
                     : 0;
 
-                // Determine category for dot color
-                const wt = (workoutType || '').toLowerCase();
-                let cat = 'other';
-                if (wt.includes('push') || wt.includes('chest') || wt.includes('shoulder') || wt.includes('tricep')) cat = 'push';
-                else if (wt.includes('pull') || wt.includes('back') || wt.includes('bicep')) cat = 'pull';
-                else if (wt.includes('leg') || wt.includes('quad') || wt.includes('glute') || wt.includes('hamstring')) cat = 'legs';
-                else if (wt.includes('cardio') || wt.includes('core')) cat = 'cardio';
-
+                const cat = categoryOf(workout);
                 const catIcon = CATEGORY_ICONS[cat] || CATEGORY_ICONS.other;
 
                 html += `
                     <div class="row-card row-card--flat recent-workout-item" data-action="showFixedWorkout" data-doc-id="${escapeAttr(docId)}">
-                        <div class="workout-picker-icon ${cat}">
+                        <div class="workout-picker-icon ${escapeAttr(cat)}">
                             <i class="fas ${catIcon}"></i>
                         </div>
                         <div class="recent-workout-info">
@@ -608,11 +579,10 @@ export function getWorkoutHistory(appState) {
                             ${exerciseNames ? `<div class="recent-workout-exercises">${escapeHtml(exerciseNames)}${extraCount > 0 ? ' +' + extraCount : ''}</div>` : ''}
                             <div class="recent-workout-meta">${displayDate}${durationMin > 0 ? ' · ' + formatDuration(workout.totalDuration) : ''}${setCount > 0 ? ' · ' + setCount + ' sets' : ''}</div>
                         </div>
-                        <div class="history-workout-status history-workout-status--${status}" aria-label="${status === 'completed' ? 'Completed' : status === 'cancelled' ? 'Cancelled' : 'Incomplete'}">
-                            ${status === 'completed' ? '<i class="fas fa-check" aria-hidden="true"></i>' :
-                              status === 'cancelled' ? '<i class="fas fa-times" aria-hidden="true"></i>' :
-                              '<i class="fas fa-circle-half-stroke" aria-hidden="true"></i>'}
-                        </div>
+                        ${status === 'completed' ? '' : `
+                        <div class="history-workout-status history-workout-status--${status}" role="img" aria-label="${status === 'cancelled' ? 'Cancelled' : 'Incomplete'}">
+                            <i class="fas ${status === 'cancelled' ? 'fa-times' : 'fa-circle-half-stroke'}" aria-hidden="true"></i>
+                        </div>`}
                     </div>
                 `;
             });

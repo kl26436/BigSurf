@@ -239,20 +239,20 @@
     flex-shrink: 0;
 }
 .workout-picker-icon.push {
-    background: var(--cat-push-legacy-bg);
-    color: var(--cat-push-legacy);
+    background: var(--cat-push-bg);
+    color: var(--cat-push);
 }
 .workout-picker-icon.pull {
-    background: var(--cat-pull-legacy-bg);
-    color: var(--cat-pull-legacy);
+    background: var(--cat-pull-bg);
+    color: var(--cat-pull);
 }
 .workout-picker-icon.legs {
-    background: var(--cat-legs-legacy-bg);
-    color: var(--cat-legs-legacy);
+    background: var(--cat-legs-bg);
+    color: var(--cat-legs);
 }
 .workout-picker-icon.cardio {
-    background: var(--cat-cardio-legacy-bg);
-    color: var(--cat-cardio-legacy);
+    background: var(--cat-cardio-bg);
+    color: var(--cat-cardio);
 }
 .workout-picker-info {
     flex: 1;
@@ -325,7 +325,8 @@
     text-overflow: ellipsis;
     max-width: 250px;
 }
-/* Status pill — reduced to 20px so it doesn't out-shine the workout name.
+/* Only on workouts that didn't finish; a finished one needs no mark.
+   Status pill — reduced to 20px so it doesn't out-shine the workout name.
    Cancelled is treated as a neutral user-choice state (muted gray), NOT an error. */
 .history-workout-status {
     width: 20px;
@@ -336,10 +337,6 @@
     justify-content: center;
     font-size: var(--font-2xs);
     flex-shrink: 0;
-}
-.history-workout-status--completed {
-    background: var(--success-bg);
-    color: var(--success);
 }
 .history-workout-status--cancelled {
     background: var(--bg-card-hi);

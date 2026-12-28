@@ -60,13 +60,13 @@
 .chip.cat-pull.active {
     background: var(--cat-pull-bg);
     border-color: var(--cat-pull-border);
-    color: var(--cat-pull);
+    color: var(--cat-pull-text);
 }
 
 .chip.cat-legs.active {
     background: var(--cat-legs-bg);
     border-color: var(--cat-legs-border);
-    color: var(--cat-legs);
+    color: var(--cat-legs-text);
 }
 
 .chip.cat-core.active {

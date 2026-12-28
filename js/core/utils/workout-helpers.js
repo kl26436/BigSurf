@@ -83,6 +83,28 @@ export function formatCategory(category) {
     return CATEGORY_LABELS[key] || titleCase(category);
 }
 
+const CATEGORY_WORDS = [
+    ['push', ['push', 'chest', 'shoulder', 'tricep']],
+    ['pull', ['pull', 'back', 'bicep']],
+    ['legs', ['leg', 'quad', 'glute', 'hamstring']],
+    ['cardio', ['cardio', 'core']],
+];
+
+/**
+ * A logged workout's category: its own, else the saved workout's it came from,
+ * else a guess from its name. "Back and shoulders" is a push workout by name
+ * alone. History's calendar and its list both ask here, so one workout can't
+ * be two colors on one page.
+ */
+export function workoutCategory(workout, template = null) {
+    for (const saved of [workout?.category, template?.category]) {
+        const key = String(saved || '').toLowerCase();
+        if (key && key !== 'other') return key;
+    }
+    const lower = String(workout?.workoutType || template?.name || '').toLowerCase();
+    return CATEGORY_WORDS.find(([, words]) => words.some((w) => lower.includes(w)))?.[0] || 'other';
+}
+
 export function formatBodyPart(bodyPart) {
     if (!bodyPart) return '';
     const key = String(bodyPart).toLowerCase();

@@ -137,16 +137,6 @@
     --map-placeholder-start: #1a2838;
     --map-placeholder-end: var(--bg-surface);
 
-    /* History workout picker category colors (legacy Material colors) */
-    --cat-push-legacy: #f44336;
-    --cat-push-legacy-bg: rgba(244, 67, 54, 0.12);
-    --cat-pull-legacy: #2196f3;
-    --cat-pull-legacy-bg: rgba(33, 150, 243, 0.12);
-    --cat-legs-legacy: #ff9800;
-    --cat-legs-legacy-bg: rgba(255, 152, 0, 0.12);
-    --cat-cardio-legacy: #9c27b0;
-    --cat-cardio-legacy-bg: rgba(156, 39, 176, 0.12);
-
     /* Stat-specific colors */
     --stat-exercises: var(--primary);
     --stat-exercises-bg: var(--primary-bg);
@@ -160,6 +150,9 @@
     --cat-push: #4A90D9;
     --cat-pull: #D94A7A;
     --cat-legs: #7B4AD9;
+    /* The same two hues, light enough for small text on a card (4.5:1) */
+    --cat-pull-text: #E8759C;
+    --cat-legs-text: #A283EC;
     --cat-cardio: #D9A74A;
     --cat-other: #64748b;
     --cat-arms: #E06C75;

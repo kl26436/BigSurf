@@ -97,16 +97,16 @@
     font-size: var(--font-sm);
 }
 
-.weh-ex__icon--push    { background: var(--cat-push-legacy-bg); color: var(--cat-push-legacy); }
-.weh-ex__icon--pull    { background: var(--cat-pull-legacy-bg); color: var(--cat-pull-legacy); }
-.weh-ex__icon--legs    { background: var(--cat-legs-legacy-bg); color: var(--cat-legs-legacy); }
-.weh-ex__icon--leg     { background: var(--cat-legs-legacy-bg); color: var(--cat-legs-legacy); }
-.weh-ex__icon--cardio  { background: var(--cat-cardio-legacy-bg); color: var(--cat-cardio-legacy); }
+.weh-ex__icon--push    { background: var(--cat-push-bg); color: var(--cat-push); }
+.weh-ex__icon--pull    { background: var(--cat-pull-bg); color: var(--cat-pull); }
+.weh-ex__icon--legs    { background: var(--cat-legs-bg); color: var(--cat-legs); }
+.weh-ex__icon--leg     { background: var(--cat-legs-bg); color: var(--cat-legs); }
+.weh-ex__icon--cardio  { background: var(--cat-cardio-bg); color: var(--cat-cardio); }
 .weh-ex__icon--core    { background: var(--success-bg); color: var(--success); }
 .weh-ex__icon--arms    { background: var(--danger-bg); color: var(--cat-arms); }
 .weh-ex__icon--shoulders { background: var(--cat-shoulders-bg-gradient-start); color: var(--cat-shoulders); }
-.weh-ex__icon--chest   { background: var(--cat-push-legacy-bg); color: var(--cat-push-legacy); }
-.weh-ex__icon--back    { background: var(--cat-pull-legacy-bg); color: var(--cat-pull-legacy); }
+.weh-ex__icon--chest   { background: var(--cat-push-bg); color: var(--cat-push); }
+.weh-ex__icon--back    { background: var(--cat-pull-bg); color: var(--cat-pull); }
 .weh-ex__icon--other   { background: var(--muted-bg); color: var(--text-muted); }
 
 .weh-ex__name {

@@ -275,8 +275,8 @@
     font-weight: 600;
 }
 .te-cat--push   { color: var(--cat-push); }
-.te-cat--pull   { color: var(--cat-pull); }
-.te-cat--legs   { color: var(--cat-legs); }
+.te-cat--pull   { color: var(--cat-pull-text); }
+.te-cat--legs   { color: var(--cat-legs-text); }
 .te-cat--core   { color: var(--primary); }
 .te-cat--cardio { color: var(--cat-cardio); }
 .te-cat--other  { color: var(--text-muted); }
@@ -913,12 +913,6 @@
 
 /* Read-first row meta (Phase 3b): line 1 carries the category chip + schedule
    + count + ~duration; line 2 is last-done. */
-.template-row__summary {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    flex-wrap: wrap;
-}
 .template-row__last {
     color: var(--text-muted);
 }
@@ -1149,6 +1143,11 @@
 }
 .ws-plan-group .ws-block-link {
     margin-bottom: 0;
+}
+/* Spans, because a button can't hold divs: stack them like the other rows. */
+.ws-block-link .row-card__title,
+.ws-block-link .row-card__subtitle {
+    display: block;
 }
 .ws-plan-group__rows {
     display: flex;
