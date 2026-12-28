@@ -18,7 +18,7 @@ import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
-import { guideThumbHtml } from '../ui/exercise-guide-ui.js';
+import { guideThumbHtml, muscleLabel } from '../ui/exercise-guide-ui.js';
 import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
@@ -700,15 +700,18 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
     }
 }
 
-/** The still that stands in for the category icon; tapping it opens the guide. '' = keep the icon. */
+/** The muscle picture in place of the category icon; tapping it opens the guide. '' = keep the icon. */
 function heroPicHtml(exName, idx) {
-    const guide = guideFor(exName);
-    const pic = guide?.thumb || guide?.still;
-    if (!pic) return '';
-    return `
-        <button type="button" class="guide-thumb" onclick="awShowGuide(${idx})" aria-label="How to do ${escapeAttr(exName)}">
-            <img src="${escapeAttr(pic)}" alt="" width="48" height="48">
-        </button>`;
+    return guideThumbHtml(exName, { onclick: `awShowGuide(${idx})`, play: true });
+}
+
+/** An add-exercise row's text: the name, the muscle it trains, and a line about it if there is one. */
+function addRowTextHtml(name, bodyPart, line = '') {
+    return `<span class="aw-add-ex-row__text">
+                <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
+                <span class="aw-add-ex-row__muscle">${escapeHtml(muscleLabel(name, bodyPart))}</span>
+                ${line ? `<span class="aw-add-ex-row__like">${escapeHtml(line)}</span>` : ''}
+            </span>`;
 }
 
 /** The guide for the lift on screen, with a tab for the machine picked for it. */
@@ -738,6 +741,7 @@ async function hydrateHeroPic(exName, idx) {
 function renderExerciseView(exercise, idx, savedEx) {
     hydrateHeroPic(getExerciseName(exercise), idx);
     const category = getCategory(exercise);
+    const muscle = muscleLabel(getExerciseName(exercise), exercise.bodyPart);
     const iconClass = getCategoryIcon(exercise.category || category) || 'fas fa-dumbbell';
     const exName = getExerciseName(exercise);
     const targetSets = exercise.sets || 3;
@@ -824,7 +828,7 @@ function renderExerciseView(exercise, idx, savedEx) {
                 <div class="aw-hero__pic" data-guide-hero="${escapeAttr(exName)}">${heroPicHtml(exName, idx) || `<div class="aw-hero__icon tint-${category}"><i class="${iconClass}"></i></div>`}</div>
                 <div class="aw-hero__name">
                     <div class="aw-hero__title">${escapeHtml(exName)}</div>
-                    <div class="aw-hero__sub">${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
+                    <div class="aw-hero__sub">${muscle ? `<span class="aw-hero__muscle">${escapeHtml(muscle)}</span> · ` : ''}${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
                 </div>
                 ${platesBtn}
                 <button class="aw-hero__more" onclick="awToggleExerciseMenu(${idx})" aria-label="Edit exercise" title="Edit exercise"><i class="fas fa-cog"></i></button>
@@ -3754,8 +3758,7 @@ window.awShowLessCommon = awShowLessCommon;
 
 /** The name in an add list, with what a less common one is like. */
 function addRowNameHTML(ex) {
-    const like = likeLine(ex);
-    return `<span class="aw-add-ex-row__name">${escapeHtml(ex.name || ex.machine || 'Unknown')}${like ? `<span class="aw-add-ex-row__like">${escapeHtml(like)}</span>` : ''}</span>`;
+    return addRowTextHtml(ex.name || ex.machine || 'Unknown', ex.bodyPart, likeLine(ex));
 }
 
 // ── Something extra (something-extra.js) ─────────────────────────────
@@ -3805,7 +3808,7 @@ function extraRowsHTML() {
     return `<div class="aw-add-ex-group">Something extra</div>${picks.map((p, i) => `
         <div class="aw-add-ex-row" onclick="awAddExtra(${i})">
             ${guideThumbHtml(p.name)}
-            <span class="aw-add-ex-row__name">${escapeHtml(p.name)}<span class="aw-add-ex-row__like">${escapeHtml([extraDose(p), p.equipment, p.why].filter(Boolean).join(' · '))}</span></span>
+            ${addRowTextHtml(p.name, p.bodyPart, [extraDose(p), p.equipment, p.why].filter(Boolean).join(' · '))}
         </div>`).join('')}<div class="aw-add-ex-group">All exercises</div>`;
 }
 
@@ -3954,9 +3957,8 @@ function buildAddExerciseListHTML() {
         if (recent.length) {
             recentHTML = `<div class="aw-add-ex-group">Recent</div>`
                 + recent.map(r => `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(r.name)}')">
-                    ${guideThumbHtml(r.name)}
-                    <span class="aw-add-ex-row__name">${escapeHtml(r.name)}</span>
-                    <span class="aw-add-ex-row__cat">${escapeHtml(r.bodyPart || '')}</span>
+                    ${guideThumbHtml(r.name, { bodyPart: r.bodyPart || undefined })}
+                    ${addRowTextHtml(r.name, r.bodyPart)}
                 </div>`).join('')
                 + `<div class="aw-add-ex-group">All exercises</div>`;
         }
@@ -3965,9 +3967,8 @@ function buildAddExerciseListHTML() {
     const rowOf = (ex) => {
         const name = ex.name || ex.machine || 'Unknown';
         return `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name)}
+            ${guideThumbHtml(name, { bodyPart: ex.bodyPart || '' })}
             ${addRowNameHTML(ex)}
-            <span class="aw-add-ex-row__cat">${escapeHtml(ex.bodyPart || '')}</span>
         </div>`;
     };
 
@@ -4198,15 +4199,14 @@ function renderSharedAddListBody() {
         const isAdded = ctx.alreadyAdded.has(name.toLowerCase());
         if (isAdded) {
             return `<div class="aw-add-ex-row aw-add-ex-row--added">
-                ${guideThumbHtml(name)}
+                ${guideThumbHtml(name, { bodyPart: cat })}
                 ${addRowNameHTML(ex)}
                 <span class="aw-add-ex-row__cat">Added</span>
             </div>`;
         }
         return `<div class="aw-add-ex-row" onclick="awSharedAddInsert('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name)}
+            ${guideThumbHtml(name, { bodyPart: cat })}
             ${addRowNameHTML(ex)}
-            <span class="aw-add-ex-row__cat">${escapeHtml(cat)}</span>
         </div>`;
     };
 
