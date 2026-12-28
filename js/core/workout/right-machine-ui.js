@@ -30,20 +30,29 @@ export function machineQuestion({ exercise, doc, library }) {
     };
 }
 
-/** The question for a weight that looks wrong. `inTotal`: the number includes a bar or a machine. */
-export function weightQuestion({ why, weight, usual, unit, reps }, { onMachine = false, inTotal = false } = {}) {
+/**
+ * The question for a weight that looks wrong. `inTotal`: the number includes a
+ * bar or a machine. `later`: asked in Check your log, not right after the set.
+ */
+export function weightQuestion({ why, weight, usual, unit, reps, slip, meant, justNow }, { onMachine = false, inTotal = false, later = false } = {}) {
     if (why === 'reps') return `${reps} reps is far more than your most, ${usual}. Is that right?`;
     const n = (x) => String(Math.round(x * 10) / 10);
+    if (slip) {
+        const next = !justNow ? `your most, ${n(usual)}` : later ? `the ${n(usual)} before it` : `the ${n(usual)} you just did`;
+        return `${n(weight)} ${unitLabel(unit)} is far ${why === 'heavy' ? 'above' : 'below'} ${next}. ${meant ? `Did you mean ${n(meant)}?` : 'Is that right?'}`;
+    }
     const compared = why === 'heavy' ? `well above your best of ${n(usual)}` : `well below your usual ${n(usual)}`;
     return `${n(weight)} ${unitLabel(unit)}${inTotal ? ' in total' : ''} is ${compared}${onMachine ? ' on this machine' : ''}. Is that right?`;
 }
 
 export function weightAskHTML(exerciseIdx, setIdx, problem, opts) {
+    const fix = problem.why === 'reps' ? 'reps' : 'weight';
     return `
         <div class="aw-weight-ask" role="status">
             <div class="aw-weight-ask__text">${escapeHtml(weightQuestion(problem, opts))}</div>
             <div class="aw-weight-ask__actions">
-                <button type="button" class="btn btn-sm btn-primary" onclick="awFixWeight(${exerciseIdx}, ${setIdx}, '${problem.why === 'reps' ? 'reps' : 'weight'}')">Fix the ${problem.why === 'reps' ? 'reps' : 'weight'}</button>
+                ${problem.meant ? `<button type="button" class="btn btn-sm btn-primary" onclick="awUseWeight(${exerciseIdx}, ${setIdx}, ${problem.meant})">Use ${problem.meant}</button>` : ''}
+                <button type="button" class="btn btn-sm ${problem.meant ? 'btn-ghost' : 'btn-primary'}" onclick="awFixWeight(${exerciseIdx}, ${setIdx}, '${fix}')">${problem.meant ? 'Edit' : `Fix the ${fix}`}</button>
                 <button type="button" class="btn btn-sm btn-ghost" onclick="awWeightIsRight(${exerciseIdx}, ${setIdx})">It's right</button>
             </div>
         </div>`;

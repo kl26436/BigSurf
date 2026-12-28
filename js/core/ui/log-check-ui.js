@@ -34,7 +34,7 @@ export function describeProblem(p, doc, library = []) {
         return {
             tag: p.problem.why === 'reps' ? 'Unusual reps' : 'Unusual weight',
             title: `${p.exercise}, ${formatDateShort(p.date)}`,
-            detail: weightQuestion(p.problem, { onMachine: isMachine(doc) }),
+            detail: weightQuestion(p.problem, { onMachine: isMachine(doc), later: true }),
         };
     }
     if (p.kind === 'name') {

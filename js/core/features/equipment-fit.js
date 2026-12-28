@@ -154,6 +154,78 @@ export function weightProblem({ set, sessions = [], today = [] }) {
     return null;
 }
 
+// ── A digit left out or typed twice ──
+
+const typedIn = (s, unit) => {
+    const w = s?._plateWeight ?? (s?.isBodyweight ? s.addedWeight : s?.weight);
+    return w > 0 ? Math.round(convertToUnit(w, s.originalUnit, unit) * 10) / 10 : 0;
+};
+const counts = (s) => s && s.type !== 'warmup' && s.reps > 0;
+const NEAR = [0.7, 1.36]; // what someone could have meant, next to what they just lifted
+
+/** Numbers one keystroke away: a digit (or the point) missing, or one too many. */
+function oneKeyAway(typed, tooLow) {
+    const s = String(typed);
+    const out = new Map(); // number -> was it a digit typed twice, or half of a pair
+    const add = (text, pair) => {
+        const n = Number(text);
+        if (n > 0 && !/^0\d/.test(text)) out.set(n, out.get(n) || pair);
+    };
+    for (let i = 0; i <= s.length; i++) {
+        if (!tooLow) {
+            if (i < s.length) add(s.slice(0, i) + s.slice(i + 1), s[i] === s[i + 1]);
+            if (i > 0 && i < s.length && !s.includes('.')) add(`${s.slice(0, i)}.${s.slice(i)}`, false);
+        } else {
+            for (let d = 0; d <= 9; d++) add(s.slice(0, i) + d + s.slice(i), String(d) === s[i]);
+            if (s[i] === '.') add(s.slice(0, i) + s.slice(i + 1), false);
+        }
+    }
+    return out;
+}
+
+/**
+ * 15 after 85 is 115 with a 1 missing; 850 is 85 with a 0 too many. Works from
+ * the sets just done, so it needs no history, and compares the numbers as they
+ * were typed: a machine's own weight would hide a slip in the plates.
+ * A light first set, a warm-up, a drop set, and a weight already used today
+ * are never asked about.
+ * @returns {{why:'heavy'|'light', slip:true, weight:number, usual:number, unit:string, meant:number|null, justNow:boolean}|null}
+ *   meant: the likely number, as typed; justNow: `usual` is from today
+ */
+export function digitProblem({ set, sessions = [], today = [] }) {
+    if (!set || set.isBodyweight || set.type === 'warmup' || set.type === 'dropset') return null;
+    const unit = set.originalUnit === 'kg' ? 'kg' : 'lbs';
+    const weight = typedIn(set, unit);
+    if (!weight) return null;
+    const now = today.filter(counts).map((s) => typedIn(s, unit)).filter(Boolean);
+    const before = sessions.flatMap((s) => s?.sets || []).filter(counts).map((s) => typedIn(s, unit)).filter(Boolean);
+    if (now.some((w) => Math.abs(w - weight) <= weight * 0.2)) return null;
+
+    const used = new Set([...now, ...before]);
+    const step = unit === 'kg' ? 1.25 : 2.5;
+    /** The likeliest number they meant: one they've used, then a doubled digit, then the closest. */
+    const likely = (usual, tooLow) => [...oneKeyAway(weight, tooLow)]
+        .filter(([n]) => (n >= usual * NEAR[0] && n <= usual * NEAR[1] && n % step === 0) || (used.has(n) && (!tooLow || n <= usual * NEAR[1])))
+        .sort(([a, pairA], [b, pairB]) => used.has(b) - used.has(a) || pairB - pairA || Math.abs(a - usual) - Math.abs(b - usual))[0]?.[0] ?? null;
+    const slip = (why, usual, justNow) => ({ why, slip: true, weight, usual, unit, meant: likely(usual, why === 'light'), justNow });
+
+    if (now.length) {
+        // Something far too heavy a moment ago isn't what this one is measured by.
+        const usual = before.length ? Math.min(Math.max(...now), Math.max(...before) * NEAR[1]) : Math.max(...now);
+        if (weight < usual / 2 && usual - weight >= MIN_GAP[unit]) {
+            const found = slip('light', Math.round(usual * 10) / 10, true);
+            if (weight < usual * 0.3 || used.has(found.meant) || (found.meant && weight < usual * 0.45)) return found;
+        }
+    }
+    const most = Math.max(0, ...now, ...before);
+    // 135 after an empty 45 bar is how a first workout warms up.
+    if (most && weight > most * (before.length ? 2.5 : 3) && weight - most >= MIN_GAP[unit]) {
+        const found = slip('heavy', most, !before.some((w) => w >= most));
+        if (found.meant || (before.length && weight > most * 4)) return found;
+    }
+    return null;
+}
+
 // ── Reps ──
 
 const MANY_REPS = 25;
@@ -175,4 +247,4 @@ export function repsProblem({ set, sessions = [], today = [] }) {
 }
 
 /** The first thing that looks like a slip in a set: its weight, then its reps. */
-export const setProblem = (args) => (args.set?.weightOk ? null : weightProblem(args) || repsProblem(args));
+export const setProblem = (args) => (args.set?.weightOk ? null : digitProblem(args) || weightProblem(args) || repsProblem(args));

@@ -1913,7 +1913,8 @@ function weightAskFor(idx, setIdx, set) {
     return weightAskHTML(idx, setIdx, _weightAsk.problem, { onMachine: isMachine(doc), inTotal: set._equipBaseWeight > 0 });
 }
 
-/** After a set is ticked and saved: do its weight and reps look like a slip? Never blocks logging. */
+/** After a set is ticked and saved: do its weight and reps look like a slip? Never blocks logging.
+ *  Resolves true when it asked. */
 async function maybeAskWeight(exerciseIdx, exName, machine, set) {
     try {
         if (!exName || set.weightOk) return;
@@ -1933,6 +1934,7 @@ async function maybeAskWeight(exerciseIdx, exName, machine, set) {
         // Added in place: a redraw would lose a number being typed in the next set.
         document.querySelector(`.aw-set-row[data-ex-idx="${exerciseIdx}"][data-set-idx="${setIdx}"]`)
             ?.insertAdjacentHTML('afterend', weightAskFor(exerciseIdx, setIdx, set));
+        return true;
     } catch (e) {
         debugLog('Weight check failed', e);
     }
@@ -1945,12 +1947,45 @@ export function awFixWeight(exerciseIdx, setIdx, field = 'weight') {
     document.querySelector(`.aw-set-row[data-ex-idx="${exerciseIdx}"][data-set-idx="${setIdx}"] [data-field="${field}"]`)?.focus();
 }
 
+/** "Use 115": the same set, ticked, with the number they meant. */
+export function awUseWeight(exerciseIdx, setIdx, weight) {
+    const set = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets?.[setIdx];
+    if (!set?.completed) return;
+    const unit = set.originalUnit || AppState.globalUnit || 'lbs';
+    const typed = (s) => s._plateWeight ?? s.weight;
+    const had = typed(set);
+    if (set._plateWeight != null) {
+        set._plateWeight = weight;
+        set.weight = weight + (set._equipBaseWeight || 0);
+    } else set.weight = weight;
+    set.originalUnit = unit;
+    // Rows below that copied the slip follow the fix.
+    AppState.savedData.exercises[`exercise_${exerciseIdx}`].sets.slice(setIdx + 1).forEach(s => {
+        if (!s || s.completed || s._userEdited || typed(s) !== had) return;
+        s.weight = weight;
+        if (s._plateWeight != null) s._plateWeight = weight;
+    });
+    _weightAsk = null;
+    haptic('tap');
+    debouncedSaveWorkoutData(AppState);
+    renderAll();
+    celebrateSet(exerciseIdx, set);
+}
+
+/** The PR that waited for the answer. */
+function celebrateSet(exerciseIdx, set) {
+    const exercise = AppState.currentWorkout?.exercises?.[exerciseIdx];
+    const { name, id } = loggedMachine(AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`], exercise);
+    maybeCelebratePR(exercise, set, name, id);
+}
+
 export function awWeightIsRight(exerciseIdx, setIdx) {
     const set = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets?.[setIdx];
     if (set) set.weightOk = true;
     _weightAsk = null;
     debouncedSaveWorkoutData(AppState);
     renderAll();
+    if (set) celebrateSet(exerciseIdx, set);
 }
 
 export function awToggleSet(exerciseIdx, setIdx) {
@@ -2070,13 +2105,12 @@ export function awToggleSet(exerciseIdx, setIdx) {
         const hasLast = exercise._lastSessionSets?.length > 0;
         if (!hasLast || !isBW) fillDownFrom(savedEx.sets, setIdx, { onlyBlank: hasLast });
 
-        // B3 — live PR moment (fire-and-forget; never blocks logging).
-        maybeCelebratePR(exercise, set, equipName,
-            savedEx.equipmentId || exercise.equipmentId || equipDoc?.id || null);
-
+        // B3 — live PR moment (fire-and-forget; never blocks logging), once
+        // the numbers don't look like a slip: 850 for 85 is no PR.
         _weightAsk = null;
-        maybeAskWeight(exerciseIdx, getExerciseName(exercise),
-            { name: equipName, id: savedEx.equipmentId || exercise.equipmentId || null }, set);
+        const equipId = savedEx.equipmentId || exercise.equipmentId || null;
+        maybeAskWeight(exerciseIdx, getExerciseName(exercise), { name: equipName, id: equipId }, set)
+            .then(asked => { if (!asked && set.completed) maybeCelebratePR(exercise, set, equipName, equipId || equipDoc?.id || null); });
 
         // Check if exercise is complete (all target sets done)
         const targetSets = exercise.sets || 3;

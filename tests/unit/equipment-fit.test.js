@@ -2,7 +2,7 @@
 // when both sides are known.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { kindOf, kindWanted, fitProblem, weightProblem, repsProblem } from '../../js/core/features/equipment-fit.js';
+import { kindOf, kindWanted, fitProblem, weightProblem, digitProblem, setProblem, repsProblem } from '../../js/core/features/equipment-fit.js';
 
 const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
 const doc = (name, equipmentType, extra = {}) => ({ id: name, name, equipmentType, ...extra });
@@ -98,5 +98,40 @@ describe('reps far from usual', () => {
         expect(repsProblem({ set: { reps: 20 }, today: sets(6, 6) })).toBeNull();
         expect(repsProblem({ set: { reps: 60 }, today: sets(10) })).toBeNull();
         expect(repsProblem({ set: { reps: 2 }, today: sets(10, 10) })).toBeNull();
+    });
+});
+
+describe('digitProblem', () => {
+    const s = (weight, extra = {}) => ({ weight, reps: 10, originalUnit: 'lbs', completed: true, ...extra });
+    const after = (weight, today, sessions = [], extra = {}) => digitProblem({ set: s(weight, extra), today: today.map(w => s(w)), sessions: sessions.map(l => ({ sets: l.map(w => s(w)) })) });
+
+    it('a digit left out, the first time on a machine: 85 then 15 is 115', () => {
+        expect(after(15, [85])).toEqual({ why: 'light', slip: true, weight: 15, usual: 85, unit: 'lbs', meant: 115, justNow: true });
+        expect(after(95, [195])?.meant).toBe(195);
+        expect(after(8, [80, 85])?.meant).toBe(85);
+        expect(after(5, [22.5], [], { originalUnit: 'kg' })?.meant ?? null).toBeNull();
+    });
+    it('a digit too many, or a lost point: 850 is 85, 275 is 27.5', () => {
+        expect(after(850, [85])).toMatchObject({ why: 'heavy', meant: 85, justNow: true });
+        expect(after(1115, [100])?.meant).toBe(115);
+        expect(after(275, [27.5])?.meant).toBe(27.5);
+        expect(after(850, [], [[80, 85]])).toMatchObject({ meant: 85, justNow: false });
+    });
+    it('offers a weight they have used before a rounder guess', () => {
+        expect(after(15, [85], [[95, 105]])?.meant).toBe(105);
+    });
+    it('compares the plates: the machine weight would hide it', () => {
+        const plates = (w) => s(w + 75, { _plateWeight: w, _equipBaseWeight: 75 });
+        expect(digitProblem({ set: plates(15), today: [plates(85)] })).toMatchObject({ weight: 15, meant: 115 });
+    });
+    it('leaves ordinary sets alone', () => {
+        for (const [w, today] of [[45, []], [15, []], [135, [45]], [90, [180]], [50, [90]], [40, [100]], [20, [40]], [115, [85]], [10, [25]]]) expect(after(w, today), `${w} after ${today}`).toBeNull();
+        expect(after(15, [85], [], { type: 'warmup' })).toBeNull();
+        expect(after(15, [85], [], { type: 'dropset' })).toBeNull();
+    });
+    it('asks once: the next set at that weight, or right after a slip that stayed, is quiet', () => {
+        expect(after(15, [85, 15])).toBeNull();
+        expect(after(85, [850], [[80, 85]])).toBeNull();
+        expect(setProblem({ set: s(15, { weightOk: true }), today: [s(85)] })).toBeNull();
     });
 });
