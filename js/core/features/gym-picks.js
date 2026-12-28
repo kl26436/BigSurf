@@ -37,6 +37,18 @@ async function changeRow(templateId, name, change) {
 
 const entryFor = ({ name, equipment, equipmentId }) => ({ name, equipment: equipment || null, equipmentId: equipmentId || null });
 
+/** `row` takes the place of `old`, and these gyms keep what `old` was there. */
+export function keepAt(old, row, gyms) {
+    const had = entryFor({ name: rowName(old), equipment: old.equipment, equipmentId: old.equipmentId });
+    let next = { ...row };
+    delete next.atGyms;
+    for (const gym of gyms) {
+        const at = { gym, gymId: gymIdOf(gym) };
+        next = withGymEntry(next, at, entryFor(pickAtGym(old, at.gym, at.gymId) || had));
+    }
+    return next;
+}
+
 /**
  * Do this switch at this gym from now on. At the gym they usually train at, or
  * their only one, the plan itself changes, and other gyms keep what it had.
@@ -57,16 +69,7 @@ export async function useFromNowOn(templateId, sw, { gym, workouts = [] }) {
     const rows = await readRows(templateId);
     const old = rows?.[placeOf(rows, sw.planned)];
     if (!old) return null;
-    const had = entryFor({ name: rowName(old), equipment: old.equipment, equipmentId: old.equipmentId });
-    const keepElsewhere = (row) => {
-        let next = { ...row };
-        delete next.atGyms;
-        for (const g of others) {
-            const at = { gym: g, gymId: gymIdOf(g) };
-            next = withGymEntry(next, at, entryFor(pickAtGym(old, at.gym, at.gymId) || had));
-        }
-        return next;
-    };
+    const keepElsewhere = (row) => keepAt(old, row, others);
     if (lc(sw.to.name) === lc(sw.planned)) {
         const undo = await changeRow(templateId, sw.planned, (row) => keepElsewhere(
             setRowEquipment(row, { name: sw.to.equipment, id: sw.to.equipmentId }, AppState._cachedEquipment || [])));

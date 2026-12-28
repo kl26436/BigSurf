@@ -37,6 +37,7 @@ import { askForDay, asksForDay, daysFromSheet } from './completion-week.js';
 import { setDaysOf, weekIsTheirs, weekNow } from '../ui/own-week-ui.js';
 import { dayNames, daysOf, listed, nameFor } from '../features/own-week.js';
 import { namesAsPlanned } from '../features/session-swap.js';
+import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
 
 // ===================================================================
@@ -248,6 +249,10 @@ async function startWorkoutNow(workoutType, { planWeek = true, templateId = null
     // TP-8 — this plan week's version of each accessory (alternates switch on
     // the plan's cadence; main lifts never). The saved workout is untouched;
     // each version keeps its own history, so the set rows seed from it.
+    // First what they agreed with their trainer for today only (just-today.js).
+    const today = todaysVersion(workout, AppState.settings, AppState.getTodayDateString());
+    const marks = today ? sessionMarks(workout.exercises, today.rows) : [];
+    if (today) workout = { ...workout, exercises: today.rows };
     workout = await resolveForPlanWeek(workout);
 
     // Clear last-session cache so autofill freshly queries Firestore for this
@@ -260,7 +265,7 @@ async function startWorkoutNow(workoutType, { planWeek = true, templateId = null
     // "Update workout" (`_addedLive` turned the row's planned set count off for
     // good); a fresh session starts without them.
     AppState.currentWorkout = JSON.parse(JSON.stringify(workout));
-    AppState.currentWorkout.exercises = (AppState.currentWorkout.exercises || []).map(row => rowHere(stripSessionFields(row), getSessionLocation()));
+    AppState.currentWorkout.exercises = (AppState.currentWorkout.exercises || []).map((row, i) => ({ ...rowHere(stripSessionFields(row), getSessionLocation()), ...marks[i] }));
     AppState.workoutStartTime = new Date();
     // Normalize display name: callers may pass a Firestore id (e.g. "chest___push")
     // rather than the pretty name. Resolve via the found plan.
@@ -275,6 +280,7 @@ async function startWorkoutNow(workoutType, { planWeek = true, templateId = null
         ...(gymAsk ? { gymAsk } : {}),
         templateId: workout.id || null,
         templateIsDefault: workout.isDefault || false,
+        ...(today ? { justToday: true } : {}),
     };
 
     // Snapshot the initial template for change detection at completion.
@@ -759,8 +765,9 @@ async function completeWorkoutNow() {
     // Compare current exercises against the INITIAL template snapshot. Prefer the
     // persisted copy on savedData so resumed workouts (where the window mirror was
     // lost to PWA teardown) still get the prompt.
+    // Not after a version that was only for today: "from now on" would save that one too.
     let templateChanges = null;
-    if (!isEditingHistorical) {
+    if (!isEditingHistorical && !AppState.savedData?.justToday) {
         const currentExercises = AppState.currentWorkout?.exercises || [];
         const initialSnapshot = AppState.savedData?.initialTemplateSnapshot
             || window._initialTemplateSnapshot;
@@ -1471,7 +1478,7 @@ export async function saveActiveWorkoutAsTemplate() {
         templateIsDefault: AppState.savedData.templateIsDefault || false,
     };
 
-    const canUpdate = snapshot.templateId && !snapshot.templateIsDefault;
+    const canUpdate = snapshot.templateId && !snapshot.templateIsDefault && !AppState.savedData.justToday;
 
     if (canUpdate) {
         // Offer choice: update existing or save new. Cancel (or backdrop/Escape)

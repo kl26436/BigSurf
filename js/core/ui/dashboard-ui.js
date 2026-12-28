@@ -13,6 +13,7 @@ import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { loadAllWorkouts } from '../data/data-manager.js';
 import { decideShowMachines } from './settings-ui.js';
 import { orderView } from '../features/order-view.js';
+import { todaysVersion } from '../features/just-today.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { loadWeekPlan, currentWeekPlan } from '../features/week-plan.js';
 import { buildWeekStrip } from '../features/home-model.js';
@@ -261,6 +262,8 @@ function todayHtml(about) {
 function workoutHtml(about) {
     const { workouts, day, weekPlan, today } = about;
     const { template } = day;
+    const just = todaysVersion(template, AppState.settings, today);
+    const its = just ? { ...template, exercises: just.rows } : template;
     // Only ever a JS string argument.
     const arg = escapeJsArg(template.day || template.name || template.id);
     const program = day.planned && weekPlan ? AppState._activeProgram : null;
@@ -268,14 +271,14 @@ function workoutHtml(about) {
     const notice = program && !session ? programNoticeForToday(program, today) : null;
     const target = session || notice;
     about.target = target;
-    setCoachCall(notice ? 'askCoachAboutProgramWeek()' : "bottomNavTo('ai-coach')");
+    setCoachCall(notice ? 'askCoachAboutProgramWeek()' : null);
     const { unit, library } = facts(workouts);
-    const rows = planRows(template, { workouts, library, unit, target, close: findPRProximity(buildProximityCandidates(template, workouts)) });
+    const rows = planRows(its, { workouts, library, unit, target, close: findPRProximity(buildProximityCandidates(its, workouts)) });
     // The steps are on the phone before the gym's signal is all there is.
     prepareGuides(rows.map(r => r.name));
     const startCall = session ? `startProgramSession('${arg}')` : notice ? `applyProgramWeekAndStart('${arg}')` : `startWorkout('${arg}')`;
     return `
-        ${titleHtml(nameOf(template), [sizeLine(template, workouts), target?.label ? `${lower(target.label)} targets` : ''].filter(Boolean).join(', '))}
+        ${titleHtml(nameOf(template), [sizeLine(its, workouts, { asUsual: !just }), just ? 'changed just for today' : '', target?.label ? `${lower(target.label)} targets` : ''].filter(Boolean).join(', '))}
         ${pictureHtml(rows[0]?.name)}
         ${rowsHtml(rows)}
         ${buttonsHtml([{ label: 'Start', call: startCall, primary: true }, { label: 'Change', call: about.inOrder ? 'openOrderMenu()' : `openHomeChange('${escapeJsArg(template.id)}')`, small: true }])}`;

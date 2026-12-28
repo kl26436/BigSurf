@@ -14,16 +14,33 @@ const REST = 'rest';
 
 /** Heavy sets need longer rests, so fewer of them fit in the same hour. */
 export const minutesPerSet = (goal) => ({ strength: 3, health: 2.25 }[goal] || MINUTES_PER_SET);
+const doneSets = (w) => Object.values(w.exercises || {}).reduce((n, ex) => n + (ex?.sets || []).filter(x => x && x.completed !== false && Number(x.reps) > 0 && (x.type || 'working') !== 'warmup').length, 0);
+/**
+ * Minutes a set takes this person, rests and all: the middle one of their last
+ * ten workouts, so a clock left running doesn't count. A guess until there are three.
+ */
+export function paceOf(workouts) {
+    const paces = (workouts || [])
+        .filter(w => w?.completedAt && !w.cancelledAt && Number(w.totalDuration) > 0)
+        .map(w => ({ date: String(w.date || w.completedAt), sets: doneSets(w), minutes: w.totalDuration / 60 }))
+        .filter(w => w.sets >= 5).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10)
+        .map(w => w.minutes / w.sets).sort((a, b) => a - b);
+    if (paces.length < 3) return MINUTES_PER_SET;
+    const half = paces.length / 2;
+    const middle = Number.isInteger(half) ? (paces[half - 1] + paces[half]) / 2 : paces[Math.floor(half)];
+    return Math.min(5, Math.max(1.5, middle));
+}
 /** How long a workout takes, to the nearest five minutes. */
 export const minutesOf = (exercises, perSet = MINUTES_PER_SET) => Math.max(5, Math.round((exercises.reduce((n, r) => n + r.sets, 0) * perSet) / 5) * 5);
 
 export const listWords = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 const areOut = (names, where) => `${listWords(names)} ${names.length === 1 ? 'is' : 'are'} ${where}`;
 
-/** "Day 3, Legs", or "Days 1 and 4, Push" for one that comes round twice. */
+/** "Day 3, Legs", "Days 1 and 4, Push" for one that comes round twice, or "Thursday, Legs" when the plan goes by weekday. */
 export function dayLabel(plan, key) {
     const at = plan.order.flatMap((k, i) => (k === key ? [i + 1] : []));
     const name = plan.days.find(d => d.key === key)?.name || key;
+    if (plan.dayNames && at.length) return `${listWords(at.map(n => plan.dayNames[n - 1]))}, ${name}`;
     return at.length ? `Day${at.length === 1 ? '' : 's'} ${listWords(at)}, ${name}` : name;
 }
 
@@ -34,7 +51,8 @@ function moved(was, now) {
     return 'the exercises are in a new order';
 }
 
-function dayChanges(was, now) {
+/** What's different in one day. @returns {string[]} */
+export function dayChanges(was, now) {
     const old = new Map(was.exercises.map(r => [lc(rowName(r)), r]));
     const next = new Set(now.exercises.map(r => lc(rowName(r))));
     const out = was.exercises.map(rowName).filter(n => !next.has(lc(n)));

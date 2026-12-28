@@ -22,3 +22,18 @@ describe('the gym the Sunday job uses', () => {
         expect(await gymFor(at('2026-10-24', null))).toBeNull();
     });
 });
+
+describe('what the Sunday job knows was taken out lately', () => {
+    it('counts an exercise that went when a whole day was changed, but not one that came back', async () => {
+        const db = fakeAdminDb({
+            [`${U}/preferences/settings`]: {},
+            [`${U}/planChanges/2026-10-19`]: {
+                week: '2026-10-19',
+                changes: [{ from: 'Pec Deck', to: 'Cable Fly', state: 'done' }],
+                days: [{ templateId: 'legs', state: 'done', gone: ['Machine Squat', 'Leg Press'] }, { templateId: 'push', state: 'undone', gone: ['Dips'] }],
+            },
+        });
+        const { changeLog } = await planRoll.loadPlanData(db.collection('users').doc('u1'), { today: '2026-10-25' });
+        expect(changeLog).toEqual(['Pec Deck', 'Machine Squat', 'Leg Press'].map(from => ({ from, fromEquipment: null, date: '2026-10-19' })));
+    });
+});

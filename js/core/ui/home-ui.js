@@ -13,7 +13,7 @@ import { guideFor, guidesLoaded, loadGuideIndex } from '../features/exercise-gui
 import { formatDuration } from '../utils/date-helpers.js';
 import { loggedExercises } from '../features/used-exercises.js';
 import { clipVideoHtml, resumeClips } from './exercise-guide-ui.js';
-import { escapeAttr, escapeHtml, escapeJsArg, formatSet } from './ui-helpers.js';
+import { escapeAttr, escapeHtml, escapeJsArg, formatSet, showNotification } from './ui-helpers.js';
 import { openSheet, closeSheet } from './sheet.js';
 
 const DAY_WORDS = { done: 'done', today: 'today', plan: 'planned', rest: 'rest' };
@@ -177,9 +177,9 @@ export async function newcomerHtml() {
 // ── Change today ─────────────────────────────────────────────────────
 
 const SHEET = 'home-change';
-let coachCall = "bottomNavTo('ai-coach')";
+let coachCall = null;
 
-/** Where "Ask your coach" goes: a changed week has its own conversation. */
+/** A changed week has its own conversation with the coach. null: the trainer, with the plan. */
 export const setCoachCall = (call) => { coachCall = call; };
 
 /** Everything that isn't "Start today's workout". A plan that runs in order has its own: order-ui.js#openOrderMenu. */
@@ -196,10 +196,21 @@ export function openHomeChange(templateId = null) {
             ${choice('Do a different workout', 'Pick from all your workouts.', "navigateTo('workout-selector')")}
             ${choice('Start empty', 'Add exercises as you go.', 'startFreestyleWorkout()')}
             ${t ? choice(`Edit ${escapeHtml(t.name || t.day)}`, 'Its exercises and its days.', `editTemplate('${escapeJsArg(templateId)}')`) : ''}
-            ${choice('Ask your coach', 'Short on time, sore, or at a different gym.', coachCall)}
+            ${coachCall ? choice('Ask your coach', 'Short on time, sore, or at a different gym.', coachCall)
+        : choice('Talk to your trainer', 'Short on time, a machine is taken, or something hurts.', `talkAboutPlan(${templateId ? `'${escapeJsArg(templateId)}'` : ''})`)}
         </div>`,
     });
 }
+/** The plan with the trainer under it, on this workout. Without a plan it's the coach. */
+async function talkAboutPlan(templateId = null) {
+    try {
+        if (!(await (await import('./own-plan-ui.js')).openOwnPlan({ templateId }))) window.bottomNavTo('ai-coach');
+    } catch (e) {
+        console.error('❌ Opening the plan with the trainer failed:', e);
+        showNotification('Couldn’t open your plan — try again', 'error');
+    }
+}
+
 export const closeHomeChange = () => closeSheet(SHEET, { immediate: true });
 
 if (typeof window !== 'undefined') {
@@ -207,4 +218,5 @@ if (typeof window !== 'undefined') {
     // The page loads when it's first opened.
     window.openOwnWeek = async () => (await import('./own-week-ui.js')).openOwnWeek();
     window.closeHomeChange = closeHomeChange;
+    window.talkAboutPlan = talkAboutPlan;
 }

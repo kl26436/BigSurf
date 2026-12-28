@@ -3,8 +3,9 @@
 // or ask for a different one.
 //
 // users/{uid}/planChanges/{Monday} is written by functions/plan-freshen.js:
-//   { week, createdAt, changes: [{…, state}], before: [{templateId, exercises}] }
+//   { week, createdAt, changes: [{…, state}], before: [{templateId, exercises}], days: [{…, state}] }
 //   state: 'done' | 'waiting' | 'skipped' | 'undone' | 'missed'
+//   days: more than one exercise for another, agreed with the trainer (take-offer.js)
 // Every write here re-reads the saved workout first and finds the exercise by
 // name, because the workout may have been edited since the page was drawn.
 
@@ -23,8 +24,8 @@ export function clearWeekChanges() { _cache.clear(); }
 const RECENT_WEEKS = 13;
 const uid = () => AppState.currentUser?.uid || null;
 const lc = (s) => String(s || '').trim().toLowerCase();
-const weekRef = (week) => doc(db, 'users', uid(), 'planChanges', week);
-const templateRef = (id) => doc(db, 'users', uid(), 'workoutTemplates', id);
+export const weekRef = (week) => doc(db, 'users', uid(), 'planChanges', week);
+export const templateRef = (id) => doc(db, 'users', uid(), 'workoutTemplates', id);
 
 async function recentWeeks() {
     if (!uid()) return [];
@@ -50,11 +51,14 @@ export async function loadWeekChanges(week = null) {
 /** Earlier changes, the shape planChanges() wants, so nothing is offered straight back. */
 export async function loadChangeLog() {
     try {
-        return (await recentWeeks()).flatMap(w => (w.changes || []).filter(c => c.state === 'done').map(c => ({ from: c.from, fromEquipment: c.fromEquipment || null, date: w.week })));
+        return (await recentWeeks()).flatMap(w => [
+            ...(w.changes || []).filter(c => c.state === 'done').map(c => ({ from: c.from, fromEquipment: c.fromEquipment || null, date: w.week })),
+            ...(w.days || []).filter(d => d.state === 'done').flatMap(d => (d.gone || []).map(from => ({ from, fromEquipment: null, date: w.week }))),
+        ]);
     } catch { return []; }
 }
 
-async function readWeek(week) {
+export async function readWeek(week) {
     const snap = await getDoc(weekRef(week));
     return snap.exists() ? snap.data() : null;
 }
@@ -68,6 +72,11 @@ export async function readRows(templateId) {
 /** Save rows and keep the copies in memory the same. */
 export async function writeRows(templateId, exercises) {
     await setDoc(templateRef(templateId), { exercises, lastUpdated: new Date().toISOString() }, { merge: true });
+    rowsSaved(templateId, exercises);
+}
+
+/** They're saved: the copies in memory follow. */
+export function rowsSaved(templateId, exercises) {
     for (const list of [AppState.workoutPlans, AppState.templates]) {
         const t = (list || []).find(x => x.id === templateId);
         if (t) t.exercises = exercises;
@@ -108,7 +117,9 @@ export async function undoWeekChange(week, change = null, { hold = true } = {}) 
             const old = c.old || before[c.index];
             if (at < 0 || !old) continue;
             const aligned = [];
-            aligned[at] = { ...old, ...(rows[at].sets ? { sets: rows[at].sets } : {}), ...(rows[at].reps ? { reps: rows[at].reps } : {}) };
+            // Unless they came with the change: then they go with it.
+            const theirs = (k) => rows[at][k] && rows[at][k] !== c.came?.[k];
+            aligned[at] = { ...old, ...(theirs('sets') ? { sets: rows[at].sets } : {}), ...(theirs('reps') ? { reps: rows[at].reps } : {}) };
             const next = undoChanges(rows, aligned, [{ ...c, index: at }], { today: hold ? today : null });
             if (next[at] === rows[at]) continue;
             rows = next;
@@ -184,6 +195,13 @@ export async function makeWaitingChanges(week, picked = null) {
     return { made: done.size, missed: todo.length - done.size };
 }
 
+/** The week a change made now belongs to. From Sunday evening the newest record is next week's, and that's the one on the Plan page. */
+export async function weekNow() {
+    const today = AppState.getTodayDateString();
+    const newest = (await recentWeeks().catch(() => []))[0]?.week || '';
+    return newest > today ? newest : mondayOf(today);
+}
+
 /**
  * One change someone picked themselves, made now and kept with the week's
  * record, so it shows with the others and can be put back the same way.
@@ -201,9 +219,7 @@ export async function changeNow(templateId, name, to, { kind = 'swap', code = 'p
     if (index < 0) return null;
     const old = rows[index];
     const today = AppState.getTodayDateString();
-    // From Sunday evening the newest record is next week's, and that's the one on the Plan page.
-    const newest = (await recentWeeks().catch(() => []))[0]?.week || '';
-    const week = newest > today ? newest : mondayOf(today);
+    const week = await weekNow();
     const t = (AppState.workoutPlans || []).find(x => x.id === templateId);
     const change = {
         kind, templateId, templateName: t?.name || templateId, index, main, asked: true,

@@ -64,6 +64,13 @@ describe('before the gym', () => {
         expect(sizeLine(T[0], workouts)).toBe('2 exercises, about 55 min');
         expect(sizeLine(T[1])).toBe('1 exercise, about 10 min');
     });
+    it('changed just for today: last time says nothing, how long their sets take does', () => {
+        const six = Array.from({ length: 6 }, () => set(100, 8));
+        const slow = ['21', '23', '26'].map(d => did(`2026-12-${d}`, 'Push', { Bench: six, Fly: six }, { totalDuration: 12 * 4 * 60 }));
+        const today = { ...T[0], exercises: [{ name: 'Bench', sets: 5 }] };
+        expect(sizeLine(today, slow)).toBe('1 exercise, about 48 min');
+        expect(sizeLine(today, slow, { asUsual: false })).toBe('1 exercise, about 20 min');
+    });
 });
 
 describe('after', () => {

@@ -12,11 +12,14 @@ const h = vi.hoisted(() => ({
     saved: [],
     promptSheet: vi.fn(),
     refresh: vi.fn(),
+    openOwnPlan: vi.fn(async () => true),
+    showAICoach: vi.fn(),
     savePlan: vi.fn(async () => true),
     changeNow: vi.fn(async () => ({ week: '2026-10-05', change: { from: 'Cable Fly' } })),
     undoWeekChange: vi.fn(async () => ({ undone: 1, left: 0 })),
     markExercise: vi.fn(async () => true),
     makeWaitingChanges: vi.fn(async () => ({ made: 1, missed: 0 })),
+    putDayBack: vi.fn(async () => true),
     week: null,
     AppState: {
         settings: {}, globalUnit: 'lbs', _weekPlan: { days: { mon: 'push', thu: 'legs' } },
@@ -38,6 +41,8 @@ vi.mock('../../js/core/ui/ui-helpers.js', async (importOriginal) => {
     };
 });
 vi.mock('../../js/core/ui/navigation.js', () => ({ navigateTo: vi.fn() }));
+vi.mock('../../js/core/ui/own-plan-ui.js', () => ({ openOwnPlan: h.openOwnPlan }));
+vi.mock('../../js/core/features/ai-coach-ui.js', () => ({ showAICoach: h.showAICoach }));
 vi.mock('../../js/core/ui/sheet.js', () => ({
     openSheet: vi.fn((o) => {
         let el = document.getElementById(o.id);
@@ -55,6 +60,7 @@ vi.mock('../../js/core/features/plan.js', () => ({
     loadPrograms: async () => h.programs,
     savePlan: h.savePlan,
 }));
+vi.mock('../../js/core/features/take-offer.js', () => ({ putDayBack: h.putDayBack }));
 vi.mock('../../js/core/features/plan-changes.js', () => ({
     loadWeekChanges: async () => h.week, loadChangeLog: async () => [],
     changeNow: h.changeNow, undoWeekChange: h.undoWeekChange, markExercise: h.markExercise, makeWaitingChanges: h.makeWaitingChanges,
@@ -71,8 +77,8 @@ vi.mock('../../js/core/features/goals.js', () => ({
     loadEvents: async () => [{ id: 'e1', name: 'Trip', date: '2026-12-19', peakWeeks: 2 }],
 }));
 
-const { renderBlockPage, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotateApply } = await import('../../js/core/ui/block-ui.js');
-const { planMark, planPutBack, planMakeChanges } = await import('../../js/core/ui/plan-changes-ui.js');
+const { renderBlockPage, blockDiscuss, openBlockSession, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotateApply } = await import('../../js/core/ui/block-ui.js');
+const { planMark, planPutBack, planPutDayBack, planMakeChanges } = await import('../../js/core/ui/plan-changes-ui.js');
 const { showNotification } = await import('../../js/core/ui/ui-helpers.js');
 
 const wave = {
@@ -162,9 +168,38 @@ describe('Plan page', () => {
         const past = root.querySelector('.plan-past');
         expect(firstWeek.compareDocumentPosition(past) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(root.querySelector('[onclick="openPlanSettings()"]')).not.toBeNull();
-        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Add a focus', 'Try a different plan', 'Change my plan']);
+        expect([...root.querySelectorAll('.block-actions .chip')].map(b => b.textContent.trim())).toEqual(['Lighter week', 'Change an exercise', 'Add a focus', 'Try a different plan']);
+        const trainer = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === 'Talk to your trainer');
+        expect(trainer.compareDocumentPosition(firstWeek) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(text()).not.toMatch(/\bwaves?\b/i);
         expect(text()).toContain('Why this plan');
+    });
+
+    it('talking about the plan opens it with the trainer, or the coach when there’s no workout in it to talk about', async () => {
+        await renderBlockPage();
+        await blockDiscuss();
+        expect(h.openOwnPlan).toHaveBeenCalledTimes(1);
+        expect(h.showAICoach).not.toHaveBeenCalled();
+        h.openOwnPlan.mockResolvedValueOnce(false);
+        await blockDiscuss();
+        await vi.waitFor(() => expect(h.showAICoach).toHaveBeenCalled());
+        expect(h.showAICoach.mock.calls[0][0].prefill).toContain('Let\'s change my plan');
+    });
+
+    it('today’s workout shows today’s version, and can be talked about', async () => {
+        await renderBlockPage();
+        h.AppState.settings.justToday = { date: '2026-10-08', templateId: 'legs', was: [{ name: 'Hack Squat', sets: 3, reps: 8 }], rows: [{ name: 'Leg Press', sets: 3, reps: 10 }], lines: [] };
+        const cells = [...document.querySelectorAll('.block-cell')].map(b => b.getAttribute('onclick').match(/\d+/g).map(Number));
+        const names = [];
+        for (const [w, c] of cells) {
+            openBlockSession(w, c);
+            const el = document.getElementById('block-session-sheet');
+            const title = [...el.querySelectorAll('.js-row__name')].map(x => x.textContent.replace('Main lift', '').trim());
+            names.push([title.join(), /Just for today/.test(el.textContent), el.innerHTML.includes("talkAboutPlan('legs')")]);
+        }
+        expect(names).toContainEqual(['Leg Press', true, true]);
+        expect(names).toContainEqual(['Hack Squat', false, true]);
+        delete h.AppState.settings.justToday;
     });
 
     it('with nothing planned, it offers the questions; a plan taken back counts as nothing', async () => {
@@ -276,6 +311,49 @@ describe('Plan page', () => {
         await renderBlockPage();
         await drawn();
         expect(cards().textContent.trim()).toBe('');
+        h.week = null;
+    });
+
+    it('a day they changed with their trainer is in the same list, and goes back too', async () => {
+        gear();
+        const day = (over = {}) => ({ templateId: 'legs', templateName: 'Legs', date: '2026-10-07', state: 'done', why: 'you agreed with your trainer', what: 'Machine Squat is out. Hack Squat: 4 sets of 8', gone: ['Machine Squat'], ...over });
+        h.week = { week: '2026-10-05', days: [day({ state: 'undone', what: 'Old News' }), day()] };
+        await renderBlockPage();
+        await drawn();
+        const cards = document.getElementById('plan-changes');
+        expect(cards.textContent).toContain('New this week');
+        expect(cards.textContent).toContain('Machine Squat is out. Hack Squat: 4 sets of 8');
+        expect(cards.textContent).toContain('Legs · You agreed with your trainer.');
+        expect(cards.textContent).not.toContain('Old News');
+        expect(cards.textContent).not.toContain('Put them all back');
+        await planPutDayBack(1);
+        expect(h.putDayBack).toHaveBeenLastCalledWith('2026-10-05', h.week.days[1]);
+        expect(showNotification.mock.calls.at(-1)[0]).toBe('Legs is back the way it was');
+        await drawn();
+
+        h.putDayBack.mockResolvedValueOnce(false);
+        await planPutDayBack(1);
+        expect(showNotification.mock.calls.at(-1)[0]).toBe('Legs was changed again since, so it stays');
+        h.week = null;
+    });
+
+    it('all of them go back at once, the last one first', async () => {
+        gear();
+        const day = (what) => ({ templateId: 'legs', templateName: 'Legs', date: '2026-10-07', state: 'done', why: 'you agreed with your trainer', what, gone: [] });
+        h.week = { week: '2026-10-05', changes: [{ kind: 'swap', state: 'done', templateId: 'push', templateName: 'Push', index: 1, from: 'Pec Deck', to: 'Cable Fly', why: 'x' }], days: [day('First'), day('Second')] };
+        h.putDayBack.mockClear();
+        await renderBlockPage();
+        await drawn();
+        expect(document.getElementById('plan-changes').textContent).toContain('Put them all back');
+        await planPutBack();
+        expect(h.putDayBack.mock.calls.map(([, d]) => d.what)).toEqual(['Second', 'First']);
+        expect(showNotification.mock.calls.at(-1)[0]).toBe('All back the way it was');
+        await drawn();
+
+        h.undoWeekChange.mockResolvedValue({ undone: 0, left: 1 });
+        await planPutBack();
+        expect(showNotification.mock.calls.at(-1)[0]).toBe('Some were changed again since, so those stay');
+        h.undoWeekChange.mockResolvedValue({ undone: 1, left: 0 });
         h.week = null;
     });
 });

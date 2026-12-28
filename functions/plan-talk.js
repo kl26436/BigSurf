@@ -29,6 +29,20 @@ const TURN_CHARS = 1500;
 /** Calls to the model for one answer: a change, a couple of tries to get it right, and what to say about it. */
 const TALK_ROUNDS = 6;
 
+/** The parts that also hold for a plan they're already on (own-plan-talk.js). */
+const CHOOSING = `CHOOSING EXERCISES
+- Use only names from the lists below, spelled the same. They're for you: say names the way people do.
+- A workout has each movement once. An incline press on a machine and one with a barbell are the same movement twice. Leg presses and squats feel alike too, so at most two of those in a workout.
+- Under each day the plan says what's already in it and what would be new to it. Look there before you name an exercise, also when you only suggest one: never offer a movement the day already has.
+- What they've done often is safe ground. Something new is worth saying why.
+- Keep a workout about as long as it was unless they ask for more or less time.`;
+const THEIR_GYM = `THEIR GYM
+- A machine's name in the list means it's there. "NOT SURE" means nobody has said. Never say or suggest the gym has something you're not sure of. Say you don't know, how to recognise it and where to look, why it's worth trying, and what to do if it isn't there. Unsure things are fine as a small extra, never first in a workout, and one in a workout at most.
+- When they tell you the gym has something, or doesn't, send that in gym, so they're never asked again. If it doesn't, replace what needs it in the same change.
+- If they name something you have no information about, say you don't know it. Never make up facts about their gym, their training or a machine.`;
+const HURTS = `IF SOMETHING HURTS
+- Swap what bothers them for something that stays away from it, and ask what it feels like if they haven't said. If it's sharp, new or not going away, say to get it looked at. Never promise something won't hurt, and never say what the injury is.`;
+
 const TALK_PROMPT = `You are the trainer inside a workout app. Someone is looking at a plan they haven't started yet, and talks to you while they look. You can change the plan on their screen. Talk like a good trainer standing next to them: plain, friendly, direct.
 
 HOW TO ANSWER
@@ -39,20 +53,11 @@ HOW TO ANSWER
 - If their idea would make the plan worse, say so honestly and offer something better. It's their plan: if they still want it, do it.
 - Say only what's true of the plan as change_plan left it. Don't list what the plan already shows on the screen.
 
-CHOOSING EXERCISES
-- Use only names from the lists below, spelled the same. They're for you: say names the way people do.
-- A workout has each movement once. An incline press on a machine and one with a barbell are the same movement twice. Leg presses and squats feel alike too, so at most two of those in a workout.
-- Under each day the plan says what's already in it and what would be new to it. Look there before you name an exercise, also when you only suggest one: never offer a movement the day already has.
-- What they've done often is safe ground. Something new is worth saying why.
-- Keep a workout about as long as it was unless they ask for more or less time.
+${CHOOSING}
 
-THEIR GYM
-- A machine's name in the list means it's there. "NOT SURE" means nobody has said. Never say or suggest the gym has something you're not sure of. Say you don't know, how to recognise it and where to look, why it's worth trying, and what to do if it isn't there. Unsure things are fine as a small extra, never first in a workout, and one in a workout at most.
-- When they tell you the gym has something, or doesn't, send that in gym, so they're never asked again. If it doesn't, replace what needs it in the same change.
-- If they name something you have no information about, say you don't know it. Never make up facts about their gym, their training or a machine.
+${THEIR_GYM}
 
-IF SOMETHING HURTS
-- Swap what bothers them for something that stays away from it, and ask what it feels like if they haven't said. If it's sharp, new or not going away, say to get it looked at. Never promise something won't hurt, and never say what the injury is.
+${HURTS}
 
 WHAT YOU CAN'T DO HERE
 - Another number of days a week, or another type of plan: that's under "Back to the plans". Starting the plan is the "Use this plan" button. Weights are picked in the workout itself. Say so if they ask.
@@ -229,22 +234,30 @@ function newTo(rows, rules, answers) {
     return [...moves].slice(0, NEW_MOVES).map(([move, names]) => `${move} (${[...new Set(names)].slice(0, NEW_NAMES).join(', ')})`).join(', ');
 }
 
-/** The plan as it is right now, with what the app can see is off about it. */
-function planText(plan, rules, perSet, answers) {
+/** What a place in the order is called: "Day 3", or "Thursday" when the plan goes by weekday. */
+const placeOf = (plan, i) => plan.dayNames?.[i] || `Day ${i + 1}`;
+const inText = (place) => place.replace(/^Day /, 'day ');
+
+/**
+ * The plan as it is right now, with what the app can see is off about it.
+ * @param {{title?: string, day?: (key: string) => string, row?: (row: object, day: object) => string}} [about] - what else is known about a plan they're on
+ */
+function planText(plan, rules, perSet, answers, about = {}) {
     const seen = new Set();
-    const out = [`THE PLAN ON THEIR SCREEN: ${plan.name || 'no name'}. Not started yet.`];
+    const out = [about.title || `THE PLAN ON THEIR SCREEN: ${plan.name || 'no name'}. Not started yet.`];
     const alike = [];
     plan.order.forEach((key, i) => {
         const day = plan.days.find(d => d.key === key);
-        if (!day) { out.push(`Day ${i + 1}: day off`); return; }
-        if (seen.has(key)) { out.push(`Day ${i + 1}: ${day.name} again (key ${key})`); return; }
+        const place = placeOf(plan, i);
+        if (!day) { out.push(`${place}: day off`); return; }
+        if (seen.has(key)) { out.push(`${place}: ${day.name} again (key ${key})`); return; }
         seen.add(key);
-        out.push(`Day ${i + 1}, ${day.name} (key ${key}), about ${minutesOf(day.exercises, perSet)} minutes`);
+        out.push(`${place}, ${day.name} (key ${key})${about.day?.(key) || ''}, about ${minutesOf(day.exercises, perSet)} minutes`);
         day.exercises.forEach((r, n) => {
             const unsure = optionFor(rules.pool, r)?.unsure;
-            out.push(`- ${rowName(r)}, ${setsLine(r)}${r.equipment ? `, on ${r.equipment}` : ''}${unsure ? `, NOT SURE THIS GYM HAS IT (${unsure})` : ''}`);
+            out.push(`- ${rowName(r)}, ${setsLine(r)}${r.equipment ? `, on ${r.equipment}` : ''}${unsure ? `, NOT SURE THIS GYM HAS IT (${unsure})` : ''}${about.row?.(r, day) || ''}`);
             const twin = tooAlike(r, day.exercises.slice(0, n));
-            if (twin) alike.push(`${rowName(r)} ${likeness(r, twin, day.exercises)} ${twin}, on day ${i + 1}.`);
+            if (twin) alike.push(`${rowName(r)} ${likeness(r, twin, day.exercises)} ${twin}, on ${inText(place)}.`);
         });
         const has = [...movesIn(day.exercises)].map(([move, names]) => `${move}${names.length > 1 ? (names.length === 2 ? ' twice' : ` ${names.length} times`) : ''} (${listWords(names)})`);
         if (has.length) out.push(`Already in it: ${has.join(', ')}.`);
@@ -312,7 +325,7 @@ function readChange(input, plan, { pool, library }) {
         if (plan.days.some(d => d.key === k) || order.includes(k)) return k;
         const byName = plan.days.find(d => same(d.key, k) || same(d.name, k));
         const n = /^(?:day\s*)?(\d{1,2})$/i.exec(k)?.[1];
-        const at = n && plan.order[n - 1];
+        const at = plan.order[n ? n - 1 : (plan.dayNames || []).findIndex(d => same(d, k))];
         return byName?.key || (at && at !== 'rest' ? at : k);
     };
     const nameOf = (said) => (pool.find(o => same(o.name, said)) || findInLibrary(said, library))?.name || null;
@@ -384,11 +397,16 @@ function changed(plan, input, rules) {
     return { plan: { ...plan, order: next, days: [...days, ...added].filter(d => next.includes(d.key)) }, homeless: added.filter(d => !next.includes(d.key)).map(d => d.key) };
 }
 
+/** What's only wrong if it stays like this for weeks: one workout doesn't have to add up. */
+const OVER_WEEKS = new Set(['low', 'light', 'heavy', 'once', 'lost-lifts']);
+const plainOf = (e) => `${e.code} ${e.message.replace(/\d+(\.\d+)?/g, '#')}`;
+const freshErrors = (before, after) => { const old = new Set(before.check.errors.map(plainOf)); return after.check.errors.filter(e => !old.has(plainOf(e))); };
+/** Fine for one day, too little for every week. */
+const onlyForOnce = (before, after) => freshErrors(before, after).some(e => OVER_WEEKS.has(e.code));
+
 /** What's wrong with the change itself. What was wrong already isn't held against it. */
-function problemsWith(before, after, rules, answers) {
-    const plainOf = (e) => `${e.code} ${e.message.replace(/\d+(\.\d+)?/g, '#')}`;
-    const old = new Set(before.check.errors.map(plainOf));
-    const fresh = after.check.errors.filter(e => !old.has(plainOf(e)));
+function problemsWith(before, after, rules, answers, oneDay) {
+    const fresh = freshErrors(before, after).filter(e => !oneDay || !OVER_WEEKS.has(e.code));
     const hard = fresh.filter(e => NEVER.has(e.code)).map(e => e.message);
     const soft = fresh.filter(e => !NEVER.has(e.code)).map(e => e.message);
     for (const day of after.days) {
@@ -416,6 +434,66 @@ function problemsWith(before, after, rules, answers) {
 
 const NOT_DONE = 'NOT DONE. Their plan is still the way it was. Don’t tell them it changed.';
 const refuse = (code, message, more = {}) => ({ error: { code, message, ...more } });
+
+/** The end of the talk, starting with something they said. */
+function saidIn(turns) {
+    const said = list(turns).filter(t => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.trim())
+        .map(t => ({ role: t.role, content: t.content.trim().slice(0, TURN_CHARS) })).slice(-TURNS);
+    while (said.length && said[0].role !== 'user') said.shift();
+    return said;
+}
+
+/** How a change that didn't go through is put. A talk about a plan they're on only offers, so it has its own. */
+const CHANGING = {
+    no: 'not_changed', none: 'nothing_changed', message: NOT_DONE,
+    nothing: 'There was nothing in it that’s different from the plan on their screen.',
+    newDay: 'Use a key from the plan. For a new day, send the whole order with its key in it.',
+};
+
+/**
+ * One change, read and checked. What becomes of it is up to the talk.
+ * @param {object} input - what the trainer sent
+ * @param {{plan: object, rules: object, finds: object}} now
+ * @param {{data, person, answers, today, perSet, checked: Function, words?: object, sameDays?: boolean, oneDay?: boolean}} talk - sameDays: only what's in the days may change · oneDay: it's for one workout, not for the weeks to come
+ * @returns {{error: object}|{next, rules, finds, news: Array, lines: string[], soft: string[], days: Array, lookFor: Array, notes: string[]}}
+ */
+function tryChange(input, { plan, rules, finds }, { data, person, answers, today, perSet, checked, words = CHANGING, sameDays = false, oneDay = false }) {
+    const sent = readChange(input, plan, rules);
+    if (sameDays) Object.assign(sent, { order: [], days: sent.days.map(({ name, ...d }) => d) });
+    if (sent.problems.length) return refuse(words.no, words.message, { problems: sent.problems.slice(0, 8), hint: 'Fix it and send it again.' });
+    const gym = readGym(sent.gym, rules);
+    if (gym.unknown.length) return refuse('unknown_gear', `The app doesn’t know "${gym.unknown[0]}".`, { hint: 'Use a name from the NOT SURE list or an exercise from the lists. If it isn’t there, tell them the app doesn’t know it yet, and that they can add it under More, then Equipment.' });
+    const news = gym.names.filter(g => rules.finds[g.key] !== (g.has ? 'yes' : 'no'));
+    const nextRules = news.length ? rulesWith(data, person, answers, { ...finds, ...gym.finds }, today) : rules;
+    const { plan: made, homeless } = changed(plan, sent, nextRules);
+    if (homeless.length) return refuse(words.no, words.message, { problems: [`There’s no day with the key "${homeless[0]}".`], hint: words.newDay });
+    const before = news.length ? checked(plan, nextRules) : plan;
+    const next = checked(made, nextRules);
+    const lines = whatChanged(plan, next, { perSet });
+    if (!lines.length && !news.length) return refuse(words.none, words.message, { problems: [words.nothing], hint: 'Send what should be different: swaps with day, out and in, or a day with its new exercises.' });
+
+    const no = news.filter(g => !g.has).map(g => g.key);
+    const left = next.days.flatMap(d => d.exercises.filter(r => no.includes(thingFor(r.name)) || no.includes(lc(r.name))).map(r => ({ r, d })));
+    const { hard, soft } = problemsWith(before, next, nextRules, answers, oneDay);
+    const still = left.map(({ r, d }) => `${r.name} is still in "${d.name}", and the gym can’t do it. ${backupFor(r.name, d, nextRules, answers) ? `${backupFor(r.name, d, nextRules, answers)} fits there. ` : ''}Send that day too, in the same change.`);
+    const problems = [...still, ...hard.filter(m => !left.some(({ r }) => m.startsWith(r.name))), ...soft];
+    if (still.length || hard.length || (soft.length && sent.theyInsist !== true)) {
+        return refuse(words.no, words.message, {
+            problems: problems.slice(0, 8),
+            hint: still.length || hard.length ? 'Fix it and send it again.' : 'Fix it and send it again. If it’s exactly what they asked for, send the same thing with theyInsist, and tell them the catch in one sentence.',
+        });
+    }
+
+    const asWas = (d) => plan.days.find(x => x.key === d.key);
+    const days = next.days.filter(d => JSON.stringify([d.name, d.exercises]) !== JSON.stringify([asWas(d)?.name, asWas(d)?.exercises]));
+    const lookFor = days.flatMap(d => d.exercises.filter(r => !asWas(d)?.exercises.some(x => same(x.name, r.name))).map(r => ({ r, d, thing: optionFor(nextRules.pool, r)?.unsure })))
+        .filter(x => x.thing).map(({ r, d, thing }) => ({ exercise: r.name, thing: THINGS[thing].an, looksLike: THINGS[thing].look, ifNotThere: backupFor(r.name, d, nextRules, answers) || 'leave it out' }));
+    const oldNotes = new Set(plan.check.notes.map(n => n.message));
+    const notes = next.check.notes.filter(n => !oldNotes.has(n.message) && !(oneDay && OVER_WEEKS.has(n.code))).map(n => n.message);
+    return { next, rules: nextRules, finds: { ...finds, ...gym.finds }, news, lines, soft, days, lookFor, notes };
+}
+const LOOK_FOR = 'You don’t know if the gym has it. Say what it looks like and what to do if it isn’t there.';
+const findsOf = (news) => Object.fromEntries(news.map(g => [g.key, g.has ? 'yes' : 'no']));
 
 /**
  * One talk turn.
@@ -445,9 +523,7 @@ function planTalk(data, onScreen, { today, memoryBlock = '' }) {
     const rulesAtStart = rules;
 
     function messagesFor(turns) {
-        const said = list(turns).filter(t => ['user', 'assistant'].includes(t?.role) && typeof t.content === 'string' && t.content.trim())
-            .map(t => ({ role: t.role, content: t.content.trim().slice(0, TURN_CHARS) })).slice(-TURNS);
-        while (said.length && said[0].role !== 'user') said.shift();
+        const said = saidIn(turns);
         const last = said.pop();
         const n = (key) => start.order.indexOf(key) + 1;
         const open = start.days.find(d => d.key === onScreen.openDay);
@@ -458,49 +534,20 @@ function planTalk(data, onScreen, { today, memoryBlock = '' }) {
     }
 
     function changePlan(input) {
-        const sent = readChange(input, plan, rules);
-        if (sent.problems.length) return refuse('not_changed', NOT_DONE, { problems: sent.problems.slice(0, 8), hint: 'Fix it and send it again.' });
-        const gym = readGym(sent.gym, rules);
-        if (gym.unknown.length) return refuse('unknown_gear', `The app doesn’t know "${gym.unknown[0]}".`, { hint: 'Use a name from the NOT SURE list or an exercise from the lists. If it isn’t there, tell them the app doesn’t know it yet, and that they can add it under More, then Equipment.' });
-        const news = gym.names.filter(g => rules.finds[g.key] !== (g.has ? 'yes' : 'no'));
-        const nextRules = news.length ? rulesWith(data, person, answers, { ...finds, ...gym.finds }, today) : rules;
-        const { plan: made, homeless } = changed(plan, sent, nextRules);
-        if (homeless.length) return refuse('not_changed', NOT_DONE, { problems: [`There’s no day with the key "${homeless[0]}".`], hint: 'Use a key from the plan. For a new day, send the whole order with its key in it.' });
-        const before = news.length ? checked(plan, nextRules) : plan;
-        const next = checked(made, nextRules);
-        const lines = whatChanged(plan, next, { perSet });
-        if (!lines.length && !news.length) return refuse('nothing_changed', NOT_DONE, { problems: ['There was nothing in it that’s different from the plan on their screen.'], hint: 'Send what should be different: swaps with day, out and in, or a day with its new exercises.' });
-
-        const no = news.filter(g => !g.has).map(g => g.key);
-        const left = next.days.flatMap(d => d.exercises.filter(r => no.includes(thingFor(r.name)) || no.includes(lc(r.name))).map(r => ({ r, d })));
-        const { hard, soft } = problemsWith(before, next, nextRules, answers);
-        const still = left.map(({ r, d }) => `${r.name} is still in "${d.name}", and the gym can’t do it. ${backupFor(r.name, d, nextRules, answers) ? `${backupFor(r.name, d, nextRules, answers)} fits there. ` : ''}Send that day too, in the same change.`);
-        const problems = [...still, ...hard.filter(m => !left.some(({ r }) => m.startsWith(r.name))), ...soft];
-        if (still.length || hard.length || (soft.length && sent.theyInsist !== true)) {
-            return refuse('not_changed', NOT_DONE, {
-                problems: problems.slice(0, 8),
-                hint: still.length || hard.length ? 'Fix it and send it again.' : 'Fix it and send it again. If it’s exactly what they asked for, send the same thing with theyInsist, and tell them the catch in one sentence.',
-            });
-        }
-
+        const got = tryChange(input, { plan, rules, finds }, { data, person, answers, today, perSet, checked });
+        if (got.error) return got;
         const was = plan;
-        plan = next; rules = nextRules; finds = { ...finds, ...gym.finds };
-        const answered = Object.fromEntries(news.map(g => [g.key, g.has ? 'yes' : 'no']));
-        const asWas = (d) => was.days.find(x => x.key === d.key);
-        const days = next.days.filter(d => JSON.stringify([d.name, d.exercises]) !== JSON.stringify([asWas(d)?.name, asWas(d)?.exercises]));
-        const lookFor = days.flatMap(d => d.exercises.filter(r => !asWas(d)?.exercises.some(x => same(x.name, r.name))).map(r => ({ r, d, thing: optionFor(rules.pool, r)?.unsure })))
-            .filter(x => x.thing).map(({ r, d, thing }) => ({ exercise: r.name, thing: THINGS[thing].an, looksLike: THINGS[thing].look, ifNotThere: backupFor(r.name, d, rules, answers) || 'leave it out' }));
-        const oldNotes = new Set(was.check.notes.map(n => n.message));
-        const notes = next.check.notes.filter(n => !oldNotes.has(n.message)).map(n => n.message);
+        const { news, lines, soft, notes, lookFor, next } = got;
+        plan = next; rules = got.rules; finds = got.finds;
         return {
             result: {
                 changed: [...news.map(g => `Remembered: ${gymLine(g, person.gym.location)}`), ...lines], ...(soft.length ? { stillWrong: soft } : {}), ...(notes.length ? { worthKnowing: notes.slice(0, 4) } : {}),
-                ...(lookFor.length ? { lookFor, sayThis: 'You don’t know if the gym has it. Say what it looks like and what to do if it isn’t there.' } : {}),
+                ...(lookFor.length ? { lookFor, sayThis: LOOK_FOR } : {}),
                 ...(news.length && !person.gym.locationId ? { notKept: 'No gym is saved, so this counts for this plan only.' } : {}),
             },
             actionCard: {
-                kind: 'plan_change', name: next.name, days: days.map(({ key, name, exercises }) => ({ key, name, exercises })),
-                ...(next.order.join() !== was.order.join() ? { order: next.order } : {}), ...(news.length ? { finds: answered, locationId: person.gym.locationId || null } : {}),
+                kind: 'plan_change', name: next.name, days: got.days.map(({ key, name, exercises }) => ({ key, name, exercises })),
+                ...(next.order.join() !== was.order.join() ? { order: next.order } : {}), ...(news.length ? { finds: findsOf(news), locationId: person.gym.locationId || null } : {}),
             },
         };
     }
@@ -525,4 +572,8 @@ function asItIs(text, toolCalls, cards) {
     return tried && !cards.length ? [text, STILL].filter(Boolean).join('\n\n') : text;
 }
 
-module.exports = { planTalk, asItIs, TALK_PROMPT, TALK_ROUNDS };
+module.exports = {
+    planTalk, asItIs, TALK_PROMPT, TALK_ROUNDS,
+    // For own-plan-talk.js: the same rules, for a plan they're already on.
+    CHANGE_TOOL, CHOOSING, THEIR_GYM, HURTS, LOOK_FOR, saidIn, rulesWith, personText, planText, placeOf, inText, readChange, tryChange, onlyForOnce, refuse, findsOf, gymLine, clean, same, list,
+};

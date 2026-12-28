@@ -23,6 +23,7 @@ import { unsureLine } from './gear-note.js';
 import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
 import { currentWeekPlan } from '../features/week-plan.js';
 import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
+import { todaysVersion } from '../features/just-today.js';
 import { orderView } from '../features/order-view.js';
 import { focusOn } from '../features/focus.js';
 import { orderDaysHTML } from './order-ui.js';
@@ -182,10 +183,10 @@ function noticeHTML(tl, ctx) {
                 <div class="plan-notice__title">Your plan continues</div>
                 <div class="plan-notice__text">The next ${escapeHtml(String(active.weeks))} weeks are set from ${escapeHtml(fmtDate(active.startDate))}: same sessions${lighter ? `, lighter week ${escapeHtml(fmtDate(lighter.weekStart))}` : ''}.${applied.length ? ` Swapped in: ${escapeHtml(applied.map(s => `${s.from} → ${s.to}`).join(', '))}.` : ''}</div>
                 ${pending.length ? `<div class="plan-notice__text">${pending.length} change${pending.length === 1 ? '' : 's'} ready: ${escapeHtml(pending.map(s => `${s.from} → ${s.to}`).join(', '))}</div>` : ''}
-                <div class="plan-notice__actions">
+                ${pending.length || undoable ? `<div class="plan-notice__actions">
                     ${pending.length ? `<button class="btn btn-primary btn-sm" onclick="planApplySwaps()">Make ${pending.length === 1 ? 'this change' : 'these changes'}</button>` : ''}
-                    ${undoable ? '<button class="btn btn-secondary btn-sm" onclick="planUndoRoll()">Undo</button>' : '<button class="btn btn-secondary btn-sm" onclick="blockDiscuss()">Change my plan</button>'}
-                </div>
+                    ${undoable ? '<button class="btn btn-secondary btn-sm" onclick="planUndoRoll()">Undo</button>' : ''}
+                </div>` : ''}
             </div>`;
     }
     if (pending.length) {
@@ -248,6 +249,7 @@ function planHTML(tl, ctx) {
             ${noticeHTML(tl, ctx)}
             <div id="plan-next"></div>
             <div id="plan-changes"></div>
+            <button type="button" class="btn btn-secondary plan-trainer" onclick="blockDiscuss()"><i class="fas fa-comment" aria-hidden="true"></i> Talk to your trainer</button>
             ${_order ? orderDaysHTML(_order) : rest.slice(0, 1).map(x => weekHTML(x.w, x.i)).join('')}
             <div id="plan-stays"></div>
             ${_order
@@ -261,7 +263,6 @@ function planHTML(tl, ctx) {
                 <button class="chip chip--sm" onclick="openStays()"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Change an exercise</button>
                 ${ctx.plan && !ctx.plan.paused && !focusOn(ctx.plan.focus, ctx.today) ? '<button class="chip chip--sm" onclick="openFocusSheet()"><i class="fas fa-bullseye" aria-hidden="true"></i> Add a focus</button>' : ''}
                 <button class="chip chip--sm" onclick="openPlanStart('plan')"><i class="fas fa-shuffle" aria-hidden="true"></i> Try a different plan</button>
-                <button class="chip chip--sm" onclick="blockDiscuss()"><i class="fas fa-comment" aria-hidden="true"></i> Change my plan</button>
             </div>
             <div id="plan-go-back"></div>
         </div>`;
@@ -356,7 +357,9 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
     const w = _tl?.weeks?.[weekIdx];
     const cell = w?.days?.[cellIdx];
     if (!cell || !_ctx) return;
-    const template = (_ctx.templates || []).find(t => t.id === cell.templateId);
+    const saved = (_ctx.templates || []).find(t => t.id === cell.templateId);
+    const just = cell.status === 'today' ? todaysVersion(saved, AppState.settings, _ctx.today) : null;
+    const template = just ? { ...saved, exercises: just.rows } : saved;
     const program = w.programId ? (_ctx.programs || []).find(p => p.id === w.programId) : null;
     const rows = w.projected
         ? (template?.exercises || []).map(ex => ({ name: ex.machine || ex.name, sets: Number(ex.sets) || 3, primary: ex.role === 'primary', target: null, logged: null })).filter(r => r.name)
@@ -378,7 +381,7 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
     // Any exercise can be changed from here (not on a session already done).
     const swapIndex = (name) => {
         if (!template || cell.status === 'done' || w.state === 'past') return -1;
-        const i = (template.exercises || []).findIndex(ex => (ex.machine || ex.name) === name || (ex.alternates || []).some(a => a?.name === name));
+        const i = (saved.exercises || []).findIndex(ex => (ex.machine || ex.name) === name || (ex.alternates || []).some(a => a?.name === name));
         return i;
     };
     const fmt = (x) => blockSet(x, _ctx?.unit || 'lbs');
@@ -392,7 +395,7 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
         id: BLOCK_SESSION_SHEET_ID,
         title: cell.name,
         subtitle: `${w.label} · ${status}${trip ? ` · ${trip.name}` : ''}`,
-        bodyHTML: rows.length ? rows.map(r => `
+        bodyHTML: (just ? '<p class="own-plan__just">Just for today. Next time it’s back to normal.</p>' : '') + (rows.length ? rows.map(r => `
                 <div class="js-row">
                     <div class="js-row__info">
                         <div class="js-row__name">${escapeHtml(r.name)}${r.primary ? ' <span class="block-session__main">Main lift</span>' : ''}</div>
@@ -403,7 +406,8 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
                 <div class="empty-state-compact">
                     <p>This workout has no exercises yet</p>
                     <p class="empty-state-hint">Add some in your workouts and their targets show up here.</p>
-                </div>`,
+                </div>`)
+            + (saved?.exercises?.length && startable ? `<button type="button" class="btn btn-secondary plan-trainer" onclick="closeBlockSession({ immediate: true }); talkAboutPlan('${escapeJsArg(saved.id)}')"><i class="fas fa-comment" aria-hidden="true"></i> Talk to your trainer about it</button>` : ''),
         actions: [
             orderIndex == null
                 ? { label: 'Close', onClick: 'closeBlockSession()' }
@@ -443,7 +447,11 @@ export function blockPlanNext() {
     askCoachSeeded('Plan my next few weeks — start with how these went and the draft of what comes next, then propose it.');
 }
 
-export function blockDiscuss() {
+/** Under the plan itself. One with no workouts in it yet is the coach's to talk about. */
+export async function blockDiscuss() {
+    try {
+        if (await (await import('./own-plan-ui.js')).openOwnPlan()) return;
+    } catch (e) { debugLog('plan: the trainer didn’t open under it', e); }
     const h = _tl?.header;
     const parts = h ? [h.cadenceText, h.thisWeek ? `this week is ${h.thisWeek.toLowerCase()}` : null, h.nextLighter ? `lighter week ${fmtDate(h.nextLighter)}` : null].filter(Boolean) : [];
     askCoachSeeded(parts.length ? `Let's change my plan (${parts.join(', ')}). ` : "Let's talk about my training plan.");

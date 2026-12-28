@@ -33,6 +33,7 @@ const { buildReportCardRequest, reportCardDoc } = require('./report-card-request
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { rollPlanForUser, loadPlanData } = require('./plan-roll');
 const { planTalk, asItIs, TALK_ROUNDS } = require('./plan-talk');
+const { ownPlanTalk, asOffered } = require('./own-plan-talk');
 const { weeklyPlanUpkeep } = require('./plan-freshen');
 
 // ── Model routing ────────────────────────────────────────────────────
@@ -1280,7 +1281,9 @@ exports.coachChatStream = onRequest({
 
     const isLive = req.body?.mode === 'live';
     // Talking about a plan on the screen (plan-talk.js): its own instructions and one tool.
+    // With `running` it's the plan they're already on, and the trainer only offers (own-plan-talk.js).
     const isPlan = req.body?.mode === 'plan';
+    const [talkAbout, asSent] = req.body?.talk?.running ? [ownPlanTalk, asOffered] : [planTalk, asItIs];
     try {
         // Live mode gets its own generous cap (cheap model, short answers — a
         // set-by-set conversation is many small turns).
@@ -1352,7 +1355,7 @@ exports.coachChatStream = onRequest({
         }
         const today = typeof rawToday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawToday) ? rawToday : null;
         const now = today || new Date().toISOString().slice(0, 10);
-        const talk = isPlan ? planTalk(await loadPlanData(db.collection('users').doc(userId), { today: now }), req.body.talk, { today: now, memoryBlock }) : null;
+        const talk = isPlan ? talkAbout(await loadPlanData(db.collection('users').doc(userId), { today: now }), req.body.talk, { today: now, memoryBlock }) : null;
         if (isPlan && !talk) {
             send({ type: 'error', message: 'Your trainer couldn’t see the plan. Go back and open it again.' });
             res.end();
@@ -1414,7 +1417,7 @@ exports.coachChatStream = onRequest({
         await writeCoachTrace({ ...traceState, usage, responseText: fullText });
         if (isLive || talk) {
             console.log(`✅ ${talk ? 'Plan talk' : 'Live coach'} for ${userId} (${usage.inputTokens} in, ${usage.outputTokens} out)`);
-            send({ type: 'done', fullText: talk ? asItIs(fullText, traceState.toolCalls || [], actionCards) : fullText, usage });
+            send({ type: 'done', fullText: talk ? asSent(fullText, traceState.toolCalls || [], actionCards) : fullText, usage });
             res.end();
             return;
         }

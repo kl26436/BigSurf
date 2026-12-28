@@ -271,3 +271,65 @@
     line-height: 1.35;
 }
 .plan-talk__input:focus { border-color: var(--primary); }
+
+/* What the trainer would change in a plan they're on: it waits for an answer */
+.plan-talk__offer[hidden] { display: none; }
+.plan-talk__offer { padding-bottom: var(--space-10); }
+.plan-talk:has(.plan-talk__offer:not([hidden])) .plan-talk__log { max-height: 22vh; }
+.plan-talk__card {
+    padding: var(--space-10) var(--space-12) var(--space-12);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-md);
+    background: var(--primary-bg);
+    color: var(--text-main);
+    font-size: var(--font-sm);
+    line-height: 1.45;
+}
+.plan-talk__card p { margin: var(--space-4) 0 0; }
+.plan-talk__card-title { color: var(--primary); }
+.plan-talk__card-actions {
+    display: flex;
+    gap: var(--space-8);
+    margin-top: var(--space-10);
+}
+.plan-talk__card-actions .btn {
+    flex: 1 1 auto;
+    min-height: var(--tap);
+    padding-left: var(--space-8);
+    padding-right: var(--space-8);
+    white-space: nowrap;
+}
+
+/* ── The plan they're on, with the trainer under it (own-plan-ui.js) ── */
+.own-plan .sheet__header { position: relative; padding-right: calc(var(--tap) + var(--space-12)); }
+.own-plan__close {
+    position: absolute;
+    top: 0;
+    right: var(--space-8);
+    width: var(--tap);
+    height: var(--tap);
+}
+.own-plan .order-day[aria-pressed="true"] { background: var(--bg-card-hi); border-radius: var(--radius-md); }
+.own-tag {
+    display: inline-block;
+    padding: 0 var(--space-8);
+    border: 1px solid transparent;
+    border-radius: var(--radius-xs);
+    background: var(--primary);
+    color: var(--text-on-accent);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+.own-tag--out { background: none; border-color: var(--warning); color: var(--warning); }
+.own-row--out .row-card__title > span:first-child { text-decoration: line-through; color: var(--text-secondary); }
+.own-plan__just {
+    margin: var(--space-10) var(--space-12) 0;
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-md);
+    background: var(--primary-bg);
+    color: var(--text-main);
+    font-size: var(--font-sm);
+}
+.plan-trainer { width: 100%; min-height: var(--tap); margin: var(--space-12) 0; }

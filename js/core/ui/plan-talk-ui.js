@@ -1,7 +1,10 @@
-// Talking to the trainer under a plan that isn't started yet. The plan stays in
-// view, changes while they talk, and Undo puts it back. Nothing is saved until
-// "Use this plan", except what they say their gym has, which is remembered like
-// the "Found it" button does.
+// Talking to the trainer under a plan. The plan stays in view while they talk.
+//
+// One that isn't started yet (plan-start-ui.js) changes as they go, and Undo
+// puts it back; nothing is saved until "Use this plan". The one they're on
+// (own-plan-ui.js) only gets an offer: what would change is marked in it, and
+// they leave it, take it just for today, or from now on. What they say their
+// gym has is remembered right away either way, like the "Found it" button does.
 //
 // The page draws the plan again after each change. The box is one element that
 // moves along, so the words being typed and the talk stay put.
@@ -9,7 +12,7 @@
 import { AppState } from '../utils/app-state.js';
 import { Config, debugLog } from '../utils/config.js';
 import { turnsFor } from '../features/plan-talk.js';
-import { escapeHtml } from './ui-helpers.js';
+import { escapeHtml, showNotification } from './ui-helpers.js';
 
 /** The server says what it's doing as it goes; this long without a word means it's gone. */
 const QUIET_MS = 75000;
@@ -17,14 +20,23 @@ const FAILED = 'That didn’t go through. Try again.';
 const TOO_MANY = 'That’s all your trainer can answer today. You can talk again tomorrow. Changes you make yourself still work.';
 
 let _talk = null;  // the one on the screen
-let _page = null;  // what plan-start-ui.js lets it do
+let _page = null;  // what the page it's under lets it do
 let _box = null;
 
 /** How far a finger goes before it's a swipe. */
 const SWIPE_PX = 40;
 
-/** @returns {object} an empty talk about one plan. msgs: { who, text, status, lines, undo, undone, failed, remembered } · news: what happened while it was folded */
-export const newTalk = () => ({ msgs: [], picked: null, seen: null, words: '', stop: null, folded: false, news: '' });
+/**
+ * An empty talk about one plan. news: what happened while it was folded.
+ * msgs: { who, text, status, lines, undo, undone, failed, remembered, offer, end, said }
+ * end: what became of an offer: 'today' | 'always' | 'no' | 'over', none while it's open
+ */
+export const newTalk = () => ({ msgs: [], picked: null, seen: null, words: '', stop: null, saving: false, folded: false, news: '' });
+
+/** The change that waits for an answer, or undefined. There's never more than one. */
+export const openOffer = (talk) => talk.msgs.find(m => m.offer && !m.end)?.offer;
+const dropOffer = (talk, end = 'over') => { for (const m of talk.msgs) if (m.offer && !m.end) m.end = end; };
+const talked = () => _talk.msgs.some(m => m.who === 'me');
 
 export const talkIsBusy = () => Boolean(_talk?.stop);
 
@@ -38,7 +50,11 @@ export function stopTalk() {
 /**
  * @param {{el: HTMLElement}} sheet - openSheet()
  * @param {object} talk - newTalk()
- * @param {{plan: Function, screen: Function, asks: Function, since: Function, change: Function}} page
+ * @param {object} page
+ *   plan() what's there now, the same object while nothing changed · screen(picked) what goes along with a message · asks() things to try
+ *   A plan that isn't started: since(before) · change(card)
+ *   The one they're on: hello() · turns(msgs, words) · offer(card) → {offer, gear} | null · show(offer|null) · take(offer, how) → {said, after, undo} | {problem}
+ *   picked(picked) what the talk is about now, for either
  */
 export function putTalk(sheet, talk, page) {
     _box ||= makeBox();
@@ -51,12 +67,12 @@ export function putTalk(sheet, talk, page) {
     draw();
 }
 
-/** They want to say something about this exercise. */
-export function askAbout(picked) {
+/** They want to say something about this exercise. write: they said so, instead of only tapping it */
+export function askAbout(picked, { write = true } = {}) {
     if (!_talk) return;
     _talk.picked = picked;
-    fold(false);
-    _box.querySelector('textarea').focus();
+    if (picked) fold(false); else draw();
+    if (write) _box.querySelector('textarea').focus();
 }
 
 /** Down to one line, or open again. The talk and any words not sent yet stay. */
@@ -68,7 +84,7 @@ function fold(folded) {
 
 /** They're back to looking at the plan, so the talk makes room. The tap still does what it always did. */
 function planTapped(e) {
-    if (_talk?.msgs.length && !_talk.folded && _box.isConnected && e.target.closest('.sheet__body')) fold(true);
+    if (_talk && talked() && !_talk.folded && _box.isConnected && e.target.closest('.sheet__body')) fold(true);
 }
 
 function swipes(box) {
@@ -87,10 +103,12 @@ function swipes(box) {
     });
 }
 
+const UP_TO_DATE = 'Your gym’s gear is up to date.';
+
 /** What a change did, in a line or more. One that leaves the plan alone was about their gym. */
 function linesSince(page, start) {
     const lines = page.since(start);
-    return lines.length ? lines : ['Your gym’s gear is up to date.'];
+    return lines.length ? lines : [UP_TO_DATE];
 }
 
 /**
@@ -119,6 +137,7 @@ function makeBox() {
     box.innerHTML = `
         <button type="button" class="plan-talk__bar" data-do="fold"><span></span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
         <div class="plan-talk__log" role="log" aria-live="polite"></div>
+        <div class="plan-talk__offer" aria-live="polite"></div>
         <div class="plan-talk__asks"></div>
         <div class="plan-talk__about" hidden></div>
         <form class="plan-talk__form">
@@ -142,6 +161,7 @@ function makeBox() {
         if (b.dataset.do === 'ask') send(b.textContent.trim(), { typed: false });
         if (b.dataset.do === 'not-about') { _talk.picked = null; draw(); }
         if (b.dataset.do === 'undo') undo();
+        if (b.dataset.do.startsWith('offer-')) answerOffer(b.dataset.do.slice(6));
     });
     swipes(box);
     return box;
@@ -156,15 +176,81 @@ function fit(input) {
 /** The latest change, while the plan is still as that change left it. */
 const undoable = () => {
     const m = _talk.msgs.findLast(x => x.undo && !x.undone);
-    return m && !_talk.stop && _page.plan() === m.after ? m : null;
+    return m && !_talk.stop && !_talk.saving && _page.plan() === m.after ? m : null;
 };
 
-function undo() {
+async function undo() {
+    const talk = _talk;
+    const page = _page;
     const m = undoable();
     if (!m) return;
     m.undone = true;
-    m.undo();
+    dropOffer(talk); // it was for the plan as it is now
+    page.show?.(null);
+    const back = m.undo();
+    talk.saving = Boolean(back?.then);
     draw();
+    if (!talk.saving) return;
+    try {
+        await back;
+    } catch (e) {
+        console.error('❌ Undo failed:', e);
+        m.undone = false;
+        showNotification(e.said || 'Couldn’t put it back — try again', 'error');
+    }
+    talk.saving = false;
+    if (_talk === talk) draw();
+}
+
+/** @param {'no'|'today'|'always'} how */
+async function answerOffer(how) {
+    const talk = _talk;
+    const page = _page;
+    const m = talk.msgs.find(x => x.offer && !x.end);
+    if (!m || talk.stop || talk.saving) return;
+    if (how === 'no') {
+        m.end = 'no';
+        page.show(null);
+        draw();
+        return;
+    }
+    talk.saving = true;
+    draw();
+    try {
+        const took = await page.take(m.offer, how);
+        if (took.problem) {
+            m.end = 'over';
+            talk.msgs.push({ who: 'it', text: took.problem });
+        } else Object.assign(m, { end: how, said: took.said, after: took.after, undo: took.undo, undone: false });
+        page.show(null);
+    } catch (e) {
+        console.error('❌ Taking the change failed:', e);
+        showNotification('Couldn’t save it — try again', 'error');
+    }
+    talk.saving = false;
+    if (_talk === talk) draw();
+}
+
+const PUT_BACK = 'Put back the way it was.';
+const didHTML = (text, canUndo) => `<div class="plan-talk__did"><span>${escapeHtml(text)}</span>${canUndo ? '<button type="button" class="btn btn-secondary btn-sm" data-do="undo">Undo</button>' : ''}</div>`;
+
+/** What the trainer would change, with the answers to it, or what became of it. */
+function offerHTML(m, canUndo) {
+    if (!m?.offer || m.end === 'over') return '';
+    if (m.end) return didHTML(m.end === 'no' ? 'Left as it was.' : m.undone ? PUT_BACK : m.said, canUndo);
+    const { lines, today, canToday, canAlways } = m.offer;
+    const wait = _talk.stop || _talk.saving ? 'disabled' : '';
+    const button = (how, label, main) => `<button type="button" class="btn ${main ? 'btn-primary' : 'btn-secondary'} btn-sm" data-do="offer-${how}" ${wait}>${label}</button>`;
+    return `
+        <div class="plan-talk__card">
+            <b class="plan-talk__card-title">Not in your plan yet</b>
+            ${lines.map(l => `<p>${escapeHtml(l)}</p>`).join('')}
+            <div class="plan-talk__card-actions">
+                ${button('no', 'Leave it')}
+                ${canToday ? button('today', 'Just today', today || !canAlways) : ''}
+                ${canAlways ? button('always', canToday ? 'From now on' : 'Change my plan', !today || !canToday) : ''}
+            </div>
+        </div>`;
 }
 
 function messageHTML(m, canUndo) {
@@ -172,13 +258,14 @@ function messageHTML(m, canUndo) {
     return `
         ${m.text ? `<div class="plan-talk__it">${escapeHtml(m.text)}</div>` : ''}
         ${m.status ? `<div class="plan-talk__it plan-talk__it--wait">${escapeHtml(m.status)}</div>` : ''}
-        ${m.lines?.length ? `<div class="plan-talk__did"><span>${escapeHtml(m.undone ? 'Put back the way it was.' : m.lines.join(' '))}</span>${canUndo ? '<button type="button" class="btn btn-secondary btn-sm" data-do="undo">Undo</button>' : ''}</div>` : ''}
+        ${m.lines?.length ? didHTML(m.undone ? PUT_BACK : m.lines.join(' '), canUndo) : ''}
         ${m.remembered?.length ? `<div class="plan-talk__it plan-talk__it--wait">Your coach will remember: ${escapeHtml(m.remembered.join(' '))}</div>` : ''}`;
 }
 
 function barText({ folded, news, stop }) {
     if (!folded) return 'Your trainer';
     if (stop) return 'Your trainer is answering…';
+    if (openOffer(_talk)) return 'A change is waiting for your OK';
     return news || 'Talk to your trainer';
 }
 
@@ -190,15 +277,24 @@ function draw() {
     bar.firstElementChild.textContent = barText(_talk);
     const last = undoable();
     const log = _box.querySelector('.plan-talk__log');
-    log.innerHTML = msgs.map(m => messageHTML(m, m === last)).join('');
-    log.hidden = !msgs.length;
+    const hello = _page.hello?.();
+    const newest = msgs.at(-1);
+    log.innerHTML = (hello ? `<div class="plan-talk__it">${escapeHtml(hello)}</div>` : '')
+        + msgs.map(m => messageHTML(m, m === last) + (m === newest ? '' : offerHTML(m, m === last))).join('');
+    log.hidden = !log.childElementCount;
+    // What they can tap stays in sight, however long the answer is.
+    const offer = _box.querySelector('.plan-talk__offer');
+    offer.innerHTML = offerHTML(newest, newest === last);
+    offer.hidden = !offer.childElementCount;
     const asks = _box.querySelector('.plan-talk__asks');
-    asks.hidden = msgs.length > 0 || Boolean(picked);
+    asks.hidden = talked() || Boolean(picked);
     asks.innerHTML = asks.hidden ? '' : _page.asks().map(t => `<button type="button" class="chip" data-do="ask">${escapeHtml(t)}</button>`).join('');
     const about = _box.querySelector('.plan-talk__about');
     about.hidden = !picked;
     about.innerHTML = picked ? `<span>About ${escapeHtml(picked.name)}</span><button type="button" class="btn-icon" data-do="not-about" aria-label="Not about this exercise"><i class="fas fa-times" aria-hidden="true"></i></button>` : '';
-    _box.querySelector('[type="submit"]').disabled = Boolean(_talk.stop);
+    _box.querySelector('textarea').placeholder = picked ? 'What about it?' : openOffer(_talk) ? 'Or something else…' : 'Tell your trainer…';
+    _box.querySelector('[type="submit"]').disabled = Boolean(_talk.stop || _talk.saving);
+    _page.picked?.(picked);
     toLatest();
 }
 
@@ -213,12 +309,12 @@ async function send(raw, { typed = true } = {}) {
     const words = raw.trim();
     const talk = _talk;
     const page = _page;
-    if (!talk || talk.stop || !words) return;
+    if (!talk || talk.stop || talk.saving || !words) return;
     const input = _box.querySelector('textarea');
     const picked = talk.picked;
     const body = {
         mode: 'plan', question: words, unit: AppState.globalUnit || 'lbs', today: AppState.getTodayDateString(),
-        messages: turnsFor(talk.msgs, words, talk.seen ? page.since(talk.seen) : []), talk: page.screen(picked),
+        messages: page.turns ? page.turns(talk.msgs, words) : turnsFor(talk.msgs, words, talk.seen ? page.since(talk.seen) : []), talk: page.screen(picked),
     };
     const answer = { who: 'it', text: '', status: 'Thinking…' };
     talk.msgs.push({ who: 'me', text: picked ? `${picked.name}: ${words}` : words }, answer);
@@ -231,13 +327,25 @@ async function send(raw, { typed = true } = {}) {
     const show = () => { if (_talk === talk) draw(); };
     show();
 
+    /** One at a time: a newer one takes over. */
+    const offered = (card) => {
+        const what = page.offer(card);
+        if (!what) { debugLog('plan talk: an offer that can’t be used', card); return; }
+        if (what.offer) {
+            dropOffer(talk);
+            delete answer.end;
+            answer.offer = what.offer;
+            page.show(what.offer);
+        } else if (what.gear) Object.assign(answer, { lines: [UP_TO_DATE], after: what.gear.after, undo: what.gear.undo });
+    };
     const got = {
         status: (ev) => { answer.status = ev.text || 'Thinking…'; },
         delta: (ev) => { answer.text += ev.text || ''; answer.status = ''; },
         remembered: (ev) => { answer.remembered = (ev.notes || []).filter(n => typeof n === 'string'); },
         done: (ev) => { answer.text = ev.fullText || answer.text; },
         action_card: ({ card }) => {
-            if (card?.kind !== 'plan_change') return;
+            if (card?.kind === 'plan_offer' && page.offer) { offered(card); return; }
+            if (card?.kind !== 'plan_change' || !page.change) return;
             const made = page.change(card);
             if (!made) { debugLog('plan talk: a change that can’t be used', card); return; }
             const first = answer.undo;
@@ -255,7 +363,8 @@ async function send(raw, { typed = true } = {}) {
     answer.status = '';
     if (problem) {
         // What did change stays, with its Undo; only the words are missing.
-        if (answer.lines) answer.text = 'I changed the plan, but the rest of my answer got lost.';
+        if (answer.offer) answer.text = 'Here’s what I’d change. The rest of my answer got lost.';
+        else if (answer.lines) answer.text = 'I changed the plan, but the rest of my answer got lost.';
         else {
             Object.assign(answer, { text: gone ? 'You left before I could answer.' : problem, failed: true });
             const mine = _talk === talk ? input.value : talk.words;

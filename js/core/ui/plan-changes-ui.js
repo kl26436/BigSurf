@@ -65,12 +65,27 @@ function changeRow(c, action = '') {
         </div>`;
 }
 
+/** A whole workout they changed with their trainer (take-offer.js). */
+const daysDone = (rec) => (rec?.days || []).filter(d => d.state === 'done');
+
+function dayRow(d, i) {
+    return `
+        <div class="js-row">
+            <div class="js-row__info">
+                <div class="js-row__name">${escapeHtml(d.what)}</div>
+                <div class="js-row__meta">${escapeHtml(`${d.templateName} · ${sentence(d.why)}`)}</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="planPutDayBack(${i})" aria-label="${escapeAttr(`Put ${d.templateName} back`)}">Put it back</button>
+        </div>`;
+}
+
 function cardsHTML(rec, { today, weekPlan }) {
     if (!rec || rec.week < mondayOf(today)) return '';
     const inPlan = new Set(planTemplateIds(weekPlan)); // they may have moved to another plan since
     const mine = (rec.changes || []).filter(c => !c.templateId || inPlan.has(c.templateId));
     const done = mine.filter(c => c.state === 'done');
     const waiting = mine.filter(c => c.state === 'waiting');
+    const days = daysDone(rec).filter(d => inPlan.has(d.templateId));
     const ahead = rec.week > today;
     let html = '';
     if (waiting.length) {
@@ -84,13 +99,14 @@ function cardsHTML(rec, { today, weekPlan }) {
                 </div>
             </div>`;
     }
-    if (done.length) {
+    if (done.length || days.length) {
         html += `
             <div class="hero-card plan-notice">
                 <div class="plan-notice__title">${ahead ? 'New for next week' : 'New this week'}</div>
                 ${done.map(c => changeRow(c, `
                     <button class="btn btn-secondary btn-sm" onclick="planPutBack(${rec.changes.indexOf(c)})" aria-label="${escapeAttr(`Put ${c.from} back`)}">Put it back</button>`)).join('')}
-                ${done.length > 1 ? '<div class="plan-notice__actions"><button class="btn btn-secondary btn-sm" onclick="planPutBack()">Put them all back</button></div>' : ''}
+                ${days.map(d => dayRow(d, rec.days.indexOf(d))).join('')}
+                ${done.length + days.length > 1 ? '<div class="plan-notice__actions"><button class="btn btn-secondary btn-sm" onclick="planPutBack()">Put them all back</button></div>' : ''}
             </div>`;
     }
     return html;
@@ -263,11 +279,34 @@ export function planAllowAgain(name) {
 
 /** @param {number|null} [i] - place in the week's list; none = all of them */
 export function planPutBack(i = null) {
+    if (i == null && daysDone(_week).length) return putAllBack();
     return act('plan-changes', async (m) => {
         const change = i == null ? null : _week?.changes?.[i];
         const r = await m.undoWeekChange(_week?.week, change || null);
         if (!r.undone) showNotification('That exercise was changed again since, so it stays', 'warning');
         else showNotification(change ? `${change.from} is back` : `${words(r.undone)} exercises are back`, 'success', 2000);
+    }, "Couldn't put it back — try again");
+}
+
+/** @param {number} i - place in the week's list of changed workouts */
+export function planPutDayBack(i) {
+    return act('plan-changes', async () => {
+        const day = _week.days[i];
+        const back = await (await import('../features/take-offer.js')).putDayBack(_week.week, day);
+        showNotification(back ? `${day.templateName} is back the way it was` : `${day.templateName} was changed again since, so it stays`, back ? 'success' : 'warning', back ? 2000 : undefined);
+    }, "Couldn't put it back — try again");
+}
+
+function putAllBack() {
+    return act('plan-changes', async (m) => {
+        const { putDayBack } = await import('../features/take-offer.js');
+        const left = [];
+        for (const d of daysDone(_week).reverse()) if (!(await putDayBack(_week.week, d))) left.push(d);
+        const r = await m.undoWeekChange(_week.week, null);
+        // An exercise traded in one of those workouts afterwards had to go back first.
+        let stays = r.left;
+        for (const d of left) if (!(await putDayBack(_week.week, d))) stays += 1;
+        showNotification(stays ? 'Some were changed again since, so those stay' : 'All back the way it was', stays ? 'warning' : 'success', stays ? undefined : 2000);
     }, "Couldn't put it back — try again");
 }
 
@@ -279,5 +318,6 @@ if (typeof window !== 'undefined') {
     window.planMakeChanges = planMakeChanges;
     window.planSkipChanges = planSkipChanges;
     window.planPutBack = planPutBack;
+    window.planPutDayBack = planPutDayBack;
     window.planAllowAgain = planAllowAgain;
 }

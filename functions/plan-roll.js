@@ -59,7 +59,11 @@ async function loadPlanData(userRef, { today }) {
         library: [...byName.values()],
         equipment: eqSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(e => e?.name),
         locations: locSnap.docs.map(d => ({ id: d.id, ...d.data() })),
-        changeLog: changeSnap.docs.flatMap(d => (d.data().changes || []).filter(c => c.state === 'done').map(c => ({ from: c.from, fromEquipment: c.fromEquipment || null, date: d.data().week }))),
+        // The same list as the app's plan-changes.js#loadChangeLog.
+        changeLog: changeSnap.docs.map(d => d.data()).flatMap(w => [
+            ...(w.changes || []).filter(c => c.state === 'done').map(c => ({ from: c.from, fromEquipment: c.fromEquipment || null, date: w.week })),
+            ...(w.days || []).filter(d => d.state === 'done').flatMap(d => (d.gone || []).map(from => ({ from, fromEquipment: null, date: w.week }))),
+        ]),
         plates: unit === 'kg' ? settings.plateKg : settings.plateLbs,
         rotation: {
             equipment: eqSnap.docs.map(d => d.data()).filter(e => e?.name),

@@ -10,6 +10,7 @@ import { getTemplatesForDayOfWeek } from './metrics/aggregators.js';
 import { nextWorkout } from './next-workout.js';
 import { planTemplateIds } from './plan-days.js';
 import { missedDay } from './own-week.js';
+import { paceOf } from './plan-diff.js';
 import { nextPlanned, satisfiedDays, todayCard, weekDates } from './week-plan.js';
 
 const keyOf = (s) => String(s || '').trim().toLowerCase();
@@ -166,11 +167,14 @@ export function dayAhead({ workouts, templates, weekPlan, inOrder, today, now = 
     return template ? day('workout', template, false, after(template.id)) : day('open');
 }
 
-/** "6 exercises, about 55 min": the last time's length, or a guess from the sets. */
-export function sizeLine(template, workouts = []) {
+/**
+ * "6 exercises, about 55 min": the last time's length, or a guess from the sets.
+ * @param {{asUsual?: boolean}} [opts] - false when today's workout isn't the usual one, so last time says nothing
+ */
+export function sizeLine(template, workouts = [], { asUsual = true } = {}) {
     const list = listOf(template?.exercises);
     const name = template?.name || template?.day;
-    const took = workouts.find(w => finished(w) && w.workoutType === name && w.totalDuration > 0)?.totalDuration;
-    const mins = took ? Math.round(took / 60) : Math.round(list.reduce((n, e) => n + (parseInt(e.sets, 10) || 3), 0) * 2.5);
+    const took = asUsual && workouts.find(w => finished(w) && w.workoutType === name && w.totalDuration > 0)?.totalDuration;
+    const mins = took ? Math.round(took / 60) : Math.round(list.reduce((n, e) => n + (parseInt(e.sets, 10) || 3), 0) * paceOf(workouts));
     return `${plural(list.length, 'exercise')}${mins ? `, about ${mins} min` : ''}`;
 }

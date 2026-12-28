@@ -1,6 +1,6 @@
 // What changed between two versions of a plan, in the words the person reads.
 import { describe, it, expect } from 'vitest';
-import { whatChanged, minutesOf, minutesPerSet, dayLabel } from '../../js/core/features/plan-diff.js';
+import { whatChanged, minutesOf, minutesPerSet, dayLabel, paceOf } from '../../js/core/features/plan-diff.js';
 
 const ex = (name, sets = 3, more = {}) => ({ name, sets, reps: 12, repRange: [8, 12], ...more });
 const plan = () => ({
@@ -43,5 +43,26 @@ describe('what changed', () => {
         expect(minutesOf([ex('A', 4), ex('B', 4)], minutesPerSet('strength'))).toBe(25);
         expect(whatChanged(plan(), withDay('pull', d => ({ exercises: [...d.exercises, ex('Shrug')] })), { perSet: 3 })[0]).toMatch(/About 25 minutes/);
         expect(dayLabel(plan(), 'push')).toBe('Days 1 and 4, Push');
+    });
+});
+
+describe('how long their sets take', () => {
+    const did = (date, minutes, sets = 10, more = {}) => ({ date, completedAt: `${date}T18:00:00Z`, totalDuration: minutes * 60, exercises: { exercise_0: { sets: [{ reps: 12, weight: 45, type: 'warmup' }, ...Array.from({ length: sets }, () => ({ reps: 8, weight: 100 }))] } }, ...more });
+    it('goes by their last workouts, and one with the clock left running doesn’t count for much', () => {
+        expect(paceOf([did('2026-12-01', 35), did('2026-12-03', 40), did('2026-12-05', 35), did('2026-12-07', 170)])).toBe(3.75);
+        expect(paceOf([did('2026-12-01', 35), did('2026-12-03', 35), did('2026-12-05', 35)])).toBe(3.5);
+    });
+    it('only the last ten', () => {
+        expect(paceOf([...Array.from({ length: 10 }, (_, i) => did(`2026-12-${10 + i}`, 30)), ...Array.from({ length: 15 }, (_, i) => did(`2026-11-${10 + i}`, 45))])).toBe(3);
+    });
+    it('a guess until there are three to go by', () => {
+        expect(paceOf([])).toBe(2.5);
+        expect(paceOf(undefined)).toBe(2.5);
+        expect(paceOf([did('2026-12-01', 45), did('2026-12-03', 45)])).toBe(2.5);
+        expect(paceOf([did('2026-12-01', 45), did('2026-12-03', 45), did('2026-12-05', 45, 2), did('2026-12-06', 45, 10, { completedAt: null }), did('2026-12-07', 45, 10, { cancelledAt: 'x' })])).toBe(2.5);
+    });
+    it('never something nobody trains at', () => {
+        expect(paceOf([did('2026-12-01', 11), did('2026-12-03', 11), did('2026-12-05', 11)])).toBe(1.5);
+        expect(paceOf([did('2026-12-01', 90), did('2026-12-03', 90), did('2026-12-05', 90)])).toBe(5);
     });
 });

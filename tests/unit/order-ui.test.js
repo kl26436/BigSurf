@@ -51,7 +51,7 @@ describe('Not today', () => {
         await ui.openOrderMenu();
         const menu = text(document.getElementById('order-menu').innerHTML);
         expect(menu).toContain('Start empty');
-        expect(menu).toContain('Ask your coach');
+        expect(menu).toContain('Talk to your trainer');
         expect(menu).toContain('Shoulders and arms is next. This comes round again in');
         await ui.orderSkipToday();
         expect(h.store.get(P).skips).toHaveLength(1);
