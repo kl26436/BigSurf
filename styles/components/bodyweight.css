@@ -29,18 +29,18 @@
     align-items: center;
     justify-content: center;
     margin: 0 auto 14px;
-    font-size: 1.4rem;
+    font-size: var(--font-xl);
 }
 
 .bw-prompt__title {
-    font-size: 1.1rem;
+    font-size: var(--font-lg);
     font-weight: 700;
     color: var(--text-strong);
     margin-bottom: 6px;
 }
 
 .bw-prompt__desc {
-    font-size: 0.82rem;
+    font-size: var(--font-sm);
     color: var(--text-muted);
     line-height: 1.5;
     margin-bottom: 20px;
@@ -62,8 +62,8 @@
     background: transparent;
     border: none;
     color: var(--text-strong);
-    font-size: 2rem;
-    font-weight: 800;
+    font-size: var(--font-2xl);
+    font-weight: 700;
     outline: none;
     width: 140px;
     text-align: center;
@@ -76,12 +76,12 @@
 
 .bw-prompt__unit {
     color: var(--cat-shoulders);
-    font-size: 1rem;
+    font-size: var(--font-md);
     font-weight: 600;
 }
 
 .bw-prompt__hint {
-    font-size: 0.72rem;
+    font-size: var(--font-xs);
     color: var(--text-muted);
     margin-bottom: 16px;
 }
@@ -127,13 +127,13 @@
 }
 
 .bw-banner__weight {
-    font-size: var(--font-sm, 0.82rem);
+    font-size: var(--font-sm);
     font-weight: 600;
     color: var(--text-strong);
 }
 
 .bw-banner__hint {
-    font-size: var(--font-2xs, 0.68rem);
+    font-size: var(--font-2xs);
     color: var(--text-muted);
 }
 
@@ -141,7 +141,7 @@
     background: transparent;
     border: none;
     color: var(--primary);
-    font-size: var(--font-xs, 0.74rem);
+    font-size: var(--font-xs);
     font-weight: 600;
     cursor: pointer;
     padding: 4px 8px;
@@ -172,7 +172,7 @@
     background: transparent;
     border: none;
     color: var(--text-strong);
-    font-size: 1.1rem;
+    font-size: var(--font-lg);
     font-weight: 700;
     outline: none;
     font-variant-numeric: tabular-nums;
@@ -185,7 +185,7 @@
 }
 
 .equip-base-weight-hint {
-    font-size: 0.7rem;
+    font-size: var(--font-xs);
     color: var(--text-muted);
     margin-top: 6px;
     padding-left: 2px;
@@ -193,7 +193,7 @@
 
 /* ── PLATE CALC EQUIPMENT HINT ── */
 .popover-equip-hint {
-    font-size: 0.72rem;
+    font-size: var(--font-xs);
     color: var(--text-secondary);
     padding: 4px 0 8px;
     display: flex;
@@ -203,7 +203,7 @@
 
 .popover-equip-hint i {
     color: var(--primary);
-    font-size: 0.68rem;
+    font-size: var(--font-xs);
 }
 
 /* ── ANIMATIONS ── */

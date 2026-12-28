@@ -110,7 +110,7 @@
     align-items: baseline;
     gap: var(--space-8);
 }
-.dash-lifts__head.sec-head--compact h3 { font-size: var(--font-md); font-weight: 800; }
+.dash-lifts__head.sec-head--compact h3 { font-size: var(--font-md); font-weight: 700; }
 .dash-lifts__head a { margin-left: auto; font-size: var(--font-sm); }
 .dash-lifts__meta {
     color: var(--success);
@@ -167,7 +167,7 @@
     padding: 3px var(--space-8);
     border-radius: var(--radius-pill);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }

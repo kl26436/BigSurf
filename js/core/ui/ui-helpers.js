@@ -95,6 +95,10 @@ export function showNotification(message, type = 'info', _duration, action = nul
         notification.textContent = message;
     }
 
+    // Eight seconds is a long time to cover Save or Next set: sit above the page's own buttons.
+    const bar = action && [...document.querySelectorAll('.weh-foot, .aw-footer, .we-start-bar')].find(el => el.getClientRects().length);
+    if (bar) notification.style.setProperty('--toast-bottom', `${Math.round(window.innerHeight - bar.getBoundingClientRect().top + 8)}px`);
+
     document.body.appendChild(notification);
     requestAnimationFrame(() => { notification.classList.add('app-toast--show'); });
 

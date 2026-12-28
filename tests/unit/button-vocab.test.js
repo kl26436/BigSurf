@@ -30,7 +30,9 @@ describe('button vocabulary (DS-3)', () => {
     });
 
     it('size / color modifiers sit on a .btn', () => {
-        const bare = classLists().filter(({ tokens }) => tokens.some(t => NEEDS_BASE.has(t)) && !tokens.includes('btn'))
+        // btn-danger also colors a text button.
+        const onText = (t, tokens) => t === 'btn-danger' && tokens.some(x => x.startsWith('btn-text'));
+        const bare = classLists().filter(({ tokens }) => tokens.some(t => NEEDS_BASE.has(t) && !onText(t, tokens)) && !tokens.includes('btn'))
             .map(({ file, tokens }) => `${file}: ${tokens.join(' ')}`);
         expect(bare).toEqual([]);
     });

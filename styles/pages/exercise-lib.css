@@ -288,23 +288,6 @@
     color: var(--primary);
 }
 
-.edit-delete-container {
-    margin-top: var(--space-24);
-    text-align: center;
-}
-.exlib-delete-btn {
-    padding: var(--space-12) var(--space-24);
-    background: transparent;
-    border: 1px solid var(--danger);
-    border-radius: var(--radius-sm);
-    color: var(--danger);
-    font-weight: 500;
-    cursor: pointer;
-}
-.exlib-delete-btn:hover {
-    background: var(--danger-bg);
-}
-
 .edit-selected-equipment {
     display: flex;
     align-items: center;
@@ -462,7 +445,7 @@
     color: var(--text-muted);
 }
 .map-placeholder i {
-    font-size: var(--font-display);
+    font-size: var(--font-2xl);
     margin-bottom: var(--space-8);
 }
 .pin-coords {

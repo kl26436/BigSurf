@@ -486,7 +486,7 @@
     gap: var(--space-6);
     font-size: var(--font-xs);
     color: var(--text-muted);
-    font-family: var(--font-mono, monospace);
+    font-family: monospace;
 }
 .scan-review-row__sets i {
     color: var(--text-muted);

@@ -80,14 +80,6 @@
     margin-top: var(--space-24);
     text-align: center;
 }
-.danger-action-btn {
-    background: transparent;
-    border: none;
-    color: var(--danger);
-    font-size: var(--font-sm);
-    font-weight: 600;
-    cursor: pointer;
-}
 
 /* ── Address search failure state ── */
 .loc-search-error {

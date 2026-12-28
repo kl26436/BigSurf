@@ -135,7 +135,7 @@
 }
 .find-top__weight {
     margin: var(--space-4) 0;
-    font-family: var(--font-display);
+    font-family: var(--font-2xl);
     font-size: var(--font-3xl);
     font-weight: var(--font-display-weight);
     letter-spacing: var(--tracking-display);

@@ -195,7 +195,7 @@ function reportCard(r) {
             <div class="problem-report__meta">${escapeHtml(whereLine(r))}</div>
             ${(Array.isArray(r.shots) ? r.shots : []).filter(isShot).map((s) => `<img class="problem-report__full" src="${escapeAttr(s)}" alt="Screenshot sent with this report">`).join('')}
             <details class="problem-report__details"><summary>Details</summary><pre>${escapeHtml(details)}</pre></details>
-            <button type="button" class="btn-text" onclick="removeProblemReport('${escapeJsArg(r.id)}')">Delete report</button>
+            <button type="button" class="btn-text btn-danger" onclick="removeProblemReport('${escapeJsArg(r.id)}')">Delete report</button>
         </article>`;
 }
 

@@ -58,7 +58,7 @@
     background: var(--primary);
     color: var(--text-on-accent);
     font-size: var(--font-2xs);
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: var(--tracking-eyebrow);
     text-transform: uppercase;
     vertical-align: 2px;
@@ -71,7 +71,7 @@
 }
 .gym-card__count {
     font-size: var(--font-lg);
-    font-weight: 800;
+    font-weight: 700;
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
@@ -182,7 +182,7 @@
 }
 .brand-tile__name {
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     color: var(--text-strong);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -306,7 +306,7 @@
 .detail-stat-grid__value {
     margin-top: var(--space-4);
     font-size: var(--font-lg);
-    font-weight: 800;
+    font-weight: 700;
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
 }
@@ -357,7 +357,7 @@
     gap: var(--space-6);
     min-width: 0;
     font-size: var(--font-2xs);
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: var(--tracking-eyebrow);
     text-transform: uppercase;
     color: var(--primary);
@@ -425,6 +425,6 @@
     background: var(--primary);
     border-color: var(--primary);
     color: var(--text-on-accent);
-    font-weight: 800;
+    font-weight: 700;
 }
 .gym-card-list__label { margin: 0 2px var(--space-8); }

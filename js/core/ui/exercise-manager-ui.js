@@ -661,7 +661,7 @@ function renderEditExerciseMarkup(title, v, showDelete) {
             </button>
 
             <div id="delete-exercise-container" class="danger-action-row ${showDelete ? '' : 'hidden'}">
-                <button type="button" class="danger-action-btn" onclick="deleteExerciseFromSection()">
+                <button type="button" class="btn btn-danger" onclick="deleteExerciseFromSection()">
                     <i class="fas fa-trash"></i> Delete exercise
                 </button>
             </div>

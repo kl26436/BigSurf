@@ -831,7 +831,7 @@ window.handleWithingsSettingsAction = async function () {
             title: 'Withings',
             subtitle: 'Connected',
             actions: [
-                { label: 'Disconnect', onClick: 'withingsDisconnectFromSheet()' },
+                { label: 'Disconnect', onClick: 'withingsDisconnectFromSheet()', danger: true },
                 { label: 'Sync now', onClick: 'withingsSyncFromSheet()', primary: true },
             ],
         });

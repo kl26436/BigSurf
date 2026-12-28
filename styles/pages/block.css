@@ -94,7 +94,7 @@
 
 .plan-week__title {
     margin: 0;
-    font-family: var(--font-display);
+    font-family: var(--font-face-display);
     font-size: var(--font-3xl);
     font-weight: var(--font-display-weight);
     letter-spacing: var(--tracking-display);

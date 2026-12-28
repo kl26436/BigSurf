@@ -70,7 +70,7 @@
 /* Title & description */
 .onb-title {
     font-family: var(--font-face-display);
-    font-size: 1.6rem;
+    font-size: var(--font-xl);
     font-weight: var(--font-display-weight);
     letter-spacing: var(--tracking-display);
     text-transform: uppercase;

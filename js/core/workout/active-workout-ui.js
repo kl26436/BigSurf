@@ -1723,7 +1723,7 @@ function renderExerciseMenu(idx) {
                 <i class="fas fa-cog"></i> ${trackLink}
             </button>` : ''}
             ${(savedEx.sets?.length || 0) > 1 ? `
-            <button class="aw-ex-menu__item" onclick="awCloseMenus(); awRemoveSet(${idx});">
+            <button class="aw-ex-menu__item danger" onclick="awCloseMenus(); awRemoveSet(${idx});">
                 <i class="fas fa-minus"></i> Remove last set
             </button>` : ''}
             <div class="aw-ex-menu__divider"></div>

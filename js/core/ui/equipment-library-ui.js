@@ -2257,7 +2257,7 @@ function catalogMachineCount() {
 function renderLandingSearch() {
     const onLibrary = currentTab === 'library';
     const term = onLibrary ? currentSearchTerm : catalogSearchTerm;
-    const placeholder = onLibrary ? 'Find or add a machine…' : `Search ${formatCount(catalogMachineCount())} machines`;
+    const placeholder = onLibrary ? 'Find or add a machine…' : `Search ${formatCount(catalogMachineCount())} machines…`;
     return `
         <div class="equip-landing-search">
             <div class="field-search equip-landing-search__field${term ? ' field-search--with-clear' : ''}">
@@ -3140,7 +3140,7 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
 
                 <!-- 7. DANGER — bordered card, honest consequence copy -->
                 <div class="equip-danger-card">
-                    <button class="danger-action-btn"
+                    <button class="btn btn-danger btn-block"
                             onclick="deleteEquipmentFromLibrary('${escapeJsArg(equipmentId)}')">
                         <i class="fas fa-trash"></i> Delete equipment
                     </button>

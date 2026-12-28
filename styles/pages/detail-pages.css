@@ -68,7 +68,7 @@
 .d-stat__val {
     font-family: var(--font-face-display);
     letter-spacing: var(--tracking-display);
-    font-size: 1.6rem;
+    font-size: var(--font-xl);
     font-weight: var(--font-display-weight);
     color: var(--text-strong);
     line-height: 1;
@@ -198,7 +198,7 @@
 /* Est-1RM trend over the range — climbing reads as a win, dropping stays muted. */
 .d-pill__delta {
     margin-left: 6px;
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 .d-pill__delta--up { color: var(--success); }
@@ -268,7 +268,7 @@
     align-items: center;
     justify-content: center;
     font-size: var(--font-2xs);
-    font-weight: 800;
+    font-weight: 700;
 }
 .d-best-info { min-width: 0; }
 .d-best-weight { font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
@@ -324,7 +324,7 @@
     color: var(--primary);
     font-weight: 600;
 }
-.comp-boxed__more i { font-size: 0.7rem; }
+.comp-boxed__more i { font-size: var(--font-xs); }
 
 .comp-donut-row {
     display: flex;
@@ -445,7 +445,7 @@
     background: var(--primary);
     color: var(--text-on-accent);
     font-size: var(--font-2xs);
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: var(--tracking-eyebrow);
     text-transform: uppercase;
     vertical-align: 1px;

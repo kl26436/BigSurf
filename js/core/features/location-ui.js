@@ -491,7 +491,7 @@ export function showLocationDetail(locationId) {
 
         <!-- Delete -->
         <div class="danger-action-row">
-            <button class="danger-action-btn" onclick="deleteLocation('${escapeJsArg(locationId)}')">
+            <button class="btn btn-danger" onclick="deleteLocation('${escapeJsArg(locationId)}')">
                 <i class="fas fa-trash"></i> Delete gym
             </button>
         </div>

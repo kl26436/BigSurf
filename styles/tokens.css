@@ -181,8 +181,6 @@
     --input-padding: 12px 16px;
 
     /* Display typography */
-    --font-display: 2rem;
-    --font-display-sm: 1.4rem;
 
     /* Warning RGB for rgba() usage */
     --warning-rgb: 245, 158, 11;

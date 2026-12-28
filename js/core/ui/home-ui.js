@@ -117,7 +117,7 @@ export async function duringHtml(allWorkouts) {
             <span class="home-rest__text"><b id="home-rest-next"></b>${top ? `<span>${escapeHtml(formatSet(top, AppState.globalUnit || 'lbs', { effort: false }))} last time</span>` : ''}</span>
         </div>
         ${buttonsHtml([{ label: 'Continue', call: 'resumeActiveWorkout()', primary: true }])}
-        <button type="button" class="home-cancel" onclick="confirmCancelActiveWorkout()">Cancel workout</button>`;
+        <button type="button" class="btn btn-danger btn-block" onclick="confirmCancelActiveWorkout()">Cancel workout</button>`;
 }
 
 function drawRest() {

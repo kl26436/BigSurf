@@ -87,7 +87,7 @@
 .qa-row.is-checked .qa-row__check::before {
     content: '✓';
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
 }
 
 .qa-row__icon {
@@ -156,7 +156,7 @@
     background: var(--bg-app);
     color: var(--primary);
     font-size: var(--font-2xs);
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     margin-right: var(--space-6);
 }
@@ -191,7 +191,7 @@
 }
 .qa-custom__title {
     font-size: var(--font-sm);
-    font-weight: 800;
+    font-weight: 700;
     color: var(--text-strong);
 }
 .qa-custom__types {

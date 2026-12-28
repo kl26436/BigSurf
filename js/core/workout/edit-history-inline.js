@@ -861,7 +861,7 @@ export function renderEditMode() {
             </div>
 
             <div class="weh-foot">
-                <button class="btn btn-secondary" onclick="discardHistoricalEdits()">Discard</button>
+                <button class="btn ${dirty ? 'btn-danger' : 'btn-secondary'}" onclick="discardHistoricalEdits()">${dirty ? 'Discard changes' : 'Close'}</button>
                 <button class="btn btn-primary" onclick="saveHistoricalEdits()" ${dirty === 0 ? 'disabled' : ''}>
                     Save changes
                 </button>

@@ -21,7 +21,7 @@
     /* Vertical padding sized so the rendered chip lands near --tap-sm (UX-3
        interactive-chip contract); chips render as <button> where tappable. */
     padding: 10px 14px;
-    font-size: 0.8rem;
+    font-size: var(--font-sm);
     font-family: inherit;
     color: var(--text-secondary);
     display: flex;
@@ -39,7 +39,7 @@
 
 .chip:active { transform: scale(0.95); }
 
-.chip i { font-size: 0.85rem; }
+.chip i { font-size: var(--font-base); }
 
 .chip.active {
     background: var(--primary-bg);
@@ -107,13 +107,13 @@
     margin-left: 2px;
     cursor: pointer;
     padding: 0;
-    font-size: 0.72rem;
+    font-size: var(--font-xs);
 }
 
 /* Smaller chip variant */
 .chip--sm {
     padding: 5px 12px;
-    font-size: 0.74rem;
+    font-size: var(--font-xs);
 }
 
 /* Coach deep-link chip (5.7.4) — a stalled lift's quiet, dismissible door

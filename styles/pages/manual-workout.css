@@ -135,7 +135,7 @@
 }
 .manual-sets-grid__num {
     font-size: var(--font-md);
-    font-weight: 800;
+    font-weight: 700;
     color: var(--text-muted);
     text-align: center;
     font-variant-numeric: tabular-nums;
@@ -151,7 +151,7 @@
     padding: var(--space-10) var(--space-6);
     color: var(--text-strong);
     font-size: var(--font-md);
-    font-weight: 800;
+    font-weight: 700;
     text-align: center;
     font-variant-numeric: tabular-nums;
     outline: none;
@@ -168,7 +168,7 @@
 }
 .manual-sets-grid__input--autofill:focus {
     color: var(--text-strong);
-    font-weight: 800;
+    font-weight: 700;
     border-style: solid;
 }
 .manual-sets-grid__remove {

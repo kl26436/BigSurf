@@ -429,7 +429,7 @@ function unfinishedHtml() {
             <div class="home-extra__title">${escapeHtml(day)}’s workout wasn’t finished</div>
             <div class="home-extra__line">${escapeHtml(w.workoutType || 'Workout')}, ${sets} ${sets === 1 ? 'set' : 'sets'} logged</div>
             <div class="home-extra__actions">
-                <button type="button" class="btn btn-secondary btn-small" onclick="settleUnfinished('${escapeJsArg(w.id)}', false)">Discard</button>
+                <button type="button" class="btn btn-danger btn-small" onclick="settleUnfinished('${escapeJsArg(w.id)}', false)">Discard</button>
                 <button type="button" class="btn btn-secondary btn-small" onclick="settleUnfinished('${escapeJsArg(w.id)}', true)">Save it</button>
             </div>
         </div>`;
@@ -441,19 +441,31 @@ export function settleUnfinished(id, keep) {
         const w = (AppState.unfinishedWorkouts || []).find(x => x.id === id);
         if (!w) return;
         const change = keep ? finishedVersion(w) : { cancelledAt: new Date().toISOString() };
-        try {
+        const write = async (fields) => {
             const { doc, db, updateDoc } = await import('../data/firebase-config.js');
-            await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'workouts', id), { ...change, lastUpdated: new Date().toISOString() });
+            await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'workouts', id), { ...fields, lastUpdated: new Date().toISOString() });
+        };
+        const redraw = async () => {
+            const { historyChanged } = await import('../data/data-manager.js');
+            await historyChanged(AppState);
+            await renderDashboard();
+        };
+        try {
+            await write(change);
             if (keep) await PRTracker.processWorkoutForPRs({ ...w, ...change });
         } catch (e) {
             console.error('❌ Settling an unfinished workout failed:', e);
             showNotification("Couldn't save that — try again", 'error');
             return;
         }
-        const { historyChanged } = await import('../data/data-manager.js');
-        await historyChanged(AppState);
-        showNotification(keep ? 'Workout saved' : 'Workout discarded', 'success');
-        await renderDashboard();
+        showNotification(keep ? 'Workout saved' : 'Workout discarded', 'success', null, keep ? null : {
+            label: 'Undo',
+            onClick: () => write({ cancelledAt: null }).then(redraw).catch((e) => {
+                console.error('❌ Bringing back an unfinished workout failed:', e);
+                showNotification("Couldn't bring it back — try again", 'error');
+            }),
+        });
+        await redraw();
     });
 }
 if (typeof window !== 'undefined') {

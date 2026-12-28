@@ -8,8 +8,8 @@
      .btn-icon (+ .btn-icon--filled) icon-only, 44 px — needs aria-label (C-10)
      sizes: .btn-sm (.btn-small) | .btn-lg ; width: .btn-block (.btn-full)
    Color semantics: primary = the action, secondary/ghost = dismiss or
-   alternative (never red), danger = destroys something. A component that
-   needs its own button shape names it after the component (.we-start-btn,
+   alternative (never red), danger = throws something away (always red). A component that
+   needs its own button shape names it after the component (.tpl-start,
    .exlib-add-btn), not .btn-*.
    =========================================== */
 .btn {
@@ -47,13 +47,6 @@
     background: var(--success);
     color: var(--text-on-color);
 }
-.btn-danger {
-    background: transparent;
-    color: var(--text-muted);
-}
-.btn-danger:active {
-    color: var(--danger);
-}
 
 .btn-text {
     background: none;
@@ -66,7 +59,6 @@
 .btn-text:active {
     color: var(--text-strong);
 }
-/* .btn-text-danger removed — no JS callsites. Use `.btn-text.text-danger` if needed. */
 
 .btn-full {
     width: 100%;
@@ -118,6 +110,18 @@
 }
 .btn-text-small:active {
     color: var(--text-strong);
+}
+
+/* Throws something away: cancel a workout, delete, remove, discard. Red words
+   and no fill, so it never looks like the next step. After the text buttons,
+   so it also colors those. */
+.btn-danger {
+    background: transparent;
+    color: var(--danger);
+}
+.btn-danger:active {
+    background: var(--danger-bg);
+    color: var(--danger);
 }
 
 /* Icon-only: 44 px tap target. Always with aria-label. */

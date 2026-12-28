@@ -82,7 +82,7 @@
 }
 .sheet__title {
     font-size: var(--font-lg);
-    font-weight: 800;
+    font-weight: 700;
     color: var(--sheet-title-color, var(--text-strong));
 }
 .sheet__subtitle {

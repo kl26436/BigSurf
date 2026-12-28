@@ -121,6 +121,7 @@ export async function confirmDeleteAccount({ clearCache = clearDeviceCache, relo
         placeholder: DELETE_CONFIRM_WORD,
         confirmLabel: 'Delete account',
         cancelLabel: 'Keep account',
+        destructive: true,
     });
     if (typed == null) return false;
     if (typed.trim() !== DELETE_CONFIRM_WORD) {

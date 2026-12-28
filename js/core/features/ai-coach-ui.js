@@ -2155,7 +2155,7 @@ function renderTemplatePreview(container) {
                 <button class="btn btn-primary" onclick="saveGeneratedTemplate()">
                     <i class="fas fa-save"></i> Save as workout
                 </button>
-                <button class="btn btn-secondary" onclick="resetCoachUI()">Discard workout</button>
+                <button class="btn btn-danger" onclick="resetCoachUI()">Discard workout</button>
             </div>
         </div>
     `;

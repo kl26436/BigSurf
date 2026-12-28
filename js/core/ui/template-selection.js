@@ -973,8 +973,8 @@ function renderWorkoutEditorPage(template) {
         <div class="we-start-bar" data-stop-propagation>
             ${beside && !forDay ? `<p class="we-plan-line">${escapeHtml(beside)}</p>` : ''}
             ${forDay ? `
-            <button class="we-start-btn" data-action="putReadyOnDay" ${rows.length ? '' : 'disabled'}>Put it on ${DAY_LABELS[forDay.key]}</button>` : `
-            <button class="we-start-btn" data-action="${ready ? 'startReadyMade' : 'startTemplateRow'}" data-workout="${escapeAttr(templateName)}" data-template-id="${id}">
+            <button class="btn btn-primary btn-lg btn-block" data-action="putReadyOnDay" ${rows.length ? '' : 'disabled'}>Put it on ${DAY_LABELS[forDay.key]}</button>` : `
+            <button class="btn btn-primary btn-lg btn-block" data-action="${ready ? 'startReadyMade' : 'startTemplateRow'}" data-workout="${escapeAttr(templateName)}" data-template-id="${id}">
                 <i class="fas fa-play"></i> Start workout
             </button>`}
         </div>
@@ -1295,7 +1295,7 @@ function exerciseSheetHTML(ex, { templateId, index }) {
             ${gymLines(ex).map(g => `
             <div class="te-sheet__history">
                 <span>At ${escapeHtml(g.gym)}: ${escapeHtml(g.what)}</span>
-                <button type="button" class="btn-text-small" data-action="removeGymPick" ${at} data-gym="${escapeAttr(g.gym)}" aria-label="Remove ${escapeAttr(g.what)} at ${escapeAttr(g.gym)}">Remove</button>
+                <button type="button" class="btn-text-small btn-danger" data-action="removeGymPick" ${at} data-gym="${escapeAttr(g.gym)}" aria-label="Remove ${escapeAttr(g.what)} at ${escapeAttr(g.gym)}">Remove</button>
             </div>`).join('')}
             ${machineRow}
             <div class="te-row__notes-field">
@@ -1305,7 +1305,7 @@ function exerciseSheetHTML(ex, { templateId, index }) {
             <div class="te-sheet__place">
                 <button type="button" class="btn btn-secondary btn-sm" data-action="moveExerciseUp" ${at} ${index === 0 ? 'disabled' : ''}>Move up</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-action="moveExerciseDown" ${at} ${index === last ? 'disabled' : ''}>Move down</button>
-                <button type="button" class="btn btn-secondary btn-sm te-sheet__remove" data-action="removeTemplateExercise" ${at}>Remove</button>
+                <button type="button" class="btn btn-danger btn-sm" data-action="removeTemplateExercise" ${at}>Remove</button>
             </div>
         </div>`;
 }

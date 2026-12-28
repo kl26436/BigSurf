@@ -45,7 +45,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
     color: var(--text-strong);
-    font-size: 0.92rem;
+    font-size: var(--font-base);
     font-family: inherit;
 }
 /* iOS Safari gives <input type="date"> a fit-content intrinsic min-width
@@ -110,7 +110,7 @@ select.field-input {
 }
 
 .stepper-label {
-    font-size: 0.86rem;
+    font-size: var(--font-base);
     font-weight: 600;
     color: var(--text-main);
 }
@@ -130,7 +130,7 @@ select.field-input {
     background: var(--bg-card-hi);
     border: none;
     color: var(--text-main);
-    font-size: 1rem;
+    font-size: var(--font-md);
     font-weight: 600;
     cursor: pointer;
     display: flex;
@@ -151,7 +151,7 @@ select.field-input {
     border-right: 1px solid var(--border-subtle);
     background: var(--bg-card);
     color: var(--text-strong);
-    font-size: 0.9rem;
+    font-size: var(--font-base);
     font-weight: 600;
     font-family: inherit;
 }
@@ -177,7 +177,7 @@ select.field-input {
 .more-details-toggle {
     margin-top: 18px;
     text-align: center;
-    font-size: 0.78rem;
+    font-size: var(--font-sm);
     color: var(--primary);
     font-weight: 600;
     cursor: pointer;

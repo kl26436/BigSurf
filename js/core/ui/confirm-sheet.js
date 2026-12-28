@@ -130,9 +130,10 @@ export function confirmSheet({ title, message = '', confirmLabel, cancelLabel = 
  * @param {string} [opts.initialValue]
  * @param {string} [opts.confirmLabel]
  * @param {string} [opts.cancelLabel]
+ * @param {boolean} [opts.destructive] - the confirm button is red
  * @returns {Promise<string|null>}
  */
-export function promptSheet({ title, message = '', placeholder = '', initialValue = '', confirmLabel = 'Save', cancelLabel = 'Close' }) {
+export function promptSheet({ title, message = '', placeholder = '', initialValue = '', confirmLabel = 'Save', cancelLabel = 'Close', destructive = false }) {
     return openSheet({
         title,
         message,
@@ -146,7 +147,7 @@ export function promptSheet({ title, message = '', placeholder = '', initialValu
         `,
         actionsHTML: `
             <button type="button" class="sheet__action" data-confirm-sheet="cancel">${escapeHtml(cancelLabel)}</button>
-            <button type="button" class="sheet__action sheet__action--primary" data-confirm-sheet="confirm">${escapeHtml(confirmLabel)}</button>
+            <button type="button" class="sheet__action ${destructive ? 'sheet__action--danger' : 'sheet__action--primary'}" data-confirm-sheet="confirm">${escapeHtml(confirmLabel)}</button>
         `,
         onWire(dlg, finish) {
             const input = dlg.querySelector('.confirm-sheet__input');
