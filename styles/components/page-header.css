@@ -219,7 +219,6 @@
     padding: 0;
 }
 .sec-head--compact h3 { font-size: var(--font-sm); }
-.sec-head--tight { margin-top: var(--space-4); }
 .sec-head--inset { margin: var(--space-16) var(--space-16) var(--space-8); }
 .sec-head__action {
     background: transparent;
@@ -304,9 +303,6 @@
     background: linear-gradient(to top, var(--bg-app) 70%, transparent);
     padding: 16px 16px 20px;
 }
-
-
-
 
 /* ── The library's three pages (library-switcher.js). A gym's own page puts
    its name in the header, and the tabs step aside. ── */

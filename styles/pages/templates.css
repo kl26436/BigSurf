@@ -15,69 +15,11 @@
     from { opacity: 0; transform: translateY(-10px); }
     to { opacity: 1; transform: translateY(0); }
 }
-
-.exercise-number {
-    color: var(--text-muted);
-    font-weight: 500;
-    min-width: var(--space-20);
-}
 .exercise-name {
     font-weight: 500;
     color: var(--text-strong);
     flex: 1;
     min-width: 0;
-}
-.exercise-details {
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-    white-space: nowrap;
-}
-.exercise-equipment-line {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: var(--space-2);
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-}
-.exercise-equipment-line i {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-}
-.exercise-equipment-line .text-muted {
-    font-style: italic;
-    opacity: 0.6;
-}
-
-/* Template row-card category icons */
-.template-cat-icon--push  { background: var(--cat-push-bg); color: var(--cat-push); }
-.template-cat-icon--pull  { background: var(--cat-pull-bg); color: var(--cat-pull); }
-.template-cat-icon--legs  { background: var(--cat-legs-bg); color: var(--cat-legs); }
-.template-cat-icon--cardio { background: var(--cat-cardio-bg); color: var(--cat-cardio); }
-.template-cat-icon--other { background: var(--primary-bg); color: var(--primary); }
-
-/* Template overflow menu (three-dot) */
-.template-overflow-wrapper {
-    position: relative;
-}
-.template-overflow-toggle {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-.template-overflow-menu {
-    position: absolute;
-    right: 0;
-    top: 100%;
-    margin-top: var(--space-4);
-    background: var(--bg-card);
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-md);
-    z-index: var(--z-dropdown, 50);
-    min-width: 160px; /* overflow menu constraint */
-    overflow: hidden;
 }
 
 /* ===========================================
@@ -85,35 +27,6 @@
    =========================================== */
 /* Workout Selector Page */
 /* Padding handled by .content-section-body */
-
-/* ── Search bar ── */
-.template-search-bar {
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: var(--space-10) var(--space-16);
-    margin-bottom: var(--space-4);
-}
-.template-search-bar i {
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
-.template-search-bar input {
-    flex: 1;
-    background: none;
-    border: none;
-    color: var(--text-strong);
-    font-size: var(--font-sm);
-    outline: none;
-    min-width: 0;
-}
-.template-search-bar input::placeholder {
-    color: var(--text-muted);
-}
 
 /* ── Category filter pills ── */
 .category-pill-row {
@@ -151,7 +64,6 @@
     box-shadow: none;
 }
 
-
 /* Row content layout */
 .template-row .row-card__content {
     flex: 1;
@@ -167,23 +79,6 @@
     font-size: var(--font-xs);
     color: var(--text-muted);
     margin-top: 2px;
-}
-/* Inline rename input — replaces the static title when the row is expanded */
-.template-row__title-input {
-    width: 100%;
-    background: transparent;
-    border: 0.5px solid var(--border-light);
-    border-radius: var(--radius-sm);
-    color: var(--text-strong);
-    font-size: var(--font-md);
-    font-weight: 600;
-    padding: 6px 10px;
-    outline: none;
-    font-family: inherit;
-    line-height: 1.3;
-}
-.template-row__title-input:focus {
-    border-color: var(--primary);
 }
 /* ── Inline template editor (expanded state) ── */
 .template-row.expanded {
@@ -401,7 +296,6 @@
     border-color: var(--primary);
 }
 
-
 .template-editor__add {
     min-height: 56px;
     color: var(--primary);
@@ -436,72 +330,6 @@
     color: var(--text-muted);
     font-size: var(--font-sm);
 }
-/* Big Start Workout button at bottom of expanded editor */
-.template-editor__start-btn {
-    width: 100%;
-    padding: var(--space-12);
-    margin-top: var(--space-12);
-    background: var(--primary);
-    color: var(--bg-app);
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: var(--font-md);
-    font-weight: 700;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-8);
-}
-.template-editor__start-btn:active {
-    opacity: 0.85;
-    transform: scale(0.98);
-}
-
-/* ── Empty state ── */
-.template-empty-state {
-    text-align: center;
-    padding: var(--space-32) 0;
-    color: var(--text-muted);
-}
-.template-empty-state__icon {
-    font-size: 2rem;
-    margin-bottom: var(--space-12);
-    opacity: 0.4;
-}
-.template-empty-state__text {
-    font-size: var(--font-sm);
-    line-height: 1.5;
-    margin-bottom: var(--space-16);
-}
-.template-empty-state__cta {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-8);
-    padding: var(--space-10) var(--space-20);
-    background: var(--primary);
-    color: var(--bg-app);
-    border: none;
-    border-radius: var(--radius-md);
-    font-size: var(--font-sm);
-    font-weight: 600;
-    cursor: pointer;
-}
-.template-empty-state__sub {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    max-width: 280px;
-    margin: 0 auto var(--space-20);
-    line-height: 1.5;
-}
-.template-empty-state__doors {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-8);
-}
-
-
 /* Focus chips inside the Quick start sheet. */
 .qs-focus-chips {
     display: flex;
@@ -598,19 +426,7 @@
     cursor: pointer;
 }
 
-/* ===========================================
-   43. DAY SELECTOR
-   =========================================== */
-.day-number {
-    font-weight: 500;
-}
-
 /* Superset selection in template editor */
-.exercise-select-col {
-    display: flex;
-    align-items: center;
-    padding-right: var(--space-6);
-}
 #equipment-filter-btn {
     font-size: var(--font-xs);
     padding: var(--space-4) var(--space-10);
@@ -656,8 +472,6 @@
     border-color: var(--primary);
     color: var(--text-on-accent);
 }
-
-
 
 /* ═══════════════════════════════════════════════════════════════════
    PHASE 3b — workout editor on its own page (#workout-editor-section)
@@ -757,7 +571,6 @@
     transform: scale(0.98);
 }
 
-
 /* Phase 9 cleanup: deleted .superset-badge, .ex-row / .ex-info / .ex-name /
    .ex-meta / .ex-meta-chip / .ex-equip / .ex-menu, .template-ex-overflow* and
    .est-stat / .est-stat__val / .est-stat__label. All targeted the legacy
@@ -816,7 +629,6 @@
     min-height: var(--tap);
     align-items: center;
 }
-
 
 /* Today's workout and the two other ways to begin */
 .ws-today {

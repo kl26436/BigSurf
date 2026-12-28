@@ -11,92 +11,15 @@
     color: var(--text-muted);
 }
 
-/* ---- Body Measurements Modal ---- */
-.measurements-hint {
-    font-size: var(--font-sm);
-    color: var(--text-secondary);
-    margin-bottom: var(--space-16);
-}
-
-.measurements-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-}
-
-.measurement-label {
-    font-size: var(--font-sm);
-    color: var(--text-main);
-    font-weight: 500;
-}
-
-.measurement-input-wrap {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-}
-
-.measurement-input {
-    width: 72px; /* measurement input sizing */
-    text-align: center;
-    padding: var(--space-8) var(--space-10);
-    min-height: var(--tap-sm);
-    font-size: var(--font-sm);
-}
-
-.measurement-unit {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    width: var(--icon-xs);
-}
-
 /* ---- Stats Page Body Weight Chart ---- */
 #bodyweight-chart-section {
     margin-top: var(--space-16);
-}
-
-.chart-time-range-pills {
-    display: flex;
-    gap: var(--space-6);
-    margin-bottom: var(--space-12);
-}
-
-.chart-time-range-pills .pill-btn {
-    flex: 1;
-    padding: var(--space-6) var(--space-12);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    text-align: center;
-    transition: all 0.15s;
-}
-
-.chart-time-range-pills .pill-btn.active {
-    background: var(--primary);
-    color: var(--bg-app);
-    border-color: var(--primary);
 }
 
 #bodyweight-chart-container {
     position: relative;
     height: 220px; /* chart library constraint */
     margin-bottom: var(--space-12);
-}
-
-.bodyweight-chart-actions {
-    display: flex;
-    gap: var(--space-8);
-    justify-content: center;
-    flex-wrap: wrap;
-}
-
-.bodyweight-chart-actions .btn-sm {
-    font-size: var(--font-xs);
-    padding: var(--space-6) var(--space-12);
 }
 
 /* ---- Import Modal ---- */
@@ -310,21 +233,3 @@
 .bm-row__input--wide { width: 100px; }
 .bm-row .bm-row__input--wide + .bm-row__unit { width: 44px; }
 
-/* Bodyweight chart time-range pills (3M / 6M / 1Y / All).
-   Previously referenced by JS but undefined — now canonical. */
-.pill-btn {
-    background: transparent;
-    border: 1px solid var(--border-light);
-    color: var(--text-muted);
-    padding: var(--space-4) var(--space-10);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    cursor: pointer;
-    transition: background var(--anim-fast), border-color var(--anim-fast), color var(--anim-fast);
-}
-.pill-btn.active {
-    background: var(--primary-bg);
-    border-color: var(--primary-border);
-    color: var(--primary);
-}

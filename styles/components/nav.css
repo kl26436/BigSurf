@@ -28,16 +28,6 @@
     }
 }
 
-/* ===========================================
-   29. VIDEO SECTION
-   =========================================== */
-.video-section {
-    padding: var(--space-16);
-    border-bottom: 1px solid var(--border);
-}
-.video-section.hidden {
-    display: none !important;
-}
 /* .exercise-unit-toggle consolidated in components/modals.css */
 
 /* App section for full-page views */

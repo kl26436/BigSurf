@@ -77,8 +77,7 @@
 }
 
 /* Trailing ⋯ on equipment rows/lines that opens this sheet */
-.js-row__more,
-.aw-equip-line__more {
+.js-row__more {
     width: var(--tap-sm);
     height: var(--tap-sm);
     flex-shrink: 0;
@@ -91,7 +90,6 @@
     justify-content: center;
     cursor: pointer;
 }
-.js-row__more:active,
-.aw-equip-line__more:active {
+.js-row__more:active {
     background: var(--bg-card-hi);
 }

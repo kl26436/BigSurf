@@ -110,11 +110,7 @@
 .detail-row__info { flex: 1; min-width: 0; }
 .detail-row__name { font-size: var(--font-sm); color: var(--text-strong); font-weight: 600; }
 .detail-row__sub { font-size: var(--font-xs); color: var(--text-muted); margin-top: 2px; }
-.detail-row__right { text-align: right; }
 .detail-row__val { font-size: var(--font-sm); font-weight: 700; color: var(--text-strong); font-variant-numeric: tabular-nums; }
-.detail-row__delta { font-size: var(--font-xs); font-weight: 600; margin-top: 2px; }
-.detail-row__delta.delta-up { color: var(--success); }
-.detail-row__delta.delta-down { color: var(--danger); }
 
 /* Trailing delete button (trash icon) on weight-entry breakdown rows. */
 .detail-row__del {

@@ -31,11 +31,6 @@
     padding: var(--pad-card-x);
 }
 
-/* Hidden video section should not take space */
-.video-section.hidden {
-    display: none !important;
-}
-
 /* Exercise History Section */
 .exercise-history-section {
     margin-bottom: var(--space-16);
@@ -111,132 +106,6 @@
     color: var(--text-secondary);
 }
 .exercise-history-placeholder--error { color: var(--danger); }
-
-/* Exercise Unit Toggle in Modal — consolidated from nav.css */
-.exercise-unit-toggle {
-    padding: var(--space-12) var(--space-16);
-    margin-bottom: var(--space-16);
-}
-
-/* Exercise Table Styling */
-.exercise-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: var(--space-16);
-}
-.exercise-table thead th {
-    padding: var(--space-10) var(--space-8);
-    font-size: var(--font-sm);
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    text-align: center;
-    border-bottom: 1px solid var(--border);
-}
-.exercise-table thead th:first-child {
-    text-align: left;
-    width: 60px; /* table column constraint */
-}
-.exercise-table tbody td {
-    padding: var(--space-8);
-    vertical-align: middle;
-}
-.exercise-table tbody td:first-child {
-    font-weight: 600;
-    color: var(--text-muted);
-    font-size: var(--font-base);
-    white-space: nowrap;
-}
-.exercise-table tbody tr {
-    border-bottom: 1px solid var(--border-subtle);
-}
-.exercise-table tbody tr:last-child {
-    border-bottom: none;
-}
-.exercise-table input[type='number'] {
-    width: 100%;
-    padding: var(--space-12) var(--space-8);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-strong);
-    font-size: var(--font-md);
-    font-weight: 500;
-    text-align: center;
-}
-.exercise-table input[type='number']:focus {
-    outline: none;
-    border-color: var(--primary);
-    box-shadow: 0 0 0 2px var(--primary-bg-strong);
-}
-
-/* Exercise Notes Textarea */
-.exercise-notes {
-    width: 100%;
-    min-height: 60px; /* textarea min constraint */
-    padding: var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-strong);
-    font-family: var(--font);
-    font-size: var(--font-md);
-    resize: vertical;
-    margin-bottom: var(--space-16);
-}
-.exercise-notes:focus {
-    outline: none;
-    border-color: var(--primary);
-}
-.exercise-notes::placeholder {
-    color: var(--text-muted);
-}
-
-/* Unit Toggle */
-.unit-toggle {
-    display: inline-flex;
-    background: var(--bg-card);
-    border-radius: var(--radius-pill);
-    padding: var(--space-4);
-}
-.unit-btn {
-    padding: var(--space-8) var(--space-20);
-    border: none;
-    background: none;
-    color: var(--text-muted);
-    font-weight: 600;
-    cursor: pointer;
-    border-radius: var(--radius-pill);
-    transition: all 0.2s;
-}
-.unit-btn.active {
-    background: var(--primary);
-    color: var(--bg-app);
-}
-
-/* Rest Timer */
-.modal-rest-timer {
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    padding: var(--space-16);
-    text-align: center;
-    margin-top: var(--space-16);
-}
-.modal-rest-display {
-    font-family: var(--font-face-display);
-    letter-spacing: var(--tracking-display);
-    font-size: var(--font-3xl);
-    font-weight: var(--font-display-weight);
-    color: var(--primary);
-    font-variant-numeric: tabular-nums;
-}
-.modal-rest-controls {
-    display: flex;
-    gap: var(--space-10);
-    justify-content: center;
-    margin-top: var(--space-12);
-}
 
 /* Fallback close button — visible when JS fails to populate modal content */
 .modal-fallback-close {
@@ -389,12 +258,6 @@ dialog.modal:not([open]) {
     gap: var(--space-10);
     justify-content: center;
     margin-top: var(--space-16);
-}
-/* Right-aligned variant (used for history detail Resume / Delete / Close) */
-.modal-actions--end {
-    justify-content: flex-end;
-    gap: var(--space-16);
-    margin-top: var(--space-32);
 }
 /* Full-screen modals (no dead space at top) */
 #add-exercise-modal {
@@ -578,7 +441,6 @@ dialog.modal:not([open]) {
     padding: var(--space-6) var(--space-8);
 }
 
-
 .equip-lib-list {
     padding: 0 var(--pad-page);
 }
@@ -586,31 +448,6 @@ dialog.modal:not([open]) {
 .equipment-detail {
     padding: var(--pad-page);
 }
-.equip-detail-header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    margin-bottom: var(--space-16);
-}
-.equip-detail-header h3 {
-    flex: 1;
-    margin: 0;
-    font-size: var(--font-lg);
-    color: var(--text-strong);
-}
-.equip-detail-page {
-    padding: var(--pad-page);
-}
-/* Legacy — keep for equip-lib-item if used elsewhere */
-.equip-lib-item {
-    margin-bottom: var(--space-6);
-}
-
-/* History-detail exercise name is a link to that lift's progress page */
-.exercise-summary {
-    margin-bottom: var(--space-12);
-}
-
 /* ===========================================
    25. MANUAL WORKOUT (legacy modal styles removed — see pages/manual-workout.css)
    =========================================== */
@@ -702,22 +539,14 @@ dialog.modal[open] .modal-content {
 .equip-detail-body {
     padding: var(--space-12) var(--space-16) var(--nav-clearance);
 }
-.equip-locations-chips { margin-bottom: var(--space-8); }
 .equip-locations-empty {
     font-size: var(--font-sm);
     color: var(--text-muted);
-}
-.eq-location-chip {
-    padding-right: var(--space-4);
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
 }
 .equip-notes {
     resize: none;
     min-height: 60px;
 }
-
 
 /* ==========================================================================
    Equipment Migration v2 prompt

@@ -36,12 +36,6 @@
 .cat-txt-arms      { color: var(--cat-arms); }
 .cat-txt-shoulders { color: var(--cat-shoulders); }
 .cat-txt-other     { color: var(--text-secondary); }
-
-.ic-chest { background: var(--cat-push-bg); color: var(--cat-push); }
-.ic-back { background: var(--cat-pull-bg); color: var(--cat-pull); }
-.ic-legs { background: var(--cat-legs-bg); color: var(--cat-legs); }
-.ic-shoulders { background: var(--cat-shoulders-bg); color: var(--cat-shoulders); }
-.ic-arms { background: var(--cat-arms-bg); color: var(--cat-arms); }
 .ic-core { background: var(--cat-core-bg); color: var(--cat-core); }
 
 /* bc-legend/leg/dot: the composition page's legend */
@@ -86,32 +80,6 @@
 .dash-template-info { flex: 1; min-width: 0; }
 .dash-template-name { font-size: var(--font-sm); font-weight: 600; color: var(--text-strong); }
 .dash-template-meta { font-size: var(--font-xs); color: var(--text-muted); margin-top: 1px; }
-.dash-template-meta--sub { font-size: var(--font-2xs); opacity: 0.85; }
-.dash-template-count {
-    background: var(--primary-bg-subtle);
-    color: var(--primary);
-    font-size: var(--font-2xs);
-    padding: 2px 6px;
-    border-radius: var(--radius-pill);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    margin-left: 6px;
-}
-.dash-template-play {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: var(--primary);
-    color: var(--text-on-accent);
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-    cursor: pointer;
-}
 
 /* Category tint utilities for template/hero icons (UX-2). Keyed by workout
    category, distinct from the body-part .ic-* tints. */
@@ -123,37 +91,6 @@
 .cat-bg-arms      { background: var(--cat-arms-bg);      color: var(--cat-arms); }
 .cat-bg-shoulders { background: var(--cat-shoulders-bg); color: var(--cat-shoulders); }
 .cat-bg-other     { background: var(--muted-bg);         color: var(--text-secondary); }
-
-/* ===== RECENT PR ROW ===== */
-.pr-row {
-    padding: 10px 12px;
-    gap: 10px;
-    margin-bottom: 6px;
-    transition: transform var(--anim-fast);
-}
-.pr-row:active { transform: scale(0.98); }
-
-.pr-badge {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: var(--badge-gold-bg);
-    color: var(--badge-gold);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
-.pr-info { flex: 1; min-width: 0; }
-.pr-name { font-size: var(--font-sm); font-weight: 600; color: var(--text-strong); }
-.pr-meta { font-size: var(--font-xs); color: var(--text-muted); }
-.pr-val {
-    font-size: var(--font-sm);
-    font-weight: 800;
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-}
 
 /* ===== SET CHIPS ===== */
 .set-chip {

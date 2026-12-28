@@ -9,17 +9,6 @@
     to   { opacity: 1; transform: translateY(0); }
 }
 
-.exercise-card-body.expanded > * {
-    animation: cardExpand 250ms var(--ease-out-expo) both;
-}
-
-/* Stagger children for cascading reveal */
-.exercise-card.expanded .exercise-card-body > *:nth-child(1) { animation-delay: 0ms; }
-.exercise-card.expanded .exercise-card-body > *:nth-child(2) { animation-delay: 50ms; }
-.exercise-card.expanded .exercise-card-body > *:nth-child(3) { animation-delay: 100ms; }
-.exercise-card.expanded .exercise-card-body > *:nth-child(4) { animation-delay: 150ms; }
-.exercise-card.expanded .exercise-card-body > *:nth-child(5) { animation-delay: 200ms; }
-
 /* ── Set completion bounce ── */
 @keyframes checkBounce {
     0%   { transform: scale(0.5); opacity: 0; }
@@ -27,20 +16,11 @@
     100% { transform: scale(1); opacity: 1; }
 }
 
-.set-check.just-checked i {
-    animation: checkBounce 300ms var(--ease-out-back) both;
-    color: var(--success);
-}
-
 /* Row flash on set completion */
 @keyframes rowFlash {
     0%   { background-color: transparent; }
     30%  { background-color: var(--success-bg); }
     100% { background-color: transparent; }
-}
-
-.set-row-just-completed {
-    animation: rowFlash 600ms ease-out;
 }
 
 /* ── PR celebration ── */
@@ -72,10 +52,6 @@
 @keyframes slideToBottom {
     0%   { opacity: 0.3; transform: translateY(-10px); }
     100% { opacity: 0.55; transform: translateY(0); }
-}
-
-.exercise-card.just-completed {
-    animation: slideToBottom 0.4s ease;
 }
 
 /* ── Modal animations (kept for remaining modals) ── */

@@ -201,7 +201,3 @@
     display: flex;
     gap: var(--space-8);
 }
-.qa-custom__cancel,
-.qa-custom__save {
-    flex: 1;
-}

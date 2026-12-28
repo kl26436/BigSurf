@@ -7,35 +7,6 @@
     gap: var(--gap-items);
 }
 
-.exercise-library-icon {
-    width: var(--icon-md);
-    height: var(--icon-md);
-    border-radius: var(--radius-sm);
-    background: var(--primary-bg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--primary);
-    flex-shrink: 0;
-}
-.exercise-library-name {
-    font-weight: 600;
-    color: var(--text-strong);
-}
-.exercise-library-meta {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-}
-
-/* Filter/Search */
-.search-input {
-    flex: 1;
-    padding: var(--space-12) var(--space-16);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    color: var(--text-strong);
-}
 /* ===========================================
    13. LOCATION MANAGEMENT
    =========================================== */
@@ -82,10 +53,6 @@
    =========================================== */
 .equipment-name {
     font-weight: 500;
-}
-.equipment-location {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
 }
 
 /* ===========================================
@@ -667,28 +634,8 @@
     font-size: var(--font-sm);
     color: var(--text-muted);
 }
-.workout-category {
-    font-size: var(--font-xs);
-    background: var(--bg-surface);
-    padding: var(--space-2) var(--space-8);
-    border-radius: var(--radius-xs);
-    color: var(--text-muted);
-}
 /* ===========================================
    SECTION 9: EXERCISE LIBRARY POLISH
    =========================================== */
-
-/* 9b: Tighten category group spacing */
-.exercise-group-header,
-.exercise-category-title {
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-strong);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    padding: var(--space-16) 0 var(--space-8);
-    margin: 0;
-    border-bottom: 1px solid var(--border-subtle);
-}
 
 /* 9c: Quick Add chip styling */

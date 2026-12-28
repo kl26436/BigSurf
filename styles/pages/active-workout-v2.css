@@ -1062,16 +1062,7 @@
     font-size: var(--font-2xs);
     color: var(--text-muted);
 }
-/* Tiny location pin icon inline in meta row */
-.js-row__meta-pin { font-size: var(--font-3xs, 0.5rem); }
-
 /* Inline "No matches / No exercises found" placeholders inside sheets */
-.aw-sheet__empty {
-    padding: var(--space-16);
-    text-align: center;
-    color: var(--text-muted);
-}
-.aw-sheet__empty--large { padding: var(--space-20); }
 .js-row__superset {
     display: inline-block;
     padding: 1px 5px;
@@ -1269,11 +1260,6 @@
     font-size: var(--font-2xs);
     color: var(--text-muted);
     font-style: italic;
-}
-.aw-add-ex-empty {
-    padding: 20px;
-    text-align: center;
-    color: var(--text-muted);
 }
 /* Readiness check-in sheet (Phase 5) — five equal one-tap scores. */
 .readiness-scale {

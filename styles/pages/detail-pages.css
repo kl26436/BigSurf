@@ -80,13 +80,6 @@
     font-weight: 500;
     margin-left: 2px;
 }
-.d-stat__delta {
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    margin-top: 4px;
-}
-.d-stat__delta.up { color: var(--success); }
-.d-stat__delta.down { color: var(--danger); }
 
 /* ===== CHART CARD ===== */
 .d-chart-card {
@@ -95,21 +88,6 @@
     border-radius: var(--radius-md);
     padding: 14px;
     margin: 0 14px 12px;
-}
-.d-chart-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-}
-.d-chart-title {
-    font-size: var(--font-xs);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-.d-chart-legend {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
 }
 
 /* ===== MACHINE PICKER + LABELED TREND (UX-1) ===== */
@@ -188,34 +166,6 @@
     fill: var(--text-muted);
 }
 .chart-trend__axis--end { text-anchor: end; }
-
-/* ===== EXERCISE ROW (in muscle group detail) ===== */
-.d-exercise-row {
-    padding: 10px 12px;
-    gap: 10px;
-    margin: 0 14px 6px;
-}
-.d-ex-spark { width: 54px; height: 24px; flex-shrink: 0; }
-.d-ex-info { flex: 1; min-width: 0; }
-.d-ex-name { font-size: var(--font-sm); font-weight: 600; color: var(--text-strong); }
-.d-ex-meta { font-size: var(--font-2xs); color: var(--text-muted); margin-top: 1px; }
-.d-ex-right { text-align: right; }
-.d-ex-val {
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-}
-.d-ex-delta { font-size: var(--font-2xs); color: var(--success); font-weight: 600; }
-.d-ex-delta.down { color: var(--danger); }
-
-/* ===== PR ROW (in detail page) ===== */
-.d-pr-row {
-    padding: 10px 12px;
-    gap: 10px;
-    margin: 0 14px 6px;
-}
-
 
 /* ===== DETAIL CONTENT ===== */
 .d-content {
@@ -384,7 +334,6 @@
 }
 .comp-donut-legend { gap: 6px; }
 
-
 .comp-stats-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -405,59 +354,6 @@
     align-items: baseline;
     margin-bottom: 8px;
 }
-.comp-bw-empty {
-    text-align: center;
-    padding: 20px;
-}
-.comp-bw-empty__msg {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    margin-bottom: 8px;
-}
-.comp-bw-empty__btn {
-    margin: 0 auto;
-    width: auto;
-    padding: var(--space-8) var(--space-16);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-xs);
-}
-
-/* No-DEXA empty state (full-screen illustration) */
-.comp-empty-state {
-    text-align: center;
-    padding: 32px 20px;
-}
-.comp-empty-state__icon {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    background: var(--primary-bg);
-    color: var(--primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto 14px;
-    font-size: var(--font-lg);
-}
-.comp-empty-state__title {
-    font-size: var(--font-md);
-    font-weight: 700;
-    color: var(--text-strong);
-    margin-bottom: 6px;
-}
-.comp-empty-state__desc {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    margin-bottom: 16px;
-    line-height: 1.4;
-}
-.comp-empty-state__btn {
-    width: auto;
-    padding: var(--space-10) var(--space-20);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-sm);
-    font-weight: 700;
-}
 
 /* Action list at bottom of composition detail */
 .comp-actions-list {
@@ -474,7 +370,6 @@
 /* Dash-template-icon tint modifiers (replaces inline background/color styles) */
 .dash-template-icon--primary   { background: var(--primary-bg); color: var(--primary); }
 .dash-template-icon--gold      { background: var(--badge-gold-bg); color: var(--badge-gold); }
-.dash-template-icon--shoulders { background: var(--cat-shoulders-bg); color: var(--cat-shoulders); }
 
 /* ============================================================================
    METRIC DETAIL PAGE — extracted from metric-detail-ui inline styles
@@ -484,21 +379,9 @@
 .md-placeholder { padding: var(--pad-page); text-align: center; color: var(--text-muted); }
 .md-skel-tall { height: 300px; }
 .md-error { padding: var(--pad-page); color: var(--text-muted); }
-
-.md-hero-meta { font-size: var(--font-xs); color: var(--text-muted); }
-.md-chart-placeholder {
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-}
 .md-empty { color: var(--text-muted); }
 .md-empty-line { color: var(--text-muted); font-size: var(--font-sm); }
 /* Range-scoped empty with a "View all time" widen (mdEmptyRange). */
-.md-empty-range { text-align: center; padding: var(--space-16) var(--space-12); }
-.md-empty-cta { margin-top: var(--space-12); }
 .md-goal-strong { color: var(--primary); }
 
 /* BMI value + category label — tints follow CDC/WHO adult ranges.
@@ -526,8 +409,6 @@
 }
 .md-bmi-delta.delta-up   { color: var(--success); }
 .md-bmi-delta.delta-down { color: var(--warning); }
-
-.md-bc-legend { font-size: var(--font-sm); }
 
 /* Exercise detail — "Done at" and "Machines that do this" (Pocket Inventory
    parity with Machine Detail's "At these gyms" / exercises sections). */
