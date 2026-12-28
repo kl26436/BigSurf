@@ -1004,3 +1004,9 @@
     0%, 100% { opacity: 1; }
     50% { opacity: 0.4; }
 }
+
+/* === UNFINISHED === an earlier day's workout, saved or let go */
+.dash-unfinished { display: block; }
+.dash-unfinished__title { font-weight: 600; color: var(--text-strong); }
+.dash-unfinished__meta { font-size: var(--font-sm); color: var(--text-secondary); }
+.dash-unfinished__actions { display: flex; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-12); }

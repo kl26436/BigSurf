@@ -93,7 +93,7 @@ export function heroStats({ exercises = [], lastDuration = 0, target = null } = 
         tiles.push({ value: `${fx.rpeTarget}/10`, label: 'effort' });
     } else {
         const sets = exercises.reduce((s, e) => s + (Number(e?.sets) || 0), 0);
-        if (sets > 0) tiles.push({ value: String(sets), label: 'sets' });
+        if (sets > 0) tiles.push({ value: String(sets), label: sets === 1 ? 'set' : 'sets' });
     }
     return tiles;
 }

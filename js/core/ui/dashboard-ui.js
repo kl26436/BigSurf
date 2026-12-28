@@ -19,6 +19,8 @@ import { decideShowMachines } from './settings-ui.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { satisfiedDays, todayCard, weekDates, loadWeekPlan, currentWeekPlan, nextPlanned } from '../features/week-plan.js';
 import { buildWeekStrip, splitWorkoutTitle, heroStats, liftBadge, weeklyE1rmSeries } from '../features/home-model.js';
+import { planTemplateIds } from '../features/plan-days.js';
+import { nextWorkout, unfinishedWorkout, loggedSets, finishedVersion } from '../features/next-workout.js';
 import { newSinceLast } from '../features/change-words.js';
 import { describeStuck } from '../features/plain-language.js';
 import {
@@ -161,6 +163,7 @@ export async function renderDashboard() {
             // A workout already running: the Continue pill is the only way on.
             const pill = renderActiveWorkoutPill({ noHero: true });
             container.innerHTML = pill || `
+                ${renderUnfinished()}
                 <div class="empty-state">
                     <div class="empty-state-icon"><i class="fas fa-dumbbell"></i></div>
                     <div class="empty-state-title">Start your first workout</div>
@@ -218,6 +221,7 @@ export async function renderDashboard() {
             };
             container.innerHTML = `
                 ${renderActiveWorkoutPill()}
+                ${renderUnfinished()}
                 ${renderProgramCompleteBanner(allWorkouts)}
                 ${renderForToday(allWorkouts, week)}
                 ${reportEntryHTML}
@@ -703,6 +707,15 @@ function renderForToday(allWorkouts, week) {
     // 7/9 UX: a workout in progress turns the hero into Continue / Cancel.
     let hero = renderActiveWorkoutHero(week);
     let heroTemplate = null;
+    // No week plan: nothing scheduled or habitual today still has a next
+    // workout, and a day you've trained is done.
+    const hasPlan = planTemplateIds(wp).length > 0;
+    const doneToday = !hasPlan && allWorkouts.some(w => w.date === AppState.getTodayDateString());
+    const upNext = hasPlan ? null : nextWorkout({ templates, workouts: allWorkouts });
+    if (!hero && doneToday) hero = renderCalmHero(week, 'trained', dayName);
+    if (!hero && !hasPlan && visible.length === 0 && upNext) {
+        visible = [{ template: upNext.template, count: 0, score: 0, scheduled: false, next: true }];
+    }
     if (!hero) {
         if (templates.length === 0) hero = renderCalmHero(week, 'empty', dayName);
         else if (planCard?.kind === 'rest') hero = renderCalmHero(week, 'rest', dayName);
@@ -721,6 +734,7 @@ function renderForToday(allWorkouts, week) {
         const up = nextPlanned(wp, satisfied, { skipId: heroTemplate?.id, known: new Set(templates.map(t => t.id)) });
         if (up) next = { template: templates.find(t => t.id === up.templateId), day: up.label };
     }
+    if (!next && doneToday && upNext) next = { template: upNext.template, day: null };
     if (!next) {
         const runnerUp = visible.find(r => r.template.id !== heroTemplate?.id);
         if (runnerUp) next = { template: runnerUp.template, day: null };
@@ -769,7 +783,8 @@ function renderCalmHero(week, kind, dayName) {
     const copy = {
         rest: { eyebrow: `Rest day · ${weekCountText(week)}`, title: 'Rest day', sub: 'Recovery is part of the plan' },
         done: { eyebrow: `Done · ${weekCountText(week)}`, title: 'Done for today', sub: "Today's planned workout is in the books" },
-        empty: { eyebrow: `For ${dayName} · ${weekCountText(week)}`, title: 'Nothing planned', sub: 'Start now and add exercises as you go' },
+        trained: { eyebrow: `Done · ${weekCountText(week)}`, title: 'Done for today', sub: 'Your workout is saved' },
+        empty: { eyebrow: `${dayName} · ${weekCountText(week)}`, title: 'Ready when you are', sub: 'Start now and add exercises as you go' },
     }[kind];
     const quick = kind === 'empty'
         ? `<button class="dash-hero__start" onclick="openQuickStartSheet()"><i class="fas fa-bolt" aria-hidden="true"></i> Quick start</button>`
@@ -789,6 +804,47 @@ function renderCalmHero(week, kind, dayName) {
         </div>
     `;
 }
+
+/** A workout from an earlier day that was never finished: save it or let it go. */
+function renderUnfinished() {
+    if (AppState.currentWorkout || window.inProgressWorkout) return '';
+    const w = unfinishedWorkout(AppState.unfinishedWorkouts, AppState.getTodayDateString());
+    if (!w) return '';
+    const sets = loggedSets(w);
+    const day = getDayName(new Date(`${w.date}T12:00:00`));
+    return `
+        <div class="row-card row-card--static dash-unfinished" id="dash-unfinished">
+            <div class="dash-unfinished__title">${escapeHtml(day)}’s workout wasn’t finished</div>
+            <div class="dash-unfinished__meta">${escapeHtml(w.workoutType || 'Workout')} · ${sets} ${sets === 1 ? 'set' : 'sets'} logged</div>
+            <div class="dash-unfinished__actions">
+                <button type="button" class="btn btn-secondary btn-small" onclick="settleUnfinished('${escapeJsArg(w.id)}', false)">Discard</button>
+                <button type="button" class="btn btn-primary btn-small" onclick="settleUnfinished('${escapeJsArg(w.id)}', true)">Save it</button>
+            </div>
+        </div>`;
+}
+
+/** Save an earlier day's unfinished workout with the sets that were ticked, or cancel it. */
+export function settleUnfinished(id, keep) {
+    return once('settle-unfinished', async () => {
+        const w = (AppState.unfinishedWorkouts || []).find(x => x.id === id);
+        if (!w) return;
+        const change = keep ? finishedVersion(w) : { cancelledAt: new Date().toISOString() };
+        try {
+            const { doc, db, updateDoc } = await import('../data/firebase-config.js');
+            await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'workouts', id), { ...change, lastUpdated: new Date().toISOString() });
+            if (keep) await PRTracker.processWorkoutForPRs({ ...w, ...change });
+        } catch (e) {
+            console.error('❌ Settling an unfinished workout failed:', e);
+            showNotification("Couldn't save that — try again", 'error');
+            return;
+        }
+        const { historyChanged } = await import('../data/data-manager.js');
+        await historyChanged(AppState);
+        showNotification(keep ? 'Workout saved' : 'Workout discarded', 'success');
+        await renderDashboard();
+    });
+}
+if (typeof window !== 'undefined') window.settleUnfinished = settleUnfinished;
 
 /** Dismiss the week-plan setup hint forever (quiet, no confirm). */
 export function dismissWeekPlanSetup(event) {
@@ -870,7 +926,7 @@ function newTodayHTML(template, workouts) {
  * the pre-built session; propose weeks apply and start). Quick start and Ask
  * coach sit beside it as icon buttons.
  */
-function renderTodayHero({ template, scheduled }, week, dayName, lastDoneByType, allWorkouts, planCard, wp) {
+function renderTodayHero({ template, scheduled, next }, week, dayName, lastDoneByType, allWorkouts, planCard, wp) {
     const exList = Array.isArray(template.exercises) ? template.exercises : Object.values(template.exercises || {});
     const name = template.name || template.day;
     // Only ever a JS string argument (startWorkout / startProgramSession…).
@@ -925,7 +981,7 @@ function renderTodayHero({ template, scheduled }, week, dayName, lastDoneByType,
     const when = rec?.date ? formatRelative(rec.date) : '';
     const foot = target
         ? [`${target.label} targets applied`, hasBw ? 'bodyweight moves unchanged' : null, when ? `last done ${when}` : null]
-        : [scheduled ? `Usually ${dayName}` : null, when ? `last done ${when}` : null];
+        : [scheduled ? `Usually ${dayName}` : next && template.suggestedDays?.length ? `Usually ${template.suggestedDays.map(capitalize).join(', ')}` : null, when ? `last done ${when}` : null];
     const footText = capitalize(foot.filter(Boolean).join(' · '));
 
     const startCall = programSession ? `startProgramSession('${startArg}')`
@@ -936,7 +992,7 @@ function renderTodayHero({ template, scheduled }, week, dayName, lastDoneByType,
     return `
         <div class="dash-hero dash-rise">
             ${renderHeroHead(week)}
-            <div class="dash-hero__eyebrow">Up today · ${weekCountText(week)}</div>
+            <div class="dash-hero__eyebrow">${next ? 'Next up' : 'Up today'} · ${weekCountText(week)}</div>
             <div class="dash-hero__title">${escapeHtml(title)}</div>
             ${sub ? `<div class="dash-hero__sub">${escapeHtml(sub)}</div>` : ''}
             ${cautionHook}

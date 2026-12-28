@@ -985,15 +985,25 @@ export async function historyChanged(state) {
 /** Remember a history read, for this module and for the pages. */
 function keepWorkouts(state, uid, fetchedAt, data) {
     _allWorkoutsCache = { uid, fetchedAt, data };
-    if (state.currentUser?.uid === uid) state.workouts = data;
+    if (state.currentUser?.uid === uid) {
+        state.workouts = data;
+        state.unfinishedWorkouts = _openWorkouts.get(data) || [];
+    }
 }
+
+// Started, never finished or cancelled — beside the list, so nothing that
+// counts workouts ever sees them.
+const _openWorkouts = new WeakMap();
 
 function parseWorkouts(snapshot) {
     const workouts = [];
+    const open = [];
     snapshot.forEach(docSnap => {
         const data = { id: docSnap.id, ...docSnap.data() };
         if (data.completedAt && !data.cancelledAt) workouts.push(data);
+        else if (!data.completedAt && !data.cancelledAt) open.push(data);
     });
+    _openWorkouts.set(workouts, open);
     return workouts;
 }
 
