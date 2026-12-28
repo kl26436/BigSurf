@@ -64,6 +64,13 @@ describe('the choices', () => {
             expect(c.filter(x => x.pick)).toHaveLength(1);
         }
     });
+    it('a sore joint moves the heaviest type to the end, even for someone after strength', () => {
+        const strong = { days: 4, goal: 'strength', experience: 'years' };
+        expect(programChoices(strong)[0].id).toBe('strength-first');
+        const ids = programChoices(strong, { sore: ['knee'] }).map(c => c.id);
+        expect(ids).toHaveLength(3);
+        expect(ids).not.toContain('strength-first');
+    });
     it('follow what they said', () => {
         const c = programChoices({ ...years, bored: true, bringUp: ['shoulders', 'biceps'] });
         expect(c[0].id).toBe('eight-workouts');

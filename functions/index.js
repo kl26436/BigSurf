@@ -1253,7 +1253,7 @@ exports.getTrainingRecommendation = functions.runWith({
  */
 exports.coachChatStream = onRequest({
     secrets: [anthropicApiKey],
-    timeoutSeconds: 300,
+    timeoutSeconds: 540, // a whole plan, sent back once or twice by the check, takes minutes
     memory: '512MiB',
     maxInstances: 2,
     cors: true,

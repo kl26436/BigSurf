@@ -32,11 +32,12 @@ const ONLY = (process.env.EVAL_ONLY || '').split(',').map(s => s.trim()).filter(
 const DIR = path.resolve(__dirname);
 const scenarios = [...buildScenarios(), ...buildPlanPeople()].filter(s => !ONLY.length || ONLY.includes(s.id));
 const records = [];
+const spent = { dollars: 0 };
 
 describe.skipIf(!KEY)('coach eval', () => {
     for (const scenario of scenarios) {
         it(`${scenario.id} — ${scenario.title}`, async () => {
-            const run = await runScenario(scenario, { callRound: anthropicRound(KEY), model: process.env.EVAL_MODEL || null });
+            const run = await runScenario(scenario, { callRound: anthropicRound(KEY, spent), model: process.env.EVAL_MODEL || null });
             const checks = runChecks(scenario, run);
             let grade = null;
             if (!process.env.EVAL_NO_GRADE && !run.error) {
@@ -56,7 +57,7 @@ describe.skipIf(!KEY)('coach eval', () => {
 
     afterAll(() => {
         if (!records.length) return;
-        const current = { at: new Date().toISOString(), model: process.env.EVAL_MODEL || 'production', scenarios: records };
+        const current = { at: new Date().toISOString(), model: process.env.EVAL_MODEL || 'production', dollars: Math.round(spent.dollars * 100) / 100, scenarios: records };
         fs.mkdirSync(path.join(DIR, 'results'), { recursive: true });
         const file = path.join(DIR, 'results', `${current.at.replace(/[:.]/g, '-')}.json`);
         fs.writeFileSync(file, JSON.stringify(current, null, 2));

@@ -3,10 +3,11 @@ import seed from '../../data/exercises.json';
 import { PROGRAMS } from '../../js/core/features/program-catalog.js';
 import { planOptions, offerPrograms, designPlan } from '../../functions/plan-design.js';
 
+const data = (over = {}) => ({ plan: null, weekPlan: null, programs: [], templates: [], workouts: [], equipment: [], locations: [{ id: 'l', name: 'Gym', equipmentLevel: 'full' }], library: seed, events: [], settings: { profileExperience: 'advanced' }, ...over });
+const at = { today: '2026-12-27', nowIso: '2026-12-27T12:00:00Z' };
+const ref = { collection: () => ({ doc: () => ({ set: async () => {} }) }) };
+
 describe('the coach offers, then builds', () => {
-    const data = (over = {}) => ({ plan: null, weekPlan: null, programs: [], templates: [], workouts: [], equipment: [], locations: [{ id: 'l', name: 'Gym', equipmentLevel: 'full' }], library: seed, events: [], settings: { profileExperience: 'advanced' }, ...over });
-    const at = { today: '2026-12-27', nowIso: '2026-12-27T12:00:00Z' };
-    const ref = { collection: () => ({ doc: () => ({ set: async () => {} }) }) };
     it('shows three cards, with the friend’s plan as one of them', () => {
         const out = offerPrograms({ answers: { days: 5, goal: 'both', bored: true }, ownIdea: { name: 'Your friend’s plan', days: ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Legs', 'Chest', 'Back', 'Rest'], why: 'Nothing repeats for nine days.', catch: 'Eight days straight.' } }, data(), at);
         expect(out.actionCard).toMatchObject({ kind: 'program_choices' });
@@ -42,5 +43,57 @@ describe('the coach offers, then builds', () => {
         await designPlan(keep, { type: 'eight-workouts', name: 'X', why: 'Y', order: starter ? starter.order : [], days: starter ? starter.days : [], answers: { days: 5, minutes: 60, bringUp: ['shoulders', 'nonsense'], date: '2027-04-18', bored: true, joints: [] } }, data({ plan: { answers: { days: 5 } } }), at);
         expect(saved?.answers).toMatchObject({ bringUp: ['shoulders'], date: '2027-04-18', bored: true, joints: [], likesAsked: true });
         expect(saved.programId).toBe('eight-workouts');
+    });
+});
+
+describe('starting from a plan that’s already made', () => {
+    const told = { days: 5, minutes: 60, goal: 'muscle', joints: [] };
+    const store = () => { const saved = []; return { saved, collection: () => ({ doc: () => ({ set: async (x) => { saved.push(x); } }) }) }; };
+    const say = { name: 'X', why: 'Y', answers: told };
+
+    it('the look-up is worked out for what they’ve said in the chat, and doesn’t ask it again', () => {
+        const three = planOptions(data(), { ...at, type: 'body-parts', answers: told });
+        expect(three.told).toMatchObject({ days: 5, minutes: 60, goal: 'muscle' });
+        expect(three.starter).toMatchObject({ type: 'body-parts', passes: true });
+        expect(three.askFirst.join(' ')).not.toMatch(/how many days|how long do you have|anything hurt|want most/i);
+        expect(planOptions(data(), at).askFirst.join(' ')).toMatch(/how many days.*anything hurt/i);
+    });
+    it('as it is: what the coach saw is what gets saved', async () => {
+        const ref = store();
+        const { starter } = planOptions(data(), { ...at, type: 'body-parts', answers: told });
+        const out = await designPlan(ref, { startFrom: 'starter', type: 'body-parts', ...say }, data(), at);
+        expect(out.error).toBeUndefined();
+        expect(ref.saved[0].order).toEqual(starter.order);
+        expect(ref.saved[0].days.map(d => d.exercises.map(e => [e.name, e.sets]))).toEqual(starter.days.map(d => d.exercises.map(e => [e.name, e.sets])));
+    });
+    it('a friend’s plan is the same eight workouts in another order', async () => {
+        const ref = store();
+        const { starter } = planOptions(data(), { ...at, type: 'eight-workouts', answers: told });
+        const order = [...starter.order.filter(k => k !== 'rest'), 'rest'];
+        expect((await designPlan(ref, { startFrom: 'starter', type: 'eight-workouts', order, ...say }, data(), at)).error).toBeUndefined();
+        expect(ref.saved[0].order).toEqual(order);
+        expect(ref.saved[0].days).toHaveLength(8);
+    });
+    it('one workout sent takes the place of its old self, and the preview keeps the rest', async () => {
+        const ref = store();
+        await designPlan(ref, { startFrom: 'starter', type: 'body-parts', ...say }, data(), at);
+        const [first] = ref.saved;
+        const arms = { key: 'arms', name: 'Arms only', exercises: first.days.find(d => d.key === 'arms').exercises.slice(1).map(e => ({ name: e.name, sets: e.sets, repRange: e.repRange })) };
+        const out = await designPlan(ref, { startFrom: 'preview', days: [arms], ...say }, data(), { ...at, preview: first });
+        expect(out.error).toBeUndefined();
+        expect(ref.saved[1]).toMatchObject({ programId: 'body-parts', order: first.order });
+        expect(ref.saved[1].days.map(d => d.name)).toEqual(first.days.map(d => (d.key === 'arms' ? 'Arms only' : d.name)));
+    });
+    it('a workout dropped from the order goes, and one added without a place in it is sent back', async () => {
+        const ref = store();
+        const four = await designPlan(ref, { startFrom: 'starter', type: 'upper-lower', ...say, answers: { ...told, days: 4 }, order: ['u1', 'l1', 'rest', 'u2', 'rest'] }, data(), at);
+        expect(four.error).toBeUndefined();
+        expect(ref.saved[0].days.map(d => d.key)).toEqual(['u1', 'l1', 'u2']);
+        const lost = await designPlan(ref, { startFrom: 'starter', type: 'body-parts', ...say, days: [{ key: 'extra', name: 'Extra', exercises: [{ name: 'Cable Crunch', sets: 3 }] }] }, data(), at);
+        expect(lost.error.code).toBe('plan_failed_check');
+    });
+    it('nothing to start from is said plainly', async () => {
+        expect((await designPlan(ref, { startFrom: 'starter', ...say }, data(), at)).error.hint).toMatch(/Pass type/);
+        expect((await designPlan(ref, { startFrom: 'preview', ...say }, data(), at)).error.code).toBe('not_found');
     });
 });

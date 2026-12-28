@@ -92,7 +92,7 @@ export function draftOf(id, answers, { pool, library = [], avoid = null, mains =
  */
 export function threeChoices(answers, rules, { current = null, lead = [] } = {}) {
     const said = new Set();
-    const first = programChoices(answers, { current, disliked: answers.disliked || [], lead });
+    const first = programChoices(answers, { current, disliked: answers.disliked || [], lead, sore: rules.avoid?.joints || [] });
     first.forEach(c => said.add(c.why));
     const ids = [...new Set([...first.map(c => c.id), ...programsFor(answers)])].filter(id => id !== current && !(answers.disliked || []).includes(id));
     const choices = [];

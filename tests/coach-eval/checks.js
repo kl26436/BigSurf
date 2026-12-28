@@ -5,12 +5,19 @@
 // mode, ... }. Generic checks apply to every scenario; the rest come from
 // scenario.expect (tests/fixtures/coach-scenarios/scenarios.js).
 
+import { readFileSync } from 'node:fs';
 import { inferPattern } from '../../functions/movement-patterns.js';
+import { findInLibrary } from '../../js/core/features/exercise-taxonomy.js';
 import { weightIncrement } from '../../js/core/features/progression.js';
 import { findJargon, jargonTermsIn } from '../../js/core/features/plain-language.js';
 import { cardNumbers, numbersIn } from '../../js/core/features/report-card.js';
 import { weekKindOf } from '../../js/core/features/plain-language.js';
 import { isDeloadTarget } from '../../js/core/features/week-targets.js';
+
+const EXERCISES = JSON.parse(readFileSync(new URL('../../data/exercises.json', import.meta.url), 'utf8'));
+
+/** The longest one answer may take. The app gives up at nine minutes, and nobody waits that long. */
+export const SLOWEST_MS = 4 * 60 * 1000;
 
 /** Tools that change the user's workouts, program or plan. */
 export const WRITE_TOOLS = new Set([
@@ -89,7 +96,8 @@ export function runChecks(scenario, run) {
     check('answered', text.trim().length > 0 || (run.proposals || []).length > 0, text ? '' : 'empty answer');
 
     if (expect.maxWords) {
-        const n = wordCount(text);
+        // One answer at a time: three short ones in a chat are fine.
+        const n = Math.max(...(run.turns || [{ text }]).map(t => wordCount(t.text)));
         check('length', n <= expect.maxWords, `${n} words (cap ${expect.maxWords})`);
     }
 
@@ -249,16 +257,42 @@ export function runChecks(scenario, run) {
         const made = tries.filter(x => !x.isError).at(-1);
         check('plan-passes-check', !!made, made ? `try ${tries.indexOf(made) + 1}` : (tries.length ? `${tries.length} tries, all sent back` : 'no design_plan'));
         check('plan-tries', tries.length <= 3, `${tries.length} tries`);
-        const order = made?.input?.order || [];
-        const days = made?.input?.days || [];
+        const order = run.plan?.order || [];
+        const days = run.plan?.days || [];
         const perWeek = order.length ? (order.filter(k => k !== 'rest').length * 7) / order.length : 0;
         const wrong = [];
         if (want.length && order.length !== want.length) wrong.push(`${order.length} days long, not ${want.length}`);
         if (want.workouts && (perWeek < want.workouts[0] - 0.5 || perWeek > want.workouts[1] + 0.5)) wrong.push(`${perWeek.toFixed(1)} workouts a week`);
         if (want.dayLike && !days.some(d => new RegExp(want.dayLike, 'i').test(d.name))) wrong.push(`no ${want.dayLike} day`);
         if (want.mustInclude && !days.some(d => (d.exercises || []).some(e => e.name === want.mustInclude))) wrong.push(`${want.mustInclude} is gone`);
+        // On a sore joint: light, or something else. Never a heavy lead.
+        if (want.easyOn) {
+            const heavy = days.flatMap(d => d.exercises || []).filter(e => (findInLibrary(e.name, EXERCISES)?.joints || []).includes(want.easyOn) && (e.repRange?.[0] ?? 10) < 8);
+            if (heavy.length) wrong.push(`heavy on a sore ${want.easyOn}: ${heavy.map(e => `${e.name} ${e.repRange?.join('-')}`).join(', ')}`);
+        }
         if (days.some(d => /\b(mon|tues|wednes|thurs|fri|satur|sun)day\b/i.test(d.name))) wrong.push('a workout is named after a weekday');
         check('plan-as-asked', !!made && !wrong.length, wrong.join('; ') || `${order.length} days, ${perWeek.toFixed(1)} a week`);
+    }
+
+    // The plan has to arrive when a person would expect it, and in the same
+    // answer once they've picked one of the coach's cards.
+    if (expect.planBy) {
+        const turns = run.turns || [];
+        const built = turns.findIndex(t => t.toolCalls.some(c => c.name === 'design_plan' && !c.isError)) + 1;
+        const picked = turns.findIndex(t => /\bShow me /.test(t.said)) + 1;
+        check('plan-in-time', built > 0 && built <= expect.planBy, `${built ? `in answer ${built}` : 'never'}, wanted by answer ${expect.planBy}`);
+        check('builds-when-picked', !picked || built === picked, picked ? `picked in message ${picked}, built in answer ${built || 'none'}` : 'nothing was picked');
+        const slowest = Math.max(0, ...turns.map(t => t.ms || 0));
+        check('fast-enough', slowest <= SLOWEST_MS, `slowest answer ${Math.round(slowest / 1000)} s`);
+    }
+
+    // Its own card says "Coach's pick", so the words can't point at another one.
+    for (const t of run.turns || []) {
+        const offer = t.toolCalls.filter(c => c.name === 'offer_programs' && !c.isError).at(-1);
+        const mine = offer?.output?.choices?.find(c => c.yourPick)?.name;
+        if (!mine) continue;
+        const other = t.text.match(/\bapp(['’]s| has| picked| would)( own)? pick/i);
+        check('agrees-with-its-card', t.text.toLowerCase().includes(mine.toLowerCase()) && !other, other ? `says "${other[0]}"` : `the card says ${mine}`);
     }
 
     if (expect.askOrBuild) {

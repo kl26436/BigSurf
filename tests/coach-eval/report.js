@@ -11,13 +11,15 @@ export function toRecord(scenario, run, checks, grade) {
         total: checks.length,
         failed: checks.filter(c => !c.pass).map(c => c.id),
         grade: grade || null,
-        words: (run.text || '').split(/\s+/).filter(Boolean).length,
+        words: Math.max(...(run.turns || [run]).map(t => (t.text || '').split(/\s+/).filter(Boolean).length)), // its longest answer
         tools: (run.toolCalls || []).map(c => c.name),
         rounds: run.rounds,
         tokens: run.usage || {},
         ms: run.ms,
         error: run.error || null,
         text: run.text || '',
+        ...(run.turns?.length > 1 ? { turns: run.turns.map(t => ({ said: t.said, text: t.text, tools: t.toolCalls.map(c => (c.isError ? `${c.name} (sent back)` : c.name)), rounds: t.rounds, ms: t.ms, stopReason: t.stopReason })) } : {}),
+        ...(checks.some(c => !c.pass) ? { why: checks.filter(c => !c.pass).map(c => `${c.id}: ${c.detail || 'no detail'}`) } : {}),
     };
 }
 
@@ -54,12 +56,13 @@ export function formatReport(current, diff) {
         '|---|---:|---:|---:|---|---:|---:|',
     ];
     for (const s of current.scenarios) {
-        lines.push(`| ${s.id} | ${s.passed}/${s.total}${s.failed.length ? ` ✗ ${s.failed.join(', ')}` : ''} | ${s.grade?.mean ?? '—'} | ${s.words} | ${s.tools.join(' ') || '—'} | ${s.rounds} | ${Math.round((s.ms || 0) / 1000)} |`);
+        lines.push(`| ${s.id} | ${s.passed}/${s.total}${s.failed.length ? ` ✗ ${s.failed.join(', ')}` : ''} | ${s.grade?.mean ?? '—'} | ${s.words} | ${s.turns ? s.turns.map(t => t.tools.join(' ') || '—').join(' / ') : s.tools.join(' ') || '—'} | ${s.rounds} | ${Math.round((s.ms || 0) / 1000)} |`);
     }
     const passed = current.scenarios.reduce((n, s) => n + s.passed, 0);
     const total = current.scenarios.reduce((n, s) => n + s.total, 0);
     const graded = current.scenarios.filter(s => s.grade?.mean != null);
     lines.push('', `Checks: ${passed}/${total}${graded.length ? ` · mean grade ${Math.round(graded.reduce((n, s) => n + s.grade.mean, 0) / graded.length * 100) / 100}` : ''}`);
+    if (current.dollars) lines.push(`Cost: about $${current.dollars.toFixed(2)}`);
     if (diff) {
         lines.push(diff.regressions.length ? `Regressions vs baseline:\n- ${diff.regressions.join('\n- ')}` : 'No regressions vs baseline.');
         if (diff.improvements.length) lines.push(`Improvements:\n- ${diff.improvements.join('\n- ')}`);

@@ -288,6 +288,9 @@ function pickFor(slot, pool, { used, machines, avoid, maxLearn, lead, light = fa
         .sort((a, b) => { for (let k = 0; k < a.s.length; k += 1) if (a.s[k] !== b.s[k]) return a.s[k] - b.s[k]; return a.i - b.i; })[0]?.o || null;
 }
 
+/** The most an exercise gets when it loads a joint that's sore: lighter, and not many sets. */
+const TENDER = { sets: 3, repRange: [10, 15] };
+
 /**
  * A program filled in for one person at one gym.
  * @returns {{programId, name, order: string[], days: Array<{key, name, exercises: Array}>, gaps: Array}}
@@ -321,8 +324,7 @@ function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experience = 
             if (!slotKey) continue;
             const lead = i === 0;
             const rx = prescribe(slotKey, { goal, experience, lead, strong: Boolean(day.strong), light: Boolean(day.light), gentle: program.gentle });
-            const sets = Math.min(rx.sets, left[k]);
-            if (sets < 2) continue;
+            if (Math.min(rx.sets, left[k]) < 2) continue;
             // Something not in the plan yet; then the same exercise on another
             // day; then the nearest movement that trains the same area.
             const today = new Set(built[k].map(r => r.name.toLowerCase()));
@@ -335,13 +337,16 @@ function buildProgram(id, { days = 3, minutes = 60, goal = 'both', experience = 
                 }
             }
             if (!o) { gaps.push({ day: k, slot: slotKey }); continue; }
+            // They do it every week, so it stays, but nothing goes heavy on a sore joint.
+            const tender = (o.joints || []).some(j => (avoid?.joints || []).includes(j));
+            const sets = Math.min(rx.sets, left[k], tender ? TENDER.sets : Infinity);
             left[k] -= sets;
             used.add(o.name.toLowerCase());
             if (o.equipment) machines.add(o.equipment);
             built[k].push({
                 name: o.name, machine: o.name, ...(o.equipment ? { equipment: o.equipment, equipmentId: o.equipmentId } : {}),
                 ...(o.bodyPart ? { bodyPart: o.bodyPart } : {}), ...(o.equipmentType ? { equipmentType: o.equipmentType } : {}),
-                pattern: o.pattern, sets, ...repsFor(o, rx.repRange), ...(lead ? { role: 'primary' } : {}),
+                pattern: o.pattern, sets, ...repsFor(o, tender && rx.repRange[0] < TENDER.repRange[0] ? TENDER.repRange : rx.repRange), ...(lead ? { role: 'primary' } : {}),
             });
         }
     }

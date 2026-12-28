@@ -9,6 +9,7 @@ import { seedDocs, chatMessages, liveMessages, UID } from '../fixtures/coach-sce
 import { makeToolExecutors } from '../../functions/coach-tools.js';
 import { buildModeRequest, memoryBlockFor } from '../../functions/coach-prompts.js';
 import { runCoachToolLoop, withPromptCaching } from '../../functions/coach-loop.js';
+import { cardsLine } from '../../js/core/features/coach-context.js';
 import { routeCoachTurn } from '../../functions/coach-routing.js';
 import { buildGraderRequest, parseGrade } from './grader.js';
 import { buildWeeklyReviewRequest } from '../../functions/weekly-review.js';
@@ -19,8 +20,19 @@ import planRoll from '../../functions/plan-roll.js';
 
 const API = 'https://api.anthropic.com/v1/messages';
 
-/** A buffered Messages API round in the shape the loop expects. */
-export function anthropicRound(apiKey) {
+/** The longest a made-up person keeps talking: questions, a choice, a plan. */
+export const MAX_TURNS = 3;
+
+/** Dollars per million tokens, in and out. Writing the cache costs a quarter more than plain input, reading it a tenth. */
+const PRICES = [[/opus/, 5, 25], [/sonnet/, 2, 10], [/haiku/, 1, 5]];
+export function costOf(model, u = {}) {
+    const [, dollarsIn, dollarsOut] = PRICES.find(([re]) => re.test(model)) || PRICES[0];
+    const input = (u.input_tokens || 0) + 1.25 * (u.cache_creation_input_tokens || 0) + 0.1 * (u.cache_read_input_tokens || 0);
+    return (input * dollarsIn + (u.output_tokens || 0) * dollarsOut) / 1e6;
+}
+
+/** A buffered Messages API round in the shape the loop expects. `spent.dollars` adds up what the run cost, roughly. */
+export function anthropicRound(apiKey, spent = {}) {
     return async (body) => {
         const r = await fetch(API, {
             method: 'POST',
@@ -29,6 +41,7 @@ export function anthropicRound(apiKey) {
         });
         if (!r.ok) throw new Error(`Claude API ${r.status}: ${(await r.text().catch(() => '')).slice(0, 300)}`);
         const j = await r.json();
+        spent.dollars = (spent.dollars || 0) + costOf(body.model, j.usage);
         return {
             blocks: j.content || [],
             stopReason: j.stop_reason,
@@ -38,7 +51,10 @@ export function anthropicRound(apiKey) {
 }
 
 /**
- * @param {object} scenario - from buildScenarios()
+ * One question and its answer, or a conversation: with `scenario.answersBack`
+ * the made-up person replies until there's a plan to look at, the way the app
+ * sends it. Only the words go back, plus which cards were on screen.
+ * @param {object} scenario - from buildScenarios(). `answersBack({ turn, cards })` returns what they say next, or null
  * @param {object} opts
  * @param {Function} opts.callRound - (body) => {blocks, stopReason, usage}; anthropicRound(key) or a fake
  * @param {string} [opts.model] - override the tier's model (cheap runs)
@@ -49,32 +65,56 @@ export async function runScenario(scenario, { callRound, model = null } = {}) {
     const { user, mode, question } = scenario;
     const isLive = mode === 'live';
     const db = fakeAdminDb(seedDocs(user, { live: scenario.live }));
-    const executors = makeToolExecutors({ db, userId: UID, source: isLive ? 'live' : 'chat', unit: user.unit, today: user.today });
     const messages = isLive ? liveMessages(user, scenario.live, question) : chatMessages(user, question);
-    const route = routeCoachTurn({ question, isLive });
-    const modeRequest = buildModeRequest({ isLive, route, memoryBlock: memoryBlockFor(user.coachMemory || []) });
-    if (model) modeRequest.model = model;
-
     const events = [];
-    const trace = {};
-    const t0 = Date.now();
+    const turns = [];
+    let said = question;
+    let sent = messages;
     let error = null;
-    let result = { fullText: '', usage: {}, actionCards: [], proposals: [], toolCalls: [] };
-    try {
-        result = await runCoachToolLoop({
-            callRound, modeRequest, messages: withPromptCaching(messages), executors,
-            send: (ev) => events.push(ev), trace,
-        });
-    } catch (e) {
-        error = e.message || String(e);
-    }
+    do {
+        // Each message is a request of its own, as in coachChatStream: fresh tools, what's remembered by now, its own route.
+        const executors = makeToolExecutors({ db, userId: UID, source: isLive ? 'live' : 'chat', unit: user.unit, today: user.today });
+        const remembered = (await db.doc(`users/${UID}/preferences/coachMemory`).get()).data()?.facts || [];
+        const route = routeCoachTurn({ question: said, isLive });
+        const modeRequest = buildModeRequest({ isLive, route, memoryBlock: memoryBlockFor(remembered) });
+        if (model) modeRequest.model = model;
+        const trace = {};
+        const t0 = Date.now();
+        let result = { fullText: '', usage: {}, actionCards: [], proposals: [] };
+        try {
+            result = await runCoachToolLoop({
+                callRound, modeRequest, messages: withPromptCaching(sent), executors,
+                send: (ev) => events.push(ev), trace,
+            });
+        } catch (e) {
+            error = e.message || String(e);
+        }
+        const turn = {
+            said, text: result.fullText, route, model: modeRequest.model, toolCalls: trace.toolCalls || [], cards: result.actionCards || [],
+            proposals: result.proposals || [], rounds: trace.rounds || 0, stopReason: trace.stopReason || null, usage: result.usage || {}, ms: Date.now() - t0,
+        };
+        turns.push(turn);
+        const planned = turn.toolCalls.some(c => c.name === 'design_plan' && !c.isError);
+        const over = error || planned || turns.length === MAX_TURNS;
+        said = over ? null : scenario.answersBack?.({ turn: turns.length, cards: turn.cards }) || null;
+        if (said) {
+            const onScreen = cardsLine(turn.cards);
+            sent = [...sent, { role: 'assistant', content: turn.text }, { role: 'user', content: onScreen ? `${onScreen}\nQuestion: ${said}` : said }]
+                .filter(m => m.content);
+        }
+    } while (said);
+    const all = (key) => turns.flatMap(t => t[key]);
+    // The plan as saved, since the coach may send only what it changed.
+    const made = all('toolCalls').filter(c => c.name === 'design_plan' && !c.isError).at(-1);
+    const plan = made ? (await db.doc(`users/${UID}/planDrafts/${made.output.draftId}`).get()).data() || null : null;
+    const sum = (pick) => turns.reduce((n, t) => n + (pick(t) || 0), 0);
     return {
-        id: scenario.id, mode, route, model: modeRequest.model,
-        messages, contextChars: messages[0].content.length,
-        text: result.fullText, toolCalls: trace.toolCalls || [], proposals: result.proposals || [],
-        actionCards: result.actionCards || [], writes: db.writes, events,
-        rounds: trace.rounds || 0, stopReason: trace.stopReason || null,
-        usage: result.usage, ms: Date.now() - t0, error,
+        id: scenario.id, mode, route: turns[0].route, model: turns[0].model,
+        messages, contextChars: messages[0].content.length, turns,
+        text: turns.map(t => t.text).filter(Boolean).join('\n\n'), toolCalls: all('toolCalls'), proposals: all('proposals'),
+        actionCards: all('cards'), writes: db.writes, events, plan,
+        rounds: sum(t => t.rounds), stopReason: turns.at(-1).stopReason,
+        usage: { inputTokens: sum(t => t.usage.inputTokens), outputTokens: sum(t => t.usage.outputTokens) }, ms: sum(t => t.ms), error,
     };
 }
 

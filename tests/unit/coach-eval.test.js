@@ -10,7 +10,7 @@ import { buildPool, soreJoints } from '../../js/core/features/exercise-pool.js';
 import { gymLevel } from '../../js/core/features/gym-profile.js';
 import EXERCISES from '../../functions/data/exercises.json';
 import { buildScenarios } from '../fixtures/coach-scenarios/scenarios.js';
-import { runScenario } from '../coach-eval/runner.js';
+import { runScenario, costOf, MAX_TURNS } from '../coach-eval/runner.js';
 import { runChecks, weightsInText, isLoadable, wordCount, verdictQuoted } from '../coach-eval/checks.js';
 import { parseGrade, verdictsExcerpt } from '../coach-eval/grader.js';
 import { toRecord, compareToBaseline, formatReport } from '../coach-eval/report.js';
@@ -347,11 +347,81 @@ describe('whole plans for made-up people', () => {
     });
 
     it('someone asking what types there are gets three to choose from, and nothing built', async () => {
-        const run = await runScenario(asking, { callRound: scripted([tool('offer_programs', { answers: { days: 5, minutes: 60, goal: 'both', bored: true, bringUp: ['shoulders', 'biceps', 'triceps'], joints: [] } })], [say('I’d pick the first one: shoulders and arms get their own day.')]).callRound });
+        const run = await runScenario(asking, { callRound: scripted([tool('offer_programs', { answers: { days: 5, minutes: 60, goal: 'both', bored: true, bringUp: ['shoulders', 'biceps', 'triceps'], joints: [] } })], [say('I’d pick Eight different workouts: shoulders and arms get their own day.')]).callRound });
         expect(run.toolCalls[0].output.choices).toHaveLength(3);
         expect(runChecks(asking, run).filter(c => !c.pass).map(c => `${c.id}: ${c.detail}`)).toEqual([]);
         const eager = await runScenario(asking, { callRound: scripted([tool('design_plan', {})], [say('Done.')]).callRound });
         expect(runChecks(asking, eager).some(c => !c.pass)).toBe(true);
+    });
+
+    const offer = (o) => tool('offer_programs', { answers: { days: 3, minutes: 45, goal: 'both', ...o } });
+    const failed = (p, run) => runChecks(p, run).filter(c => !c.pass).map(c => c.id);
+
+    it('they answer back and tap the coach’s own pick, the way the app sends it', async () => {
+        const p = people['person-home'];
+        const { plan } = planFor(p);
+        const model = scripted([offer()], [say('Full body is the one I’d pick. Does anything hurt?')], [tool('design_plan', asInput(plan))], [say('Here’s a preview. Does anything hurt? Then tap Use this plan.')]);
+        const run = await runScenario(p, { callRound: model.callRound });
+        expect(run.turns).toHaveLength(2);
+        const pick = run.turns[0].cards[0].choices.find(c => c.pick).name;
+        expect(run.turns[1].said).toBe(`Show me ${pick}`);
+        // Only the words go back, with a line on what was on screen.
+        const sent = model.bodies[2].messages;
+        expect(sent).toHaveLength(3);
+        expect(sent[1]).toEqual({ role: 'assistant', content: 'Full body is the one I’d pick. Does anything hurt?' });
+        expect(sent[2].content).toMatch(new RegExp(`^\\(Cards on screen from your last answer: .*${pick}.*\\)\\nQuestion: Show me ${pick}$`));
+        expect(failed(p, run)).toEqual([]);
+        expect(toRecord(p, run, runChecks(p, run), null)).toMatchObject({ words: 11, turns: [{ said: p.question }, { said: `Show me ${pick}`, tools: ['design_plan'] }] });
+    });
+
+    it('a coach that offers cards to someone who said “build me that”, or asks again after a tap, fails', async () => {
+        const friend = people['person-friend'];
+        const stops = await runScenario(friend, { callRound: scripted([offer({ days: 5, minutes: 60, goal: 'muscle' })], [say('8-day body parts is my pick. Tap one.')]).callRound });
+        expect(stops.turns).toHaveLength(MAX_TURNS);
+        expect(failed(friend, stops)).toEqual(expect.arrayContaining(['must-call:design_plan', 'plan-in-time', 'builds-when-picked']));
+        const { plan } = planFor(friend);
+        const late = await runScenario(friend, { callRound: scripted([offer({ days: 5, minutes: 60, goal: 'muscle' })], [say('8-day body parts is my pick. Tap one.')], [tool('design_plan', asInput(plan))], [say('Here it is.')]).callRound });
+        expect(failed(friend, late)).toEqual(['plan-in-time']);
+        const home = people['person-home'];
+        const asks = await runScenario(home, { callRound: scripted([offer()], [say('Full body is my pick.')], [say('Before I build it, does anything hurt?')], [tool('design_plan', asInput(planFor(home).plan))], [say('Here it is.')]).callRound });
+        expect(failed(home, asks)).toEqual(['builds-when-picked']);
+    });
+
+    it('words that point at another card than the one marked “Coach’s pick” fail', async () => {
+        const said = async (text) => failed(asking, await runScenario(asking, { callRound: scripted([offer({ days: 5, minutes: 60, bored: true, bringUp: ['shoulders'], joints: [] })], [say(text)]).callRound }));
+        expect(await said('My pick is Eight different workouts, for the arms day.')).toEqual([]);
+        expect(await said('My pick is Heavy and light. The app’s own pick is Eight different workouts.')).toEqual(['agrees-with-its-card']);
+    });
+
+    it('a coach that sends only what differs is judged on the whole plan', async () => {
+        const friend = people['person-friend'];
+        const from = { startFrom: 'starter', type: 'eight-workouts', name: 'Eight, then a day off', why: 'What your friend does.', answers: { days: 5, minutes: 60, goal: 'muscle', joints: [] } };
+        const said = [say('Here is a preview. Tap "Use this plan" if you like it.')];
+        const order = ['c1', 'b1', 'l1', 's1', 'c2', 'b2', 'l2', 's2', 'rest'];
+        const good = await runScenario(friend, { callRound: scripted([tool('get_plan_options', { type: 'eight-workouts', answers: from.answers })], [tool('design_plan', { ...from, order })], said).callRound });
+        expect(good.plan.days).toHaveLength(8);
+        expect(failed(friend, good)).toEqual([]);
+        // Left as it is, it has two rest days: not what their friend does.
+        const asIs = await runScenario(friend, { callRound: scripted([tool('design_plan', from)], said).callRound });
+        expect(failed(friend, asIs)).toEqual(['plan-as-asked']);
+    });
+
+    it('a heavy squat on a sore knee is not the plan they asked for', async () => {
+        const p = people['person-knee'];
+        const { plan } = planFor(p);
+        const squat = { name: 'Smith Machine Squat', sets: 5, repRange: [3, 6] };
+        const heavy = asInput(plan);
+        heavy.days[1].exercises[0] = squat;
+        const run = await runScenario(p, { callRound: scripted([tool('design_plan', heavy)], [say('Here it is.')]).callRound });
+        expect(runChecks(p, run).find(c => c.id === 'plan-as-asked')).toMatchObject({ pass: false, detail: expect.stringContaining('heavy on a sore knee: Smith Machine Squat 3-6') });
+        heavy.days[1].exercises[0] = { ...squat, sets: 3, repRange: [10, 15] };
+        expect(failed(p, await runScenario(p, { callRound: scripted([tool('design_plan', heavy)], [say('Here it is.')]).callRound }))).toEqual([]);
+    });
+
+    it('the run says what it cost, with the cached part at its own price', () => {
+        expect(costOf('claude-opus-4-8', { input_tokens: 1e6, output_tokens: 1e5 })).toBeCloseTo(7.5);
+        expect(costOf('claude-opus-4-8', { cache_creation_input_tokens: 1e6, cache_read_input_tokens: 1e6 })).toBeCloseTo(6.75);
+        expect(formatReport({ at: 'now', dollars: 2.345, scenarios: [] }, null)).toContain('Cost: about $2.35');
     });
 
     it('someone fed up with the same workouts: the coach is told what is stale, and must say it', async () => {

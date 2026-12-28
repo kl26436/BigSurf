@@ -54,6 +54,17 @@ describe('made-up people: every first pick passes the check', () => {
             for (const p of got) expect(p.check.ok).toBe(true);
         }
     });
+    it('a squat they do every week stays in with a sore knee, but light', () => {
+        const pool = pools.full.map(o => (o.name === 'Smith Machine Squat' ? { ...o, regular: true, times: 10 } : o));
+        const answers = { days: 4, minutes: 60, goal: 'strength', experience: 'some' };
+        const squat = (joints) => {
+            const plan = buildProgram('strength-first', { ...answers, pool, avoid: { joints, names: [] }, mains: ['Smith Machine Squat'] });
+            expect(checkPlan(plan, { answers, pool, library: seed, avoid: { joints } }).ok).toBe(true);
+            return plan.days.flatMap(d => d.exercises).find(e => e.name === 'Smith Machine Squat');
+        };
+        expect(squat([])).toMatchObject({ sets: 5, repRange: [3, 6] });
+        expect(squat(['knee'])).toMatchObject({ sets: 3, repRange: [10, 15] });
+    });
     it('someone new gets nothing hard to learn; a sore knee gets nothing that loads it', () => {
         const byName = new Map(seed.map(e => [e.name, e]));
         const rows = (a, avoid) => buildProgram(choosePrograms(a).pick, { ...a, pool: pools.standard, avoid }).days.flatMap(d => d.exercises).map(r => byName.get(r.name));

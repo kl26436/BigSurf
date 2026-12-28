@@ -51,9 +51,10 @@ function whyFor(id, { days, goal = 'both', bored = false, bringUp = [], date = n
 /**
  * Three real choices: the pick, and two that train differently.
  * @param {object} answers - {days, goal, experience, minutes, bored, bringUp, date}
- * @param {{current?:string|null, disliked?:string[], lead?:{id:string, why:string}[]}} [ctx] - `lead`: nextPrograms(), when they're changing from something
+ * @param {{current?:string|null, disliked?:string[], lead?:{id:string, why:string}[], sore?:string[]}} [ctx] - `lead`: nextPrograms(), when
+ *   they're changing from something. `sore`: joints that hurt, so the heaviest type is the last one to offer
  */
-function programChoices(answers, { current = null, disliked = [], lead = [] } = {}) {
+function programChoices(answers, { current = null, disliked = [], lead = [], sore = [] } = {}) {
     const { pick, others } = choosePrograms(answers);
     const because = Object.fromEntries(lead.map(n => [n.id, n.why]));
     const fits = programsFor(answers);
@@ -62,8 +63,10 @@ function programChoices(answers, { current = null, disliked = [], lead = [] } = 
     const parts = wantsParts ? ['eight-workouts', 'body-parts', 'chest-back'].filter(id => fits.includes(id)) : [];
     const ids = [];
     const styles = new Set();
+    const heaviest = (id) => sore.length > 0 && PROGRAMS[id].style === 'strength';
+    const inOrder = [...lead.map(n => n.id), ...parts, pick, ...others, ...fits];
     for (const strict of [true, false]) {
-        for (const id of [...lead.map(n => n.id), ...parts, pick, ...others, ...fits]) {
+        for (const id of [...inOrder.filter(x => !heaviest(x)), ...inOrder.filter(heaviest)]) {
             if (ids.length === 3 || ids.includes(id) || no.has(id) || !(fits.includes(id) || because[id]) || (strict && styles.has(PROGRAMS[id].style))) continue;
             ids.push(id);
             styles.add(PROGRAMS[id].style);

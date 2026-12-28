@@ -179,12 +179,12 @@ const TOOL_DEFINITIONS = [
     },
     {
         name: 'get_plan_options',
-        description: "Look-up, call it before design_plan: what this person has told the app (days, minutes, goal, experience), what's sore, their main lifts, how many workouts a week they really do, the sets a week each muscle gets now, what the check looks for, and every exercise their gym can do, by movement ('big' = press, row, squat, hinge; 'small' = raise, curl, fly). Exercises that hurt or are too hard for them are already left out; `hardOn` marks one that loads a sore joint but that they do every week. `askFirst` is what a trainer would still ask this person; `onNow` is the type of plan they're on and for how many weeks; `suggested` is a change the app has already put in front of them. Pass `type` once they have picked a program: `starter` is that program filled in for their gym, ready to adjust and send to design_plan. `preview` is the last plan you showed them: start from it when they want something in it changed.",
-        input_schema: { type: 'object', properties: { type: { type: 'string', enum: PLAN_TYPES, description: TYPE_NAMES } } },
+        description: "Look-up, call it before design_plan: what this person has told the app (days, minutes, goal, experience), what's sore, their main lifts, how many workouts a week they really do, the sets a week each muscle gets now, what the check looks for, and every exercise their gym can do, by movement ('big' = press, row, squat, hinge; 'small' = raise, curl, fly). Exercises that hurt or are too hard for them are already left out; `hardOn` marks one that loads a sore joint but that they do every week. `askFirst` is what a trainer would still ask this person; `onNow` is the type of plan they're on and for how many weeks; `suggested` is a change the app has already put in front of them. Pass `answers` with what they've said in this conversation, so all of it is worked out for that. Pass `type` once they have picked a program: `starter` is that program filled in for their gym; `passes` means it's ready as it is, `problems` is what to fix. `preview` is the last plan you showed them: start from it when they want something in it changed.",
+        input_schema: { type: 'object', properties: { type: { type: 'string', enum: PLAN_TYPES, description: TYPE_NAMES }, answers: PLAN_ANSWERS } },
     },
     {
         name: 'offer_programs',
-        description: "Show the user three different ways they could train, as cards: what the days look like, why it suits them, and the catch. Use it whenever they ask what they could do, want something new, or are due a change, BEFORE building anything. Ask what you still need first (`askFirst` in get_plan_options), in one message. If they described something themselves, such as a friend's plan, put it in ownIdea so it's one of the choices.",
+        description: "Show the user three different ways they could train, as cards: what the days look like, why it suits them, and the catch. Use it whenever they ask what they could do, want something new, or are due a change, BEFORE building anything. Not when they've described the plan they want and told you to build it: that goes straight to design_plan. Ask what you still need first (`askFirst` in get_plan_options), in one message. If they described something, such as a friend's plan, and want to know what you think, put it in ownIdea so it's one of the choices.",
         input_schema: {
             type: 'object',
             properties: {
@@ -199,10 +199,11 @@ const TOOL_DEFINITIONS = [
     },
     {
         name: 'design_plan',
-        description: "Design a whole training plan of any length (7 days, 8 days, 10…) and show it to the user as a preview. Use when they want a new plan, a different split, their own body-part day, or to stop being bored. The app checks it like a trainer before they see it: enough weekly sets per muscle, rest, session length, exercises their gym has, sore joints, main lifts. A failed check comes back as problems to fix: fix ALL of them and call again with the WHOLE plan. It changes nothing until the user taps \"Use this plan\". Call get_plan_options first and copy exercise names from it exactly.",
+        description: "Design a whole training plan of any length (7 days, 8 days, 10…) and show it to the user as a preview. Use when they want a new plan, a different split, their own body-part day, or to stop being bored. The app checks it like a trainer before they see it: enough weekly sets per muscle, rest, session length, exercises their gym has, sore joints, main lifts. A failed check comes back as problems to fix: fix ALL of them and call again. It changes nothing until the user taps \"Use this plan\". Call get_plan_options first and copy exercise names from it exactly. Send only what differs: startFrom 'starter' (with the same type and answers you looked up) or 'preview', plus the order if it changes and each workout that changes, with ALL its exercises. Nothing to change: leave out order and days. Without startFrom, send the whole plan.",
         input_schema: {
             type: 'object',
             properties: {
+                startFrom: { type: 'string', enum: ['starter', 'preview'], description: "'starter': the one get_plan_options gives for this type. 'preview': the last plan you showed them" },
                 type: { type: 'string', enum: PLAN_TYPES, description: 'The type it started from, if any' },
                 name: { type: 'string', description: 'Plain and short: "8 days with an arms day"' },
                 why: { type: 'string', description: 'One or two sentences to the user: why this suits them, from their own numbers or words' },
@@ -232,7 +233,7 @@ const TOOL_DEFINITIONS = [
                 },
                 answers: PLAN_ANSWERS,
             },
-            required: ['name', 'why', 'order', 'days'],
+            required: ['name', 'why'],
         },
     },
     {
@@ -2446,7 +2447,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
 
         async get_plan_options(input = {}) {
             const [d, preview] = await Promise.all([loadPlanCtx(), latestPreview(userDoc(), { today: date })]);
-            return { result: planOptions(d, { today: date, type: input?.type, preview }) };
+            return { result: planOptions(d, { today: date, type: input?.type, preview, answers: input?.answers }) };
         },
 
         async offer_programs(input = {}) {
@@ -2454,7 +2455,8 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
         },
 
         async design_plan(input) {
-            return designPlan(userDoc(), input || {}, await loadPlanCtx(), { today: date, nowIso: new Date().toISOString() });
+            const preview = input?.startFrom === 'preview' ? await latestPreview(userDoc(), { today: date }) : null;
+            return designPlan(userDoc(), input || {}, await loadPlanCtx(), { today: date, nowIso: new Date().toISOString(), preview });
         },
 
         async use_plan_draft(input) {

@@ -110,11 +110,43 @@ function draftFromInput(input, { pool, library }) {
     return { name: clean(input.name, 60), order: (Array.isArray(input.order) ? input.order : []).map(k => clean(k, 24)), days, why: clean(input.why, 300) };
 }
 
-/** Everything the coach needs before writing a plan, in one look-up. */
-function planOptions(data, { today, type = null, preview = null }) {
+/** How many workouts a week they've really done lately, or null with no log. */
+function reallyTrains(data, today) {
+    const weeks = workoutsByWeek(data.workouts, today, { templates: data.templates });
+    const recent = weeks.filter(n => n > 0);
+    return { weeks, real: recent.length ? Math.round((recent.reduce((a, b) => a + b, 0) / recent.length) * 10) / 10 : null };
+}
+
+/**
+ * One type, filled in for them: the plan the coach starts from. The same call
+ * makes it for the look-up and for design_plan, so what the coach saw is what's used.
+ */
+function starterOf(type, data, person, answers, today) {
+    if (!PROGRAMS[type]) return null;
+    const { real } = reallyTrains(data, today);
+    const full = { ...answers, days: answers.days || Math.max(2, Math.min(6, Math.round(real || 3))), minutes: answers.minutes || 60 };
+    // The days it's made for that are nearest to how often they train.
+    const days = Object.keys(PROGRAMS[type].order).map(Number).sort((a, b) => Math.abs(a - full.days) - Math.abs(b - full.days))[0];
+    return draftOf(type, { ...full, days }, rulesNow(data, person, full, today));
+}
+
+/** What the coach sent, over the plan it started from: a workout with the same key takes its place, the rest stay. */
+function overBase(input, base) {
+    const sent = Array.isArray(input.days) ? input.days : [];
+    const keyOf = (d) => clean(d?.key, 24);
+    const order = Array.isArray(input.order) && input.order.length ? input.order : base.order;
+    const kept = base.days.map(d => sent.find(s => keyOf(s) === d.key) || d).filter(d => order.includes(keyOf(d)));
+    return { ...input, order, days: [...kept, ...sent.filter(s => !base.days.some(d => d.key === keyOf(s)))] };
+}
+
+/** Everything the coach needs before writing a plan, in one look-up. `told`: what they've said in this conversation. */
+function planOptions(data, { today, type = null, preview = null, answers: told = null }) {
     const person = personOf(data, { today });
-    const { known, avoid, gym, current, mains } = person;
+    const { gym, current, mains } = person;
+    // Said in this chat counts as asked, so askFirst never repeats a question they've just answered.
+    const known = { ...toldNow(told, person.known), ...(told?.goal ? { goalAsked: true } : {}), ...(Array.isArray(told?.joints) ? { soreAsked: true } : {}) };
     const rules = rulesNow(data, person, known, today);
+    const { avoid } = rules;
     const maxLearn = known.experience === 'new' ? 2 : 3;
     const exercises = {};
     const canDo = rules.pool.filter(x => x.addOn !== 'only' && allowed(x, { avoid, maxLearn }));
@@ -130,18 +162,13 @@ function planOptions(data, { today, type = null, preview = null }) {
     // Names only: there for variety, not to build a plan around.
     const lessCommon = {};
     if (maxLearn > 2) for (const o of canDo.filter(isExtra)) (lessCommon[o.pattern] = lessCommon[o.pattern] || []).push(o.name);
-    const weeks = workoutsByWeek(data.workouts, today, { templates: data.templates });
-    const recent = weeks.filter(n => n > 0);
-    const reallyTrains = recent.length ? Math.round((recent.reduce((a, b) => a + b, 0) / recent.length) * 10) / 10 : null;
-    const answers = { ...known, days: known.days || Math.max(2, Math.min(6, Math.round(reallyTrains || 3))), minutes: known.minutes || 60 };
-    // The days it's made for that are nearest to how often they train.
-    const daysFor = PROGRAMS[type] ? Object.keys(PROGRAMS[type].order).map(Number).sort((a, b) => Math.abs(a - answers.days) - Math.abs(b - answers.days))[0] : null;
-    const starter = daysFor ? draftOf(type, { ...answers, days: daysFor }, rules) : null;
+    const { weeks, real } = reallyTrains(data, today);
+    const starter = starterOf(type, data, person, known, today);
     return {
-        ...(starter ? { starter: { type, ...asInput(starter) } } : {}),
+        ...(starter ? { starter: { type, ...(starter.check.ok ? { passes: true } : { problems: problemsOf(starter.check).slice(0, 8) }), ...asInput(starter) } } : {}),
         ...(preview ? { preview: { draftId: preview.id, name: preview.name, inUse: Boolean(preview.usedAt), ...(preview.programId ? { type: preview.programId } : {}), ...asInput(preview) } } : {}),
         onNow: onNow(data, today), suggested: openSuggestion(data, today),
-        askFirst: stillToAsk({ ...known, sore: avoid.joints, reallyTrains, askLevel: !toldLevel(data.settings, data.plan), askGym: gym.ask }).map(q => q.ask),
+        askFirst: stillToAsk({ ...known, sore: avoid.joints, reallyTrains: real, askLevel: !toldLevel(data.settings, data.plan) && !told?.experience, askGym: gym.ask && !told?.gym }).map(q => q.ask),
         told: { days: known.days, minutes: known.minutes, goal: known.goal, experience: known.experience, variety: known.variety, bringUp: known.bringUp, gear: known.gear, date: known.date, disliked: known.disliked },
         sore: avoid.joints, neverPick: avoid.names, mainLifts: mains, gym: gym.location, gymSize: gym.level,
         workoutsInRecentWeeks: weeks, minutesPerSet: MINUTES_PER_SET,
@@ -157,10 +184,19 @@ const toKeep = (answers, gym) => ({
 });
 
 /** @param {object} data - plan-roll.js#loadPlanData */
-async function designPlan(userRef, input, data, { today, nowIso }) {
+async function designPlan(userRef, sent, data, { today, nowIso, preview = null }) {
     const person = personOf(data, { today });
-    const answers = toldNow(input.answers, person.known);
+    const answers = toldNow(sent.answers, person.known);
     const { pool, avoid } = rulesNow(data, person, answers, today);
+    let input = sent;
+    if (sent.startFrom === 'starter') {
+        const starter = starterOf(sent.type, data, person, answers, today);
+        if (!starter) return { error: { code: 'invalid_input', message: 'startFrom "starter" needs the type of plan it starts from.', hint: 'Pass type, or send the whole plan in order and days.' } };
+        input = overBase(sent, asInput(starter));
+    } else if (sent.startFrom === 'preview') {
+        if (!preview) return { error: { code: 'not_found', message: 'There’s no recent preview to start from.', hint: 'Use startFrom "starter" with a type, or send the whole plan in order and days.' } };
+        input = overBase({ ...sent, type: sent.type || preview.programId }, asInput(preview));
+    }
     const type = PROGRAMS[input.type] ? input.type : null;
     const draft = { ...draftFromInput(input, { pool, library: data.library }), programId: type, ...(type && PROGRAMS[type].gentle ? { gentle: true } : {}) };
     if (!draft.name) return { error: { code: 'invalid_input', message: 'name is required' } };
@@ -170,7 +206,7 @@ async function designPlan(userRef, input, data, { today, nowIso }) {
             error: {
                 code: 'plan_failed_check', message: `Not shown to the user: ${check.errors.length} thing${check.errors.length === 1 ? '' : 's'} to fix.`,
                 problems: check.errors.slice(0, 12).map(e => e.message), setsPerWeek: check.sets,
-                hint: 'Fix every problem and call design_plan again with the whole plan. If one can’t be fixed without going against what the user asked for, stop and tell them which.',
+                hint: 'Fix every problem and send it again the same way: the whole plan, or with startFrom only the workouts that differ. If one can’t be fixed without going against what the user asked for, stop and tell them which.',
             },
         };
     }
@@ -213,7 +249,7 @@ function offerPrograms(input, data, { today }) {
     }
     return {
         result: {
-            shown: 'The user now sees these as cards, and the one with yourPick is marked "Coach’s pick". Say why that one, in your own words, then let them choose. Don’t list the days again.',
+            shown: 'The user now sees these as cards, and the one with yourPick is marked "Coach’s pick". Recommend that one by the name on its card and say why, in your own words, then let them choose. Don’t list the days again.',
             choices: cards.map(c => ({ type: c.id, name: c.name, yourPick: c.pick, why: c.why, catch: c.catch, round: c.days.join(', ') })),
             after: choices[0] ? roadAhead({ current: choices[0].id, answers, startedOn: today, steps: 1 })[1] || null : null, sore: person.avoid.joints,
         },
