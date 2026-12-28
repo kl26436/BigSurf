@@ -1,0 +1,205 @@
+/* Home (js/core/ui/home-ui.js): the week, today's workout, and the plain rows under it. */
+
+/* ── The week ── */
+.home-week {
+    display: block;
+    width: 100%;
+    padding: 0 0 var(--space-4);
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.home-week__top {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-12);
+    font-size: var(--font-sm);
+    color: var(--text-secondary);
+}
+.home-week__days { display: flex; gap: var(--space-6); margin-top: var(--space-10); }
+.home-week__day { flex: 1; font-size: var(--font-2xs); text-align: center; color: var(--text-muted); }
+.home-week__day::before {
+    content: '';
+    display: block;
+    height: 6px;
+    margin-bottom: var(--space-6);
+    border-radius: var(--radius-pill);
+    background: var(--border-medium);
+}
+.home-week__day.is-done::before { background: var(--success); }
+.home-week__day.is-rest::before { background: var(--border-subtle); }
+.home-week__day.is-today::before { background: var(--primary); }
+.home-week__day.is-now { color: var(--text-strong); font-weight: 700; }
+
+/* ── Today ── */
+.home-title {
+    margin: var(--space-8) 0 0;
+    font-family: var(--font-face-display);
+    font-size: var(--font-display);
+    line-height: 1.05;
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    color: var(--text-strong);
+    overflow-wrap: anywhere;
+}
+.home-line { margin: var(--space-6) 0 0; font-size: var(--font-base); line-height: 1.4; color: var(--text-secondary); }
+.home-sub { margin: var(--space-8) 0 0; font-size: var(--font-base); font-weight: 600; color: var(--text-secondary); }
+
+.home-pic {
+    display: block;
+    width: 100%;
+    height: 170px;
+    padding: 0;
+    overflow: hidden;
+    border: none;
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    cursor: pointer;
+}
+.home-pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+.home-ex {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-16);
+    width: 100%;
+    min-height: var(--tap);
+    padding: var(--space-10) 0;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.home-ex:last-child { border-bottom: none; }
+.home-ex__name { min-width: 0; font-weight: 600; line-height: 1.25; color: var(--text-strong); }
+.home-ex__line {
+    flex: none;
+    max-width: 55%;
+    font-size: var(--font-sm);
+    text-align: right;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+.home-ex__line.is-up { color: var(--success); }
+.home-ex__line.is-best { color: var(--badge-gold); }
+
+.home-btns { display: grid; gap: var(--space-10); }
+.home-btns--two { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.home-btn { min-height: 52px; font-size: var(--font-md); }
+.home-link,
+.home-cancel {
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    font-size: var(--font-base);
+    font-weight: 600;
+    color: var(--primary);
+    cursor: pointer;
+}
+.home-cancel { color: var(--text-secondary); }
+
+/* ── Plain rows, and the one extra thing under Start ── */
+.home-door {
+    width: 100%;
+    min-height: 56px;
+    padding: var(--space-10) 0;
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: none;
+    font: inherit;
+    text-align: left;
+}
+.home-door .row-card__title,
+.home-extra__title { font-size: var(--font-md); font-weight: 600; line-height: 1.3; color: var(--text-strong); }
+.home-door .row-card__title,
+.home-door .row-card__detail { display: block; overflow: visible; white-space: normal; }
+.home-door .row-card__detail,
+.home-extra__line { margin-top: 2px; font-size: var(--font-sm); line-height: 1.4; color: var(--text-secondary); }
+.home-hint { display: flex; align-items: center; }
+.home-hint .row-card__action { display: none; }
+.home-hint__close {
+    flex: none;
+    width: var(--tap);
+    height: var(--tap);
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.home-extra { padding: var(--space-12) var(--space-16); border-radius: var(--radius-14); background: var(--bg-card); }
+.home-extra .btn { background: var(--bg-card-hi); }
+.home-extra__actions { display: flex; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-12); }
+
+/* ── During a workout ── */
+.home-now {
+    display: block;
+    width: 100%;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.home-now__clip { display: block; width: 100%; height: 230px; aspect-ratio: auto; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-card); }
+.home-now__clip video,
+.home-now__clip img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.home-now__name { display: block; margin-top: var(--space-16); font-size: var(--font-xl); font-weight: 700; line-height: 1.15; color: var(--text-strong); }
+.home-now__where { display: block; margin-top: var(--space-4); font-size: var(--font-base); color: var(--text-secondary); }
+.home-rest { display: flex; align-items: center; gap: var(--space-16); }
+.home-rest__time {
+    font-family: var(--font-face-display);
+    font-size: var(--font-3xl);
+    font-weight: var(--font-display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1;
+    color: var(--primary);
+    font-variant-numeric: tabular-nums;
+}
+.home-rest__time[hidden] { display: none; }
+.home-rest.is-go .home-rest__time { color: var(--success); }
+.home-rest__text { font-size: var(--font-base); color: var(--text-secondary); }
+.home-rest__text b { display: block; color: var(--text-strong); }
+
+/* The rest runs down around the picture: --rest-left goes from 100 to 0. */
+.rest-ring {
+    display: block;
+    padding: 4px;
+    border-radius: calc(var(--radius-lg) + 4px);
+    background: conic-gradient(var(--primary) calc(var(--rest-left, 0) * 1%), var(--border-subtle) 0);
+}
+.rest-ring.is-go { background: var(--success); }
+
+/* ── Someone brand new ── */
+.home-picks { display: grid; gap: var(--space-10); }
+.home-pick {
+    width: 100%;
+    padding: var(--space-16);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-14);
+    background: var(--bg-card);
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.home-pick__top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); }
+.home-pick__top b { font-size: var(--font-lg); color: var(--text-strong); }
+.home-pick__top span,
+.home-pick__line { font-size: var(--font-sm); color: var(--text-secondary); }
+.home-pick__line { display: block; margin-top: var(--space-6); line-height: 1.4; }
+
+.home-week:active,
+.home-ex:active,
+.home-pick:active,
+.home-now:active { opacity: 0.75; }

@@ -120,6 +120,8 @@ js/
     │   ├── goals-ui.js             # TP-1: Goals page (#goals-section, route 'goals') + add-goal / add-date sheets
     │   ├── report-card-ui.js       # TP-2: Sunday report card page (#reportcard-section, route 'reportcard'), recompute on open, one-tap option
     │   ├── dashboard-ui.js         # Dashboard render
+    │   ├── home-ui.js              # What Home looks like; dashboard-ui.js reads and decides, features/home-day.js words it
+    │   ├── main-lifts-ui.js        # The main lifts, on the Progress page
     │   ├── progress-ui.js          # Progress tab (#progress-section) and one muscle's page
     │   ├── exercise-detail-ui.js   # Level-3 drill-down from muscle-group exercise list
     │   ├── metric-detail-ui.js     # Body-weight drill-down (the only metric renderer with a door)

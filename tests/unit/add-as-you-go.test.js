@@ -179,9 +179,10 @@ describe('"Pre-filled from last session"', () => {
 });
 
 describe('Home with no workouts', () => {
-    const src = fs.readFileSync('js/core/ui/dashboard-ui.js', 'utf8');
-    it('has both ways to start', () => {
-        expect(src).toMatch(/onclick="startFreestyleWorkout\(\)"[^\n]*Start and add as I go/);
-        expect(src).toMatch(/onclick="navigateTo\('workout-selector'\)">Choose a ready-made workout/);
+    const src = fs.readFileSync('js/core/ui/home-ui.js', 'utf8');
+    it('has every way to start', () => {
+        expect(src).toMatch(/Start empty, add as I go', call: 'startFreestyleWorkout\(\)'/);
+        expect(src).toMatch(/Make me a plan', call: "openPlanStart\('home'\)"/);
+        expect(src).toMatch(/See all ready-made workouts/);
     });
 });

@@ -1,4 +1,5 @@
-/* Dashboard V2 — hero chips, body-part cards, training section, composition, for-today */
+/* Home's shell and loading state (what's on it: home.css), the main lifts on
+   Progress, and pieces the composition page shares. */
 
 /* ===== PAGE WRAPPER & LOADING STATES ===== */
 .dashboard {
@@ -26,31 +27,7 @@
 .dash-skel--strip { height: 56px; }
 .dash-skel--row   { height: 48px; }
 
-
-
-/* ── Alternative list under the hero (V3): quiet divider rows, no card
-   chrome, no play circles — the hero must be the only card in For Today. ── */
-.dash-alt-list { margin-bottom: var(--space-8); }
-.dash-alt-row {
-    gap: var(--space-10);
-    min-height: var(--tap);
-    padding: var(--space-6) var(--space-4);
-}
-.dash-alt-row:last-child { border-bottom: none; }
-.dash-alt-row:active { background: var(--bg-card-hover); }
-.dash-alt-row__icon {
-    width: 20px;
-    text-align: center;
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    flex-shrink: 0;
-}
-.dash-alt-row__txt { flex: 1; min-width: 0; font-size: var(--font-sm); }
-.dash-alt-row__txt--muted { color: var(--text-secondary); }
-.dash-alt-row__name { color: var(--text-strong); font-weight: 600; }
-.dash-alt-row__meta { color: var(--text-muted); font-size: var(--font-xs); }
-
-/* Category tints for alt-row icon glyphs (icon-only — no filled tiles here) */
+/* A workout's color by what it trains */
 .cat-txt-push      { color: var(--cat-push); }
 .cat-txt-pull      { color: var(--cat-pull); }
 .cat-txt-legs      { color: var(--cat-legs); }
@@ -66,34 +43,6 @@
 .ic-shoulders { background: var(--cat-shoulders-bg); color: var(--cat-shoulders); }
 .ic-arms { background: var(--cat-arms-bg); color: var(--cat-arms); }
 .ic-core { background: var(--cat-core-bg); color: var(--cat-core); }
-
-.dash-chev { color: var(--text-muted); font-size: var(--font-xs); }
-
-/* ===== BODY CARD (V3: weight + composition merged) ===== */
-.dash-body-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: var(--space-12);
-    cursor: pointer;
-}
-.dash-body-card:active { background: var(--bg-card-hover); }
-.dash-body-card__weight {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-8);
-    flex-wrap: wrap;
-}
-.dash-body-card__comp {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-/* When weight sits above, separate the composition line with a hairline */
-.dash-body-card__comp--split {
-    margin-top: var(--space-8);
-    padding-top: var(--space-8);
-    border-top: 1px solid var(--border-subtle);
-}
 
 /* bc-legend/leg/dot: the composition page's legend */
 .bc-legend {
@@ -116,41 +65,6 @@
     flex-shrink: 0;
     /* Color comes from --dot-color set inline (truly dynamic per segment) */
     background: var(--dot-color, var(--text-muted));
-}
-.bw-badge {
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: var(--radius-pill);
-    background: var(--primary-bg);
-    color: var(--primary);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-}
-.bw-card-value {
-    font-family: var(--font-face-display);
-    letter-spacing: var(--tracking-display);
-    font-size: var(--font-2xl);
-    font-weight: var(--font-display-weight);
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-}
-.bw-card-unit {
-    font-size: var(--font-sm);
-    font-weight: 500;
-    color: var(--text-muted);
-}
-/* Delta neutral by default; tinted only when the user has set a weight goal
-   (settings.weightGoal) — logic in getBwDeltaDirectionClass(). */
-.bw-delta {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-.bw-delta--good { color: var(--success); }
-.bw-delta--bad { color: var(--danger); }
-.bw-spark {
-    margin-top: 8px;
 }
 
 /* ===== TEMPLATE ROWS (composition-detail action rows still use these) ===== */
@@ -210,140 +124,6 @@
 .cat-bg-shoulders { background: var(--cat-shoulders-bg); color: var(--cat-shoulders); }
 .cat-bg-other     { background: var(--muted-bg);         color: var(--text-secondary); }
 
-/* Program-complete banner — the block finishing is a milestone (gold, like a
-   PR), with the next block one tap away. */
-.dash-program-done {
-    background: var(--bg-card);
-    border: 1px solid var(--badge-gold-border);
-    border-radius: var(--radius-md);
-    padding: var(--space-12);
-    margin-bottom: var(--space-12);
-}
-.dash-program-done__head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-}
-.dash-program-done__icon {
-    color: var(--badge-gold);
-    font-size: var(--font-md);
-    flex-shrink: 0;
-}
-.dash-program-done__txt { flex: 1; min-width: 0; }
-.dash-program-done__title {
-    font-size: var(--font-base);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-.dash-program-done__meta {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: 2px;
-}
-.dash-program-done__stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-8);
-    margin-top: var(--space-10);
-}
-.dash-program-done__stat {
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    color: var(--text-strong);
-    background: var(--badge-gold-bg);
-    border-radius: var(--radius-pill);
-    padding: 3px 10px;
-}
-.dash-program-done__dismiss {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-    padding: var(--space-8);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-.dash-program-done__cta {
-    width: 100%;
-    margin-top: var(--space-10);
-    background: var(--badge-gold-bg);
-    border: 1px solid var(--badge-gold-border);
-    color: var(--text-strong);
-    font-size: var(--font-sm);
-    font-weight: 600;
-    border-radius: var(--radius-sm);
-    padding: 10px;
-    cursor: pointer;
-}
-
-/* ── This week grouped card (V3): last session · latest PR · progress
-   headline as divider rows in one card — the whole retrospective tail. ── */
-.dash-week-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-}
-.dash-week-row {
-    gap: var(--space-10);
-    min-height: var(--tap);
-    padding: var(--space-10) var(--space-12);
-}
-.dash-week-row:last-child { border-bottom: none; }
-.dash-week-row:active { background: var(--bg-card-hover); }
-.dash-week-row__icon {
-    width: 18px;
-    text-align: center;
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    flex-shrink: 0;
-}
-.dash-week-row__icon--done { color: var(--success); }
-.dash-week-row__icon--gold { color: var(--badge-gold); }
-.dash-week-row__txt { flex: 1; min-width: 0; font-size: var(--font-xs); color: var(--text-secondary); line-height: 1.4; }
-.dash-week-row__txt b { color: var(--text-main); font-weight: 600; }
-
-/* ── Body-part volume chip (Low / On target / High vs MEV/MRV) ── */
-.vol-badge {
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    padding: 2px 7px;
-    border-radius: var(--radius-pill);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    margin-left: 6px;
-}
-.vol-badge--low  { background: var(--warning-bg-subtle); color: var(--warning-moderate); border: 1px solid var(--warning-border); }
-.vol-badge--good { background: var(--success-bg-subtle); color: var(--success); border: 1px solid var(--success-border); }
-.vol-badge--high { background: var(--danger-moderate-bg); color: var(--danger); border: 1px solid var(--danger-border); }
-/* Scoreboard tags (AP-21): rep PR, stall rung, deload-week pattern */
-.vol-badge--pr    { background: var(--badge-gold-bg); color: var(--badge-gold); border: 1px solid var(--badge-gold-border); }
-.vol-badge--rung  { background: var(--warning-bg-subtle); color: var(--warning-moderate); border: 1px solid var(--warning-border); }
-.vol-badge--muted { background: var(--bg-card-hover); color: var(--text-muted); border: 1px solid var(--border-subtle); }
-
-/* ── Main lifts scoreboard (AP-21): headline, one row per main lift,
-   movement-pattern strip — rides inside a .dash-week-card ── */
-.sb-card__empty {
-    padding: var(--space-12);
-    font-size: var(--font-xs);
-    color: var(--text-secondary);
-    line-height: 1.45;
-}
-.sb-card__empty b { display: block; color: var(--text-main); font-weight: 600; margin-bottom: var(--space-2); }
-.sb-patterns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-    padding: var(--space-10) var(--space-12);
-}
-.sb-patterns .vol-badge { margin-left: 0; }
-.sb-card__debug {
-    padding: 0 var(--space-12) var(--space-8);
-    font-family: monospace;
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-}
-
 /* ===== RECENT PR ROW ===== */
 .pr-row {
     padding: 10px 12px;
@@ -353,84 +133,6 @@
 }
 .pr-row:active { transform: scale(0.98); }
 
-/* Today's-PR hype banner — sits above the chip row on the day of a new PR. */
-.dash-pr-banner {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    margin-bottom: 12px;
-    background: var(--badge-gold-bg);
-    border: 1px solid var(--badge-gold);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: transform var(--anim-fast);
-}
-.dash-pr-banner:active { transform: scale(0.98); }
-.dash-pr-banner__badge {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: var(--badge-gold);
-    color: var(--bg-app);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
-.dash-pr-banner__text {
-    flex: 1;
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-
-/* Today's PRs sheet (showTodaysPRs) — every PR from today when the banner
-   reports multiple. Chrome is the sheet primitive's (SH-3b); rows run edge
-   to edge with their own 16px side padding. */
-.dash-todays-prs-sheet .sheet__body {
-    padding-left: 0;
-    padding-right: 0;
-}
-.dash-todays-prs__list {
-    padding: var(--space-8) 0;
-}
-.dash-todays-prs__row {
-    width: 100%;
-    gap: 12px;
-    padding: 12px 16px;
-    text-align: left;
-}
-.dash-todays-prs__row:active { background: var(--bg-card); }
-.dash-todays-prs__badge {
-    width: 32px; height: 32px;
-    background: var(--primary-bg);
-    color: var(--primary);
-    border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    flex-shrink: 0;
-}
-.dash-todays-prs__info { flex: 1; min-width: 0; }
-.dash-todays-prs__name {
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.dash-todays-prs__meta {
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    margin-top: 2px;
-}
-.dash-todays-prs__val {
-    font-size: var(--font-sm);
-    font-weight: 800;
-    color: var(--primary);
-    flex-shrink: 0;
-}
 .pr-badge {
     width: 30px;
     height: 30px;
@@ -465,306 +167,7 @@
     margin: 1px 2px;
 }
 
-/* ── Week plan (Phase 5.5) ── */
-.dash-alt-row--setup .dash-alt-row__txt { flex: 1; }
-.dash-alt-row__dismiss {
-    width: var(--tap-sm);
-    height: var(--tap-sm);
-    flex-shrink: 0;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-/* ===== TODAY HERO (HOME.md, Option B "Today-first") =====================
-   THE card on Home: the date + streak, the week strip, then today's workout
-   with three stat tiles and one filled button (Start). Every state — up
-   today, in progress, rest day, done, nothing planned — uses this shell. */
-.dash-hero {
-    background: linear-gradient(160deg, var(--hero-bg-start) 0%, var(--hero-bg-end) 100%);
-    border: 1px solid var(--hero-border);
-    border-radius: var(--radius-xl);
-    padding: var(--space-16) var(--space-16) var(--space-12);
-}
-.dash-hero__top {
-    display: flex;
-    align-items: center;
-    margin-bottom: var(--space-12);
-}
-.dash-hero__date {
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-muted);
-}
-.dash-hero__streak-badge {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: var(--space-4) 9px;
-    border-radius: var(--radius-pill);
-    background: var(--highlight-warm-bg);
-    color: var(--highlight-warm);
-    font-size: var(--font-xs);
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-}
-.dash-hero__streak-badge--calm {
-    background: var(--hero-tile-bg);
-    color: var(--text-muted);
-}
-
-/* Week strip: day letter over a 22px circle — done (filled, check), today
-   (ring, pulses), planned (thin ring), rest (a dash, no ring — never "missed"). */
-.dash-week {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: var(--space-4);
-}
-.dash-week__day {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 5px;
-}
-.dash-week__letter {
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    color: var(--text-secondary);
-}
-.dash-week__day.is-today .dash-week__letter {
-    font-weight: 800;
-    color: var(--text-strong);
-}
-.dash-week__dot {
-    width: 22px;
-    height: 22px;
-    box-sizing: border-box;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-2xs);
-    color: var(--text-on-accent);
-}
-.dash-week__dot--done { background: var(--primary); }
-.dash-week__dot--today { border: 2px solid var(--primary); }
-.dash-week__dot--plan { border: 1.5px solid var(--border-light); }
-.dash-week__dot--rest::after {
-    content: '';
-    width: 8px;
-    height: 2px;
-    border-radius: var(--radius-2xs);
-    background: var(--border-medium);
-}
-.dash-hero__divider {
-    height: 1px;
-    background: var(--hero-divider);
-    margin: var(--space-16) calc(-1 * var(--space-16));
-}
-
-.dash-hero__eyebrow {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    font-size: var(--font-2xs);
-    font-weight: 800;
-    letter-spacing: var(--tracking-eyebrow);
-    text-transform: uppercase;
-    color: var(--hero-accent);
-}
-.dash-hero--active .dash-hero__eyebrow { color: var(--success); }
-.dash-hero__live-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--success);
-}
-.dash-hero__title {
-    margin: var(--space-8) 0 var(--space-4);
-    font-family: var(--font-face-display);
-    font-size: var(--font-2xl);
-    font-weight: var(--font-display-weight);
-    letter-spacing: var(--tracking-display);
-    text-transform: uppercase;
-    line-height: 1;
-    color: var(--text-strong);
-    overflow-wrap: anywhere;
-}
-.dash-hero--calm .dash-hero__title { color: var(--text-main); }
-.dash-hero__sub {
-    font-size: var(--font-base);
-    font-weight: 600;
-    color: var(--text-main);
-}
-
-/* PR-proximity and light-week notes ride inside the hero, above the tiles. */
-.dash-hero__note {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    margin-top: var(--space-12);
-    padding: var(--space-8) var(--space-10);
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-}
-.dash-hero__note i { font-size: var(--font-xs); flex-shrink: 0; }
-.dash-hero__note--pr { background: var(--badge-gold-bg); border-color: var(--badge-gold-border); }
-.dash-hero__note--pr i { color: var(--badge-gold); }
-.dash-hero__note--caution { background: var(--warning-bg); border-color: var(--warning-border); cursor: pointer; }
-.dash-hero__note--caution i { color: var(--warning); }
-.dash-hero__note--new { width: 100%; background: var(--primary-bg); font: inherit; text-align: left; cursor: pointer; }
-.dash-hero__note--new i { color: var(--primary); }
-.dash-hero__note-txt { font-size: var(--font-xs); color: var(--text-main); line-height: 1.35; }
-.dash-hero__note-txt b { color: var(--text-strong); }
-
-.dash-hero__stats {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-    margin-top: var(--space-12);
-}
-.dash-hero__stat {
-    min-width: 0;
-    padding: 9px var(--space-10);
-    border-radius: var(--radius-sm);
-    background: var(--hero-tile-bg);
-}
-.dash-hero__stat-value {
-    font-family: var(--font-face-display);
-    letter-spacing: var(--tracking-display);
-    font-size: var(--font-lg);
-    font-weight: var(--font-display-weight);
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-.dash-hero__stat-label {
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    color: var(--text-secondary);
-}
-
-.dash-hero__actions {
-    display: flex;
-    gap: var(--space-8);
-    margin-top: var(--space-12);
-}
-.dash-hero__start,
-.dash-hero__wide,
-.dash-hero__icon-btn {
-    height: 54px;
-    border-radius: var(--radius-14);
-    font-family: inherit;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-8);
-    cursor: pointer;
-}
-.dash-hero__start {
-    flex: 1;
-    min-width: 0;
-    border: none;
-    background: var(--primary);
-    color: var(--text-on-accent);
-    font-size: var(--font-md);
-    font-weight: 800;
-    box-shadow: 0 10px 28px var(--primary-glow);
-}
-.dash-hero__wide {
-    flex: 1;
-    min-width: 0;
-    background: var(--hero-tile-bg);
-    border: 1px solid var(--border-light);
-    color: var(--primary);
-    font-size: var(--font-base);
-    font-weight: 800;
-}
-.dash-hero__wide--danger { color: var(--danger); border-color: var(--danger-border); }
-.dash-hero__icon-btn {
-    width: 54px;
-    flex-shrink: 0;
-    background: var(--hero-tile-bg);
-    border: 1px solid var(--border-light);
-    color: var(--primary);
-    font-size: var(--font-md);
-}
-.dash-hero__icon-btn--coach { color: var(--hero-accent); }
-.dash-hero__foot {
-    margin-top: var(--space-10);
-    text-align: center;
-    font-size: var(--font-xs);
-    color: var(--text-secondary);
-}
-.dash-hero__foot i { color: var(--success); margin-right: 5px; }
-
-/* ── Next up / My plan tiles + the All workouts row ── */
-.dash-tiles {
-    display: grid;
-    /* minmax(0, …) or a long workout name pushes the grid wider than the screen */
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-8);
-}
-.dash-tiles--one { grid-template-columns: minmax(0, 1fr); }
-.dash-tile {
-    min-width: 0;
-    padding: var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-}
-.dash-tile__eyebrow {
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    letter-spacing: var(--tracking-eyebrow);
-    text-transform: uppercase;
-    color: var(--text-secondary);
-}
-.dash-tile__title {
-    margin-top: var(--space-6);
-    font-size: var(--font-base);
-    font-weight: 800;
-    color: var(--text-strong);
-    overflow-wrap: anywhere;
-}
-.dash-tile__title i { margin-right: var(--space-6); }
-.dash-tile__meta {
-    margin-top: var(--space-4);
-    font-size: var(--font-xs);
-    color: var(--text-secondary);
-    line-height: 1.35;
-}
-.dash-tile__bar {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 3px;
-    margin-top: var(--space-8);
-}
-.dash-tile__seg {
-    height: 4px;
-    border-radius: var(--radius-2xs);
-    background: var(--bg-tertiary);
-}
-.dash-tile__seg.is-lighter { background: var(--hero-lighter-seg); }
-.dash-tile__seg.is-current { background: var(--primary); }
-.dash-all-workouts { min-height: 52px; padding-top: var(--space-6); padding-bottom: var(--space-6); }
-.dash-all-workouts .row-card__icon {
-    width: auto;
-    height: auto;
-    background: none;
-    color: var(--text-secondary);
-    font-size: var(--font-sm);
-}
-.dash-all-workouts .row-card__action { color: var(--text-secondary); font-size: var(--font-xs); }
-
-/* ── Main lifts as tiles: the first spans both columns ── */
+/* ── Main lifts on the Progress page: the first spans both columns ── */
 .dash-lifts__head.sec-head--compact {
     justify-content: flex-start;
     align-items: baseline;
@@ -777,6 +180,8 @@
     font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
+.dash-lifts__empty { font-size: var(--font-sm); line-height: 1.45; color: var(--text-secondary); }
+.dash-lifts__empty b { display: block; color: var(--text-main); }
 .dash-lifts__note {
     margin: 0 2px var(--space-8);
     font-size: var(--font-xs);
@@ -872,31 +277,18 @@
     font-weight: 600;
     color: var(--badge-gold);
 }
-.dash-lifts .sb-patterns { padding: var(--space-10) 2px 0; }
 
 /* ── Motion (HOME.md) — all of it opt-in to motion ── */
 @media (prefers-reduced-motion: no-preference) {
-    /* First paint only: the hero, tiles, All workouts and lifts rise in. */
+    /* First paint only: each part rises in. */
     #dashboard-content.is-entering .dash-rise {
         animation: dashRise 480ms var(--ease-screen) both;
         animation-delay: calc(60ms + var(--rise-i, 0) * 70ms);
     }
-    .dash-week__day.is-today .dash-week__dot { animation: dashTodayPulse 2s ease-out infinite; }
-    .dash-hero__live-dot { animation: dashLivePulse 1.6s ease-in-out infinite; }
-    .dash-hero__start,
-    .dash-hero__wide,
-    .dash-hero__icon-btn,
-    .dash-tile,
-    .dash-lift,
-    .dash-all-workouts {
+    .dash-lift {
         transition: transform 160ms var(--ease-screen), filter 160ms;
     }
-    .dash-hero__start:active,
-    .dash-hero__wide:active,
-    .dash-hero__icon-btn:active,
-    .dash-tile:active,
-    .dash-lift:active,
-    .dash-all-workouts:active {
+    .dash-lift:active {
         transform: scale(0.97);
         filter: brightness(1.15);
     }
@@ -905,18 +297,3 @@
     from { opacity: 0; transform: translateY(14px); }
     to   { opacity: 1; transform: none; }
 }
-@keyframes dashTodayPulse {
-    0%   { box-shadow: 0 0 0 0 var(--primary-ring-today); }
-    70%  { box-shadow: 0 0 0 8px var(--primary-ring-fade); }
-    100% { box-shadow: 0 0 0 0 var(--primary-ring-fade); }
-}
-@keyframes dashLivePulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.4; }
-}
-
-/* === UNFINISHED === an earlier day's workout, saved or let go */
-.dash-unfinished { display: block; }
-.dash-unfinished__title { font-weight: 600; color: var(--text-strong); }
-.dash-unfinished__meta { font-size: var(--font-sm); color: var(--text-secondary); }
-.dash-unfinished__actions { display: flex; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-12); }

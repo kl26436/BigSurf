@@ -4,10 +4,9 @@
 // features/order-view.js; features/order-actions.js saves it.
 
 import { AppState } from '../utils/app-state.js';
-import { getDayName } from '../utils/date-helpers.js';
 import { REST, isOrderPlan } from '../features/plan-days.js';
 import { loadWeekPlan } from '../features/week-plan.js';
-import { orderView, afterSkip, rowsOf, countLine, orderProblem, colorOf, whenInText, MAX_EDIT_DAYS } from '../features/order-view.js';
+import { orderView, afterSkip, rowsOf, countLine, orderProblem, colorOf, MAX_EDIT_DAYS } from '../features/order-view.js';
 import { orderContext, restToday, skipWorkout, undoSkip, makeNext, putBack, saveRows } from '../features/order-actions.js';
 import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
@@ -17,79 +16,7 @@ const nameOf = (t) => t?.name || t?.day || 'Deleted workout';
 const countOf = (t) => (Array.isArray(t?.exercises) ? t.exercises : Object.values(t?.exercises || {})).length;
 const failed = () => showNotification("Couldn't save that — try again", 'error');
 
-// ── Home ─────────────────────────────────────────────────────────────
-
-/** One mark per day of the order, today's (or the next one) picked out. */
-export function orderStripHTML(v) {
-    const marks = v.strip.map(s => `<span class="order-strip__day cat-txt-${s.rest ? 'none' : colorOf(s.template)}${s.here ? ' is-here' : ''}"></span>`).join('');
-    return `
-        <div class="order-where">
-            <div class="order-strip" aria-hidden="true">${marks}</div>
-            <div class="order-strip__txt">Day ${v.here + 1} of ${v.count}</div>
-        </div>`;
-}
-
-/** Under Start: a day off without losing your place, and the other choices. */
-export function orderHeroActionsHTML() {
-    return `
-        <div class="dash-hero__actions order-actions">
-            <button type="button" class="dash-hero__wide" onclick="orderRestToday()">Rest today</button>
-            <button type="button" class="dash-hero__icon-btn" onclick="openOrderMenu()" aria-label="More choices for today">
-                <i class="fas fa-ellipsis-vertical" aria-hidden="true"></i>
-            </button>
-        </div>`;
-}
-
-/**
- * Home's card when there's nothing to start: a rest day, done for today, or the
- * next workout was deleted. '' on a normal workout day.
- */
-export function orderCalmHeroHTML(v, headHTML, eyebrow) {
-    const next = v.next.template;
-    const when = whenInText(v.next.date, AppState.getTodayDateString());
-    let c;
-    if (!next) {
-        c = { title: 'Pick what’s next', line: `Day ${v.next.index + 1} was a workout you’ve deleted.`, sub: 'Take it out or put another one there.', label: 'Change the order', call: 'openOrderEditor()' };
-    } else if (v.kind === 'done') {
-        c = { title: 'Done for today', line: `${v.done ? `${nameOf(v.done)} is done. ` : ''}Next up: ${nameOf(next)}, ${when}.`, sub: '', label: 'Do another', call: 'orderDoDifferent()' };
-    } else if (v.kind === 'rest') {
-        c = { title: 'Rest day', line: `Next up: ${nameOf(next)}, ${when}.`, sub: 'Feeling good? Train today and the plan moves up with you.', label: 'Train anyway', call: 'orderTrainAnyway()' };
-    } else return '';
-    return `
-        <div class="dash-hero dash-hero--calm dash-rise">
-            ${headHTML}
-            <div class="dash-hero__eyebrow">${escapeHtml(eyebrow)}</div>
-            <div class="dash-hero__title">${escapeHtml(c.title)}</div>
-            <div class="dash-hero__sub">${escapeHtml(c.line)}</div>
-            ${c.sub ? `<div class="order-note">${escapeHtml(c.sub)}</div>` : ''}
-            ${orderStripHTML(v)}
-            <div class="dash-hero__actions">
-                <button type="button" class="dash-hero__wide" onclick="${c.call}">${c.label}</button>
-                <button type="button" class="dash-hero__icon-btn dash-hero__icon-btn--coach" onclick="bottomNavTo('ai-coach')" aria-label="Ask coach">
-                    <i class="fas fa-robot" aria-hidden="true"></i>
-                </button>
-            </div>
-        </div>`;
-}
-
 const swatch = (d) => `<span class="order-day__color cat-txt-${d.rest ? 'none' : colorOf(d.template)}" aria-hidden="true"></span>`;
-
-/** The next three days, in place of a single "Next up". */
-export function orderComingHTML(v) {
-    const row = (d) => {
-        const name = d.rest ? 'Rest' : nameOf(d.template);
-        const meta = d.index === 0 && d.date !== v.next.date ? `${d.when}. Day 1 again` : d.when;
-        const inner = `${swatch(d)}<span class="row-card__content"><span class="row-card__title">${escapeHtml(name)}</span><span class="row-card__detail">${escapeHtml(meta)}</span></span>`;
-        return d.template
-            ? `<button type="button" class="row-card row-card--flat order-day" onclick="editTemplate('${escapeJsArg(d.template.id)}')">${inner}<i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i></button>`
-            : `<div class="row-card row-card--flat row-card--static order-day">${inner}</div>`;
-    };
-    return `
-        <section class="order-coming dash-rise" aria-label="What’s coming">
-            <div class="sec-head sec-head--compact"><h3>What’s coming</h3><a onclick="openBlockPage()" role="button" tabindex="0">All days</a></div>
-            <div class="order-list">${v.coming.map(row).join('')}</div>
-        </section>`;
-}
 
 // ── Plan page ────────────────────────────────────────────────────────
 
@@ -147,11 +74,15 @@ export function openOrderMenu() {
                 ${choice('Rest today', 'It waits for you. Everything after it moves a day.', 'orderRestToday()')}
                 ${choice('Skip it this time', skipLine || 'It comes round again next time.', 'orderSkipToday()')}
                 ${choice('Do a different one first', 'This one stays next in line.', 'orderDoDifferent()')}
+                ${choice('Start empty', 'Add exercises as you go.', "closeOrderMenu(); startFreestyleWorkout()")}
+                ${choice('Ask your coach', 'Short on time, sore, or at a different gym.', "closeOrderMenu(); bottomNavTo('ai-coach')")}
                 ${choice('Change the order', 'Move, add or remove days.', 'openOrderEditor()')}
             </div>`,
         });
     });
 }
+
+const closeOrderMenu = () => closeSheet(MENU, { immediate: true });
 
 export function orderRestToday() {
     return once('order-day', async () => {
@@ -182,7 +113,7 @@ export function orderSkipToday() {
 /** Any workout, now. The next one in line keeps its place. */
 export function orderDoDifferent() {
     closeSheet(MENU, { immediate: true });
-    window.openWorkoutSelectorForDay?.(getDayName());
+    window.navigateTo?.('workout-selector');
 }
 
 /** A rest day, but they'd rather train: start what's next. */
@@ -353,6 +284,7 @@ export function orderToWeekdays() {
 
 if (typeof window !== 'undefined') {
     window.openOrderMenu = openOrderMenu;
+    window.closeOrderMenu = closeOrderMenu;
     window.orderRestToday = orderRestToday;
     window.orderSkipToday = orderSkipToday;
     window.orderDoDifferent = orderDoDifferent;

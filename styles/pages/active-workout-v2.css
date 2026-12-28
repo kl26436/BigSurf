@@ -237,14 +237,11 @@
     gap: 8px;
 }
 .aw-rest-timer__label {
-    font-size: var(--font-2xs);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    font-weight: 700;
-    opacity: 0.7;
+    font-size: var(--font-sm);
+    font-weight: 600;
 }
 .aw-rest-timer__time {
-    font-size: var(--font-lg);
+    font-size: var(--font-2xl);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     line-height: 1;
@@ -292,9 +289,6 @@
     background: linear-gradient(135deg, var(--success), var(--success-strong, var(--success)));
     cursor: default;
 }
-.aw-rest-timer--done .aw-rest-timer__time {
-    font-size: var(--font-md);
-}
 
 /* === EXERCISE HERO === */
 .aw-hero { padding: 14px 16px 8px; }
@@ -306,6 +300,7 @@
 }
 .aw-hero__pic:empty,
 .aw-hero__clip:empty { display: none; }
+.aw-hero__clip.rest-ring .guide-large { margin: 0; }
 .aw-hero__icon {
     width: 44px; height: 44px;
     border-radius: var(--radius-sm);

@@ -1,19 +1,13 @@
 /* ===========================================
    A PLAN THAT RUNS IN ORDER
-   Home's strip and "What's coming", the Plan page's list of days, today's
+   The Plan page's list of days, today's
    choices, and the sheet that changes the order (js/core/ui/order-ui.js).
    Colors come from the .cat-txt-* classes; a rest day is .cat-txt-none.
    =========================================== */
 
 .cat-txt-none { color: var(--border-medium); }
 
-/* Home: one mark per day, today's picked out */
-.order-where {
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-    margin-top: var(--space-12);
-}
+/* One mark per day, today's picked out (plan-type-card.js) */
 .order-strip {
     flex: 1;
     display: flex;
@@ -31,14 +25,6 @@
     height: 10px;
     opacity: 1;
 }
-.order-strip__txt {
-    flex-shrink: 0;
-    font-size: var(--font-xs);
-    font-weight: 700;
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-}
-.order-actions { margin-top: var(--space-8); }
 
 .order-note {
     margin-top: var(--space-4);
@@ -48,7 +34,7 @@
 }
 .order-note--problem { color: var(--warning); }
 
-/* A list of days: what's coming, the whole round, the workout picker, the
+/* A list of days: the whole round, the workout picker, the
    editor. Each is a flat .row-card; only what's different is here. */
 .order-list { display: flex; flex-direction: column; }
 .order-day {

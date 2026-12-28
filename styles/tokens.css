@@ -217,22 +217,8 @@
     --equip-other: var(--text-muted);
     --equip-other-bg: var(--muted-bg);
 
-    /* Home "Today" hero (HOME.md, Option B) — the card that holds the week and
-       today's workout. --hero-accent (eyebrow / coach color) is the kit's
-       product.fit.data.heroAccent — gold; the card's own indigo ground and
-       lighter-week segment below are still Fit's and still violet (the kit
-       reserves that hue for the next product — open, queue row 19). */
-    --hero-bg-start: #25224a;
-    --hero-bg-end: #1a1932;
-    --hero-border: rgba(150, 130, 255, 0.22);
-    --hero-lighter-seg: rgba(150, 130, 255, 0.35);
-    --hero-tile-bg: rgba(0, 0, 0, 0.22);
-    --hero-divider: rgba(255, 255, 255, 0.08);
-
-    /* Primary glows beyond the kit's ladder — the nav button's pulse ring,
-       today's ring in the week strip. */
+    /* Primary glows beyond the kit's ladder — the nav button's pulse. */
     --primary-glow-nav: rgba(31, 169, 181, 0.35);
     --primary-glow-nav-hi: rgba(31, 169, 181, 0.5);
-    --primary-ring-today: rgba(31, 169, 181, 0.55);
     --primary-ring-fade: rgba(31, 169, 181, 0);
 }

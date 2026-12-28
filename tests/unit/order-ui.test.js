@@ -38,28 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe('Home', () => {
-    it('shows where you are and the next three days', () => {
-        expect(text(ui.orderStripHTML(view()))).toBe('Day 3 of 6');
-        expect(text(ui.orderComingHTML(view()))).toBe('What’s coming All days Rest Tomorrow Shoulders and arms Friday Rest Saturday');
-        expect(ui.orderCalmHeroHTML(view(), '', '')).toBe('');
-    });
-    it('a rest day, a finished day and a deleted workout each say what’s next', () => {
-        expect(text(ui.orderCalmHeroHTML(view({ restedOn: '2027-01-06' }), '', 'Rest day'))).toContain('Next up: Back of legs <b>, tomorrow. Feeling good?');
-        h.log.push(did('legs', '2027-01-06'));
-        const done = text(ui.orderCalmHeroHTML(view(), '', 'Done'));
-        expect(done).toContain('Back of legs <b> is done. Next up: Shoulders and arms, Friday.');
-        expect(done).toContain('Do another');
-        h.log.pop();
-        expect(text(ui.orderCalmHeroHTML(view({}, T.filter(t => t.id !== 'legs')), '', 'x'))).toContain('Day 3 was a workout you’ve deleted.');
-    });
-    it('"Day 1 again" only once the days wrap round, not when day 1 is next', () => {
-        h.log = [];
-        expect(text(ui.orderComingHTML(view({ restedOn: '2027-01-06' })))).toContain('Push Tomorrow Pull');
-        h.log = ['push', 'pull', 'legs'].map((id, i) => did(id, `2027-01-0${i + 1}`)).concat(did('arms', '2027-01-06'));
-        h.AppState._weekPlan.place.at = '2027-01-01T00:00:00.000Z'; h.AppState._weekPlan.place.date = '2027-01-01';
-        expect(text(ui.orderComingHTML(view()))).toContain('Rest Tomorrow Push Friday Pull');
-    });
+describe('Colors', () => {
     it('gives each day a color by what it trains', () => {
         expect(['Back of legs and core', 'Shoulders and arms', 'Chest and back', 'Upper', 'Arms'].map(name => colorOf({ name }))).toEqual(['legs', 'shoulders', 'push', 'other', 'arms']);
         expect(colorOf({ name: 'Monday', category: 'Pull' })).toBe('pull');
@@ -71,6 +50,8 @@ describe('Not today', () => {
     it('says what each choice leads to, and skip can be undone', async () => {
         await ui.openOrderMenu();
         const menu = text(document.getElementById('order-menu').innerHTML);
+        expect(menu).toContain('Start empty');
+        expect(menu).toContain('Ask your coach');
         expect(menu).toContain('Shoulders and arms is next. This comes round again in');
         await ui.orderSkipToday();
         expect(h.store.get(P).skips).toHaveLength(1);

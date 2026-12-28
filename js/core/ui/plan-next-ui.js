@@ -1,7 +1,7 @@
 // What comes next for the plan: the card that suggests another type when this
 // one has stopped fitting, a focus on one or two muscles, and what probably
-// follows this plan. The card and the focus line are on Home and on the Plan
-// page. Loaded only when there's something to show or a button is tapped.
+// follows this plan. The card and the focus line are on the Plan page; Home
+// has one row that leads there. Loaded only when there's something to show or a button is tapped.
 //
 // features/plan-suggest.js decides whether to suggest and features/focus.js
 // what a focus does. Nothing here changes a plan without a tap.
@@ -64,6 +64,12 @@ export function planNextHTML(ctx) {
     _shown = openSuggestion({ ...ctx, settings: AppState.settings || {} }, ctx.today);
     const focus = ctx.plan && !ctx.plan.paused && focusOn(ctx.plan.focus, ctx.today) ? focusLineHTML(ctx.plan.focus, ctx.today) : '';
     return `${_shown ? cardHTML(_shown) : ''}${focus}`;
+}
+
+/** The same suggestion as one row, for Home. null when there's none. */
+export function planNextWords(ctx) {
+    const s = openSuggestion({ ...ctx, settings: AppState.settings || {} }, ctx.today);
+    return s ? { title: TITLES[s.code] || 'Time for a change?', line: s.message } : null;
 }
 
 /** The Plan page's two spots: the same card and line at the top, what probably follows further down. */

@@ -25,7 +25,6 @@
 | Settings-row with a wide control below the label | `.srow.srow--stacked` + `.srow-head` (wraps icon+info) | [grouped-rows.css](grouped-rows.css) |
 | Empty state with CTA | `.empty-state` + `.empty-state__icon` / `__title` / `__desc` | [empty-states.css](empty-states.css) |
 | Workout completion summary modal | `.completion-summary` + `.completion-stat` / `.completion-prs` | [completion-summary.css](completion-summary.css) |
-| Floating "workout in progress" pill | `.active-pill` + `.active-pill-wrap` | [active-pill.css](active-pill.css) |
 | Inline body-weight banner during a workout | `.bw-banner` (+ `.bw-banner--prompt` when unset) | [bodyweight.css](bodyweight.css) |
 
 ## Don't reinvent

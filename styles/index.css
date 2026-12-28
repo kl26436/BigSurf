@@ -21,7 +21,6 @@
 @import url('components/modals.css');
 @import url('components/nav.css');
 @import url('components/empty-states.css');
-@import url('components/active-pill.css');
 @import url('components/range-filter.css');
 @import url('components/charts.css');
 @import url('components/bodyweight.css');
@@ -53,6 +52,7 @@
 @import url('pages/edit-history.css');
 @import url('pages/dashboard-v2.css');
 @import url('pages/detail-pages.css');
+@import url('pages/home.css');
 @import url('pages/progress.css');
 @import url('pages/exercise-lib.css');
 @import url('pages/equipment-library.css');

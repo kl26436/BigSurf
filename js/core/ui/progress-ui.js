@@ -20,6 +20,7 @@ import { shiftDay } from '../features/training-rules.js';
 import { loadAllWorkouts } from '../data/data-manager.js';
 import { addButtonHtml } from './add-to-workout.js';
 import { exerciseGridHtml, exercisePicHtml, exerciseTileHtml } from './exercise-grid.js';
+import { mainLiftsHtml } from './main-lifts-ui.js';
 import { musclePicHtml } from './muscle-pictures.js';
 import { convertWeight, escapeHtml, escapeJsArg, unitLabel } from './ui-helpers.js';
 
@@ -151,6 +152,7 @@ function drawProgress() {
     container.innerHTML = `
         ${boardHtml(setsByMuscle(about))}
         ${cardioHtml(aggregateConditioning(about.workouts, getRangeBounds('W')))}
+        ${mainLiftsHtml(about.workouts)}
         ${trendLists(exerciseTrends(about), 'all')}
         <h3 class="prog-title">Goals and records</h3>
         ${linkRow('Goals', goalLine, 'openGoalsPage()', 'progress-goal-line')}

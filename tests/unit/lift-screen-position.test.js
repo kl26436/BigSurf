@@ -95,3 +95,21 @@ describe('resumeExerciseIdx — no stored position (saved before it was kept)', 
         expect(aw.resumeExerciseIdx({ currentExerciseIdx: 1, exercises: {} }, exercises)).toBe(1);
     });
 });
+
+describe('where the workout is, for Home', () => {
+    it('says the exercise, the next set and what’s done', () => {
+        setUpWorkout({ exercise_0: { sets: done(3) }, exercise_1: { sets: [...done(1), ...open(2)] } });
+        AppState.savedData.currentExerciseIdx = 1;
+        const at = () => aw.whereInWorkout(AppState.currentWorkout.exercises, AppState.savedData.exercises);
+        expect(at()).toEqual({ name: 'Incline Press', next: 'set 2 of 3', done: 1, rest: null });
+        AppState.savedData.exercises.exercise_1.sets = done(3);
+        expect(at()).toMatchObject({ next: 'the next exercise', done: 2 });
+    });
+    it('a workout found at launch and not opened yet', () => {
+        setUpWorkout();
+        const { exercises } = AppState.currentWorkout;
+        AppState.savedData = null;
+        expect(aw.whereInWorkout(exercises, { exercise_0: { sets: done(1) } })).toMatchObject({ name: 'Bench Press', next: 'set 2 of 3', done: 0 });
+        expect(aw.whereInWorkout([], {})).toMatchObject({ name: '', next: null, done: 0 });
+    });
+});

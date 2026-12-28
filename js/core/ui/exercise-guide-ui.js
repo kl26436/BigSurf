@@ -130,7 +130,7 @@ export function guideLargeHtml(exerciseName) {
         </div>`;
 }
 
-function clipVideoHtml(guide) {
+export function clipVideoHtml(guide) {
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return `
             <video src="${escapeAttr(guide.clip)}" ${calm ? '' : 'data-wants-play'} ${guide.still ? `poster="${escapeAttr(guide.still)}"` : ''}

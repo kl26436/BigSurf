@@ -580,7 +580,7 @@ export async function reportCardEntryHTML() {
         const { loadAllWorkouts } = await import('../data/data-manager.js');
         const workouts = (await loadAllWorkouts(AppState)).filter(w => w?.completedAt && !w.cancelledAt);
         if (!isOver(week, week.today, workouts) || !workouts.some(w => w.date >= week.from && w.date <= week.to)) return none;
-        await Promise.all([loadPlan(), loadGuideIndex()]);
+        await loadPlan();
         const story = storyOf(week, { workouts, today: week.today, unit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs' }, null);
         const count = `${story.did} ${countWords(story)}`;
         const open = `onclick="openReportCard('${escapeJsArg(week.weekKey)}')"`;
@@ -595,11 +595,9 @@ export async function reportCardEntryHTML() {
                     <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
                 </div>` };
         }
-        const pics = dayPictures(story.days).filter(Boolean).slice(0, 4);
         return { ...none, fresh: `
             <button type="button" class="rc-home" ${open}>
                 <span class="rc-home__title">Your report card</span>
-                ${pics.length ? `<span class="rc-home__pics">${pics.map(n => picHTML(n)).join('')}</span>` : ''}
                 <span class="rc-home__line"><span>${escapeHtml(`${count}. ${story.line}`)}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></span>
             </button>` };
     } catch (e) {

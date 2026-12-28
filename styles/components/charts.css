@@ -107,17 +107,3 @@
     margin: 0;
 }
 
-/* Connect more data card */
-.connect-card {
-    background: linear-gradient(135deg, var(--primary-bg-gradient-start), var(--primary-bg-gradient-end));
-    border: 1px dashed var(--primary-border);
-    padding: var(--pad-card-y);
-    border-radius: var(--radius-md);
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-}
-.connect-card i { color: var(--primary); font-size: var(--font-xl); }
-.connect-card__info { flex: 1; }
-.connect-card__title { font-size: var(--font-sm); font-weight: 700; color: var(--text-strong); }
-.connect-card__sub { font-size: var(--font-xs); color: var(--text-muted); margin-top: 2px; }

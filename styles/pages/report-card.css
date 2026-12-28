@@ -250,12 +250,6 @@
     font-size: var(--font-lg);
     font-weight: 700;
 }
-.rc-home__pics {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-8);
-    margin-top: var(--space-12);
-}
 .rc-home__line {
     display: flex;
     align-items: center;

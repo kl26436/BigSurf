@@ -19,7 +19,8 @@ import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, muscleLabel, setClipLarge } from '../ui/exercise-guide-ui.js';
-import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from '../ui/exercise-grid.js';
+import { suggestNext } from '../features/next-exercise.js';
+import { exerciseGridHtml, exerciseLine, exercisePicHtml, exerciseTileHtml, holdHintHtml } from '../ui/exercise-grid.js';
 import { loggedExercises } from '../features/used-exercises.js';
 import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
@@ -191,9 +192,9 @@ export function renderAll() {
             ${renderGymAskBar()}
             <div class="aw-empty">
                 <div class="aw-empty__icon"><i class="fas fa-dumbbell"></i></div>
-                <div class="aw-empty__title">No exercises yet</div>
-                <div class="aw-empty__sub">Add your first exercise to start logging.</div>
-                <button class="aw-empty__add" onclick="awAddExercise()"><i class="fas fa-plus"></i> Add exercise</button>
+                <div class="aw-empty__title">${pickTitle()}</div>
+                <div class="aw-empty__sub">Pick one, do your sets, then pick the next when you get to it.</div>
+                <button class="aw-empty__add" onclick="awAddExercise()"><i class="fas fa-plus"></i> Pick an exercise</button>
             </div>
         `;
         return;
@@ -472,8 +473,8 @@ function renderRestTimerBanner() {
         <div class="aw-rest-timer ${restTimerActive ? '' : 'hidden'}" id="aw-rest-banner">
             <div class="aw-rest-timer__icon"><i class="fas fa-clock"></i></div>
             <div class="aw-rest-timer__info">
-                <span class="aw-rest-timer__label">Rest</span>
                 <span class="aw-rest-timer__time" id="aw-rest-time">${formatTimer(restTimerRemaining)}</span>
+                <span class="aw-rest-timer__label">Rest, then ${afterRest()}</span>
             </div>
             <div class="aw-rest-timer__controls">
                 <button class="aw-rest-timer__btn" onclick="event.stopPropagation(); awRestAdd30()" aria-label="Add 30 seconds" title="Add 30 seconds">+30s</button>
@@ -486,13 +487,30 @@ function renderRestTimerBanner() {
     `;
 }
 
+const afterRest = () => whereInWorkout(AppState.currentWorkout?.exercises || [], AppState.savedData?.exercises || {}).next || 'your next set';
+const capitalizeFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// While they rest, the border around the exercise's picture runs down; full and
+// green when it's time to go.
+const restLeft = () => (restTimerDone ? 100 : restTimerDuration > 0 ? (restTimerRemaining / restTimerDuration) * 100 : 0);
+const ringAttrs = (cls) => `class="${cls}${restTimerActive || restTimerDone ? ' rest-ring' : ''}${restTimerDone ? ' is-go' : ''}" style="--rest-left: ${restLeft()}"`;
+
+function drawRestRing() {
+    document.querySelectorAll('.aw-hero__pic, .aw-hero__clip').forEach(el => {
+        el.classList.toggle('rest-ring', restTimerActive || restTimerDone);
+        el.classList.toggle('is-go', restTimerDone);
+        el.style.setProperty('--rest-left', String(restLeft()));
+    });
+}
+
 // The "Ready" banner shown once the countdown ends. Stays put (no auto-hide) so
 // a lifter who looks up from the rack still sees it; tapping anywhere dismisses.
 function restBannerDoneInner() {
     return `
             <div class="aw-rest-timer__icon"><i class="fas fa-check"></i></div>
             <div class="aw-rest-timer__info">
-                <span class="aw-rest-timer__label">Ready for your next set</span>
+                <span class="aw-rest-timer__time">Go</span>
+                <span class="aw-rest-timer__label">${capitalizeFirst(afterRest())}</span>
             </div>
             <div class="aw-rest-timer__controls">
                 <button class="aw-rest-timer__btn" onclick="awRestDismiss()" aria-label="Dismiss" title="Dismiss">Dismiss</button>
@@ -607,12 +625,14 @@ function updateRestTimerDisplay() {
         const pct = restTimerDuration > 0 ? ((restTimerDuration - restTimerRemaining) / restTimerDuration * 100) : 0;
         fillEl.style.setProperty('--rest-pct', `${pct}%`);
     }
+    drawRestRing();
 }
 
 function onRestTimerComplete() {
     clearRestTimer();
     restTimerActive = false;
     restTimerDone = true;
+    drawRestRing();
     if (restPref('restTimerVibration')) haptic('complete');
     if (restPref('restTimerSound')) playRestChime();
 
@@ -681,6 +701,7 @@ export function awRestSkip() {
     restTimerEndsAt = 0;
     const banner = document.getElementById('aw-rest-banner');
     if (banner) banner.classList.add('hidden');
+    drawRestRing();
     // Cancel the server-side push so it doesn't fire after the user has
     // already moved on.
     cancelRestNotification().catch(() => {});
@@ -884,7 +905,7 @@ function renderExerciseView(exercise, idx, savedEx) {
     return `
         <div class="aw-hero" data-guide-hero="${escapeAttr(exName)}">
             <div class="aw-hero__top">
-                <div class="aw-hero__pic">${guide.clip ? '' : guide.pic || `<div class="aw-hero__icon tint-${category}"><i class="fas fa-dumbbell"></i></div>`}</div>
+                <div ${ringAttrs('aw-hero__pic')}>${guide.clip ? '' : guide.pic || `<div class="aw-hero__icon tint-${category}"><i class="fas fa-dumbbell"></i></div>`}</div>
                 <div class="aw-hero__name">
                     <div class="aw-hero__title">${escapeHtml(exName)}</div>
                     <div class="aw-hero__sub">${muscle ? `<span class="aw-hero__muscle">${escapeHtml(muscle)}</span> · ` : ''}${completedSets > 0 ? `Set ${completedSets} done · ${remaining} left` : `${setCountLabel(targetSets, exercise._weekSetDelta)} · ${targetReps} reps target`}</div>
@@ -892,7 +913,7 @@ function renderExerciseView(exercise, idx, savedEx) {
                 ${platesBtn}
                 <button class="aw-hero__more" onclick="awToggleExerciseMenu(${idx})" aria-label="Edit exercise" title="Edit exercise"><i class="fas fa-cog"></i></button>
             </div>
-            <div class="aw-hero__clip">${guide.clip}</div>
+            <div ${ringAttrs('aw-hero__clip')}>${guide.clip}</div>
             ${contextBanner}
             ${renderHurtQuestion(exercise, idx)}
             ${lastSessionHtml}
@@ -4125,6 +4146,7 @@ export function awAddExercise(seedFilter = null) {
     }
     addExerciseSearch = '';
     _showLessCommon = false;
+    _showAllExercises = false;
 
     // Freestyle memory (lazy) — a RESUMED freestyle session reaches this sheet
     // without startFreestyleWorkout's precompute. Hydrate once in the
@@ -4159,6 +4181,37 @@ async function refreshWhenGuidesLoad(redraw) {
 let _guidesLoaded = false;
 
 /**
+ * Going exercise by exercise, the sheet opens on a few to pick from. A body
+ * part, a search or "Show all" brings the whole library.
+ */
+const suggesting = () => Boolean(AppState.savedData?.isFreestyle) && !_showAllExercises
+    && addExerciseFilter === 'All' && !addExerciseSearch.trim();
+let _showAllExercises = false;
+
+const suggestionsNow = (log) => suggestNext({
+    library: AppState.exerciseDatabase || [], log, partOf: awExerciseBucket,
+    inWorkout: (AppState.currentWorkout?.exercises || []).map(getExerciseName),
+});
+
+const suggestionsHTML = (picks, log) => picks.map(ex => {
+    const name = getExerciseName(ex);
+    return `
+        <button type="button" class="ex-row" onclick="awInsertExercise('${escapeJsArg(name)}')">
+            ${exercisePicHtml(name)}
+            <span class="ex-row__text"><span class="ex-row__name">${escapeHtml(name)}</span><span class="ex-row__line">${escapeHtml(exerciseLine(ex, log))}</span></span>
+        </button>`;
+}).join('') + '<button type="button" class="btn btn-secondary btn-block" onclick="awShowAllExercises()">Show all exercises</button>';
+
+export function awShowAllExercises() {
+    _showAllExercises = true;
+    updateAddExerciseList();
+}
+window.awShowAllExercises = awShowAllExercises;
+
+/** What the sheet and the empty screen ask. */
+const pickTitle = () => (!AppState.savedData?.isFreestyle ? 'Add exercise' : AppState.currentWorkout?.exercises?.length ? 'What’s next?' : 'What are you doing first?');
+
+/**
  * The add-exercise list inner HTML — ONE builder shared by the initial sheet
  * render and the in-place filter/search updates (they used to duplicate this
  * markup and drift).
@@ -4175,6 +4228,10 @@ let _guidesLoaded = false;
 function buildAddExerciseListHTML() {
     const library = withWorkoutOnlyExercises(AppState.exerciseDatabase || []);
     const log = loggedExercises(AppState.exerciseDatabase, AppState.workouts);
+    if (suggesting()) {
+        const picks = suggestionsNow(log);
+        if (picks.length) return suggestionsHTML(picks, log);
+    }
     const filtered = yoursFirst(filterAddExerciseList(library, addExerciseFilter, addExerciseSearch), log, addExerciseSearch);
     const tileOf = (ex) => addTileHtml(ex, log, { onclick: `awInsertExercise('${escapeJsArg(ex.name || ex.machine || 'Unknown')}')` });
 
@@ -4220,6 +4277,7 @@ function buildAddExerciseListHTML() {
 }
 
 function renderAddExerciseSheet() {
+    const exerciseCount = AppState.currentWorkout.exercises.length;
     const chips = addExerciseChips().map(c =>
         `<button class="chip chip--sm ${c === addExerciseFilter ? 'active' : ''}" onclick="awSetAddFilter('${c}')">${c}</button>`
     ).join('');
@@ -4236,8 +4294,8 @@ function renderAddExerciseSheet() {
     `;
 
     openSheet({
-        title: 'Add exercise',
-        subtitle: `${AppState.currentWorkout.exercises.length} exercises in workout`,
+        title: pickTitle(),
+        subtitle: exerciseCount ? `${exerciseCount} exercise${exerciseCount === 1 ? '' : 's'} so far` : '',
         body,
         actions: [
             { label: 'Close', onClick: 'awCloseSheet()' },
@@ -4247,6 +4305,7 @@ function renderAddExerciseSheet() {
 
 export function awSetAddFilter(cat) {
     addExerciseFilter = cat;
+    _showAllExercises = cat === 'All';
 
     // Update chips active state in-place
     document.querySelectorAll('#aw-sheet .aw-sheet__chips .chip').forEach(btn => {
@@ -5411,6 +5470,24 @@ export async function awToggleSessionDeload() {
 
 export function getCurrentExerciseIdx() { return currentExerciseIdx; }
 export function setCurrentExerciseIdx(idx) { setExerciseIdx(idx); }
+
+/**
+ * Where the workout is, for Home: the exercise they're on, how many are done,
+ * what comes after this rest, and the rest itself when there is one.
+ */
+export function whereInWorkout(exercises, saved) {
+    const idx = resumeExerciseIdx(AppState.savedData || { exercises: saved }, exercises);
+    const exercise = exercises[idx];
+    const setsOf = (i) => (saved[`exercise_${i}`]?.sets || []).filter(s => s?.completed).length;
+    const wanted = (i) => Math.max(saved[`exercise_${i}`]?.sets?.length || 0, Number(exercises[i]?.sets) || 3);
+    const isDone = (i) => Boolean(saved[`exercise_${i}`]?.completed) || setsOf(i) >= wanted(i);
+    const next = !exercise ? null : isDone(idx) ? (idx + 1 < exercises.length ? 'the next exercise' : 'you’re finished') : `set ${setsOf(idx) + 1} of ${wanted(idx)}`;
+    return {
+        name: exercise ? getExerciseName(exercise) : '', next,
+        done: exercises.filter((_, i) => isDone(i)).length,
+        rest: restTimerActive || restTimerDone ? { endsAt: restTimerEndsAt, duration: restTimerDuration, over: restTimerDone } : null,
+    };
+}
 
 /**
  * Move the lift screen to `idx` and remember it on savedData (saved with the

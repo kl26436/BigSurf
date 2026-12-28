@@ -384,10 +384,8 @@ import {
 // Dashboard functionality
 import {
     startWorkoutFromHistory,
-    openWorkoutSelectorForDay,
     resumeActiveWorkout,
     confirmCancelActiveWorkout,
-    showTodaysPRs,
 } from './core/ui/dashboard-ui.js';
 
 // Metric detail (drill-down from dashboard cards)
@@ -663,8 +661,6 @@ window.closeMoreMenu = closeMoreMenu;
 window.setHeaderMode = setHeaderMode;
 
 // Dashboard Functions
-window.openWorkoutSelectorForDay = openWorkoutSelectorForDay;
-window.showTodaysPRs = showTodaysPRs;
 window.startWorkoutFromHistory = startWorkoutFromHistory;
 window.resumeActiveWorkout = resumeActiveWorkout;
 window.confirmCancelActiveWorkout = confirmCancelActiveWorkout;
