@@ -379,6 +379,40 @@
     height: 100%;
     border: 0;
 }
+/* Upright video: as tall as the card allows, leaving room for the title and link. */
+.aw-form-video__frame--tall {
+    aspect-ratio: auto;
+    height: 70vh;
+    height: 70dvh;
+}
+/* Files, pictures and the can't-play note take their own height. */
+.aw-form-video__frame--file,
+.aw-form-video__frame--image,
+.aw-form-video__frame--link { aspect-ratio: auto; }
+.aw-form-video__frame video,
+.aw-form-video__frame img {
+    display: block;
+    width: 100%;
+    max-height: 70vh;
+    max-height: 70dvh;
+    object-fit: contain;
+}
+.aw-form-video__note {
+    margin: 0;
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--text-muted);
+}
+.aw-form-video__open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--tap);
+    font-size: var(--font-sm);
+    color: var(--primary);
+    text-decoration: none;
+}
 
 /* === COMPACT EQUIPMENT LINE ===
    One tappable row (a <button>) — name + base weight + machine settings

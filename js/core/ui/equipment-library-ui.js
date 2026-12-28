@@ -3513,7 +3513,7 @@ export function openEquipmentExerciseSheet(equipmentId, exerciseName) {
             <div class="field">
                 <div class="field-label">Form video URL</div>
                 <input type="url" class="field-input" id="equip-uf-video"
-                       placeholder="${inherited ? 'Override — leave blank to inherit' : 'YouTube URL'}"
+                       placeholder="${inherited ? 'Override — leave blank to inherit' : 'Paste a video link'}"
                        value="${escapeAttr(override || '')}"
                        onchange="saveEquipmentExerciseVideoFromLib('${escapeJsArg(equipmentId)}', '${escapeJsArg(exerciseName)}', this.value)">
                 ${inherited ? '<div class="equip-uf-inherits"><i class="fas fa-arrow-up-from-bracket"></i> Inherits exercise default</div>' : ''}

@@ -638,7 +638,7 @@ function renderEditExerciseMarkup(title, v, showDelete) {
                 <div class="field">
                     <div class="field-label">Form video URL <span class="field-label__hint">(optional)</span></div>
                     <input id="edit-exercise-video" class="field-input" type="url"
-                           placeholder="https://youtube.com/watch?v=..." value="${escapeAttr(v.video)}">
+                           placeholder="Paste a video link" value="${escapeAttr(v.video)}">
                 </div>
             </div>
 
@@ -1627,7 +1627,7 @@ function renderEquipmentExerciseVideos() {
                            id="equip-video-${safeExName}"
                            data-exercise="${safeExName}"
                            value="${escapeAttr(videoUrl)}"
-                           placeholder="YouTube URL"
+                           placeholder="Paste a video link"
                            onchange="editEquipmentExerciseVideo('${jsExName}', this.value)">
                 </div>
                 ${videoUrl ? `<button type="button" class="btn-text" onclick="editEquipmentExerciseVideo('${jsExName}', ''); this.closest('.equipment-video-row').querySelector('input').value='';" title="Clear video" aria-label="Clear video">

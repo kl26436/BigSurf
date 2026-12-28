@@ -14,7 +14,7 @@ import { haptic } from '../utils/haptics.js';
 import { navigateTo } from '../ui/navigation.js';
 import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
-import { convertYouTubeUrl } from './form-video.js';
+import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
@@ -1072,20 +1072,16 @@ function renderLastSessionCard(exerciseName, idx) {
 }
 
 /**
- * V2-native form video viewer. The legacy showExerciseVideo() in
- * exercise-ui.js looks for #exercise-video-section / #exercise-video-iframe
- * DOM nodes that only existed in the V1 exercise modal — they were never
- * rendered by the V2 wizard, so the play button I wired to it silently
- * no-op'd. This builds a self-contained fullscreen overlay with a YouTube
- * embed and tears it down on backdrop tap, ESC, or close button.
+ * Form video viewer: a fullscreen overlay around videoPlayerHtml(), which
+ * decides how each link plays. Closes on backdrop tap, ESC, or the close button.
  */
 export function awShowFormVideo(url, exerciseName) {
     if (!url) return;
     // Strip any existing video overlay first so rapid taps don't stack.
     document.getElementById('aw-form-video-overlay')?.remove();
 
-    const embedUrl = convertYouTubeUrl(url);
-    if (!embedUrl) {
+    const player = videoPlayerHtml(url, exerciseName);
+    if (!player) {
         showNotification('No form video available', 'info', 1500);
         return;
     }
@@ -1101,11 +1097,7 @@ export function awShowFormVideo(url, exerciseName) {
                     <i class="fas fa-times"></i>
                 </button>
             </div>
-            <div class="aw-form-video__frame">
-                <iframe src="${escapeAttr(embedUrl)}"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowfullscreen></iframe>
-            </div>
+            ${player}
         </div>
     `;
     // Backdrop click (outside the .aw-form-video card) closes the viewer.
