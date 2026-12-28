@@ -42,6 +42,8 @@ Your data is kept as long as you have an account. You can delete individual work
 
 To delete your entire account and all associated data, use **Settings → Delete account** in the app, or email us at [SUPPORT EMAIL]. Deletion removes your workouts, measurements, DEXA files, gyms, equipment, preferences, and account record. This is permanent.
 
+We keep daily backups so that a mistake or a fault can't lose your workouts. Deleted data stays in those backups for up to 14 weeks, then they are erased. We don't bring a deleted account back from a backup.
+
 You can export your data (JSON/CSV) from Settings before deleting.
 
 ## Children

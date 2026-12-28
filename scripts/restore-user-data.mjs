@@ -12,7 +12,9 @@
 //     node scripts/restore-user-data.mjs backups/bigsurf-backup-<uid>-<ts>.json --apply  # write
 
 import admin from 'firebase-admin';
+import { Timestamp } from 'firebase-admin/firestore';
 import { readFileSync } from 'node:fs';
+import { unpack } from './lib/person-restore.mjs';
 
 const PROJECT_ID = 'workout-tracker-b94b6';
 
@@ -45,14 +47,14 @@ for (const [colName, docs] of Object.entries(backup.collections || {})) {
         for (let i = 0; i < docs.length; i += 400) {
             const batch = db.batch();
             for (const { id, data } of docs.slice(i, i + 400)) {
-                batch.set(db.doc(`users/${uid}/${colName}/${id}`), data);
+                batch.set(db.doc(`users/${uid}/${colName}/${id}`), unpack(data, Timestamp)); // times are times again
             }
             await batch.commit();
         }
     }
 }
 if (backup.userDoc && apply) {
-    await db.doc(`users/${uid}`).set(backup.userDoc);
+    await db.doc(`users/${uid}`).set(unpack(backup.userDoc, Timestamp));
 }
 
 console.log(`\n${apply ? '✅ Restored' : 'Would restore'} ${total} docs${apply ? '' : '  (re-run with --apply to write)'}.`);

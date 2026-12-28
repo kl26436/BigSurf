@@ -294,6 +294,10 @@ Writes are local-first and can take up to 5 s to resolve on bad signal (`commitW
 
 "Report a problem or idea" (megaphone on the lift screen, first row of More, Report in the error log) is `features/problem-reports.js` + `ui/problem-report-ui.js`. A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but NO `timestamp`, so the error log's `orderBy('timestamp')` neither lists nor trims it; anything that deletes from `errorLogs` must skip that kind. Only `Config.ADMIN_UID` sees the list; `node scripts/pull-reports.mjs [days]` saves it to `backups/problem-reports/`. `Config.PROBLEM_REPORTS_ENABLED: false` takes the feature off the screen.
 
+### Backups (Dec 2026)
+
+Google backs up the whole Firestore database daily and keeps each backup 14 weeks; point-in-time recovery covers the last 7 days to the minute. Both are switched on in the project, not in this repo. `node scripts/backups.mjs` shows they work and brings one person, everyone, or the shared lists back from a copy (rules in `scripts/lib/person-restore.mjs`, steps in `scripts/README-backup.md`). `watchBackups` (functions/backup-watch.js) warns the admin daily when the newest backup is over 48 hours old. Firebase sign-in accounts and Storage are not in the backups; nothing uploads to Storage today (`dexa-scan.js` sends the PDF straight to the function). If that changes, Storage needs its own backup.
+
 ### Server writes the phone must see (TP-6 j)
 
 The coach's tools and the Sunday roll write through the Admin SDK, so the phone's cached workouts / week plan / program don't know. Any new server-side write path the user should see must stamp `users/{uid}/meta/sync` (`serverWriteAt`, `serverWriteBy`); the client's `server-sync.js` re-reads. A client re-read after a server write uses `refreshAfterServerWrite()` — never a bare `getUserWorkoutTemplates()` (a cache fallback there is the stale copy; `lastTemplatesFromServer` / `AppState._templatesStale` track it).

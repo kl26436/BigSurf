@@ -32,6 +32,7 @@ const { withPromptCaching, runCoachToolLoop } = require('./coach-loop');
 const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
+const { checkBackups } = require('./backup-watch');
 const { rollPlanForUser, loadPlanData } = require('./plan-roll');
 const { planTalk, asItIs, TALK_ROUNDS } = require('./plan-talk');
 const { ownPlanTalk, asOffered } = require('./own-plan-talk');
@@ -2320,4 +2321,54 @@ exports.onAuthUserDeleted = functions.auth.user().onDelete(async (user) => {
         console.error(`❌ Post-delete sweep failed uid=${user.uid}:`, error);
         throw error; // let the trigger's retry policy (if enabled) take another pass
     }
+});
+
+/**
+ * Once a day: is Google still backing up the database? Says nothing while it
+ * is. When it isn't, or can't be checked, Kevin gets a notification and a line
+ * in the app's error log, every day until it's fixed.
+ */
+exports.watchBackups = functions.runWith({
+    secrets: [vapidPrivateKey],
+    maxInstances: 1,
+}).pubsub.schedule('every day 10:00').timeZone('America/New_York').onRun(async () => {
+    // The test project runs these functions too, and has no backups on purpose.
+    if (process.env.GCLOUD_PROJECT !== 'workout-tracker-b94b6') return null;
+    const problem = await checkBackups({
+        project: process.env.GCLOUD_PROJECT,
+        getToken: async () => (await admin.credential.applicationDefault().getAccessToken()).access_token,
+    });
+    if (!problem) {
+        console.log('✅ watchBackups: a recent backup is there');
+        return null;
+    }
+    console.error(`❌ watchBackups: ${problem}`);
+
+    // The log line first: it's there even when the notification can't be sent.
+    const now = new Date().toISOString();
+    await db.collection('errorLogs').doc(`backup-${now.slice(0, 10)}`).set({
+        userId: ADMIN_UID,
+        timestamp: now,
+        message: `${problem} Run: node scripts/backups.mjs status`,
+        source: 'watchBackups',
+        severity: 'error',
+    });
+    try {
+        const snap = await db.collection('users').doc(ADMIN_UID).collection('push_subscriptions').doc('current').get();
+        const sub = snap.exists ? snap.data().subscription : null;
+        if (sub) {
+            ensureVapidConfigured();
+            await webpush.sendNotification(sub, JSON.stringify({
+                title: 'Backups need a look',
+                body: problem,
+                icon: '/assets/brand/web-192.png',
+                badge: '/assets/brand/badge-96.png',
+                tag: 'backups',
+                data: { url: '/' },
+            }));
+        }
+    } catch (pushErr) {
+        console.error('watchBackups: notification not sent:', pushErr.message);
+    }
+    return null;
 });
