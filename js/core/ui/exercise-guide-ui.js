@@ -16,11 +16,12 @@ const SHEET_ID = 'exercise-guide-sheet';
 /** The picture for a list row. '' when the exercise has none, so the row looks as it does today. */
 export function guideThumbHtml(exerciseName) {
     const guide = guideFor(exerciseName);
-    if (!guide?.still) return '';
+    const pic = guide?.thumb || guide?.still;
+    if (!pic) return '';
     return `
         <button type="button" class="guide-thumb" onclick="event.stopPropagation(); showExerciseGuide('${escapeJsArg(exerciseName)}')"
                 aria-label="How to do ${escapeAttr(exerciseName)}">
-            <img src="${escapeAttr(guide.still)}" alt="" loading="lazy" width="48" height="48">
+            <img src="${escapeAttr(pic)}" alt="" loading="lazy" width="48" height="48">
         </button>`;
 }
 
