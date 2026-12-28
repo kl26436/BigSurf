@@ -18,6 +18,7 @@ import { exerciseNameMatches } from '../utils/workout-helpers.js';
 
 const GUIDE_TTL_MS = 24 * 60 * 60 * 1000; // the content only changes when the loader runs
 const cache = makeSessionCache({ ttlMs: GUIDE_TTL_MS });
+let muscles = {}; // muscle → its picture's address
 let index = null; // Map: lowercase exercise name → { id, name, still, thumb, clip, names }
 
 const keyOf = (name) => String(name || '').trim().toLowerCase();
@@ -34,6 +35,7 @@ export async function loadGuideIndex() {
     if (!uid) return false;
     try {
         const data = await cache.get('_index', uid, () => readGuideDoc('_index'));
+        muscles = data?.muscles || {};
         index = new Map((data?.guides || []).map(g => [keyOf(g.name), g]));
         return index.size > 0;
     } catch {
@@ -45,6 +47,18 @@ export async function loadGuideIndex() {
 export function guideFor(exerciseName) {
     return index?.get(keyOf(exerciseName)) || null;
 }
+
+// A picture that isn't loaded yet falls back to the nearest one that is.
+const PICTURE_OF = { shoulders: ['front-shoulders', 'shoulders'], 'side-shoulders': ['side-shoulders', 'shoulders'], back: ['lats'] };
+const PICTURE_OF_GROUP = { Chest: 'chest', Back: 'lats', Shoulders: 'shoulders', Arms: 'biceps', Legs: 'quads', Glutes: 'glutes', Core: 'abs' };
+
+/** The figure with this muscle lit up, or null. */
+export function musclePicture(key) {
+    return (PICTURE_OF[key] || [key]).map(k => muscles[k]).find(Boolean) || null;
+}
+
+/** One figure for a body part ("Back"), or null. */
+export const groupPicture = (group) => muscles[PICTURE_OF_GROUP[group]] || null;
 
 /** Is there an index to look in yet? */
 export function guidesLoaded() {
@@ -75,4 +89,5 @@ export async function loadGuide(exerciseName) {
 export function clearGuideCache() {
     cache.clear();
     index = null;
+    muscles = {};
 }

@@ -57,6 +57,30 @@ const RULES = [
     [/chest|bench press|floor press|(in|de)cline.*press|\bpec|\bfly|flye|push ?ups?\b|crossover|\bdips?\b/, 'chest'],
 ];
 
+/** The library's body parts, each opening into the muscles somebody would look for. */
+export const MUSCLE_GROUPS = {
+    Chest: ['chest'],
+    Back: ['lats', 'upper-back', 'traps', 'lower-back'],
+    Shoulders: ['shoulders', 'side-shoulders', 'rear-shoulders'],
+    Arms: ['biceps', 'triceps', 'forearms'],
+    Legs: ['quads', 'hamstrings', 'calves', 'inner-thighs', 'shins'],
+    Glutes: ['glutes', 'outer-glutes'],
+    Core: ['abs', 'obliques'],
+    Cardio: [],
+};
+
+// Beside Side and Rear, plain "Shoulders" would read as all three.
+export const muscleName = (key) => (key === 'shoulders' ? 'Front shoulders' : MUSCLES[key] || '');
+
+/** The body part a muscle sits under. */
+export const groupOfMuscle = (key) => (key === 'back' ? 'Back' : Object.keys(MUSCLE_GROUPS).find(g => MUSCLE_GROUPS[g].includes(key)) || null);
+
+/** muscleFor's key, for sorting and counting: a core exercise that names no muscle goes with abs. */
+export function muscleKey(name, bodyPart = '') {
+    const key = muscleFor(name, bodyPart)?.key || null;
+    return key === 'core' ? 'abs' : key;
+}
+
 // Arms and Legs say too little to name one muscle.
 const BY_BODY_PART = { chest: 'chest', back: 'back', shoulders: 'shoulders', glutes: 'glutes', core: 'core', calves: 'calves', 'lower back': 'lower-back' };
 

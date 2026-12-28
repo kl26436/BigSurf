@@ -18,6 +18,7 @@ const { usedOutsideLibrary, loggedExercises } = await import('../../js/core/feat
 const { FirebaseWorkoutManager } = await import('../../js/core/data/firebase-workout-manager.js');
 const { filterAddExerciseList } = await import('../../js/core/workout/active-workout-ui.js');
 
+const { muscleKey } = await import('../../js/core/features/muscle-map.js');
 const LIBRARY = [
     { id: 'a', name: 'Seated Chest Press', bodyPart: 'Chest', equipmentType: 'Machine' },
     { id: 'b', name: 'Bench Press', bodyPart: 'Chest', equipmentType: 'Barbell' },
@@ -60,7 +61,7 @@ describe('exercises that are only in your workouts', () => {
             document.body.innerHTML = `
                 <section id="exercise-manager-section" class="content-section hidden">
                     <input id="exercise-search-input"><button id="exercise-filter-btn"></button>
-                    <div id="exercise-muscle-chips"></div>
+                    <div id="exercise-muscle-row"></div>
                     <div class="content-section-body"><div id="exercise-manager-grid"></div></div>
                 </section>`;
             AppState.currentUser = { uid: 'u1' };
@@ -106,7 +107,22 @@ describe('exercises that are only in your workouts', () => {
             expect(all.getAttribute('onclick')).toBe('searchAllExercises()');
             ui.searchAllExercises();
             expect(cards()).toEqual(['Hanging Leg Raise']);
-            expect(document.querySelector('[data-muscle=""]').getAttribute('aria-pressed')).toBe('true');
+            expect(document.querySelector('.muscle-pick[aria-pressed="true"]')).toBeNull();
+        });
+
+        it('a body part opens into its muscles, and one of them narrows it', () => {
+            const row = () => [...document.querySelectorAll('.muscle-pick')].map(b => b.textContent.trim());
+            expect(row()).toEqual(['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Glutes', 'Core', 'Cardio']);
+            ui.selectBodyPartCategory('Back');
+            expect(row().slice(0, 2)).toEqual(['All', 'Back']);
+            const both = cards();
+            ui.selectMuscle('lats');
+            expect(cards().length).toBeGreaterThan(0);
+            expect(cards().every(n => both.includes(n) && muscleKey(n) === 'lats')).toBe(true);
+            ui.selectMuscle('lats');
+            expect(cards()).toEqual(both);
+            ui.selectBodyPartCategory('');
+            expect(row()).toContain('Chest');
         });
 
         it('the filter sheet narrows by equipment, marks its button, and clears', () => {

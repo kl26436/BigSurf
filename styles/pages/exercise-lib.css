@@ -157,7 +157,7 @@
 .kb-open #equipment-library-section.pinned-header {
     padding-bottom: var(--kb-inset, 0px);
 }
-.kb-open #exercise-muscle-chips {
+.kb-open #exercise-muscle-row {
     display: none;
 }
 .kb-open #exercise-manager-section .content-section-body {

@@ -17,6 +17,8 @@ import {
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
 import { guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
+import { groupOfMuscle, muscleKey, muscleName, MUSCLE_GROUPS } from '../features/muscle-map.js';
+import { musclePicHtml } from './muscle-pictures.js';
 import { usedOutsideLibrary, loggedExercises } from '../features/used-exercises.js';
 
 let allExercises = [];
@@ -27,7 +29,9 @@ let selectedEquipmentId = null;
 let selectedEquipmentData = null;
 let editingEquipmentData = null; // For equipment editor modal
 let editingEquipmentLocations = []; // Locations being edited
-let currentBodyPartFilter = ''; // The muscle chip that's on ('' = all)
+let currentBodyPartFilter = ''; // The body part that's on ('' = all)
+let currentMuscleFilter = ''; // and one of its muscles
+let openOn = null; // the muscle to open on, from another page
 let currentEquipmentFilter = ''; // Current equipment filter
 let exerciseGridDelegationSetup = false;
 
@@ -117,8 +121,14 @@ export function openExerciseManager() {
         }
 
         // Back from an exercise: the search and the filters stay as they were.
-        if (!isGoingBack()) { resetFilters(); doneAdding(); }
-        renderMuscleChips();
+        if (!isGoingBack()) {
+            resetFilters();
+            doneAdding();
+            currentBodyPartFilter = groupOfMuscle(openOn) || '';
+            currentMuscleFilter = openOn && MUSCLE_GROUPS[currentBodyPartFilter]?.length > 1 ? openOn : '';
+            openOn = null;
+        }
+        renderMuscleRow();
         loadExercises();
     }
 }
@@ -127,6 +137,7 @@ const listBody = () => document.getElementById('exercise-manager-grid')?.closest
 
 function resetFilters() {
     currentBodyPartFilter = '';
+    currentMuscleFilter = '';
     currentEquipmentFilter = '';
     currentPatternFilter = '';
     showLessCommon = false;
@@ -134,28 +145,52 @@ function resetFilters() {
     if (input) input.value = '';
 }
 
-const MUSCLE_CHIPS = ['', ...TAXONOMY_BODY_PARTS];
-
-function renderMuscleChips() {
-    const strip = document.getElementById('exercise-muscle-chips');
+/**
+ * The muscles as pictures. A body part opens into its own muscles: Back is
+ * lats, upper back, traps and lower back. The first tile goes back to all.
+ */
+function renderMuscleRow() {
+    const strip = document.getElementById('exercise-muscle-row');
     if (!strip) return;
-    if (!strip.childElementCount) {
-        strip.innerHTML = MUSCLE_CHIPS.map(m =>
-            `<button type="button" class="chip chip--sm" data-muscle="${m}" onclick="selectBodyPartCategory('${m}')">${m || 'All'}</button>`).join('');
-    }
-    for (const chip of strip.children) {
-        const on = chip.dataset.muscle === currentBodyPartFilter;
-        chip.classList.toggle('active', on);
-        chip.setAttribute('aria-pressed', String(on));
-    }
+    const pick = (value, label, on, handler, pic) => `
+        <button type="button" class="muscle-pick${on ? ' active' : ''}" data-muscle="${value}" aria-pressed="${on}" onclick="${handler}('${value}')">${pic}${label}</button>`;
+    const inside = MUSCLE_GROUPS[currentBodyPartFilter] || [];
+    const opened = inside.length > 1;
+    const wasAt = strip.dataset.opened === (opened ? currentBodyPartFilter : '') ? strip.scrollLeft : 0;
+    strip.dataset.opened = opened ? currentBodyPartFilter : '';
+    strip.innerHTML = opened
+        ? pick('', 'All', false, 'selectBodyPartCategory', '<span class="muscle-pic"><i class="fas fa-chevron-left" aria-hidden="true"></i></span>')
+            + pick(currentBodyPartFilter, currentBodyPartFilter, !currentMuscleFilter, 'selectBodyPartCategory', musclePicHtml(currentBodyPartFilter))
+            + inside.filter(hasExercises).map(m => pick(m, muscleName(m), m === currentMuscleFilter, 'selectMuscle', musclePicHtml(m))).join('')
+        : TAXONOMY_BODY_PARTS.map(g => pick(g, g, g === currentBodyPartFilter, 'selectBodyPartCategory', musclePicHtml(g))).join('');
+    strip.scrollLeft = wasAt;
 }
 
-/** A muscle chip tap ('' = all). */
+const hasExercises = (muscle) => browsable(allExercises).some(ex => ex._view.muscle === muscle && (showLessCommon || !ex.extra));
+
+/** A body part tap ('' = all). One without muscles of its own turns off with a second tap. */
 export function selectBodyPartCategory(bodyPart) {
-    currentBodyPartFilter = bodyPart || '';
-    renderMuscleChips();
+    const again = bodyPart === currentBodyPartFilter && (MUSCLE_GROUPS[bodyPart] || []).length < 2;
+    currentBodyPartFilter = again ? '' : bodyPart || '';
+    currentMuscleFilter = '';
+    renderMuscleRow();
     filterAndRenderExercises();
 }
+
+/** One muscle inside the body part; a second tap goes back to all of it. */
+export function selectMuscle(muscle) {
+    currentMuscleFilter = currentMuscleFilter === muscle ? '' : muscle;
+    renderMuscleRow();
+    filterAndRenderExercises();
+}
+window.selectMuscle = selectMuscle;
+
+/** The library, showing one muscle. */
+export function showMuscleExercises(muscle) {
+    openOn = muscle;
+    window.navigateTo('exercises');
+}
+window.showMuscleExercises = showMuscleExercises;
 
 /** Filter by equipment type ('' = any). */
 export function filterByEquipment(equipmentType) {
@@ -172,7 +207,7 @@ function filterAndRenderExercises({ keepPlace = false } = {}) {
     const usual = (list) => (searchTerm || showLessCommon ? list : usualExercises(list, { done }));
 
     const inMuscle = filterLibraryExercises(searchTerm ? allExercises : browsable(allExercises), {
-        search: searchTerm, bodyPart: currentBodyPartFilter, all: true,
+        search: searchTerm, bodyPart: currentBodyPartFilter, muscle: currentMuscleFilter, all: true,
     });
     // The filter sheet offers what this muscle and search have. A pick that's
     // no longer among them falls back to all.
@@ -201,9 +236,9 @@ function filterAndRenderExercises({ keepPlace = false } = {}) {
  * equality: a stored "Calves" shows under Legs, "Lower Back" under Back,
  * Glutes has its own chip. Search also matches the movement ("hinge").
  * @param {object[]} list - library rows as loadExercises maps them
- * @param {{search?:string, bodyPart?:string, equipmentType?:string, pattern?:string}} f
+ * @param {{search?:string, bodyPart?:string, muscle?:string, equipmentType?:string, pattern?:string}} f
  */
-export function filterLibraryExercises(list, { search = '', bodyPart = '', equipmentType = '', pattern = '', done = null, all = false } = {}) {
+export function filterLibraryExercises(list, { search = '', bodyPart = '', muscle = '', equipmentType = '', pattern = '', done = null, all = false } = {}) {
     const term = String(search || '').toLowerCase();
     return usualExercises(list, { search, done, all }).filter((exercise) => {
         const view = exercise._view || {};
@@ -214,7 +249,9 @@ export function filterLibraryExercises(list, { search = '', bodyPart = '', equip
             || String(view.movement || '').toLowerCase().includes(term)
             || String(exercise.equipmentType || '').toLowerCase().includes(term)
             || (exercise.tags || []).some((t) => String(t).toLowerCase() === term);
-        const matchesBodyPart = !bodyPart || view.bodyPart === bodyPart;
+        // A face pull is filed under Back and trains the rear shoulders: it's in both.
+        const matchesBodyPart = muscle ? view.muscle === muscle
+            : !bodyPart || view.bodyPart === bodyPart || groupOfMuscle(view.muscle) === bodyPart;
         const matchesEquipment = !equipmentType || exercise.equipmentType === equipmentType;
         const matchesPattern = !pattern || view.pattern === pattern;
         return matchesSearch && matchesBodyPart && matchesEquipment && matchesPattern;
@@ -299,7 +336,8 @@ export function filterByMovement(pattern) {
 /** Nothing matched inside the filters: look everywhere, with the same search. */
 export function searchAllExercises() {
     currentBodyPartFilter = '';
-    renderMuscleChips();
+    currentMuscleFilter = '';
+    renderMuscleRow();
     clearExerciseFilters();
 }
 
@@ -340,7 +378,7 @@ export function toLibraryRow(exercise) {
         ...(exercise.usedIn ? { usedIn: exercise.usedIn } : {}),
     };
     const labels = labelsFor(row);
-    row._view = { bodyPart: labels.bodyPart, pattern: labels.pattern, movement: labels.movement };
+    row._view = { bodyPart: labels.bodyPart, pattern: labels.pattern, movement: labels.movement, muscle: muscleKey(row.name, labels.bodyPart) };
     return row;
 }
 
@@ -366,9 +404,10 @@ async function loadExercises() {
     }
 
     allExercises = libraryRows();
+    renderMuscleRow();
     filterAndRenderExercises({ keepPlace: true });
 
-    // The muscle pictures, and the log if Home hasn't read it yet: how often
+    // The pictures, and the log if Home hasn't read it yet: how often
     // each one was done, and the exercises that are only in it.
     const hadPictures = !!document.querySelector('#exercise-manager-grid .ex-tile__pic img');
     const [pictures, workouts] = await Promise.all([
@@ -379,6 +418,7 @@ async function loadExercises() {
         AppState.workouts = workouts;
         allExercises = libraryRows();
     }
+    if (pictures) renderMuscleRow();
     if (pictures || workouts?.length) filterAndRenderExercises({ keepPlace: true });
 }
 
