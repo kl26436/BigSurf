@@ -13,6 +13,7 @@ const GUARDED = {
     'js/core/features/manual-workout.js': ['saveManualWorkout'],
     'js/core/ui/equipment-library-ui.js': ['addUnlinkedEquipment', 'addGymPrompt', 'confirmAddEquipment', 'deleteEquipmentFromLibrary'],
     'js/core/ui/block-ui.js': ['planEnable', 'planResume', 'planApplySwaps', 'planUndoRoll', 'savePlanSettings', 'rotateApply', 'rotateAlternate'],
+    'js/core/ui/exercise-manager-ui.js': ['saveExerciseFromSection', 'addEquipmentToList'],
     'js/core/ui/report-card-ui.js': ['reportCardApply'],
 };
 

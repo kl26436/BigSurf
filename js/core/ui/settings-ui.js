@@ -601,6 +601,14 @@ export function renderSettings() {
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
+                <div class="srow srow--clickable" onclick="exportWorkoutDataAsCSV()">
+                    <div class="srow-icon ic-muted"><i class="fas fa-table"></i></div>
+                    <div class="srow-info">
+                        <div class="srow-name">Export workouts</div>
+                        <div class="srow-desc">Every set, as a spreadsheet</div>
+                    </div>
+                    <i class="fas fa-chevron-right srow-chev"></i>
+                </div>
                 <div class="srow srow--clickable" onclick="exportDataForAI(window.AppState)">
                     <div class="srow-icon ic-muted"><i class="fas fa-robot"></i></div>
                     <div class="srow-info">

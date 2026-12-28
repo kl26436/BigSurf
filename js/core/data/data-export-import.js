@@ -113,13 +113,15 @@ export function generateCSV(workouts) {
     const rows = [headers.join(',')];
 
     for (const workout of workouts) {
-        for (const exercise of Object.values(workout.exercises || {})) {
+        for (const [key, exercise] of Object.entries(workout.exercises || {})) {
+            // A workout logged live keeps its names in a list of their own.
+            const name = exercise.name || exercise.machine || workout.exerciseNames?.[key] || '';
             for (let i = 0; i < (exercise.sets || []).length; i++) {
                 const set = exercise.sets[i];
                 rows.push([
                     workout.date,
                     escapeCSV(workout.workoutType),
-                    escapeCSV(exercise.name || exercise.machine || ''),
+                    escapeCSV(name),
                     escapeCSV(exercise.equipment || ''),
                     i + 1,
                     set.type || 'working',
@@ -472,6 +474,20 @@ export async function exportWorkoutDataAsCSV() {
         console.error('❌ CSV export failed:', error);
         showNotification('CSV export failed', 'error');
     }
+}
+
+/** "Export session" on the lift screen: the workout in progress, with the sets ticked so far. */
+export function exportSessionAsCSV() {
+    const { savedData } = AppState;
+    const exercises = Object.fromEntries(Object.entries(savedData?.exercises || {})
+        .map(([key, ex]) => [key, { ...ex, sets: (ex.sets || []).filter(s => s.completed) }]));
+    if (!Object.values(exercises).some(ex => ex.sets.length)) {
+        showNotification('Tick a set first', 'info');
+        return;
+    }
+    const date = savedData.date || getDateString(new Date());
+    const name = (savedData.workoutType || 'workout').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workout';
+    downloadFile(generateCSV([{ ...savedData, date, exercises }]), 'text/csv;charset=utf-8;', `bigsurf-${name}-${date}.csv`);
 }
 
 // ===================================================================

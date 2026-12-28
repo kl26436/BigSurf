@@ -4,6 +4,7 @@
 import { AppState } from '../utils/app-state.js';
 import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
+import { once } from './busy.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { countReassignmentImpact, reassignEquipment, loadAllWorkouts } from '../data/data-manager.js';
 import { setBottomNavVisible, updateBottomNavActive, enterSection, forgetPage, isGoingBack, navigateBack, showExerciseDetail } from './navigation.js';
@@ -1111,7 +1112,11 @@ export async function resumeEditExerciseSection() {
 }
 
 // Add equipment to list instantly (from the Add Equipment button in full-screen section)
-export async function addEquipmentToList() {
+export function addEquipmentToList() {
+    return once('exercise-add-equipment', addEquipmentToListNow);
+}
+
+async function addEquipmentToListNow() {
     const nameInput = document.getElementById('edit-equipment-name');
     const locationInput = document.getElementById('edit-equipment-location');
     const videoInput = document.getElementById('edit-equipment-video');
@@ -1214,9 +1219,12 @@ export function editExercise(exerciseId) {
 }
 
 // Save exercise
-export async function saveExercise(event) {
-    event.preventDefault();
+export function saveExercise(event) {
+    event.preventDefault(); // on every tap, or the form reloads the page
+    return once('exercise-save', saveExerciseNow);
+}
 
+async function saveExerciseNow() {
     // Get equipment from EITHER selected item OR new input fields
     let equipmentName = '';
     let locationName = '';
@@ -1409,7 +1417,11 @@ export async function deleteExerciseFromSection() {
 }
 
 // Save exercise from full-screen section
-export async function saveExerciseFromSection() {
+export function saveExerciseFromSection() {
+    return once('exercise-save', saveExerciseFromSectionNow, { button: document.getElementById('edit-ex-save-footer'), label: 'Saving…' });
+}
+
+async function saveExerciseFromSectionNow() {
     // Get equipment from EITHER selected item OR new input fields
     let equipmentName = '';
     let locationName = '';

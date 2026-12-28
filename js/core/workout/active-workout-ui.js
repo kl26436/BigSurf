@@ -395,7 +395,7 @@ function renderWorkoutMenu() {
             <button class="aw-ex-menu__item" onclick="showMidWorkoutSummary(); awCloseMenus();">
                 <i class="fas fa-chart-bar"></i> Session summary
             </button>
-            <button class="aw-ex-menu__item" onclick="exportWorkoutDataAsCSV(); awCloseMenus();">
+            <button class="aw-ex-menu__item" onclick="exportSessionAsCSV(); awCloseMenus();">
                 <i class="fas fa-file-export"></i> Export session
             </button>
             <div class="aw-ex-menu__divider"></div>

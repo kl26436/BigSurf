@@ -789,11 +789,11 @@ function openWehMachinePicker(ex) {
     });
 }
 
-export function wehToggleUnit(exKey) {
-    if (!editState) return;
-    const ex = editState.exercises[exKey];
-    if (!ex) return;
-    ex.displayUnit = ex.displayUnit === 'kg' ? 'lbs' : 'kg';
+/** The lb | kg switch: two buttons, so tapping the lit side does nothing (as awSetUnit). */
+export function wehSetUnit(exKey, unit) {
+    const ex = editState?.exercises[exKey];
+    if (!ex || (unit === 'kg') === (ex.displayUnit === 'kg')) return;
+    ex.displayUnit = unit;
     // If the user is mid-edit on this exercise, convert the draft so the input
     // reflects the new unit.
     if (editingSet && editingSet.exerciseKey === exKey) {
@@ -909,8 +909,8 @@ function renderExerciseCard(key, exercise) {
                     <span>${escapeHtml(equipText)}</span>
                 </button>
                 <div class="weh-unit" role="group" aria-label="Weight unit">
-                    <button class="weh-unit__opt ${unit === 'lbs' ? 'weh-unit__opt--on' : ''}" onclick="wehToggleUnit('${escapeJsArg(key)}')">lb</button>
-                    <button class="weh-unit__opt ${unit === 'kg' ? 'weh-unit__opt--on' : ''}" onclick="wehToggleUnit('${escapeJsArg(key)}')">kg</button>
+                    <button class="weh-unit__opt ${unit !== 'kg' ? 'weh-unit__opt--on' : ''}" aria-pressed="${unit !== 'kg'}" onclick="wehSetUnit('${escapeJsArg(key)}', 'lbs')">lb</button>
+                    <button class="weh-unit__opt ${unit === 'kg' ? 'weh-unit__opt--on' : ''}" aria-pressed="${unit === 'kg'}" onclick="wehSetUnit('${escapeJsArg(key)}', 'kg')">kg</button>
                 </div>
             </div>
 

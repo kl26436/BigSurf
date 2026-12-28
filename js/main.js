@@ -179,7 +179,7 @@ import {
     wehRemoveExercise,
     wehAddExercise,
     wehChangeEquipment,
-    wehToggleUnit,
+    wehSetUnit,
     wehSaveNotes,
 } from './core/workout/edit-history-inline.js';
 
@@ -282,6 +282,7 @@ import { ensureFreshBodyWeight, editBodyWeight } from './core/features/bodyweigh
 // Data export/import (Phase 13)
 import {
     exportWorkoutDataAsCSV,
+    exportSessionAsCSV,
     showImportModal,
     closeImportModal,
     handleImportFileSelect,
@@ -454,7 +455,7 @@ window.wehAddSet = wehAddSet;
 window.wehRemoveExercise = wehRemoveExercise;
 window.wehAddExercise = wehAddExercise;
 window.wehChangeEquipment = wehChangeEquipment;
-window.wehToggleUnit = wehToggleUnit;
+window.wehSetUnit = wehSetUnit;
 window.wehSaveNotes = wehSaveNotes;
 window.saveActiveWorkoutAsTemplate = saveActiveWorkoutAsTemplate;
 window.toggleWorkoutOverflowMenu = toggleWorkoutOverflowMenu;
@@ -780,6 +781,7 @@ window.draftEquipmentBaseWeightUnit = draftEquipmentBaseWeightUnit;
 
 // Data Export/Import (Phase 13)
 window.exportWorkoutDataAsCSV = exportWorkoutDataAsCSV;
+window.exportSessionAsCSV = exportSessionAsCSV;
 window.showImportModal = showImportModal;
 window.closeImportModal = closeImportModal;
 window.handleImportFileSelect = handleImportFileSelect;
