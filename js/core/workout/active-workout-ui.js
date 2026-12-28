@@ -86,20 +86,35 @@ if (typeof document !== 'undefined') {
     // dismiss behavior — without this listener, only tapping the toggle
     // button or a menu item closes them, which doesn't match the user's
     // expectation that tapping "off" the menu should dismiss it.
-    document.addEventListener('click', (e) => {
-        if (!exerciseMenuOpen && !workoutMenuOpen) return;
+    //
+    // Capture phase, so the tap is caught before it reaches what's under the
+    // menu: tapping over "Next exercise" to close ⋮ used to close it AND move
+    // on (Dec 2026). A tap on the lift screen outside the menu only closes it.
+    // Not a full-screen layer: the shell audit's overlay-root budget is full.
+    // A tap anywhere else (a sheet opened from the menu) still goes through.
+    const menuTapAway = (e) => {
+        if (!exerciseMenuOpen && !workoutMenuOpen) return 'none';
         const t = e.target;
         // Click came from inside the menu OR the toggle button — let the
         // existing click handlers do their thing.
         if (t.closest?.('.aw-ex-menu, .aw-workout-menu, .aw-menu, .aw-exercise-menu-toggle, [onclick*="awToggleExerciseMenu"], [onclick*="awToggleWorkoutMenu"]')) {
-            return;
+            return 'none';
         }
-        // Click was somewhere else — close.
+        return t.closest?.('#active-workout') ? 'swallow' : 'close';
+    };
+    // Stops a tap on a weight box from focusing it (and opening the keyboard).
+    document.addEventListener('pointerdown', (e) => {
+        if (menuTapAway(e) === 'swallow') e.preventDefault();
+    }, true);
+    document.addEventListener('click', (e) => {
+        const what = menuTapAway(e);
+        if (what === 'none') return;
+        if (what === 'swallow') { e.preventDefault(); e.stopPropagation(); }
         exerciseMenuOpen = false;
         workoutMenuOpen = false;
         // Re-render so the menu DOM disappears.
         if (typeof renderAll === 'function') renderAll();
-    });
+    }, true);
 }
 
 // ===================================================================
