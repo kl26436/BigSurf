@@ -103,7 +103,6 @@ export const DEFAULT_SETTINGS = {
     // the app insisting he's using it wrong. Never disappears entirely.
     freestyleSaveDismissals: 0,
     // Dismissed coach insight-chip signatures (e.g. 'plateau:bench press') —
-    // dismissal is final per finding; capped at 20 in coachChipDismiss.
     dismissedCoachChips: [],
     // CP-7 line-gap answers (`${gym}|${catalogMachineId}`) — yes/no/not sure
     // are all final for that machine at that gym; capped at 200.
@@ -545,7 +544,7 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="exportDataForAI(window.AppState)">
-                    <div class="srow-icon ic-muted"><i class="fas fa-robot"></i></div>
+                    <div class="srow-icon ic-muted"><i class="fas fa-comment-dots"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Export for ChatGPT</div>
                         <div class="srow-desc">JSON with workouts, body weight &amp; DEXA</div>
@@ -1110,13 +1109,12 @@ export function closePrimaryLiftsSheet(immediate = false) {
 // One workout per weekday, rest days explicit. Seeds from the day chips
 // templates already carry so the user confirms rather than builds from zero.
 
-/** Program row tap: detail sheet when a program is active, coach door when
- *  not — the row used to be a dead end that told you to go type "program". */
+/** Program row tap: the plan when there is one, the questions for one when not. */
 export function settingsProgramRowTap() {
     if (AppState._activeProgram) {
         import('../features/program-session.js').then((m) => m.openProgramDetailSheet?.()).catch(() => {});
     } else {
-        import('../features/ai-coach-ui.js').then((m) => m.startProgramChat?.()).catch(() => {});
+        window.openPlanStart?.('plan');
     }
 }
 
@@ -1173,9 +1171,9 @@ export async function openWeekPlanSheet({ replaceOrder = false } = {}) {
             `).join('')}
             <div id="order-switch"></div>
             ${!AppState._activeProgram ? `
-                <div class="week-plan-editor__coach" onclick="startProgramChat()" role="button" tabindex="0">
+                <div class="week-plan-editor__coach" onclick="closeWeekPlanSheet(true); openPlanStart('plan')" role="button" tabindex="0">
                     <i class="fas fa-flag-checkered"></i>
-                    <span>Want the weeks planned too, lighter weeks included? Ask the coach for a plan</span>
+                    <span>Want the weeks planned too, lighter weeks included? Get a plan</span>
                 </div>` : ''}
         `,
         actions: [
@@ -1244,7 +1242,7 @@ export async function saveWeekPlanFromSheet() {
     });
 }
 
-/** `immediate` (ai-coach-ui's startProgramChat passes true) skips the slide-out. */
+/** `immediate` (going on to the plan questions) skips the slide-out. */
 export function closeWeekPlanSheet(immediate = false) {
     closeSheet('week-plan-sheet', { immediate });
 }

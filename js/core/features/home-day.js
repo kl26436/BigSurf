@@ -171,10 +171,14 @@ export function dayAhead({ workouts, templates, weekPlan, inOrder, today, now = 
  * "6 exercises, about 55 min": the last time's length, or a guess from the sets.
  * @param {{asUsual?: boolean}} [opts] - false when today's workout isn't the usual one, so last time says nothing
  */
-export function sizeLine(template, workouts = [], { asUsual = true } = {}) {
+export function sizeLine(template, workouts = [], opts = {}) {
+    const mins = usualMinutes(template, workouts, opts);
+    return `${plural(listOf(template?.exercises).length, 'exercise')}${mins ? `, about ${mins} min` : ''}`;
+}
+
+export function usualMinutes(template, workouts = [], { asUsual = true } = {}) {
     const list = listOf(template?.exercises);
     const name = template?.name || template?.day;
     const took = asUsual && workouts.find(w => finished(w) && w.workoutType === name && w.totalDuration > 0)?.totalDuration;
-    const mins = took ? Math.round(took / 60) : Math.round(list.reduce((n, e) => n + (parseInt(e.sets, 10) || 3), 0) * paceOf(workouts));
-    return `${plural(list.length, 'exercise')}${mins ? `, about ${mins} min` : ''}`;
+    return took ? Math.round(took / 60) : Math.round(list.reduce((n, e) => n + (parseInt(e.sets, 10) || 3), 0) * paceOf(workouts));
 }

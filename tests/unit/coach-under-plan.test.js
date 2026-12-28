@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// Talking to the trainer under a plan: the words, the change on the screen,
-// Undo, and what happens when an answer doesn't come.
+// The coach under a plan being tried out: the same panel, docked in the sheet.
+// The words, the change on the screen, Undo, folding, and what happens when an
+// answer doesn't come.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
@@ -17,6 +18,7 @@ vi.mock('../../js/core/ui/navigation.js', () => ({ navigateTo: () => {} }));
 vi.mock('../../js/core/ui/gear-note.js', async (orig) => ({ ...(await orig()), rememberFind: async (...a) => { h.finds.push(a); return null; } }));
 
 const ui = await import('../../js/core/ui/plan-start-ui.js');
+const panel = await import('../../js/core/ui/coach-panel.js');
 const { clearPlanCache } = await import('../../js/core/features/plan.js');
 const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
 Element.prototype.scrollIntoView = () => {};
@@ -26,8 +28,8 @@ Object.assign(globalThis.jsdom.window, ui);
 const sheet = () => document.getElementById('plan-start');
 const button = (label, root = document) => [...root.querySelectorAll('button')].find(b => b.textContent.replace(/\s+/g, ' ').trim() === label);
 const tap = (label, root) => { const b = button(label, root); if (!b) throw new Error(`no button "${label}"`); b.click(); };
-const talk = () => sheet().querySelector('.plan-talk');
-const log = () => talk().querySelector('[role="log"]').textContent.replace(/\s+/g, ' ').trim();
+const talk = () => sheet().querySelector('#coach-panel');
+const log = () => ['[role="log"]', '.coach-panel__offer'].map(q => talk().querySelector(q).textContent).join(' ').replace(/\s+/g, ' ').trim();
 const input = () => talk().querySelector('textarea');
 const say = (words) => { input().value = words; talk().querySelector('form').requestSubmit(); };
 const names = (n = 0) => [...sheet().querySelectorAll('.plan-day[data-day]')][n] && [...[...sheet().querySelectorAll('.plan-day[data-day]')][n].querySelectorAll('.row-card__title')].map(e => e.textContent);
@@ -39,6 +41,7 @@ const dropFirst = (body) => { const d = body.talk.plan.days[0]; return { kind: '
 
 beforeEach(async () => {
     vi.useFakeTimers({ now: new Date('2027-01-06T15:00:00Z'), toFake: ['Date'] });
+    panel.forgetTalk();
     document.body.innerHTML = '';
     h.store.clear(); h.toasts = []; h.sent = []; h.finds = [];
     Object.assign(h.AppState, {
@@ -54,13 +57,13 @@ beforeEach(async () => {
     tap('Show my plan');
     sheet().querySelector('#plan-cards .btn-primary').click();
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(async () => { await panel.talkSaved(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('talking about the plan that’s open', () => {
-    it('is there under a plan, and not on the cards', () => {
-        expect(talk()).toBeTruthy();
+    it('is open under a plan, and out of the way under the cards', () => {
+        expect(talk().classList.contains('coach-panel--folded')).toBe(false);
         tap('Back to the plans');
-        expect(talk()).toBeNull();
+        expect(talk().classList.contains('coach-panel--folded')).toBe(true);
     });
     it('sends their words with the plan on the screen and the day that’s open', async () => {
         say('Why is this first?');
@@ -85,11 +88,12 @@ describe('talking about the plan that’s open', () => {
         expect(button('Undo', talk())).toBeUndefined();
     });
     it('nothing is saved by talking', async () => {
-        const had = JSON.stringify([...h.store.entries()]);
+        const kept = () => JSON.stringify([...h.store.entries()].filter(([k]) => !k.includes('coachHistory')));
+        const had = kept();
         h.reply = (b) => stream([{ type: 'action_card', card: dropFirst(b) }, { type: 'done', fullText: 'Done.' }]);
         say('Drop the first one');
         await until(() => expect(log()).toContain('Done.'));
-        expect(JSON.stringify([...h.store.entries()])).toBe(had);
+        expect(kept()).toBe(had);
     });
     it('the next message says what they changed themselves since', async () => {
         h.reply = (b) => stream([{ type: 'action_card', card: dropFirst(b) }, { type: 'done', fullText: 'Took it out.' }]);
@@ -134,8 +138,8 @@ describe('talking about the plan that’s open', () => {
 });
 
 describe('out of the way when they’re done with it', () => {
-    const bar = () => talk().querySelector('.plan-talk__bar');
-    const folded = () => talk().classList.contains('plan-talk--folded');
+    const bar = () => talk().querySelector('.coach-panel__bar');
+    const folded = () => talk().classList.contains('coach-panel--folded');
     const line = () => bar().textContent.replace(/\s+/g, ' ').trim();
     const swipe = (el, by) => {
         const at = (type, y) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches: type === 'touchend' ? [] : [{ clientX: 100, clientY: y }], changedTouches: [{ clientX: 100, clientY: y }] }));
@@ -146,7 +150,7 @@ describe('out of the way when they’re done with it', () => {
 
     it('a tap folds it to one line, and another brings the whole talk back', async () => {
         await chat();
-        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([false, 'true', 'Your coach']);
+        expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([false, 'true', 'Coach']);
         input().value = 'half a thought';
         bar().click();
         expect([folded(), bar().getAttribute('aria-expanded'), line()]).toEqual([true, 'false', 'Talk to your coach']);
@@ -252,18 +256,18 @@ describe('one tap', () => {
         say('Why is this first?');
         await until(() => expect(log()).toContain('Sure.'));
         const before = names();
-        const line = () => talk().querySelector('.plan-talk__bar').textContent.trim();
+        const line = () => talk().querySelector('.coach-panel__bar').textContent.trim();
         const name = change();
         tap('Too similar');
         expect(names()).not.toContain(name);
-        expect(talk().classList.contains('plan-talk--folded')).toBe(true);
+        expect(talk().classList.contains('coach-panel--folded')).toBe(true);
         expect(line()).toBe('Changed. See it or undo');
-        talk().querySelector('.plan-talk__bar').click();
+        talk().querySelector('.coach-panel__bar').click();
         tap('Undo', talk());
         expect(names()).toEqual(before);
     });
     it('when nothing takes its place, what was remembered can still be undone', async () => {
-        const { tapped } = await import('../../js/core/ui/plan-talk-ui.js');
+        const { tapped } = panel;
         const before = names();
         let undone = 0;
         tapped('My gym doesn’t have this: Plank', { text: 'Got it.', change: () => ({ after: null, undo: () => { undone += 1; } }) });

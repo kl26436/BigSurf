@@ -5,54 +5,7 @@
 
 /* ===== AI Coach — Chat UI (Phase F §8 full-page) ===== */
 
-/* Chat container fills the space below .page-header inside the pinned section */
-.coach-chat-container {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-}
-
-.coach-chat-area {
-    flex: 1;
-    overflow-y: auto;
-    padding: 0 var(--pad-card-x) 80px;
-}
-
-/* Empty state hero */
-.coach-empty-state {
-    padding-top: var(--space-20);
-}
-
-.coach-hero {
-    text-align: center;
-    padding: 0 0 var(--space-24);
-}
-
-/* Hero icon (spec §8: .coach-hero__icon) */
-.coach-hero__icon {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    background: var(--primary-bg);
-    color: var(--primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto var(--space-12);
-    font-size: var(--font-lg);
-}
-.coach-hero__title {
-    font-size: var(--font-lg);
-    color: var(--text-strong);
-    font-weight: 700;
-    margin-bottom: var(--space-4);
-}
-.coach-hero__desc {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-}
-/* Track record under the hero — the outcome loop's payoff line, and the
+/* Track record above the suggestions — the outcome loop's payoff line, and the
    single most convincing thing the coach can say ("here's proof it worked").
    Given real weight: a bordered chip with an accent icon, not a footnote. */
 .coach-track-record {
@@ -78,71 +31,7 @@
     line-height: 1.4;
 }
 
-/* Prompt cards (spec §8: .coach-prompt-card family) */
-.coach-prompt-intro {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    font-weight: 600;
-    padding: 0 2px var(--space-8);
-}
-.coach-prompt-list {
-    display: flex;
-    flex-direction: column;
-}
-.coach-prompt-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 12px;
-    display: flex;
-    gap: var(--space-10);
-    align-items: flex-start;
-    margin-bottom: var(--space-8);
-    cursor: pointer;
-    transition: transform var(--anim-fast), background var(--anim-fast);
-}
-.coach-prompt-card:active {
-    transform: scale(0.98);
-    background: var(--bg-card-hi);
-}
-.coach-prompt-card__icon {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    background: var(--primary-bg);
-    color: var(--primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
-.coach-prompt-card__icon--warning {
-    background: var(--warning-bg-subtle);
-    color: var(--warning);
-}
-.coach-prompt-card__icon--warm {
-    background: var(--highlight-warm-bg);
-    color: var(--highlight-warm);
-}
-.coach-prompt-card__icon--core {
-    background: var(--cat-core-bg);
-    color: var(--cat-core);
-}
-.coach-prompt-card__text {
-    font-size: var(--font-sm);
-    color: var(--text-main);
-    line-height: 1.4;
-}
-.coach-prompt-card__text strong { color: var(--text-strong); }
-
-/* Chat bubbles (spec §8: .coach-chat + .coach-msg--user/--bot) */
-.coach-chat {
-    display: flex;
-    flex-direction: column;
-}
+/* What a page of the coach's own says: the workout part and the part with the whole log */
 .coach-msg {
     max-width: 80%;
     padding: 12px 14px;
@@ -192,8 +81,6 @@
     padding: 0 4px;
     font-size: var(--font-xs);
 }
-/* Weekly reviews stand out in the past-sessions list. */
-.coach-history-review-icon { color: var(--primary); }
 
 /* Session-adjustment card (5.6.1) — Apply/Dismiss inside an action card. */
 .coach-action-card__actions {
@@ -203,22 +90,6 @@
 }
 
 /* ── Live in-workout coach sheet (Phase 6) ─────────────────────────── */
-/* CRITICAL: the body must stay the sheet's designated shrinkable scroller
-   (base .sheet__body = flex:1 + min-height:0). Any fixed min/max height
-   here breaks keyboard handling — the sheet's height cap shrinks to
-   85dvh - kb-inset when the keyboard opens, and a body that can't shrink
-   pushes the input bar off the bottom, clipped behind the keyboard. */
-.live-coach__body {
-    display: flex;
-    flex-direction: column;
-    -webkit-overflow-scrolling: touch;
-}
-.live-coach__hint {
-    padding: var(--space-24) var(--space-16);
-    text-align: center;
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-}
 /* Chips + input pin BELOW the scrolling body — matching the sheet's 16px
    side chrome — so the send box stays visible, keyboard up or down. They
    ride in the primitive's footer (SH-3b): stacked, edge to edge, no rule. */
@@ -228,49 +99,15 @@
     padding: 0 0 env(safe-area-inset-bottom, 0px);
     border-top: none;
 }
-.live-coach__chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-8);
-    padding: var(--space-8) var(--space-16);
-    flex-shrink: 0;
-}
-/* These chips ARE the feature (never type mid-set) — real tap targets,
-   not the generic small-chip size. */
-.live-coach__chips .chip {
-    min-height: var(--tap-sm);
-    display: inline-flex;
-    align-items: center;
-}
-.live-coach__inputbar {
-    display: flex;
-    gap: var(--space-8);
-    align-items: center;
-    padding: var(--space-4) var(--space-16) var(--space-12);
-    flex-shrink: 0;
-}
-.live-coach__inputbar .field-input { flex: 1; }
-.live-coach__send {
-    width: var(--tap);
-    height: var(--tap);
-    flex-shrink: 0;
-    border: none;
-    border-radius: var(--radius-pill);
-    background: var(--primary);
-    color: var(--bg-app);
-    font-size: var(--font-sm);
-    cursor: pointer;
-}
-.live-coach__send:active { opacity: 0.8; }
 
 /* Proposal card — the coach suggests, the USER applies. */
+/* The same card as an offer about the plan (.coach-panel__card). */
 .live-proposal {
     align-self: stretch;
-    margin: var(--space-4) 0;
-    padding: var(--space-12);
-    background: var(--primary-bg-subtle);
-    border: 1px solid var(--primary-border);
+    padding: var(--space-10) var(--space-12) var(--space-12);
+    border: 1px solid var(--primary);
     border-radius: var(--radius-md);
+    background: var(--primary-bg);
 }
 .live-proposal__title {
     font-size: var(--font-sm);
@@ -279,74 +116,31 @@
 }
 .live-proposal__why {
     margin-top: 2px;
-    font-size: var(--font-xs);
-    color: var(--text-muted);
+    font-size: var(--font-sm);
+    color: var(--text-main);
 }
 .live-proposal__actions {
     display: flex;
     gap: var(--space-8);
-    margin-top: var(--space-8);
+    margin-top: var(--space-10);
 }
-.live-proposal__apply {
+.live-proposal__apply,
+.live-proposal__dismiss {
     flex: 1;
-    min-height: var(--tap-sm);
+    min-height: var(--tap);
+    padding: 0 var(--space-12);
     border: none;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-md);
     background: var(--primary);
     color: var(--bg-app);
-    font-size: var(--font-xs);
+    font-size: var(--font-sm);
     font-weight: 700;
     cursor: pointer;
 }
 .live-proposal__dismiss {
-    min-height: var(--tap-sm);
-    padding: 0 var(--space-12);
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    cursor: pointer;
+    background: var(--bg-surface);
+    color: var(--text-main);
 }
-
-/* Input bar pinned at bottom (spec §8: .coach-input-bar + __send) */
-.coach-input-bar {
-    position: sticky;
-    bottom: 0;
-    background: var(--bg-app);
-    border-top: 1px solid var(--border-subtle);
-    padding: var(--space-12) var(--space-16);
-    padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
-    display: flex;
-    gap: var(--space-8);
-    align-items: center;
-}
-.coach-input-bar input {
-    flex: 1;
-    background: var(--bg-card);
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius-pill);
-    padding: var(--space-10) var(--space-16);
-    color: var(--text-strong);
-    font-size: var(--font-base);
-    outline: none;
-    font-family: var(--font);
-}
-.coach-input-bar input:focus { border-color: var(--primary); }
-.coach-input-bar__send {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    background: var(--primary);
-    color: var(--text-on-accent);
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-.coach-input-bar__send:active { opacity: 0.8; }
 
 /* Thinking dots animation */
 @keyframes thinking-bounce {
@@ -544,337 +338,6 @@
     text-align: left;
 }
 
-/* Past session label */
-.coach-past-label {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-bottom: var(--space-6);
-}
-
-/* ===== Coach history list (shown in empty state) ===== */
-
-.coach-history-section {
-    margin-bottom: var(--space-24);
-}
-
-.coach-history-header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    padding: 0 2px var(--space-8);
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    font-weight: 600;
-}
-
-.coach-history-header i {
-    font-size: var(--font-sm);
-}
-
-.coach-history-item {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 12px 14px;
-    margin-bottom: var(--space-8);
-    cursor: pointer;
-    transition: transform var(--anim-fast), border-color var(--anim-fast);
-}
-
-.coach-history-item:active {
-    transform: scale(0.98);
-    border-color: var(--primary-border);
-}
-
-.coach-history-question {
-    font-size: var(--font-sm);
-    color: var(--text-strong);
-    font-weight: 500;
-    line-height: 1.4;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-}
-
-.coach-history-date {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: 4px;
-}
-
-/* Pager under the history list — quiet, centered, tap-sized. */
-.coach-history-more {
-    display: block;
-    margin: 0 auto var(--space-8);
-    min-height: var(--tap-sm);
-}
-
-/* Freeform textarea (used in workout builder) */
-.coach-textarea {
-    width: 100%;
-    padding: var(--space-10) var(--pad-card-y);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    color: var(--text-main);
-    font-family: var(--font);
-    font-size: var(--font-sm);
-    resize: vertical;
-    box-sizing: border-box;
-}
-
-.coach-textarea:focus {
-    outline: none;
-    border-color: var(--primary);
-}
-
-/* ===== Workout Builder — Focus Picker ===== */
-
-.builder-title {
-    font-size: var(--font-lg);
-    color: var(--text-strong);
-    margin-bottom: var(--space-16);
-    text-align: center;
-}
-
-.builder-focus-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: var(--space-8);
-    margin-bottom: var(--space-16);
-}
-
-.builder-focus-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-4);
-    padding: var(--pad-card-y) var(--space-8);
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    transition: border-color var(--anim-fast), background var(--anim-fast);
-    color: var(--text-main);
-    font-size: var(--font-sm);
-    font-weight: 600;
-}
-
-.builder-focus-btn:active {
-    border-color: var(--primary);
-    background: var(--bg-card-hi);
-}
-
-.builder-focus-btn i {
-    font-size: var(--font-lg);
-    color: var(--primary);
-}
-
-.builder-focus-hint {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    font-weight: 400;
-    text-align: center;
-    line-height: 1.2;
-}
-
-.builder-custom-wrap {
-    display: flex;
-    gap: var(--space-8);
-    align-items: center;
-}
-
-.builder-custom-wrap input {
-    flex: 1;
-    padding: var(--space-10) var(--space-16);
-    font-size: var(--font-sm);
-}
-
-/* ===== Workout Builder — Template Preview ===== */
-
-.template-preview {
-    padding: 0;
-}
-
-.preview-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: var(--space-16);
-}
-
-.preview-template-name {
-    font-size: var(--font-lg);
-    font-weight: 700;
-    color: var(--text-strong);
-    margin: 0;
-}
-
-.preview-exercise-count {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-
-.preview-exercise-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    margin-bottom: var(--space-20);
-}
-
-.preview-exercise-card {
-    position: relative;
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    padding: var(--space-12) var(--icon-md) var(--space-12) var(--space-16);
-    border-left: 3px solid var(--primary);
-}
-
-.preview-exercise-new {
-    border-left-color: var(--highlight-warm);
-}
-
-.preview-exercise-header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-}
-
-.preview-exercise-num {
-    width: var(--space-24);
-    height: var(--space-24);
-    border-radius: var(--radius-pill);
-    background: var(--primary-bg);
-    color: var(--primary);
-    font-size: var(--font-xs);
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.preview-exercise-new .preview-exercise-num {
-    background: var(--warning-bg);
-    color: var(--highlight-warm);
-}
-
-.preview-exercise-info {
-    flex: 1;
-    min-width: 0;
-}
-
-.preview-exercise-name {
-    font-size: var(--font-sm);
-    font-weight: 600;
-    color: var(--text-strong);
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-}
-
-.preview-exercise-meta {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-
-.preview-exercise-prescription {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    flex-shrink: 0;
-}
-
-.preview-sets {
-    font-size: var(--font-base);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-
-.preview-weight {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
-
-.preview-new-badge {
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    color: var(--highlight-warm);
-    background: var(--warning-bg);
-    padding: 1px var(--space-6);
-    border-radius: var(--radius-pill);
-}
-
-/* Substitutes row */
-.preview-alts {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    margin-top: var(--space-8);
-    padding-top: var(--space-8);
-    border-top: 1px solid var(--border);
-    flex-wrap: wrap;
-}
-
-.preview-alts-label {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    flex-shrink: 0;
-}
-
-.preview-alt-chip {
-    font-size: var(--font-xs);
-    color: var(--text-main);
-    background: var(--bg-card-hi);
-    padding: var(--space-4) var(--space-8);
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-}
-
-/* Remove button */
-.preview-remove-btn {
-    position: absolute;
-    top: var(--space-10);
-    right: var(--space-10);
-    width: var(--space-24);
-    height: var(--space-24);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--text-muted);
-    border: none;
-    cursor: pointer;
-    font-size: var(--font-xs);
-    transition: color var(--anim-fast), background var(--anim-fast);
-}
-
-.preview-remove-btn:active {
-    background: var(--danger-bg);
-    color: var(--danger);
-}
-
-/* Action buttons */
-.preview-actions {
-    display: flex;
-    gap: var(--space-8);
-}
-
-.preview-actions .btn-primary {
-    flex: 1;
-}
-
-.preview-actions .btn-secondary {
-    flex-shrink: 0;
-}
-
 /* Small leading icon in coach chat messages (error / info states) */
 .coach-msg-icon {
     margin-right: var(--space-6);
@@ -926,19 +389,6 @@
 }
 /* The primitive's header (title, subtitle) plus the read-aloud toggle on
    the right, spanning both lines. */
-.live-coach__header {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    column-gap: var(--space-8);
-    align-items: start;
-}
-.live-coach__header > :not(.coach-tts-toggle) {
-    grid-column: 1;
-}
-.live-coach__header .coach-tts-toggle {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-}
 .coach-tts-toggle {
     width: var(--tap-sm);
     height: var(--tap-sm);

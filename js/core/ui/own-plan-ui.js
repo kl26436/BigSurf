@@ -1,16 +1,16 @@
-// The plan someone is on, with their trainer under it. They say what's in the
-// way or what they'd like different, the trainer's offer is marked in the plan,
-// and it's only saved when they say for how long: just today, or from now on.
+// The plan someone is on, as the coach needs it: what they say is about it, the
+// coach's offer is marked on the page they're looking at, and it's only saved
+// when they say for how long: just today, or from now on.
 //
-// The talk itself is plan-talk-ui.js. What an offer does to the plan is
-// features/own-plan.js, saving it is take-offer.js and just-today.js. Exercises,
-// sets and their order only: how many days, or another plan, is "Try a
-// different plan" on the Plan page.
+// The talk itself is coach-panel.js, the marks are coach-marks.js. What an offer
+// does to the plan is features/own-plan.js, saving it is take-offer.js and
+// just-today.js. Exercises, sets and their order only: how many days, or another
+// plan, is the part with the whole log (features/ai-coach-ui.js).
 
 import { AppState } from '../utils/app-state.js';
-import { openSheet, closeSheet } from './sheet.js';
-import { escapeHtml, escapeAttr, showNotification } from './ui-helpers.js';
-import { putTalk, stopTalk, newTalk, askAbout, openOffer } from './plan-talk-ui.js';
+import { showNotification } from './ui-helpers.js';
+import { offerIsOver } from './coach-panel.js';
+import { firstMark, setMarks } from './coach-marks.js';
 import { rememberFind } from './gear-note.js';
 import { ownPlan, whereNow, withOffer, marked, ownScreen, ownTurns } from '../features/own-plan.js';
 import { takeOffer, undoOffer } from '../features/take-offer.js';
@@ -18,22 +18,16 @@ import { keepForToday, todaysVersion } from '../features/just-today.js';
 import { otherGyms } from '../features/machine-switch.js';
 import { workoutRunning } from '../features/plan-use.js';
 import { currentWeekPlan, loadWeekPlan } from '../features/week-plan.js';
-import { orderView, colorOf } from '../features/order-view.js';
-import { dayAhead } from '../features/home-day.js';
-import { minutesOf, paceOf } from '../features/plan-diff.js';
-import { byDay, setsLine } from '../features/plan-start.js';
+import { orderView } from '../features/order-view.js';
+import { dayAhead, usualMinutes } from '../features/home-day.js';
 import { answersFrom } from '../features/program-catalog.js';
 
-const SHEET = 'own-plan';
-const TAG = { in: 'Would come in', out: 'Would go', changed: 'Would change', moved: 'Would move' };
 const CHANGED = 'Your plan changed while we were talking, so I left it alone. Ask me again.';
 
-let _s = null;    // what's on the screen
-let _kept = null; // { talk, who, date } today's talk, for when they come back to it
+let _s = null; // the plan as it was last read, the same one all day
 
 const templates = () => AppState.templates || AppState.workoutPlans || [];
 const dayWord = (name) => (/\bday\b/i.test(name) ? name : `${name} day`);
-const listed = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
 /** The plan as it's saved now, today's own version of a workout, and where they are in it. */
 function readNow(s) {
@@ -58,61 +52,36 @@ function readNow(s) {
 }
 
 /**
- * @param {{templateId?: string, name?: string}} [at] - the workout to open on, and the exercise to talk about
- * @returns {Promise<boolean>} false when there's no plan to talk about
+ * What the panel needs to know about the plan.
+ * @param {{on: string, atPlan: boolean}} where - on the Plan page, or on Home
+ * @returns {Promise<object|null>} null when there's no plan to talk about
  */
-export async function openOwnPlan({ templateId = null, name = null } = {}) {
-    if (!AppState.currentUser) return false;
+export async function ownPage({ on, atPlan }) {
+    if (!AppState.currentUser) return null;
     const [{ loadPlan }, { loadAllWorkouts }] = await Promise.all([import('../features/plan.js'), import('../data/data-manager.js')]);
     if (AppState._weekPlan === undefined) await loadWeekPlan();
     const [plan, workouts] = await Promise.all([loadPlan(), loadAllWorkouts(AppState)]);
-    const s = { name: plan?.name || '', answers: answersFrom(AppState.settings || {}, plan), workouts: workouts || [], perSet: paceOf(workouts), offer: null, sum: '', now: null, openDay: null };
-    if (!readNow(s)) return false;
-
     const who = AppState.currentUser.uid;
-    if (_kept?.who !== who || _kept.date !== s.now.today) _kept = { talk: newTalk(), who, date: s.now.today, now: null };
-    // Nothing changed since: an open offer and an Undo still count.
-    if (_kept.now?.sum === s.sum) s.now = _kept.now.now;
-    const { talk } = _kept;
+    const day = AppState.getTodayDateString();
+    const s = _s?.who === who && _s.day === day ? _s : { who, day, offer: null, sum: '', now: null };
+    Object.assign(s, { name: plan?.name || '', answers: answersFrom(AppState.settings || {}, plan), workouts: workouts || [] });
+    if (!readNow(s)) return null;
     _s = s;
-    const waiting = openOffer(talk);
-    if (waiting?.on === s.now) s.offer = waiting;
-    else for (const m of talk.msgs) if (m.offer && !m.end) m.end = 'over';
-
-    const { where } = s.now;
-    const asked = templateId && s.now.plan.days.find(d => d.templateId === templateId);
-    s.openDay = asked?.key || s.offer?.days[0].key || where.today || s.now.plan.days[0].key;
-    const sheet = openSheet({ id: SHEET, title: 'Your plan', subtitle: subtitle(s), size: 'full', className: 'plan-start own-plan', onClose: closed });
-    const close = document.createElement('button');
-    Object.assign(close, { type: 'button', className: 'btn-icon own-plan__close', innerHTML: '<i class="fas fa-times" aria-hidden="true"></i>' });
-    close.setAttribute('aria-label', 'Close');
-    close.addEventListener('click', closeOwnPlan);
-    sheet.el.querySelector('.sheet__header').append(close);
-    s.body = sheet.body;
-    s.body.addEventListener('click', rowTapped);
-    drawPlan();
-    putTalk(sheet, talk, page(s));
-    const row = name && asked?.exercises.find(r => r.name.toLowerCase() === name.toLowerCase());
-    if (row) askAbout({ day: asked.key, name: row.name }, { write: false });
-    s.body.querySelector(s.offer ? '.own-tag' : 'details[open]')?.scrollIntoView({ block: s.offer ? 'center' : 'start' });
-    return true;
+    if (s.offer && s.offer.on !== s.now) planMoved(s);
+    return page(s, { on, atPlan });
 }
 
-export const closeOwnPlan = () => closeSheet(SHEET);
+/** It isn't what the offer was for any more. */
+function planMoved(s) {
+    s.offer = null;
+    setMarks(null);
+    offerIsOver();
+}
 
-/** Another person, or a test: nothing of the last talk stays. */
-export function forgetOwnTalk() { _kept = null; }
-
-function closed() {
-    if (_kept && _s) _kept.now = { sum: _s.sum, now: _s.now };
-    stopTalk();
+/** Another person, or a test: nothing of the last plan stays. */
+export function forgetOwnTalk() {
     _s = null;
-}
-
-function subtitle({ name, now: { plan, where } }) {
-    const day = plan.days.find(d => d.key === where.today)?.name;
-    const today = { todo: `Today is ${day}`, running: `${day || 'A workout'} is going on now`, done: `${day} is done for today` }[where.state] || 'No workout today';
-    return [name, today].filter(Boolean).join(' · ');
+    setMarks(null);
 }
 
 // ── The plan, with an offer marked in it ─────────────────────────────
@@ -122,66 +91,35 @@ const withToday = ({ plan, where, just }) => (just ? { ...plan, days: plan.days.
 /** What an offer starts from: today's own version only when it's about today only. */
 const baseOf = (now, offer) => (offer.today ? withToday(now) : now.plan);
 
-function dayRows(key) {
-    const { now, offer } = _s;
-    const of = (plan) => plan.days.find(d => d.key === key).exercises;
-    if (!offer?.days.some(d => d.key === key)) return { rows: of(withToday(now)).map(row => ({ row, tag: '' })), minutes: minutesOf(of(withToday(now)), _s.perSet), just: Boolean(now.just) && key === now.where.today };
+/** The offer, day by day, as the page marks it. */
+function marksOf({ now, offer }) {
+    if (!offer) return null;
     const base = baseOf(now, offer);
-    const next = of(withOffer(base, offer));
-    return { rows: marked(of(base), next), was: of(base), minutes: minutesOf(next, _s.perSet), just: false };
+    const next = withOffer(base, offer);
+    return offer.days.map(({ key }) => {
+        const was = base.days.find(d => d.key === key);
+        return { templateId: was.templateId, was: was.exercises, rows: marked(was.exercises, next.days.find(d => d.key === key).exercises) };
+    });
 }
 
-function rowHTML({ row, tag }, was) {
-    const old = tag === 'changed' ? was.find(r => r.name.toLowerCase() === row.name.toLowerCase()) : null;
-    const sets = old && setsLine(old) !== setsLine(row) ? `${setsLine(row)}, was ${setsLine(old)}` : setsLine(row);
-    return `
-        <button type="button" class="row-card row-card--flat order-day${tag ? ` own-row--${tag}` : ''}" data-name="${escapeAttr(row.name)}" aria-pressed="false">
-            <span class="row-card__content"><span class="row-card__title"><span>${escapeHtml(row.name)}</span>${tag ? ` <span class="own-tag own-tag--${tag}">${TAG[tag]}</span>` : ''}</span>
-            <span class="row-card__detail">${escapeHtml([sets, row.equipment].filter(Boolean).join(' · '))}</span></span>
-        </button>`;
+/** Between the page's header and the panel, unless it's there already. The panel has its new height once it's drawn. */
+function showMark() {
+    requestAnimationFrame(() => {
+        const row = firstMark()?.closest('.home-ex, .coach-changes');
+        const box = row?.getBoundingClientRect();
+        const panel = document.getElementById('coach-panel')?.getBoundingClientRect().top || window.innerHeight;
+        if (box && (box.top < 90 || box.bottom > panel)) row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
 }
 
-function dayHTML(d) {
-    const { now: { plan, where } } = _s;
-    const at = plan.order.flatMap((k, i) => (k === d.key ? [i] : []));
-    const label = plan.dayNames ? listed((d.rest ? [d.n - 1] : at).map(i => plan.dayNames[i])) : `Day ${d.n}`;
-    if (d.rest) return `<div class="plan-day plan-day--rest">${escapeHtml(label)} · Day off</div>`;
-    const { rows, was, minutes, just } = dayRows(d.key);
-    const names = rows.filter(r => r.tag !== 'out').map(r => r.row.name);
-    const few = `${names.slice(0, 3).join(', ')}${names.length > 3 ? `, ${names.length - 3} more` : ''}`;
-    return `
-        <details class="plan-day plan-day--${colorOf({ name: d.name })}" data-day="${escapeAttr(d.key)}" ${d.key === _s.openDay ? 'open' : ''}>
-            <summary>
-                <span class="plan-day__name">${escapeHtml(label)} · ${escapeHtml(d.name)}</span>
-                <span class="plan-day__time">${d.key === where.today ? 'Today · ' : ''}${minutes} min</span>
-                <span class="plan-day__meta">${escapeHtml(few)}</span>
-            </summary>
-            ${just ? '<p class="own-plan__just">Just for today. Next time it’s back to normal.</p>' : ''}
-            <div class="order-list">${rows.map(r => rowHTML(r, was)).join('')}</div>
-        </details>`;
-}
-
-function drawPlan() {
-    const at = _s.body.scrollTop;
-    _s.body.innerHTML = `<div class="plan-days">${byDay(_s.now.plan).filter(d => !d.again).map(dayHTML).join('')}</div>`;
-    _s.body.scrollTop = at;
-    for (const el of _s.body.querySelectorAll('details')) {
-        el.addEventListener('toggle', () => { if (_s) _s.openDay = el.open ? el.dataset.day : _s.openDay === el.dataset.day ? null : _s.openDay; });
-    }
-    markPicked(_kept.talk.picked);
-}
-
-function markPicked(picked) {
-    for (const el of _s?.body.querySelectorAll('.row-card') || []) {
-        el.setAttribute('aria-pressed', String(Boolean(picked) && el.dataset.name === picked.name && el.closest('[data-day]').dataset.day === picked.day));
-    }
-}
-
-/** An exercise is what they want to talk about, until they tap it again. */
-function rowTapped(e) {
-    const el = e.target.closest('.row-card');
-    if (!el) return;
-    askAbout(el.getAttribute('aria-pressed') === 'true' ? null : { day: el.closest('[data-day]').dataset.day, name: el.dataset.name }, { write: false });
+/** What they tapped while the coach is open: an exercise on Home, a day on the Plan page. */
+function pickIn(s, el) {
+    const place = el.closest?.('[data-coach-day]');
+    const day = place && s.now.plan.days.find(d => d.templateId === place.dataset.coachDay);
+    if (!day) return null;
+    if (!place.classList.contains('home-list')) return { day: day.key, name: day.name, whole: true };
+    const name = el.closest('.home-ex')?.querySelector('.home-ex__name')?.textContent.trim();
+    return name ? { day: day.key, name } : null;
 }
 
 // ── What the talk can do here ────────────────────────────────────────
@@ -197,14 +135,14 @@ function hello({ now: { plan, where } }) {
 }
 
 /** Three things people really say, about what's on the screen. */
-function tryAsking({ now, perSet }) {
+function tryAsking({ now, workouts }, atPlan) {
     const { plan, where } = now;
     const day = plan.days.find(d => d.key === where.today) || plan.days[0];
     const same = `${dayWord(day.name)} feels the same every week`;
-    if (where.state !== 'todo') return [same, 'What would you change?'];
-    const rows = dayRows(day.key).rows.map(r => r.row);
+    if (atPlan || where.state !== 'todo') return [same, 'What would you change?', 'How did my week go?'];
+    const rows = withToday(now).days.find(d => d.key === day.key).exercises;
     const machine = rows.find(r => r.equipment && !/dumbbell|barbell|cable/i.test(r.name));
-    const minutes = minutesOf(rows, perSet);
+    const minutes = usualMinutes({ name: day.name, exercises: rows }, workouts, { asUsual: !now.just }); // as Home says it
     return [
         machine ? `The ${machine.name.replace(/ machine$/i, '').toLowerCase()} is taken` : 'Something I need is taken',
         `I’ve only got ${Math.max(20, Math.round(minutes * 0.065) * 10)} minutes today`,
@@ -226,14 +164,11 @@ function rememberGear({ finds, locationId }) {
     return async () => { await keep(await kept); };
 }
 
-function page(s) {
-    /** Read it again and draw it. They may have closed this and opened it again meanwhile, or not be back yet. */
+function page(s, { on, atPlan }) {
+    /** What's saved now. The pages draw themselves when they hear about it (tell). */
     const refresh = () => {
-        const there = _s || s;
-        const plan = readNow(there);
-        if (_s && plan) drawPlan();
-        else if (_kept) _kept.now = { sum: there.sum, now: there.now };
-        return there.now;
+        readNow(s);
+        return s.now;
     };
     const setToday = async (value) => {
         (await import('./settings-ui.js')).updateSetting('justToday', value);
@@ -242,12 +177,17 @@ function page(s) {
         return now;
     };
     return {
+        via: 'own', on,
+        about: { label: !atPlan && s.now.where.state === 'todo' ? `today’s ${s.now.plan.days.find(d => d.key === s.now.where.today).name}` : 'your plan' },
+        pick: (el) => pickIn(s, el),
         plan: () => s.now,
         hello: () => hello(s),
-        asks: () => tryAsking(s),
+        asks: () => tryAsking(s, atPlan),
         turns: ownTurns,
-        screen: (picked) => ownScreen({ plan: s.now.plan, answers: s.answers, openDay: s.openDay, picked, where: s.now.where, just: s.now.just?.rows || null, offer: s.offer }),
-        picked: markPicked,
+        screen: (picked) => ownScreen({ plan: s.now.plan, answers: s.answers, openDay: picked?.day || s.offer?.days[0].key || s.now.where.today || null, picked: picked && !picked.whole ? { day: picked.day, name: picked.name } : null, where: s.now.where, just: s.now.just?.rows || null, offer: s.offer }),
+        picked(what) {
+            for (const el of document.querySelectorAll('[data-coach-day] .home-ex')) el.classList.toggle('is-picked', Boolean(what) && el.querySelector('.home-ex__name')?.textContent.trim() === what.name);
+        },
 
         offer(card) {
             const undo = card.finds && card.locationId ? rememberGear(card) : null;
@@ -257,12 +197,9 @@ function page(s) {
         },
 
         show(offer) {
-            const there = _s || s;
-            there.offer = offer;
-            if (!_s) return;
-            if (offer) there.openDay = offer.days[0].key;
-            drawPlan();
-            if (offer) there.body.querySelector('.own-tag')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            s.offer = offer;
+            setMarks(marksOf(s));
+            if (offer) showMark();
         },
 
         async take(offer, how) {
@@ -277,7 +214,7 @@ function page(s) {
             }
             const gym = (await import('../features/gym-profile.js')).usualGym(s.workouts, { today });
             const r = await takeOffer(plan, next, { notHere: offer.notHere, otherGyms: otherGyms(s.workouts, gym, { today }) });
-            if (!r.ok) { await freshTemplates(plan); refresh(); return { problem: r.reason === 'nothing' ? 'Your plan is already like that.' : CHANGED }; }
+            if (!r.ok) { await freshTemplates(plan); refresh(); tell(); return { problem: r.reason === 'nothing' ? 'Your plan is already like that.' : CHANGED }; }
             const after = refresh();
             tell();
             const fromToday = where.state === 'todo' && offer.days.some(d => d.key === where.today);
@@ -292,6 +229,14 @@ function page(s) {
             };
         },
     };
+}
+
+if (typeof window !== 'undefined') {
+    // Changed somewhere else while an offer waits: another gym, another plan, a workout edited.
+    window.addEventListener('bigsurf:data-changed', (e) => {
+        if (!_s?.offer || e.detail?.why === 'own-plan') return;
+        if (!readNow(_s) || _s.offer.on !== _s.now) planMoved(_s);
+    });
 }
 
 /** Someone changed these on another phone: show what's really saved. */

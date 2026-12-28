@@ -71,6 +71,7 @@ export async function renderGoalsPage() {
     container.innerHTML = `${headerHTML()}<div class="d-content"><div class="skeleton skeleton-card dash-skel--hero"></div></div>`;
     try {
         _state = await loadGoalsWithStatus();
+        AppState._goalCount = _state.goals.filter(g => g.status === 'active').length; // what the coach suggests asking here
         container.innerHTML = pageHTML(_state);
     } catch (e) {
         console.error('❌ Goals page failed:', e);
@@ -239,7 +240,6 @@ function pageHTML({ events, data, rows }) {
                 </div>`}
             <button class="btn btn-secondary btn-block" onclick="openAddEventSheet()"><i class="fas fa-plus"></i> Add a date</button>
             ${done.length ? `<div class="sec-head"><h3>Done</h3></div>${done.map(r => goalRowHTML(r, events)).join('')}` : ''}
-            <button class="chip chip--sm goals-coach" onclick="goalsAskCoach()"><i class="fas fa-robot"></i> Plan around my goals</button>
         </div>`;
 }
 
@@ -499,15 +499,6 @@ export async function openEventActions(id) {
     });
 }
 
-export function goalsAskCoach() {
-    const lines = (_state?.rows || []).filter(r => r.goal.status === 'active').map(r => `- ${r.sentence}`);
-    const prefill = lines.length
-        ? `Plan my training around my goals:\n${lines.join('\n')}`
-        : 'Help me set goals I can track — a lift, a body weight, days a week.';
-    // AU-14: prefill, never send.
-    import('../features/ai-coach-ui.js').then(m => m.showAICoach({ prefill })).catch(() => {});
-}
-
 // Self-wire handlers rendered from this module's own templates.
 if (typeof window !== 'undefined') {
     window.openGoalsPage = openGoalsPage;
@@ -529,5 +520,4 @@ if (typeof window !== 'undefined') {
     window.eventSave = eventSave;
     window.eventSetLevel = eventSetLevel;
     window.openEventActions = openEventActions;
-    window.goalsAskCoach = goalsAskCoach;
 }

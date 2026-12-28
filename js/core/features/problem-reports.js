@@ -28,7 +28,7 @@ const MAX_TAPS = 15;
 // Health and chat pages: their words stay on the phone. A screenshot of one
 // is still the person's own choice.
 const PRIVATE_SCREENS = new Set([
-    'ai-coach-section', 'profile-section', 'composition-detail-section', 'body-measurements-entry-section',
+    'profile-section', 'composition-detail-section', 'body-measurements-entry-section',
     'dexa-upload-section', 'dexa-history-section', 'dexa-detail-section',
 ]);
 
@@ -45,7 +45,8 @@ export function noteTap(target, now = new Date()) {
     const el = target?.closest?.('button, a, [onclick], [role="button"], input, select, textarea');
     if (!el || el.closest('#problem-report-sheet') || /openProblemReport/.test(el.getAttribute('onclick') || '')) return;
     const typed = el.matches('input, select, textarea');
-    const label = squash(el.getAttribute('aria-label') || (typed ? el.placeholder || el.type || el.tagName : el.textContent)).slice(0, 60);
+    // What they and the coach said stays on the phone.
+    const label = el.closest('.coach-panel__past, .coach-panel__log, .coach-panel__asks') ? 'Something in the coach' : squash(el.getAttribute('aria-label') || (typed ? el.placeholder || el.type || el.tagName : el.textContent)).slice(0, 60);
     if (!label) return;
     taps.push({ at: now.toISOString(), label });
     if (taps.length > MAX_TAPS) taps.shift();

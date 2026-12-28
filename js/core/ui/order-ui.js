@@ -45,7 +45,7 @@ export function orderDaysHTML(v) {
         const n = countOf(d.template);
         const when = d.at >= 0 && !here ? v.days[d.at].when : '';
         return planDayHTML({
-            label, title: nameOf(d.template), today: here, type: templateType(d.template),
+            label, title: nameOf(d.template), today: here, workoutId: d.done ? null : d.template.id, type: templateType(d.template),
             line: d.skipped ? 'Skipped this time' : d.done ? (d.doneOn ? `Done ${dayName(d.doneOn)}` : 'Done') : [when, `${n} exercise${n === 1 ? '' : 's'}`].filter(Boolean).join(', '),
             state: d.done && !d.skipped ? 'done' : null,
             open: d.at >= 0 ? `openOrderDay(${d.at})` : `editTemplate('${escapeJsArg(d.template.id)}')`,
@@ -86,7 +86,6 @@ export function openOrderMenu() {
                 ${choice('Skip it this time', skipLine || 'It comes round again next time.', 'orderSkipToday()')}
                 ${choice('Do a different one first', 'This one stays next in line.', 'orderDoDifferent()')}
                 ${choice('Start empty', 'Add exercises as you go.', "closeOrderMenu(); startFreestyleWorkout()")}
-                ${choice('Talk to your coach', 'Short on time, a machine is taken, or something hurts.', `closeOrderMenu(); talkAboutPlan('${escapeJsArg(t.id)}')`)}
                 ${choice('Change the order', 'Move, add or remove days.', 'openOrderEditor()')}
             </div>`,
         });

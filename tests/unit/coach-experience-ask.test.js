@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // PR 0 (Dec 2026): the coach is told nothing about how long someone has been
 // lifting when they skipped it at setup. Once they've done 20 workouts, the
-// coach page asks once: "How long have you been lifting?", three choices.
-// Real coach page, in-memory Firestore.
+// coach asks once: "How long have you been lifting?", three choices.
+// Real panel, in-memory Firestore.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -14,7 +14,8 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const { shouldAskExperience, EXPERIENCE_ASK_MIN_WORKOUTS } = await import('../../js/core/features/coach-context.js');
-const coach = await import('../../js/core/features/ai-coach-ui.js');
+await import('../../js/core/features/ai-coach-ui.js');
+const panel = await import('../../js/core/ui/coach-panel.js');
 const { clearAllWorkoutsCache } = await import('../../js/core/data/data-manager.js');
 
 const done = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({
@@ -39,21 +40,22 @@ describe('when the coach asks how long they have been lifting', () => {
     });
 });
 
-describe('the line on the coach page', () => {
+describe('the line above the suggestions', () => {
     beforeEach(() => {
+        panel.forgetTalk();
         store.clear();
         clearAllWorkoutsCache();
         AppState.currentUser = { uid: 'u1' };
         AppState.settings = { profileExperience: null };
         AppState.workouts = [];
-        document.body.innerHTML = '<section id="ai-coach-section"></section>';
+        document.body.innerHTML = '';
     });
     const seed = (n) => done(n).forEach((w, i) => store.set(`users/u1/workouts/w${i}`, { ...w, exercises: {} }));
     const line = () => document.getElementById('coach-experience-ask');
 
     it('shows three choices, saves the one tapped, and goes away', async () => {
         seed(20);
-        coach.renderAICoachSection();
+        await panel.openCoach();
         await vi.waitFor(() => expect(line().classList.contains('hidden')).toBe(false));
         expect(line().textContent).toMatch(/How long have you been lifting\?/);
         const choices = [...line().querySelectorAll('button')];
@@ -66,7 +68,7 @@ describe('the line on the coach page', () => {
 
     it('stays hidden with fewer than 20 workouts', async () => {
         seed(19);
-        coach.renderAICoachSection();
+        await panel.openCoach();
         await new Promise(r => setTimeout(r, 50));
         expect(line().classList.contains('hidden')).toBe(true);
     });

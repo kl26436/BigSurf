@@ -1,29 +1,29 @@
-// AI Coach UI Module - core/features/ai-coach-ui.js
-// Client-side UI for the AI Training Coach (Phase 17.4)
-// Handles modal, prompt cards, freeform input, and coach history display
+// The coach for everything that isn't one plan or a running workout: it has the
+// whole log. Asks, shows the answer as it comes, and the cards for what the
+// server did. The panel it talks in is ui/coach-panel.js.
 
 import { AppState } from '../utils/app-state.js';
-import { showNotification, escapeHtml, convertWeight, closeModal, escapeJsArg } from '../ui/ui-helpers.js';
-import { formatRelativeDate } from '../utils/date-helpers.js';
-import { navigateTo, navigateBack } from '../ui/navigation.js';
+import { showNotification, escapeHtml, convertWeight, escapeJsArg } from '../ui/ui-helpers.js';
+import { answering, bubble as addChatBubble, coachDay, foldCoach, keepLast, openCoach, settle, showTalk, todaysLines, wholeOn } from '../ui/coach-panel.js';
+import { dayOf, saidElsewhere, talkId } from './coach-day.js';
+import { askHere, isWeekReview } from './coach-pick.js';
 import { TrainingInsights } from './training-insights.js';
 import { Config, debugLog, getCategoryIcon } from '../utils/config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { formatCoachResponse } from './coach-markdown.js';
 import {
     templatesChangedNote, buildRecentThreadsContext,
-    contextRefreshReason, contextTurn, cardsLine, visibleQuestion, shouldAskExperience,
+    contextRefreshReason, contextTurn, cardsLine, shouldAskExperience,
 } from './coach-context.js';
 import { once } from '../ui/busy.js';
-import { buildChatContext, buildTrainingContext as buildTrainingContextPure } from './coach-context-builder.js';
+import { buildChatContext } from './coach-context-builder.js';
 import { weekOverrideOf } from './session-intent.js';
 import { loadWeekPlan, currentWeekPlan } from './week-plan.js';
 import { isOrderPlan } from './plan-days.js';
 import { scaleSessionSetTargets } from './program-session.js';
 import { weightIncrement, scaleLoadableWeight } from './progression.js';
 import { buildOutcomesContext, buildFeedbackContext, computeAdviceOutcome } from './coach-outcomes.js';
-import { micButtonHtml } from './coach-voice.js';
-import { painNotesNow, loadPainNotes } from './pain-notes.js';
+import { loadPainNotes } from './pain-notes.js';
 import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 
 
@@ -52,219 +52,98 @@ let _coachAnswering = false;
 if (typeof window !== 'undefined') window.addEventListener?.('bigsurf:data-changed', (e) => { if (e.detail?.what === 'plan') _coachWroteSinceContext = true; });
 
 // ===================================================================
-// AI COACH MODAL
+// WHAT IT IS ON EACH SCREEN
 // ===================================================================
 
-/**
- * Compute personalized prompt cards from AppState.workouts.
- * Prioritizes contextual prompts (stalled lifts, volume imbalance, deload),
- * then fills remaining slots with generic starter prompts. Always returns 4.
- */
-// The program door prompt — shared by the coach landing fallback card and
-// the external entry points (dashboard starter row, Settings program row,
-// week-plan sheet cross-sell).
-// TP-5 — the intake starts here: the coach asks what it can't compute (days, minutes, anything fixed, goals) and builds the rest.
-const PROGRAM_STARTER_PROMPT = 'Which types of plan would suit me? Ask me what you need to know first.';
-
-function getContextualPrompts() {
+/** Three things worth asking, from their own log. */
+function suggest({ view, exercise }) {
     const workouts = AppState.workouts || [];
-    const exerciseDatabase = AppState.exerciseDatabase || [];
-    const prompts = [];
-
-    if (workouts.length > 0) {
+    const now = { view, exercise, hasPlan: Boolean(AppState._weekPlan || AppState._activeProgram), goals: AppState._goalCount || 0, workouts: workouts.length };
+    if (workouts.length) {
         try {
-            const plateaus = TrainingInsights.detectPlateaus(workouts);
-            if (plateaus.length > 0) {
-                const p = plateaus[0];
-                const name = p.exercise;
-                prompts.push({
-                    icon: 'fa-chart-line',
-                    iconClass: '',
-                    text: `My ${name} has stalled at ${p.weight} ${AppState.globalUnit || 'lbs'} across ${p.sessions} sessions. Analyze my recent data and suggest strategies to break through.`,
-                    html: `Why has my <strong>${escapeHtml(name.toLowerCase())}</strong> stalled? Should I back off or take a lighter week?`,
-                });
-            }
-        } catch (e) { debugLog('coach prompts: plateau check failed', e); }
-
-        try {
-            // AP-15a — same per-week average the chat context sends (the old
-            // slice(0, 20) summed ~4 weeks of workouts and called it "per week").
-            const { volume: volumes } = TrainingInsights.averageWeeklyVolume(workouts, exerciseDatabase, { today: AppState.getTodayDateString() });
-            const low = volumes.find(v => v.status === 'low');
-            const high = volumes.find(v => v.status === 'high');
-            if (low) {
-                prompts.push({
-                    icon: 'fa-balance-scale',
-                    iconClass: 'coach-prompt-card__icon--warning',
-                    text: `My ${low.bodyPart} volume is only ${low.avgWeeklySets} working sets per week (average over the last ${low.weeks} week${low.weeks === 1 ? '' : 's'}). How should I rebalance my plan to hit all muscle groups?`,
-                    html: `My <strong>${escapeHtml(low.bodyPart)}</strong> volume is low — how do I rebalance?`,
-                });
-            } else if (high) {
-                prompts.push({
-                    icon: 'fa-balance-scale',
-                    iconClass: 'coach-prompt-card__icon--warning',
-                    text: `My ${high.bodyPart} volume is ${high.avgWeeklySets} sets per week (average over the last ${high.weeks} week${high.weeks === 1 ? '' : 's'}). Am I overtraining? How should I adjust?`,
-                    html: `Am I overtraining <strong>${escapeHtml(high.bodyPart)}</strong>?`,
-                });
-            }
-        } catch (e) { debugLog('coach prompts: volume check failed', e); }
-
-        try {
-            const deload = TrainingInsights.checkDeloadNeeded(workouts);
-            if (deload?.needed && deload.source === 'fatigue') {
-                prompts.push({
-                    icon: 'fa-running',
-                    iconClass: 'coach-prompt-card__icon--core',
-                    text: `My effort is climbing at the same weights (${deload.reasons[0]}). Should I take the lighter week a week early? Plan it for me.`,
-                    html: `Take the <strong>lighter week a week early</strong>? Effort is climbing.`,
-                });
-            } else if (deload?.needed) {
-                prompts.push({
-                    icon: 'fa-running',
-                    iconClass: 'coach-prompt-card__icon--core',
-                    text: `I've trained hard for ${deload.consecutiveHardWeeks} consecutive weeks. Plan a lighter week for me.`,
-                    html: `Plan a <strong>lighter week</strong> — I've gone hard ${deload.consecutiveHardWeeks} weeks straight.`,
-                });
-            }
-        } catch (e) { debugLog('coach prompts: deload check failed', e); }
+            const stalled = TrainingInsights.detectPlateaus(workouts).map(x => x.exercise);
+            now.stalled = exercise ? stalled.find(n => n.toLowerCase() === exercise.toLowerCase()) || null : stalled[0] || null;
+            // AP-15a — the same per-week average the coach is told.
+            now.low = TrainingInsights.averageWeeklyVolume(workouts, AppState.exerciseDatabase || [], { today: AppState.getTodayDateString() }).volume.find(v => v.status === 'low')?.bodyPart.toLowerCase() || null;
+            now.tired = Boolean(TrainingInsights.checkDeloadNeeded(workouts)?.needed);
+        } catch (e) { debugLog('coach: suggestions from the log failed', e); }
     }
-
-    const usedIcons = new Set(prompts.map(p => p.icon));
-    const fallbacks = [
-        // Program door (Phase 9) — without a card, programs only exist for
-        // users who already know to type the word "program". Hidden once one
-        // is active (undefined = not hydrated yet; show it, harmless).
-        ...(!AppState._activeProgram ? [{
-            icon: 'fa-flag-checkered',
-            iconClass: '',
-            text: PROGRAM_STARTER_PROMPT,
-            html: `Which <strong>types of plan</strong> would suit me?`,
-        }] : []),
-        {
-            icon: 'fa-calendar-alt',
-            iconClass: 'coach-prompt-card__icon--warm',
-            text: 'Does my plan still fit how I really train? If not, what would you change?',
-            html: `Does <strong>my plan</strong> still fit how I train?`,
-        },
-        {
-            icon: 'fa-balance-scale',
-            iconClass: 'coach-prompt-card__icon--warning',
-            text: 'Analyze my volume distribution and identify any muscle groups I am neglecting or overtraining.',
-            html: `Check my <strong>push / pull volume</strong> balance this month.`,
-        },
-        {
-            icon: 'fa-chart-line',
-            iconClass: '',
-            text: 'Summarize my training trends over the last month and highlight wins and concerns.',
-            html: `Summarize my <strong>training trends</strong> this month.`,
-        },
-        {
-            icon: 'fa-running',
-            iconClass: 'coach-prompt-card__icon--core',
-            text: "Help me plan a lighter week. I'm feeling beat up and need recovery.",
-            html: `Help me take it lighter — I'm feeling beat up.`,
-        },
-    ];
-
-    for (const fb of fallbacks) {
-        if (prompts.length >= 4) break;
-        if (!usedIcons.has(fb.icon)) {
-            prompts.push(fb);
-            usedIcons.add(fb.icon);
-        }
-    }
-
-    return prompts.slice(0, 4);
+    return askHere(now);
 }
 
 /**
- * Render the AI Coach page into #ai-coach-section. Does NOT navigate — caller
- * decides. Used both by `showAICoach()` (direct entry) and by navigation.js
- * case 'ai-coach' (tab/more-menu entry) so the section is never empty.
+ * What the panel needs to know about it here.
+ * @param {{view: string|null, on: string, exercise?: string}} where
  */
-export function renderAICoachSection() {
-    const section = document.getElementById('ai-coach-section');
-    if (!section) return;
+export function chatPage({ view, on, exercise = '' }) {
+    warmEquipment();
+    return {
+        via: 'chat', on,
+        about: exercise ? { label: exercise, tell: `They're on the page for ${exercise}.` } : null,
+        hello: () => 'Ask me anything about your training. I know what you’ve logged.',
+        asks: () => suggest({ view, exercise }),
+        extra: firstThings,
+        send: (words, more) => (isWeekReview(words) ? requestWeeklyReviewNow() : askCoach(words, more)),
+    };
+}
 
-    const prompts = getContextualPrompts();
-    // "Review my week" leads the list — the same review the Monday digest
-    // writes, but on demand, so it's reachable without waiting for the push.
-    const reviewCardHtml = `
-                        <div class="coach-prompt-card" onclick="requestWeeklyReviewNow()">
-                            <div class="coach-prompt-card__icon"><i class="fas fa-calendar-week"></i></div>
-                            <div class="coach-prompt-card__text">Review my week — how did my training go?</div>
-                        </div>`;
-    const promptsHtml = reviewCardHtml + prompts.map(p => `
-                        <div class="coach-prompt-card" onclick="askCoach('${escapeJsArg(p.text)}')">
-                            <div class="coach-prompt-card__icon${p.iconClass ? ' ' + p.iconClass : ''}"><i class="fas ${p.icon}"></i></div>
-                            <div class="coach-prompt-card__text">${p.html}</div>
-                        </div>`).join('');
+/** So the first question can carry what their gym has. */
+function warmEquipment() {
+    if (AppState._cachedEquipment?.length || AppState._equipmentWarmPromise) return;
+    AppState._equipmentWarmPromise = (async () => {
+        try {
+            AppState._cachedEquipment = await new FirebaseWorkoutManager(AppState).getUserEquipment();
+        } catch { AppState._equipmentWarmPromise = null; /* it still works without */ }
+    })();
+}
 
-    section.innerHTML = `
-        <div class="page-header">
-            <div class="page-header__left">
-                <button class="page-header__back" onclick="closeAICoach()" aria-label="Back"><i class="fas fa-chevron-left"></i></button>
-                <div class="page-header__title">Coach</div>
-            </div>
-            <div class="page-header__actions">
-                ${Config.MACHINE_ID_ENABLED ? `
-                <button class="page-header__icon-btn" onclick="openMachineIdCamera()" aria-label="Identify a machine by photo" title="Identify by photo">
-                    <i class="fas fa-camera"></i>
-                </button>` : ''}
-                <button class="page-header__icon-btn" onclick="openCoachHistory()" aria-label="Past conversations"><i class="fas fa-history"></i></button>
-            </div>
+/** Above the suggestions while nothing's been said: the one question it needs, and how its last advice went. */
+function firstThings(el) {
+    if (todaysLines().length) { el.innerHTML = ''; return; }
+    if (el.childElementCount) return;
+    el.innerHTML = `
+        <div id="coach-track-record" class="coach-track-record hidden">
+            <i class="fas fa-chart-line coach-track-record__icon" aria-hidden="true"></i>
+            <span id="coach-track-record-txt" class="coach-track-record__txt"></span>
         </div>
-
-        <div class="coach-chat-container">
-            <div id="coach-chat-area" class="coach-chat-area">
-                <div id="coach-empty-state" class="coach-empty-state">
-                    <div class="coach-hero">
-                        <div class="coach-hero__icon"><i class="fas fa-robot"></i></div>
-                        <div class="coach-hero__title">Ask anything</div>
-                        <div class="coach-hero__desc">I know your training history.</div>
-                        <div id="coach-track-record" class="coach-track-record hidden">
-                            <i class="fas fa-chart-line coach-track-record__icon"></i>
-                            <span id="coach-track-record-txt" class="coach-track-record__txt"></span>
-                        </div>
-                    </div>
-
-                    <div id="coach-experience-ask" class="coach-experience-ask hidden" aria-live="polite">
-                        <div class="coach-experience-ask__q">How long have you been lifting?</div>
-                        <div class="coach-experience-ask__choices">
-                            ${EXPERIENCE_CHOICES.map(c => `<button class="chip chip--sm" onclick="answerCoachExperience('${c.value}')">${escapeHtml(c.label)}</button>`).join('')}
-                        </div>
-                    </div>
-
-                    <!-- Past reviews lead when they exist (revealed by loadCoachHistory);
-                         the prompt cards below are the "start something new" fallback. -->
-                    <div id="coach-history-section" class="coach-history-section hidden"></div>
-
-                    <div class="coach-prompt-intro">Try asking…</div>
-                    <div class="coach-prompt-list">${promptsHtml}
-                    </div>
-                </div>
-
-                <div id="coach-chat-messages" class="coach-chat"></div>
+        <div id="coach-experience-ask" class="coach-experience-ask hidden" aria-live="polite">
+            <div class="coach-experience-ask__q">How long have you been lifting?</div>
+            <div class="coach-experience-ask__choices">
+                ${EXPERIENCE_CHOICES.map(c => `<button type="button" class="chip chip--sm" onclick="answerCoachExperience('${c.value}')">${escapeHtml(c.label)}</button>`).join('')}
             </div>
-
-            <div class="coach-input-bar">
-                <input id="coach-chat-input" type="text" placeholder="Ask your coach anything\u2026"
-                    onkeydown="if(event.key==='Enter'){event.preventDefault();sendCoachMessage();}">
-                ${micButtonHtml('coach-chat-input')}
-                <button class="coach-input-bar__send" onclick="sendCoachMessage()" aria-label="Send"><i class="fas fa-arrow-up"></i></button>
-            </div>
-        </div>
-    `;
-
-    loadCoachHistory();
+        </div>`;
     hydrateCoachTrackRecord();
     hydrateExperienceAsk();
+}
 
-    // One-time nudge: programs are the coach's biggest capability and
-    // otherwise invisible until you ask (owner discoverability review).
-    if (!AppState._activeProgram) {
-        import('./first-use-tips.js').then((m) => m.showFirstUseTip('coach-programs')).catch(() => {});
-    }
+/**
+ * Today's talk, read back: what the coach was told and said, so it goes on from there.
+ * @param {{messages?: Array, at?: string, review?: string|null}} was
+ */
+export function pickUp({ messages, at, review }) {
+    const id = talkId(coachDay());
+    if (_coachThreadId === id && _coachConversation.length) return;
+    _coachThreadId = id;
+    _coachThreadTemplateNames = (AppState.workoutPlans || []).map(t => t.name || t.day).filter(Boolean);
+    _coachWroteSinceContext = false;
+    _coachPreviews = [];
+    _coachConversation = (Array.isArray(messages) ? messages : []).filter(m => m?.role && typeof m.content === 'string').map(m => ({ role: m.role, content: m.content }));
+    // How old the training data in it is, at most: its last turn.
+    _coachContextAt = _coachConversation.length ? Date.parse(at) || 0 : 0;
+    if (review && !_coachConversation.length) tellReview(review);
+}
+
+/** The review is part of the talk. It has none of their data in it, so the next question brings that. */
+function tellReview(text) {
+    _coachConversation.push({ role: 'user', content: 'Give me my weekly training review.' }, { role: 'assistant', content: text });
+}
+
+/** Another day, or another person. */
+function freshThread() {
+    const id = talkId(coachDay());
+    if (_coachThreadId === id) return;
+    _coachThreadId = null;
+    pickUp({});
 }
 
 /** The profile's three experience levels, in the words of the question. */
@@ -337,175 +216,9 @@ async function hydrateCoachTrackRecord() {
     }
 }
 
-/**
- * Show the AI Coach page. Direct entry point — renders + navigates.
- * @param {string|{question: string}} [prefillContext] - Exercise name for the
- *   pre-filled plateau question, or `{question}` to auto-ask any prompt.
- */
-export function showAICoach(prefillContext) {
-    renderAICoachSection();
-    navigateTo('ai-coach-section');
-
-    // Warm the equipment cache so buildTrainingContext can include the user's
-    // actual gym inventory in the prompt. Fire-and-forget — if it lands
-    // before the first askCoach call, great; if not, the next call picks it up.
-    if (!AppState._cachedEquipment || AppState._cachedEquipment.length === 0) {
-        AppState._equipmentWarmPromise = (async () => {
-            try {
-                const wm = new FirebaseWorkoutManager(AppState);
-                AppState._cachedEquipment = await wm.getUserEquipment();
-            } catch { /* non-fatal — coach still works without equipment */ }
-        })();
-    }
-
-    // AU-14 — { prefill } puts a suggested question in the input and focuses
-    // it; the user edits or sends. Seeded prompts never send on their own
-    // (a "Discuss block" tap cost a deep-tier turn on a question nobody typed).
-    if (prefillContext && typeof prefillContext === 'object' && typeof prefillContext.prefill === 'string') {
-        prefillCoachInput(prefillContext.prefill);
-        return;
-    }
-
-    // { question } / exercise name → auto-ask. Kept ONLY for asks whose
-    // question is the feature: the post-workout session review, the plateau
-    // chip and weekly-review follow-ups.
-    if (prefillContext) {
-        const question = typeof prefillContext === 'object'
-            ? prefillContext.question
-            : `My ${prefillContext} has plateaued. Analyze my recent data for this exercise and suggest strategies to break through.`;
-        if (question) {
-            setTimeout(() => { askCoach(question); }, 300);
-        }
-    }
-}
-
-/** AU-14 — fill the coach input (cursor at the end) without sending. */
-export function prefillCoachInput(text) {
-    const put = () => {
-        const input = document.getElementById('coach-chat-input');
-        if (!input) return false;
-        input.value = text;
-        input.focus();
-        input.setSelectionRange?.(text.length, text.length);
-        return true;
-    };
-    if (!put()) setTimeout(put, 100);
-}
-
-// ===================================================================
-// INSIGHT DEEP LINKS (5.7.4) — quiet dismissible chips into the coach.
-// Pull, not push: passive, dismissible, max one per surface, never notify.
-// ===================================================================
-
-/** Chip tap → prefilled plateau thread for that exercise. */
-export function coachChipAsk(exercise) {
-    showAICoach(exercise);
-}
-
-/**
- * Dismissal is silent and final for THIS finding — the signature persists in
- * settings so the same stall never re-renders; a new stall (different
- * exercise) gets its own chip. List is capped so it can't grow unbounded.
- */
-export function coachChipDismiss(event, sig) {
-    event?.stopPropagation?.();
-    event?.target?.closest?.('.coach-chip')?.remove();
-    const list = (AppState.settings?.dismissedCoachChips || []).filter(s => s !== sig).slice(-19);
-    list.push(sig);
-    if (AppState.settings) AppState.settings.dismissedCoachChips = list;
-    import('../ui/settings-ui.js')
-        .then(m => m.updateSetting('dismissedCoachChips', list))
-        .catch(() => { /* persists next session at worst */ });
-}
-
-/** Post-workout "Review this session" chip → coach with a session-review prompt. */
-export function reviewSessionWithCoach(workoutName) {
-    try { closeModal('workout-completion-modal'); } catch { /* modal may already be gone */ }
-    showAICoach({
-        question: `Review my ${workoutName || 'workout'} session from today — how did it go compared to recent sessions, and what should I change next time?`,
-    });
-}
-
-/**
- * Program door from outside the coach (dashboard starter row, Settings
- * program row, week-plan sheet cross-sell): open the coach and ask for a
- * program — the same prompt the landing's starter card sends.
- */
-export function startProgramChat() {
-    // The tap may come from inside the week-plan sheet — close it first.
-    import('../ui/settings-ui.js').then((m) => m.closeWeekPlanSheet?.(true)).catch(() => {});
-    // AU-14 — prefilled, not sent: a program build is the most expensive
-    // turn there is; the user starts it.
-    showAICoach({ prefill: PROGRAM_STARTER_PROMPT });
-}
-
-/**
- * Close the AI Coach page. Back is HIERARCHICAL: from an open chat, the first
- * back returns to the coach landing (past conversations + starter prompts);
- * only from the landing does back leave the section. Matches how every chat
- * app works — and how the owner expected it to work.
- */
-export function closeAICoach() {
-    const chatMessages = document.getElementById('coach-chat-messages');
-    if (chatMessages && chatMessages.children.length > 0) {
-        openCoachHistory();
-        return;
-    }
-    navigateBack();
-}
-
-/**
- * Return to the coach landing (history list + starter prompts). Also ENDS the
- * current thread: a new question from the landing starts a fresh conversation
- * instead of silently appending to the old one (which merged unrelated topics
- * into a single history row). Reopening a past conversation still continues it.
- */
-export function openCoachHistory() {
-    resetCoachUI();
-    loadCoachHistory();
-    document.getElementById('coach-chat-area')?.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-/**
- * Send a message from the chat input bar.
- */
-export function sendCoachMessage() {
-    const input = document.getElementById('coach-chat-input');
-    if (!input) return;
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = '';
-    askCoach(text);
-}
-
 // ===================================================================
 // ASK COACH (Cloud Function call)
 // ===================================================================
-
-/**
- * Add a chat bubble to the conversation area.
- * @param {'user'|'bot'} role
- * @param {string} html - innerHTML for the bubble
- */
-function addChatBubble(role, html) {
-    // Hide empty state on first message
-    const emptyState = document.getElementById('coach-empty-state');
-    if (emptyState) emptyState.classList.add('hidden');
-
-    const wrap = document.getElementById('coach-chat-messages');
-    if (!wrap) return;
-
-    const bubble = document.createElement('div');
-    bubble.className = `coach-msg coach-msg--${role}`;
-    bubble.innerHTML = html;
-    wrap.appendChild(bubble);
-
-    // Scroll to bottom
-    const chatArea = document.getElementById('coach-chat-area');
-    if (chatArea) chatArea.scrollTop = chatArea.scrollHeight;
-
-    return bubble;
-}
 
 /** The coach's "no connection" bubble — every network-only coach path shows the same one. */
 function offlineBubbleHtml() {
@@ -513,40 +226,43 @@ function offlineBubbleHtml() {
 }
 
 /**
- * Call the Cloud Function and display the response as chat bubbles.
- * @param {string} question - The user's question
+ * Ask, and show the answer as it comes.
+ * @param {string} question
+ * @param {{note?: string, about?: {tell?: string}|null}} [more] - what they're looking at, for the coach only
+ * @returns {Promise<boolean>} false when nothing came of it
  */
-export async function askCoach(question) {
-    if (!question || !question.trim()) {
-        showNotification('Type a question', 'warning');
-        return;
-    }
+export async function askCoach(question, { note = '', about = null } = {}) {
+    if (!question || !question.trim() || _coachAnswering) return false;
+    freshThread();
+    const extras = [saidElsewhere(todaysLines(), 'chat'), note, about?.tell ? `(${about.tell})` : ''].filter(Boolean);
+    const at = wholeOn();
 
-    // Add user bubble
-    addChatBubble('user', escapeHtml(question.trim()));
+    addChatBubble('user', escapeHtml(question.trim()), { text: question.trim(), ...at });
 
     if (!isOnline()) {
         // Don't build the context or burn the retry on a dead connection.
-        addChatBubble('bot', offlineBubbleHtml());
-        return;
+        settle(addChatBubble('bot', offlineBubbleHtml(), at), { failed: true });
+        return false;
     }
 
     // Add loading bubble
     const loadingBubble = addChatBubble('bot', `
         <div class="coach-loading">
             <i class="fas fa-spinner fa-spin"></i>
-            <span>Analyzing your training data…</span>
+            <span>Looking at your training…</span>
         </div>
-    `);
+    `, at);
+    answering(() => {});
 
     // Freshness state before this turn — restored if the turn fails, so a
     // dropped refresh turn re-sends its block on the retry (AP-15e).
     const freshnessBefore = { at: _coachContextAt, wrote: _coachWroteSinceContext, previews: _coachPreviews };
     _coachAnswering = true;
+    let answered;
 
     try {
         // The first turn is the only one that carries the equipment block —
-        // wait briefly for the warm kicked off by showAICoach rather than
+        // wait briefly for the warm kicked off by chatPage rather than
         // silently omitting the library the user spent time building.
         if (AppState._equipmentWarmPromise && (!AppState._cachedEquipment || AppState._cachedEquipment.length === 0)) {
             await Promise.race([
@@ -690,11 +406,10 @@ export async function askCoach(question) {
             contextAt: _coachContextAt,
             wroteSinceContext: _coachWroteSinceContext,
         });
-        const cards = cardsLine(_coachPreviews);
+        const cards = [cardsLine(_coachPreviews), ...extras].filter(Boolean).join('\n');
         let userTurn;
         if (refresh) {
             _coachThreadTemplateNames = templateNames;
-            _coachThreadId = _coachThreadId || `thread_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
             userTurn = contextTurn(cards ? `${context}\n${cards}` : context, question.trim(), refresh);
             _coachContextAt = Date.now();
             _coachWroteSinceContext = false;
@@ -755,6 +470,8 @@ export async function askCoach(question) {
         if (streamed && loadingBubble && _coachThreadId) {
             attachFeedbackRow(loadingBubble, _coachThreadId, _coachConversation.length - 1);
         }
+        answered = true;
+        settle(loadingBubble, { text: recommendation });
 
     } catch (error) {
         console.error('AI Coach error:', error);
@@ -778,25 +495,28 @@ export async function askCoach(question) {
         } else if (!isOnline() || isOfflineError(error)) {
             errorHtml = offlineBubbleHtml();
         } else if (errorMessage.includes('resource-exhausted') || errorMessage.includes('limit') || errorMessage.includes('rate')) {
-            errorHtml = `<i class="fas fa-clock text-warning coach-msg-icon"></i> Daily coach limit reached — try again tomorrow. Your dashboard insights are always available.`;
+            errorHtml = `<i class="fas fa-clock text-warning coach-msg-icon"></i> That’s all your coach can answer today. You can talk again tomorrow.`;
         } else if (errorMessage.includes('not-found') || errorMessage.includes('internal')) {
-            errorHtml = `<i class="fas fa-cloud text-muted coach-msg-icon"></i> The coach isn't set up on this server yet. The insights on your dashboard are always available.`;
+            errorHtml = `<i class="fas fa-cloud text-muted coach-msg-icon"></i> Your coach isn’t available right now. Try again later.`;
         } else {
             errorHtml = `<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> Couldn't reach the coach. Check your connection and try again.`;
         }
 
-        if (loadingBubble) {
-            loadingBubble.innerHTML = errorHtml;
-        }
+        loadingBubble.innerHTML = errorHtml;
+        // What it did before the line dropped stays in the talk.
+        settle(loadingBubble, errorMessage.startsWith('stream-died-after') ? { text: 'My answer got cut off here.' } : { failed: true });
+        answered = errorMessage.startsWith('stream-died-after');
     } finally {
         _coachAnswering = false;
+        answering(null);
     }
+    return answered;
 }
 
 /** See this plan, on one of the coach's cards: the coach builds it for them. */
 export function coachSeePlan(name) {
     if (_coachAnswering) {
-        showNotification('The coach is still answering', 'info');
+        showNotification('Your coach is still answering', 'info');
         return undefined;
     }
     return askCoach(`Show me ${name}`);
@@ -883,7 +603,6 @@ async function streamCoachResponse(question, bubble, stats = {}) {
                                 <span>${escapeHtml(ev.text || 'Working…')}</span>
                             </div>`;
                     }
-                    scrollCoachChatIfNearBottom();
                 } else if (ev.type === 'action_card' && ev.card) {
                     stats.sideEffects = (stats.sideEffects || 0) + 1;
                     if (PREVIEW_CARDS.includes(ev.card.kind)) stats.previews = (stats.previews || 0) + 1;
@@ -897,13 +616,11 @@ async function streamCoachResponse(question, bubble, stats = {}) {
                 } else if (ev.type === 'delta') {
                     acc += ev.text || '';
                     if (bubble) bubble.innerHTML = formatCoachResponse(acc);
-                    scrollCoachChatIfNearBottom();
                 } else if (ev.type === 'remembered') {
                     remembered = (ev.notes || []).filter(n => typeof n === 'string');
                 } else if (ev.type === 'done') {
                     acc = ev.fullText || acc;
                     if (bubble) bubble.innerHTML = formatCoachResponse(acc) + rememberedHTML(remembered);
-                    scrollCoachChatIfNearBottom();
                     done = true;
                 } else if (ev.type === 'error') {
                     debugLog('coach stream error event:', ev.message);
@@ -927,9 +644,8 @@ const PREVIEW_CARDS = ['program_choices', 'plan_draft'];
 async function showPlanCard(card, streamingBubble = null) {
     // Its place is taken now, so cards stay in order and above the answer.
     const spot = addChatBubble('bot', '<div class="coach-loading"><i class="fas fa-spinner fa-spin"></i></div>');
-    if (!spot) return;
     spot.classList.add('coach-msg--plan');
-    if (streamingBubble?.parentElement) streamingBubble.parentElement.appendChild(streamingBubble);
+    if (streamingBubble) keepLast(streamingBubble);
     try {
         const { planCardHTML, markPlanCard } = await import('../ui/coach-plan-cards.js');
         spot.innerHTML = planCardHTML(card);
@@ -938,7 +654,6 @@ async function showPlanCard(card, streamingBubble = null) {
         console.error('❌ Plan card failed to load:', e);
         spot.innerHTML = '<p>Couldn’t show this card. Check your connection, then ask me to show it again.</p>';
     }
-    scrollCoachChatIfNearBottom();
 }
 
 /**
@@ -952,6 +667,8 @@ function handleCoachActionCard(card, streamingBubble) {
         showPlanCard(card, streamingBubble);
         return;
     }
+    const kept = { did: `${card.name || card.program?.name || 'Your plan'}: ${card.diffSummary || card.summary || 'saved'}`, changed: true };
+    const addReceipt = (html) => addChatBubble('bot', html, kept);
     // A server-side write landed — the next turn's context block is stale.
     _coachWroteSinceContext = true;
     if (card.kind === 'program_set' && card.program) {
@@ -988,7 +705,7 @@ function handleCoachActionCard(card, streamingBubble) {
             }
             rotationHtml = `<div class="coach-diff">${rows.join('')}</div>`;
         }
-        addChatBubble('bot', `
+        addReceipt(`
             <div class="coach-action-card coach-action-card--receipt coach-program-card" id="${id}">
                 <div class="coach-program-card__head">
                     <div class="coach-action-card__icon coach-action-card__icon--other"><i class="fas fa-flag-checkered"></i></div>
@@ -1014,7 +731,7 @@ function handleCoachActionCard(card, streamingBubble) {
         // server-side (the ask was the consent). The Applied tag says so;
         // this card must never read like a tap-to-apply proposal.
         const icon = card.kind === 'program_set' ? 'fa-flag-checkered' : 'fa-calendar-week';
-        addChatBubble('bot', `
+        addReceipt(`
             <div class="coach-action-card coach-action-card--receipt" onclick="openWeekPlanSheet()">
                 <div class="coach-action-card__icon coach-action-card__icon--other"><i class="fas ${icon}"></i></div>
                 <div class="coach-action-card__body">
@@ -1040,7 +757,7 @@ function handleCoachActionCard(card, streamingBubble) {
         }).catch((e) => debugLog('coach: plan caches not cleared', e));
     } else if (card.kind === 'primaries_set') {
         // AP-23d — the scoreboard's main lifts were set in conversation.
-        addChatBubble('bot', `
+        addReceipt(`
             <div class="coach-action-card coach-action-card--receipt">
                 <div class="coach-action-card__icon coach-action-card__icon--other"><i class="fas fa-chart-line"></i></div>
                 <div class="coach-action-card__body">
@@ -1052,7 +769,7 @@ function handleCoachActionCard(card, streamingBubble) {
         `);
     } else if (card.kind === 'plan_set') {
         // TP-3 — the plan's standing shape changed (cadence, pause, swaps, split).
-        addChatBubble('bot', `
+        addReceipt(`
             <div class="coach-action-card coach-action-card--receipt" onclick="openBlockPage()">
                 <div class="coach-action-card__icon coach-action-card__icon--other"><i class="fas fa-calendar-week"></i></div>
                 <div class="coach-action-card__body">
@@ -1068,7 +785,7 @@ function handleCoachActionCard(card, streamingBubble) {
     } else if (card.kind === 'goal_set' || card.kind === 'event_added') {
         // TP-1 — a goal or a date landed; the Goals page has it.
         const icon = card.kind === 'goal_set' ? 'fa-bullseye' : 'fa-calendar-day';
-        addChatBubble('bot', `
+        addReceipt(`
             <div class="coach-action-card coach-action-card--receipt" onclick="openGoalsPage()">
                 <div class="coach-action-card__icon coach-action-card__icon--other"><i class="fas ${icon}"></i></div>
                 <div class="coach-action-card__body">
@@ -1098,7 +815,7 @@ function handleCoachActionCard(card, streamingBubble) {
             ...(d.kept?.length ? [row('kept', 'fa-check', 'Kept', d.kept.join(', '))] : []),
         ].join('');
         const catKey = (card.category || 'other').toLowerCase();
-        addChatBubble('bot', `
+        addReceipt(`
             <div class="coach-action-card coach-action-card--receipt coach-program-card" id="${id}">
                 <div class="coach-program-card__head">
                     <div class="coach-action-card__icon coach-action-card__icon--${catKey}"><i class="${getCategoryIcon(card.category)}"></i></div>
@@ -1119,7 +836,7 @@ function handleCoachActionCard(card, streamingBubble) {
         const descLabel = card.kind === 'template_updated'
             ? (card.diffSummary ? truncate(card.diffSummary, 64) : 'Updated')
             : 'Created';
-        addChatBubble('bot', renderActionCard({
+        addReceipt(renderActionCard({
             templateId: card.templateId,
             name: card.name,
             category: card.category,
@@ -1128,10 +845,7 @@ function handleCoachActionCard(card, streamingBubble) {
         }));
     }
     // Keep the in-progress answer as the last bubble.
-    if (streamingBubble?.parentElement) {
-        streamingBubble.parentElement.appendChild(streamingBubble);
-    }
-    scrollCoachChatIfNearBottom();
+    if (streamingBubble) keepLast(streamingBubble);
 
     // Fire-and-forget: the write happened via the Admin SDK, so every cached
     // copy (workouts, week plan, program) is stale. One path for every card
@@ -1331,8 +1045,7 @@ async function renderSessionAdjustmentCard(proposal, streamingBubble) {
             </div>
         </div>
     `);
-    if (streamingBubble?.parentElement) streamingBubble.parentElement.appendChild(streamingBubble);
-    scrollCoachChatIfNearBottom();
+    if (streamingBubble) keepLast(streamingBubble);
 }
 
 // ── Week adjustment card (AP-23b) ───────────────────────────────────
@@ -1374,8 +1087,7 @@ function renderWeekAdjustmentCard(proposal, streamingBubble) {
             </div>
         </div>
     `);
-    if (streamingBubble?.parentElement) streamingBubble.parentElement.appendChild(streamingBubble);
-    scrollCoachChatIfNearBottom();
+    if (streamingBubble) keepLast(streamingBubble);
 }
 
 export function dismissWeekAdjustment(id) {
@@ -1441,7 +1153,7 @@ export async function applySessionAdjustments(id) {
     const template = p && (AppState.workoutPlans || []).find(t => t.id === p.templateId);
     if (!template) return;
     dismissSessionAdjustments(id);
-    closeAICoach();
+    foldCoach();
 
     try {
         // Start from the EXISTING template through the normal path, then apply
@@ -1514,64 +1226,9 @@ export async function applySessionAdjustments(id) {
     }
 }
 
-/**
- * Auto-scroll the chat as chunks arrive — but only when the user is already
- * near the bottom, so manual scroll-up to reread isn't fought.
- */
-function scrollCoachChatIfNearBottom() {
-    const chatArea = document.getElementById('coach-chat-area');
-    if (!chatArea) return;
-    const distanceFromBottom = chatArea.scrollHeight - chatArea.scrollTop - chatArea.clientHeight;
-    if (distanceFromBottom < 160) {
-        chatArea.scrollTop = chatArea.scrollHeight;
-    }
-}
-
-/**
- * Reset the coach UI to show empty state again.
- */
-export function resetCoachUI() {
-    const emptyState = document.getElementById('coach-empty-state');
-    const chatMessages = document.getElementById('coach-chat-messages');
-
-    if (emptyState) emptyState.classList.remove('hidden');
-    if (chatMessages) chatMessages.innerHTML = '';
-    // New chat → drop the in-memory conversation thread.
-    _coachConversation = [];
-    _coachThreadTemplateNames = null;
-    _coachThreadId = null;
-    _coachContextAt = 0;
-    _coachWroteSinceContext = false;
-    _coachPreviews = [];
-}
-
 // ===================================================================
 // TRAINING CONTEXT BUILDER
 // ===================================================================
-
-/**
- * Build a token-efficient summary of training data for the Claude API.
- * Aim for ~1500-2000 tokens of context to keep API costs low.
- *
- * @param {Array} workouts - Recent workouts (up to 8 weeks)
- * @returns {string} Compact training summary
- */
-function buildTrainingContext(workouts, healthSummary = '', prList = []) {
-    // AP-20c — pure builder; this wrapper only supplies AppState.
-    return buildTrainingContextPure({
-        workouts,
-        settings: { ...(AppState.settings || {}), leftOut: painNotesNow().avoid.names },
-        unit: AppState.globalUnit || 'lbs',
-        exerciseDatabase: AppState.exerciseDatabase || [],
-        today: AppState.getTodayDateString(),
-        templates: AppState.workoutPlans || [],
-        weekPlan: currentWeekPlan({ workouts }),
-        equipment: AppState._cachedEquipment || [],
-        prList,
-        healthSummary,
-        thresholds: Config,
-    });
-}
 
 /**
  * Build a body-composition section for the coach: weight + body-fat trend from
@@ -1695,160 +1352,13 @@ async function buildHealthSummary(unit) {
 // (saveCoachSession removed — the server writes coachHistory on both the
 // streaming and callable paths; the client-side write was a duplicate.)
 
-/**
- * Load past coaching sessions and render in the modal.
- *
- * Shows `_historyShown` threads (5 until expanded — "Show more" pages by 20,
- * sticky for the session). One extra doc is fetched to know whether the
- * Show-more row should render at all.
- */
-let _historyShown = 5;
-
-async function loadCoachHistory() {
-    if (!AppState.currentUser) return;
-
-    const historySection = document.getElementById('coach-history-section');
-    if (!historySection) return;
-
-    try {
-        const { db, collection, query, orderBy, limit, getDocs } = await import('../data/firebase-config.js');
-        const q = query(
-            collection(db, 'users', AppState.currentUser.uid, 'coachHistory'),
-            orderBy('timestamp', 'desc'),
-            limit(_historyShown + 1)
-        );
-
-        const snapshot = await getDocs(q);
-        if (snapshot.empty) return;
-
-        const hasMore = snapshot.docs.length > _historyShown;
-        const sessions = snapshot.docs.slice(0, _historyShown)
-            .map(doc => ({ id: doc.id, ...doc.data() }));
-
-        historySection.classList.remove('hidden');
-        historySection.innerHTML = `
-            <div class="coach-history-header">
-                <i class="fas fa-history"></i>
-                <span>Past reviews</span>
-            </div>
-            ${sessions.map(s => `
-                <div class="coach-history-item" onclick="showPastCoachSession('${escapeJsArg(s.id)}')">
-                    <div class="coach-history-question">${s.type === 'weekly_review' ? '<i class="fas fa-calendar-week coach-history-review-icon"></i> ' : ''}${escapeHtml(truncate(coachSessionTitle(s), 60))}</div>
-                    <div class="coach-history-date">${formatRelativeDate(s.timestamp, { daysAgo: true })}</div>
-                </div>
-            `).join('')}
-            ${hasMore ? `
-                <button class="btn-text coach-history-more" onclick="loadMoreCoachHistory()">Show more</button>
-            ` : ''}
-        `;
-
-        // Store sessions for viewing
-        window._coachHistorySessions = sessions;
-    } catch (error) {
-        debugLog('Failed to load coach history:', error);
-    }
-}
-
-export function loadMoreCoachHistory() {
-    _historyShown += 20;
-    loadCoachHistory();
-}
-
-/** A plan made in this chat can still be used, so its card comes back with it. */
-async function bringBackPlanCard(threadId, timestamp) {
-    try {
-        const { cardFromChat } = await import('../ui/coach-plan-cards.js');
-        const card = await cardFromChat({ threadId, timestamp });
-        if (!card || _coachThreadId !== threadId) return;
-        if (!card.usedAt) _coachPreviews.push(card);
-        showPlanCard(card);
-    } catch (e) { debugLog('coach: plan card not brought back', e); }
-}
-
-/**
- * Show a past coaching session in the response area.
- */
-export function showPastCoachSession(sessionId) {
-    const sessions = window._coachHistorySessions || [];
-    const session = sessions.find(s => s.id === sessionId);
-    if (!session) return;
-
-    // Hide empty state and clear current chat
-    const emptyState = document.getElementById('coach-empty-state');
-    if (emptyState) emptyState.classList.add('hidden');
-    const chatMessages = document.getElementById('coach-chat-messages');
-    if (chatMessages) chatMessages.innerHTML = '';
-
-    if (Array.isArray(session.messages) && session.messages.length > 0) {
-        // Full-thread doc: rebuild the conversation so a follow-up continues
-        // exactly where it left off (same threadId → same history doc).
-        _coachConversation = session.messages
-            .filter(m => m && m.role && typeof m.content === 'string')
-            .map(m => ({ role: m.role, content: m.content }));
-        _coachThreadId = session.threadId || session.id;
-        _coachThreadTemplateNames = (AppState.workoutPlans || []).map(t => t.name || t.day).filter(Boolean);
-        // The thread's newest block is as old as its last turn — reopening a
-        // day later re-sends a fresh one on the next question (AP-15e).
-        _coachContextAt = Date.parse(session.timestamp) || 0;
-        _coachWroteSinceContext = false;
-        _coachPreviews = [];
-
-        for (const m of _coachConversation) {
-            if (m.role === 'user') {
-                // Context-carrying turns (the first, and any refresh) hold the
-                // big training-context block — show just the typed question.
-                addChatBubble('user', escapeHtml(visibleQuestion(m.content) || m.content));
-            } else {
-                addChatBubble('bot', formatCoachResponse(m.content));
-            }
-        }
-        const firstBubble = chatMessages?.firstElementChild;
-        if (firstBubble) {
-            const label = document.createElement('div');
-            label.className = 'coach-past-label';
-            label.innerHTML = `<i class="fas fa-history"></i> From ${formatRelativeDate(session.timestamp, { daysAgo: true })}`;
-            firstBubble.insertBefore(label, firstBubble.firstChild);
-        }
-        bringBackPlanCard(_coachThreadId, session.timestamp);
-        return;
-    }
-
-    if (session.type === 'weekly_review') {
-        // Weekly reviews seed a thread so follow-ups work like a normal chat
-        // (the coach's tools can pull anything deeper it needs).
-        _coachConversation = [
-            { role: 'user', content: 'Give me my weekly training review.' },
-            { role: 'assistant', content: session.response },
-        ];
-        _coachThreadId = session.id;
-        _coachThreadTemplateNames = (AppState.workoutPlans || []).map(t => t.name || t.day).filter(Boolean);
-        // A review thread never carried the context block (profile,
-        // injuries, unit) — the first follow-up attaches it (AP-15f).
-        _coachContextAt = 0;
-        _coachWroteSinceContext = false;
-        const reviewBubble = addChatBubble('bot', formatCoachResponse(session.response));
-        if (reviewBubble) {
-            const label = document.createElement('div');
-            label.className = 'coach-past-label';
-            label.innerHTML = `<i class="fas fa-calendar-week"></i> Weekly review · ${formatRelativeDate(session.timestamp, { daysAgo: true })}`;
-            reviewBubble.insertBefore(label, reviewBubble.firstChild);
-        }
-        return;
-    }
-
-    // Legacy single-pair doc (no stored thread) — render read-only; replying
-    // starts a fresh thread rather than pretending there's context.
-    _coachConversation = [];
-    _coachThreadId = null;
-    addChatBubble('user', escapeHtml(session.question));
-    const botBubble = addChatBubble('bot', formatCoachResponse(session.response));
-    if (botBubble) {
-        // Prepend a timestamp label
-        const label = document.createElement('div');
-        label.className = 'coach-past-label';
-        label.innerHTML = `<i class="fas fa-history"></i> From ${formatRelativeDate(session.timestamp, { daysAgo: true })}`;
-        botBubble.insertBefore(label, botBubble.firstChild);
-    }
+/** A plan made in this talk can still be used, so its card comes back with it. null when there's none. */
+export async function planCardFrom(talk) {
+    const { cardFromChat, planCardHTML } = await import('../ui/coach-plan-cards.js');
+    const card = await cardFromChat({ threadId: talk.threadId || talk.id, timestamp: talk.timestamp });
+    if (!card) return null;
+    if (!card.usedAt && (talk.threadId || talk.id) === _coachThreadId) _coachPreviews.push(card);
+    return Object.assign(document.createElement('div'), { className: 'coach-msg coach-msg--bot coach-msg--plan', innerHTML: planCardHTML(card) });
 }
 
 /**
@@ -1856,60 +1366,44 @@ export function showPastCoachSession(sessionId) {
  * generated on demand via the requestWeeklyReview callable. Renders into the
  * chat and seeds a thread so follow-ups work like any conversation.
  */
-let _reviewNowPending = false;
 export async function requestWeeklyReviewNow() {
-    if (!AppState.currentUser || _reviewNowPending) return;
-
-    const emptyState = document.getElementById('coach-empty-state');
-    if (emptyState) emptyState.classList.add('hidden');
-    addChatBubble('user', 'Give me my weekly training review.');
+    if (!AppState.currentUser || _coachAnswering) return false;
+    freshThread();
+    const at = wholeOn();
+    addChatBubble('user', 'How did my week go?', { text: 'How did my week go?', ...at });
     if (!isOnline()) {
-        addChatBubble('bot', offlineBubbleHtml());
-        scrollCoachChatIfNearBottom();
-        return;
+        settle(addChatBubble('bot', offlineBubbleHtml(), at), { failed: true });
+        return false;
     }
-    _reviewNowPending = true;
-    const loadingBubble = addChatBubble('bot', `
+    _coachAnswering = true;
+    const line = addChatBubble('bot', `
         <div class="coach-loading">
             <i class="fas fa-spinner fa-spin"></i>
-            <span>Reviewing your week…</span>
+            <span>Looking at your week…</span>
         </div>
-    `);
-
+    `, at);
+    answering(() => {});
+    const say = (text) => { line.innerHTML = formatCoachResponse(text); settle(line, { text }); };
     try {
         const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js');
-        const call = httpsCallable(getFunctions(), 'requestWeeklyReview');
-        const { data } = await call({});
-
+        const { data } = await httpsCallable(getFunctions(), 'requestWeeklyReview')({});
         if (data.status === 'ok' && data.review) {
-            _coachConversation = [
-                { role: 'user', content: 'Give me my weekly training review.' },
-                { role: 'assistant', content: data.review },
-            ];
-            _coachThreadId = data.sessionId || null;
-            _coachThreadTemplateNames = (AppState.workoutPlans || []).map(t => t.name || t.day).filter(Boolean);
-            _coachContextAt = 0; // first follow-up attaches the full context (AP-15f)
-            _coachWroteSinceContext = false;
-            if (loadingBubble) loadingBubble.innerHTML = formatCoachResponse(data.review);
-        } else if (data.status === 'no_workouts') {
-            if (loadingBubble) loadingBubble.innerHTML = 'No completed workouts in the last 7 days — finish a session and ask again.';
-        } else if (data.status === 'rate_limited') {
-            if (loadingBubble) loadingBubble.innerHTML = "You already got a review today — it's under Past reviews. Ask a follow-up instead.";
-        } else {
-            if (loadingBubble) loadingBubble.innerHTML = "Couldn't generate a review — try again.";
-        }
+            tellReview(data.review);
+            say(data.review);
+        } else if (data.status === 'no_workouts') say('There are no finished workouts in the last 7 days. Finish one and ask me again.');
+        else if (data.status === 'rate_limited') say('You already had a review today. Ask me anything about it.');
+        else throw new Error(`review: ${data.status}`);
+        return true;
     } catch (error) {
         console.error('❌ Weekly review request failed:', error);
         // Callables report a dropped connection as 'internal' — check the device too.
-        if (loadingBubble) {
-            loadingBubble.innerHTML = !isOnline() || isOfflineError(error)
-                ? offlineBubbleHtml()
-                : "Couldn't generate a review — try again.";
-        }
+        line.innerHTML = !isOnline() || isOfflineError(error) ? offlineBubbleHtml() : 'I couldn’t look at your week. Try again.';
+        settle(line, { failed: true });
+        return false;
     } finally {
-        _reviewNowPending = false;
+        _coachAnswering = false;
+        answering(null);
     }
-    scrollCoachChatIfNearBottom();
 }
 
 /**
@@ -1919,7 +1413,7 @@ export async function requestWeeklyReviewNow() {
  */
 export async function openLatestWeeklyReview() {
     if (!AppState.currentUser) return;
-    showAICoach();
+    await openCoach();
     try {
         const { db, collection, query, orderBy, limit, getDocs } = await import('../data/firebase-config.js');
         // Recent sessions filtered client-side — a where('type'...) would need
@@ -1932,307 +1426,10 @@ export async function openLatestWeeklyReview() {
         snap.forEach(d => docs.push({ id: d.id, ...d.data() }));
         const review = docs.find(s => s.type === 'weekly_review');
         if (!review) return;
-        const sessions = window._coachHistorySessions || [];
-        if (!sessions.some(s => s.id === review.id)) sessions.push(review);
-        window._coachHistorySessions = sessions;
-        showPastCoachSession(review.id);
+        // Today's is already in the talk.
+        if (dayOf(review) !== coachDay()) showTalk(review);
     } catch (e) {
         debugLog('openLatestWeeklyReview failed:', e);
-    }
-}
-
-// ===================================================================
-// WORKOUT BUILDER
-// ===================================================================
-
-// Holds the generated template while user reviews it
-let _pendingTemplate = null;
-
-/**
- * Regenerate throws away the whole preview — including any exercises the user
- * removed or alternatives they swapped in — so confirm before discarding it.
- * Wired at the bottom of this file (not main.js) so the button template and
- * its handler can't version-skew apart under prod's year-long JS cache.
- */
-export async function confirmRegenerateWorkout() {
-    const { confirmSheet } = await import('../ui/confirm-sheet.js');
-    const ok = await confirmSheet({
-        title: 'Regenerate workout?',
-        message: 'This replaces the preview below with a fresh one.',
-        confirmLabel: 'Regenerate', cancelLabel: 'Keep this one',
-    });
-    if (ok) showWorkoutBuilder();
-}
-
-/**
- * Show the workout focus picker inside a bot chat bubble.
- */
-export function showWorkoutBuilder() {
-    // Hide empty state
-    const emptyState = document.getElementById('coach-empty-state');
-    if (emptyState) emptyState.classList.add('hidden');
-
-    addChatBubble('user', 'Build me a workout');
-    addChatBubble('bot', `
-        <div class="builder-focus-picker">
-            <h3 class="builder-title">What kind of workout?</h3>
-            <div class="builder-focus-grid">
-                <button class="builder-focus-btn" onclick="generateWorkoutTemplate('Push')">
-                    <i class="fas fa-hand-paper"></i>
-                    <span>Push</span>
-                    <span class="builder-focus-hint">Chest, Shoulders, Triceps</span>
-                </button>
-                <button class="builder-focus-btn" onclick="generateWorkoutTemplate('Pull')">
-                    <i class="fas fa-fist-raised"></i>
-                    <span>Pull</span>
-                    <span class="builder-focus-hint">Back, Biceps</span>
-                </button>
-                <button class="builder-focus-btn" onclick="generateWorkoutTemplate('Legs')">
-                    <i class="fas fa-walking"></i>
-                    <span>Legs</span>
-                    <span class="builder-focus-hint">Quads, Hams, Glutes, Calves</span>
-                </button>
-                <button class="builder-focus-btn" onclick="generateWorkoutTemplate('Upper Body')">
-                    <i class="fas fa-child"></i>
-                    <span>Upper Body</span>
-                    <span class="builder-focus-hint">Chest, Back, Shoulders, Arms</span>
-                </button>
-                <button class="builder-focus-btn" onclick="generateWorkoutTemplate('Lower Body')">
-                    <i class="fas fa-walking"></i>
-                    <span>Lower Body</span>
-                    <span class="builder-focus-hint">Full leg day</span>
-                </button>
-                <button class="builder-focus-btn" onclick="generateWorkoutTemplate('Full Body')">
-                    <i class="fas fa-child"></i>
-                    <span>Full Body</span>
-                    <span class="builder-focus-hint">All major groups</span>
-                </button>
-            </div>
-            <div class="builder-custom-wrap">
-                <input type="text" id="builder-custom-focus" class="coach-textarea" placeholder="Or type a custom focus… (e.g. Arms, Chest & Tris)">
-                <button class="btn btn-primary btn-small" onclick="generateWorkoutTemplate(document.getElementById('builder-custom-focus').value)">
-                    <i class="fas fa-magic"></i> Generate
-                </button>
-            </div>
-        </div>
-    `);
-}
-
-/**
- * Call the Cloud Function to generate a workout template.
- * @param {string} focus - Workout focus (e.g. "Push", "Legs")
- */
-export async function generateWorkoutTemplate(focus) {
-    if (!focus || !focus.trim()) {
-        showNotification('Pick a focus or type one in', 'warning');
-        return;
-    }
-
-    // Add loading bubble
-    const loadingBubble = addChatBubble('bot', `
-        <div class="coach-loading">
-            <i class="fas fa-spinner fa-spin"></i>
-            <span>Building your ${escapeHtml(focus)} workout…</span>
-        </div>
-    `);
-
-    try {
-        // Build exercise library context
-        const exerciseLibrary = buildExerciseLibraryContext();
-        // Pull full history so the generator can set weights from real
-        // numbers, not stale 8-week-old ones.
-        const { loadAllWorkouts } = await import('../data/data-manager.js');
-        const allWorkouts = await loadAllWorkouts(AppState);
-        const trainingContext = buildTrainingContext(allWorkouts);
-        const unit = AppState.globalUnit || 'lbs';
-
-        // Call Cloud Function
-        const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js');
-        const functions = getFunctions();
-        const generate = httpsCallable(functions, 'generateWorkoutTemplate');
-
-        const result = await generate({
-            focus: focus.trim(),
-            exerciseLibrary,
-            trainingContext,
-            unit,
-        });
-
-        _pendingTemplate = result.data.template;
-        if (loadingBubble) renderTemplatePreview(loadingBubble);
-
-    } catch (error) {
-        console.error('Template generation error:', error);
-        if (loadingBubble) {
-            // Not the raw error: offline, a callable just says 'internal'.
-            loadingBubble.innerHTML = !isOnline() || isOfflineError(error)
-                ? offlineBubbleHtml()
-                : `<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> Couldn't generate workout — try again.`;
-        }
-    }
-}
-
-/**
- * Build a compact list of the user's exercises for the AI prompt.
- */
-function buildExerciseLibraryContext() {
-    const db = AppState.exerciseDatabase || [];
-    if (db.length === 0) return 'No exercises in library.';
-
-    // Group by body part for readability
-    const byPart = {};
-    for (const ex of db) {
-        const part = ex.bodyPart || 'Other';
-        if (!byPart[part]) byPart[part] = [];
-        byPart[part].push(`${ex.name} (${ex.equipmentType || 'Unknown'})`);
-    }
-
-    let out = '';
-    for (const [part, exercises] of Object.entries(byPart)) {
-        out += `${part}: ${exercises.join(', ')}\n`;
-    }
-    return out;
-}
-
-/**
- * Render the template preview with exercise cards.
- */
-function renderTemplatePreview(container) {
-    const t = _pendingTemplate;
-    if (!t) return;
-
-    const exerciseCards = t.exercises.map((ex, i) => {
-        const isNew = ex.fromLibrary === false;
-        const altHtml = isNew && ex.alternatives && ex.alternatives.length > 0
-            ? `<div class="preview-alts">
-                <span class="preview-alts-label">Substitutes:</span>
-                ${ex.alternatives.map(alt => `<span class="preview-alt-chip">${escapeHtml(alt)}</span>`).join('')}
-               </div>`
-            : '';
-
-        const newBadge = isNew
-            ? '<span class="preview-new-badge">New</span>'
-            : '';
-
-        return `
-            <div class="preview-exercise-card ${isNew ? 'preview-exercise-new' : ''}">
-                <div class="preview-exercise-header">
-                    <span class="preview-exercise-num">${i + 1}</span>
-                    <div class="preview-exercise-info">
-                        <div class="preview-exercise-name">${escapeHtml(ex.name)} ${newBadge}</div>
-                        <div class="preview-exercise-meta">${escapeHtml(ex.bodyPart || '')} &middot; ${escapeHtml(ex.equipmentType || '')}</div>
-                    </div>
-                    <div class="preview-exercise-prescription">
-                        <span class="preview-sets">${ex.sets}&times;${ex.reps}</span>
-                        ${ex.weight ? `<span class="preview-weight">${ex.weight} ${AppState.globalUnit || 'lbs'}</span>` : ''}
-                    </div>
-                </div>
-                ${altHtml}
-                <button class="preview-remove-btn" onclick="removePreviewExercise(${i})" title="Remove" aria-label="Remove exercise">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-        `;
-    }).join('');
-
-    container.innerHTML = `
-        <div class="template-preview">
-            <div class="preview-header">
-                <div>
-                    <h3 class="preview-template-name">${escapeHtml(t.name)}</h3>
-                    <span class="preview-exercise-count">${t.exercises.length} exercises</span>
-                </div>
-                <button class="btn btn-secondary btn-small" onclick="confirmRegenerateWorkout()">
-                    <i class="fas fa-redo"></i> Regenerate
-                </button>
-            </div>
-
-            <div class="preview-exercise-list">
-                ${exerciseCards}
-            </div>
-
-            <div class="preview-actions">
-                <button class="btn btn-primary" onclick="saveGeneratedTemplate()">
-                    <i class="fas fa-save"></i> Save as workout
-                </button>
-                <button class="btn btn-danger" onclick="resetCoachUI()">Discard workout</button>
-            </div>
-        </div>
-    `;
-}
-
-/**
- * Remove an exercise from the pending template preview.
- */
-export function removePreviewExercise(index) {
-    if (!_pendingTemplate || !_pendingTemplate.exercises) return;
-    _pendingTemplate.exercises.splice(index, 1);
-
-    // Find the last bot bubble that contains the template preview
-    const wrap = document.getElementById('coach-chat-messages');
-    if (!wrap) return;
-    const botBubbles = wrap.querySelectorAll('.coach-msg--bot');
-    const lastBot = botBubbles[botBubbles.length - 1];
-    if (lastBot) renderTemplatePreview(lastBot);
-}
-
-/**
- * Save the generated template to Firestore.
- */
-export async function saveGeneratedTemplate() {
-    if (!_pendingTemplate) return;
-
-    try {
-        const wm = new FirebaseWorkoutManager(AppState);
-
-        // Map AI output to the template schema
-        const templateData = {
-            name: _pendingTemplate.name,
-            category: (_pendingTemplate.category || 'other').toLowerCase(),
-            exercises: _pendingTemplate.exercises.map(ex => ({
-                name: ex.name,
-                machine: ex.name,
-                bodyPart: ex.bodyPart || 'General',
-                equipmentType: ex.equipmentType || 'Machine',
-                sets: ex.sets || 3,
-                reps: ex.reps || 10,
-                weight: ex.weight || 0,
-                tags: [],
-                group: null,
-            })),
-        };
-
-        const savedId = await wm.saveWorkoutTemplate(templateData);
-
-        // Refresh workout plans in AppState
-        const templates = await wm.getUserWorkoutTemplates();
-        AppState.workoutPlans = templates;
-
-        const exerciseCount = templateData.exercises.length;
-        _pendingTemplate = null;
-
-        showNotification(`"${templateData.name}" saved!`, 'success');
-
-        // Stay in the coach and surface an action card so the user can jump
-        // straight to the new template (matches PAGES-REDESIGN §8 spec).
-        addChatBubble('bot', renderActionCard({
-            templateId: savedId,
-            name: templateData.name,
-            category: templateData.category,
-            exerciseCount,
-            descLabel: 'Saved',
-        }));
-
-    } catch (error) {
-        console.error('Error saving generated template:', error);
-        showNotification("Couldn't save workout", 'error');
-        import('../utils/error-handler.js')
-            .then(({ captureWarning }) => captureWarning(
-                'Coach-generated template failed to save',
-                'ai-coach-ui.saveGeneratedTemplate',
-                { name: _pendingTemplate?.name || null, error: error?.message || String(error) }
-            ))
-            .catch(() => {});
     }
 }
 
@@ -2261,14 +1458,8 @@ function renderActionCard({ templateId, name, category, exerciseCount, descLabel
  */
 export function openCoachTemplate(templateId) {
     if (!templateId) return;
-    closeAICoach();
-    // Wait for navigation transition so the template editor opens on top of
-    // the returned-to section rather than racing the fade-out.
-    setTimeout(() => {
-        if (typeof window.editTemplate === 'function') {
-            window.editTemplate(templateId, false);
-        }
-    }, 200);
+    foldCoach();
+    window.editTemplate?.(templateId, false);
 }
 
 // ===================================================================
@@ -2280,28 +1471,9 @@ function truncate(str, len) {
     return str.length > len ? str.slice(0, len) + '…' : str;
 }
 
-/**
- * Stable list title for a history doc: the conversation's FIRST question.
- * Existing thread docs were titled by their LATEST question (the server
- * overwrote it each turn) — derive from the stored messages so old docs
- * display coherently without a data migration.
- */
-function coachSessionTitle(s) {
-    if (Array.isArray(s.messages) && s.messages.length > 0) {
-        const first = s.messages.find(m => m.role === 'user');
-        if (first?.content) {
-            const marker = '\nQuestion: ';
-            const i = first.content.indexOf(marker);
-            return i !== -1 ? first.content.slice(i + marker.length) : first.content;
-        }
-    }
-    return s.question || '';
-}
-
 // Self-wire handlers referenced only from this module's own template strings,
 // so template + handler ship together and can't version-skew under prod's
 // year-long JS cache. (Most of this file's handlers are wired via main.js.)
-window.confirmRegenerateWorkout = confirmRegenerateWorkout;
 window.answerCoachExperience = answerCoachExperience;
 window.applySessionAdjustments = applySessionAdjustments;
 window.dismissSessionAdjustments = dismissSessionAdjustments;
@@ -2311,6 +1483,4 @@ window.rateCoachAnswer = rateCoachAnswer;
 window.undoProgramCreate = undoProgramCreate;
 window.coachSeePlan = coachSeePlan;
 window.undoReplaceDay = undoReplaceDay;
-window.requestWeeklyReviewNow = requestWeeklyReviewNow;
-window.loadMoreCoachHistory = loadMoreCoachHistory;
 

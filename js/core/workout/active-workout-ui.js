@@ -360,8 +360,8 @@ function renderWorkoutHeader() {
                 ${exerciseCount > 0 ? `<div class="aw-title__meta">Exercise ${currentExerciseIdx + 1}/${exerciseCount}${programMeta}${intentMeta}</div>` : ''}
             </div>
             ${Config.LIVE_COACH_ENABLED ? `
-            <button class="aw-coach" onclick="openLiveCoach()" aria-label="Ask your coach" title="Ask your coach">
-                <i class="fas fa-robot"></i>
+            <button class="aw-coach" onclick="toggleCoach()" aria-label="Coach" title="Coach">
+                <i class="fas fa-comment-dots"></i>
             </button>` : ''}
             ${Config.PROBLEM_REPORTS_ENABLED ? `
             <button class="aw-report" onclick="openProblemReport()" aria-label="Report a problem or idea" title="Report a problem or idea">

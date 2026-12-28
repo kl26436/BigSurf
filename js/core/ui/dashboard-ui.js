@@ -14,6 +14,8 @@ import { loadAllWorkouts } from '../data/data-manager.js';
 import { decideShowMachines } from './settings-ui.js';
 import { orderView } from '../features/order-view.js';
 import { todaysVersion } from '../features/just-today.js';
+import { setThisWeek, weekChangeNow } from '../features/lighter-week.js';
+import { drawMarks } from './coach-marks.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
 import { loadWeekPlan, currentWeekPlan } from '../features/week-plan.js';
 import { buildWeekStrip } from '../features/home-model.js';
@@ -32,7 +34,7 @@ import {
 import { aggregateExerciseStats, findPRProximity } from '../features/metrics/aggregators.js';
 import {
     buttonsHtml, duringHtml, fillPicture, homeRowHtml, newcomerHtml, pictureHtml, rowsHtml,
-    setCoachCall, startHomeClock, stopHomeClock, titleHtml, weekHtml,
+    startHomeClock, stopHomeClock, titleHtml, weekHtml,
 } from './home-ui.js';
 
 // ===================================================================
@@ -126,6 +128,7 @@ export async function renderDashboard() {
         if (seq !== _dashRenderSeq) return;
         const firstPaint = container.dataset.rendered !== '1';
         container.innerHTML = html;
+        drawMarks();
         fillPicture(container);
         if (running) startHomeClock(container); else stopHomeClock();
         // The nav's workout button glows while there's something to do today
@@ -266,12 +269,12 @@ function workoutHtml(about) {
     const its = just ? { ...template, exercises: just.rows } : template;
     // Only ever a JS string argument.
     const arg = escapeJsArg(template.day || template.name || template.id);
-    const program = day.planned && weekPlan ? AppState._activeProgram : null;
+    const ownWeek = weekChangeNow(AppState.settings, today); // a week they made lighter goes before the plan's
+    const program = day.planned && weekPlan && !ownWeek ? AppState._activeProgram : null;
     const session = program ? programSessionForToday(program, today) : null;
     const notice = program && !session ? programNoticeForToday(program, today) : null;
-    const target = session || notice;
+    const target = session || notice || ownWeek;
     about.target = target;
-    setCoachCall(notice ? 'askCoachAboutProgramWeek()' : null);
     const { unit, library } = facts(workouts);
     const rows = planRows(its, { workouts, library, unit, target, close: findPRProximity(buildProximityCandidates(its, workouts)) });
     // The steps are on the phone before the gym's signal is all there is.
@@ -280,7 +283,7 @@ function workoutHtml(about) {
     return `
         ${titleHtml(nameOf(template), [sizeLine(its, workouts, { asUsual: !just }), just ? 'changed just for today' : '', target?.label ? `${lower(target.label)} targets` : ''].filter(Boolean).join(', '))}
         ${pictureHtml(rows[0]?.name)}
-        ${rowsHtml(rows)}
+        ${rowsHtml(rows, template.id)}
         ${buttonsHtml([{ label: 'Start', call: startCall, primary: true }, { label: 'Change', call: about.inOrder ? 'openOrderMenu()' : `openHomeChange('${escapeJsArg(template.id)}')`, small: true }])}`;
 }
 
@@ -351,7 +354,7 @@ async function extraHtml(about, plan, report) {
 /** A heavier week right after a light one: say so before Start does it. */
 function lightWeekHtml({ target, weekPlan, workouts, today }) {
     const light = target?.weightPct > 0 && weekPlan ? trailingWeekLight(weekPlan, workouts, today) : null;
-    return light?.light ? homeRowHtml('Last week was a light one', `You trained ${light.trained} of ${light.planned} planned days. Ask your coach to ease you in.`, 'askCoachToReflow()') : '';
+    return light?.light ? homeRowHtml('Last week was a light one', `You trained ${light.trained} of ${light.planned} planned days. Tap to keep this week’s weights the same.`, 'dashEaseBack()') : '';
 }
 
 /** What's different since this workout was last done; opens the plan's list. */
@@ -403,8 +406,17 @@ function setupHtml(plan) {
         </div>`;
     if (AppState._weekPlan === null && !AppState.settings?.weekPlanSetupDismissed) return hint('week-plan-setup-row', 'Plan your week, one workout per day', 'openOwnWeek()', 'dismissWeekPlanSetup');
     const ownDays = weekIsTheirs() && planTemplateIds(AppState._weekPlan).length; // they're building it themselves
-    if (!plan && !ownDays && !AppState._activeProgram && !AppState.settings?.programStarterDismissed) return hint('program-starter-row', 'Get a 4-week plan built from your workouts', 'startProgramChat()', 'dismissProgramStarter');
+    if (!plan && !ownDays && !AppState._activeProgram && !AppState.settings?.programStarterDismissed) return hint('program-starter-row', 'Get a plan built around you', "openPlanStart('home')", 'dismissProgramStarter');
     return '';
+}
+
+/** Last week was a light one: no heavier weights this week, with a way back. */
+export function dashEaseBack() {
+    return once('ease-back', async () => {
+        const undo = await setThisWeek({ from: AppState.getTodayDateString(), weightPct: 0, label: 'Same weights', reason: 'last week was a light one', setBy: 'home' });
+        renderDashboard();
+        showNotification('Your weights stay the same this week', 'success', 6000, { label: 'Undo', onClick: () => { undo(); renderDashboard(); } });
+    });
 }
 
 /** TP-6 c — "these weeks are done" without a plan: turn it on, right here. */
@@ -491,6 +503,7 @@ export function dismissProgramStarter(event) {
 }
 if (typeof window !== 'undefined') {
     window.dismissProgramStarter = dismissProgramStarter;
+    window.dashEaseBack = dashEaseBack;
 }
 
 /**

@@ -12,7 +12,6 @@ import { loadExerciseHistory } from './core/data/data-manager.js';
 import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileBirthday, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
 import { exportWorkoutData, exportDataForAI } from './core/data/data-manager.js';
 import { dismissFirstUseTip } from './core/features/first-use-tips.js';
-import { openLiveCoach } from './core/features/coach-live.js';
 import { openMachineIdCamera } from './core/features/machine-id.js';
 import './core/ui/library-switcher.js';
 import {
@@ -298,22 +297,7 @@ import {
 
 // AI Coach (Phase 17)
 import {
-    showAICoach,
-    closeAICoach,
-    openCoachHistory,
     openCoachTemplate,
-    sendCoachMessage,
-    askCoach,
-    startProgramChat,
-    resetCoachUI,
-    showPastCoachSession,
-    showWorkoutBuilder,
-    generateWorkoutTemplate,
-    removePreviewExercise,
-    saveGeneratedTemplate,
-    coachChipAsk,
-    coachChipDismiss,
-    reviewSessionWithCoach,
 } from './core/features/ai-coach-ui.js';
 
 // DEXA Scan Integration (Phase 18)
@@ -742,7 +726,6 @@ window.closeProfileExperiencePicker = closeProfileExperiencePicker;
 window.closeProfile = closeProfile;
 window.dismissFirstUseTip = dismissFirstUseTip;
 // Live in-workout coach (Phase 6) — button renders in active-workout's header.
-window.openLiveCoach = openLiveCoach;
 // Machine photo ID (Phase 8) — camera button renders in the equipment library header.
 window.openMachineIdCamera = openMachineIdCamera;
 
@@ -772,27 +755,12 @@ window.syncWithingsWeight = syncWithingsWeight;
 window.disconnectWithings = disconnectWithings;
 
 // AI Coach (Phase 17)
-window.showAICoach = showAICoach;
-window.closeAICoach = closeAICoach;
-window.openCoachHistory = openCoachHistory;
 window.openCoachTemplate = openCoachTemplate;
-window.sendCoachMessage = sendCoachMessage;
-window.askCoach = askCoach;
-window.startProgramChat = startProgramChat;
 window.openBlockPage = openBlockPage;
 window.openGoalsPage = openGoalsPage;
 window.openReportCard = openReportCard;
-window.resetCoachUI = resetCoachUI;
-window.showPastCoachSession = showPastCoachSession;
-window.showWorkoutBuilder = showWorkoutBuilder;
-window.generateWorkoutTemplate = generateWorkoutTemplate;
-window.removePreviewExercise = removePreviewExercise;
-window.saveGeneratedTemplate = saveGeneratedTemplate;
 // Insight deep links (5.7.4) — rendered from dashboard-ui, exercise-detail-ui,
 // and the completion summary, so wired here rather than self-wired.
-window.coachChipAsk = coachChipAsk;
-window.coachChipDismiss = coachChipDismiss;
-window.reviewSessionWithCoach = reviewSessionWithCoach;
 
 // DEXA Scan Integration (Phase 18)
 window.renderDexaCard = renderDexaCard;

@@ -1,11 +1,10 @@
 // Live in-workout coach (Phase 6) — the coach under the bar.
 //
-// A bottom sheet over the active workout: sees the sets you just logged,
-// answers in seconds (cheap fast model server-side), and returns PROPOSALS
+// The same panel as everywhere (ui/coach-panel.js), opened from the button at
+// the top right of the workout. This part sees the sets you just logged,
+// answers in seconds (a fast model on the server), and returns PROPOSALS
 // (next target / swap / add exercise / rest) that only change the workout
-// when the user taps Apply. Design principle: pull, not push — the sheet
-// exists only after the coach button is tapped, closing it stops the stream,
-// and nothing mutates without a tap.
+// when the user taps Apply.
 //
 // The active workout is client-owned state; applies route through the SAME
 // exported mutation paths the wizard uses (awInsertExercise/swapForToday/
@@ -13,7 +12,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { Config, debugLog } from '../utils/config.js';
-import { showNotification, escapeHtml, escapeJsArg } from '../ui/ui-helpers.js';
+import { showNotification, escapeHtml } from '../ui/ui-helpers.js';
 import { formatCoachResponse } from './coach-markdown.js';
 import { findBestMatch } from './fuzzy-match.js';
 import { debouncedSaveWorkoutData } from '../data/data-manager.js';
@@ -24,24 +23,19 @@ import {
     removeExerciseAt,
 } from '../workout/workout-core.js';
 import { planDone } from '../workout/something-extra.js';
-import { micButtonHtml, ttsToggleHtml, speakCoachAnswer, stopSpeaking } from './coach-voice.js';
+import { speakCoachAnswer } from './coach-voice.js';
 import { buildLiveSessionLine, buildLiveWorkoutContext } from './coach-live-context.js';
-import { openSheet, closeSheet } from '../ui/sheet.js';
+import { answering, bubble, coachIsOpen, dropLine, foldCoach, keepLast, settle, talkIsBusy, todaysLines } from '../ui/coach-panel.js';
+import { asTurns } from './coach-day.js';
 import { painNotesNow } from './pain-notes.js';
 import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
-
-const LIVE_COACH_SHEET_ID = 'live-coach-sheet';
 
 function leftOutLine() {
     const names = painNotesNow().avoid.names;
     return names.length ? `Left out because they hurt, never suggest: ${names.join(', ')}` : '';
 }
 
-// Ephemeral per-session thread (never saved to coachHistory).
-let _liveThread = [];
-let _liveThreadSession = null;
-let _liveAbort = null;
-let _pendingProposals = new Map(); // proposalId → proposal
+const _pendingProposals = new Map(); // proposalId → { proposal, node }
 let _proposalSeq = 0;
 
 // ===================================================================
@@ -61,68 +55,15 @@ function quickChips() {
     return chips;
 }
 
-// ===================================================================
-// SHEET
-// ===================================================================
-
-export function openLiveCoach() {
-    if (!Config.LIVE_COACH_ENABLED) return;
-    if (!AppState.currentWorkout || !AppState.savedData) {
-        showNotification('Start a workout first', 'info');
-        return;
-    }
-    // New workout → fresh ephemeral thread.
-    if (_liveThreadSession !== AppState.savedData.startedAt) {
-        _liveThread = [];
-        _liveThreadSession = AppState.savedData.startedAt;
-        _pendingProposals = new Map();
-    }
-
-    // SH-3b — the primitive owns chrome, keyboard inset, page lock, focus,
-    // Escape and swipe-down. Chips + input bar ride in the footer so they
-    // stay pinned below the scrolling thread. Re-opening replaces in place
-    // (no onClose → the stream keeps going, as before). No auto-focus on
-    // the input: the sheet itself takes focus, so the keyboard stays down.
-    const handle = openSheet({
-        id: LIVE_COACH_SHEET_ID,
-        className: 'live-coach',
-        title: 'Coach',
-        subtitle: 'Sees your session — answers in seconds',
-        bodyId: 'live-coach-messages',
-        bodyClass: 'live-coach__body',
-        bodyHTML: _liveThread.length === 0 ? '<div class="live-coach__hint">Ask about your next set, a swap, or anything mid-workout.</div>' : '',
-        footerHTML: `
-            <div class="live-coach__chips">
-                ${quickChips().map(c => `<button class="chip chip--sm" onclick="liveCoachChip('${escapeJsArg(c)}')">${escapeHtml(c)}</button>`).join('')}
-            </div>
-            <div class="live-coach__inputbar">
-                <input type="text" id="live-coach-input" class="field-input" placeholder="Ask your coach…" aria-label="Ask your coach"
-                       onkeydown="if(event.key==='Enter'){liveCoachSend();}">
-                ${micButtonHtml('live-coach-input')}
-                <button class="live-coach__send" onclick="liveCoachSend()" aria-label="Send">
-                    <i class="fas fa-arrow-up"></i>
-                </button>
-            </div>
-        `,
-        // Every dismissal (backdrop, Escape, swipe, Close, navigation)
-        // stops the stream and the voice — exactly once.
-        onClose: stopLiveCoach,
-    });
-    // The read-aloud toggle sits beside the title, as before.
-    const tts = ttsToggleHtml();
-    if (tts) {
-        const header = handle.el.querySelector('.sheet__header');
-        header?.classList.add('live-coach__header');
-        header?.insertAdjacentHTML('beforeend', tts);
-    }
-
-    // Re-render prior turns of this session's thread.
-    for (const m of _liveThread) {
-        if (m.role === 'user') addLiveBubble('user', escapeHtml(stripLiveContext(m.content)));
-        else addLiveBubble('bot', formatCoachResponse(m.content));
-    }
-
-    maybeOfferReadiness();
+/** What the panel needs to know about it here. @param {string} on - "in Push" */
+export function livePage(on) {
+    return {
+        via: 'live', on, about: null,
+        hello: () => 'I can see your sets. Ask about your next one, a machine that’s taken, or anything that hurts.',
+        asks: quickChips,
+        extra: offerReadiness,
+        send: (words, { note = '' } = {}) => liveCoachSend(words, on, note),
+    };
 }
 
 // ===================================================================
@@ -135,28 +76,22 @@ export function openLiveCoach() {
 
 let _readinessOfferedFor = null;
 
-function maybeOfferReadiness() {
-    if (AppState.savedData?.readiness || _liveThread.length > 0) return;
+function offerReadiness(el) {
     const session = AppState.savedData?.startedAt;
-    if (!session || _readinessOfferedFor === session) return;
+    // Answered, and they've moved on.
+    if (AppState.savedData?.readiness && talkIsBusy()) el.innerHTML = '';
+    if (el.childElementCount || !session || AppState.savedData.readiness || _readinessOfferedFor === session) return;
     _readinessOfferedFor = session;
-
-    const wrap = document.getElementById('live-coach-messages');
-    if (!wrap) return;
-    document.querySelector('.live-coach__hint')?.remove();
-    const bubble = document.createElement('div');
-    bubble.className = 'coach-msg coach-msg--bot';
-    bubble.id = 'live-readiness';
-    bubble.innerHTML = `
-        <div>How are you feeling today? One tap — I'll factor it into the load.</div>
-        <div class="readiness-scale">
-            ${[1, 2, 3, 4, 5].map(n =>
-                `<button class="readiness-scale__btn" onclick="liveCoachReadiness(${n})" aria-label="Feeling ${n} of 5">${n}</button>`
-            ).join('')}
-        </div>
-        <div class="readiness-scale__labels"><span>Wrecked</span><span>Great</span></div>
-    `;
-    wrap.appendChild(bubble);
+    el.innerHTML = `
+        <div id="live-readiness">
+            <div>How are you feeling today? One tap, and I’ll count it in.</div>
+            <div class="readiness-scale">
+                ${[1, 2, 3, 4, 5].map(n =>
+        `<button type="button" class="readiness-scale__btn" onclick="liveCoachReadiness(${n})" aria-label="Feeling ${n} of 5">${n}</button>`
+    ).join('')}
+            </div>
+            <div class="readiness-scale__labels"><span>Wrecked</span><span>Great</span></div>
+        </div>`;
 }
 
 export function liveCoachReadiness(score) {
@@ -194,68 +129,34 @@ export function liveCoachReadinessNote() {
     }
 }
 
-export function closeLiveCoach() {
-    // closeSheet fires onClose (stopLiveCoach); if the sheet is already
-    // gone, still stop — closing never leaves a stream or voice running.
-    if (!closeSheet(LIVE_COACH_SHEET_ID)) stopLiveCoach();
-}
-
-function stopLiveCoach() {
-    // Closing stops the stream — no "wait!". And the voice.
-    stopSpeaking();
-    try { _liveAbort?.abort(); } catch { /* already done */ }
-    _liveAbort = null;
-}
-
-function stripLiveContext(content) {
-    // First turn carries the live-state block; show only the question.
-    const marker = '\nQuestion: ';
-    const i = content.indexOf(marker);
-    return i === -1 ? content : content.slice(i + marker.length);
-}
-
-function addLiveBubble(role, html) {
-    const wrap = document.getElementById('live-coach-messages');
-    if (!wrap) return null;
-    document.querySelector('.live-coach__hint')?.remove();
-    const bubble = document.createElement('div');
-    bubble.className = `coach-msg coach-msg--${role}`;
-    bubble.innerHTML = html;
-    wrap.appendChild(bubble);
-    wrap.scrollTop = wrap.scrollHeight;
-    return bubble;
-}
-
-export function liveCoachChip(text) {
-    const input = document.getElementById('live-coach-input');
-    if (input) input.value = text;
-    liveCoachSend();
-}
-
-export async function liveCoachSend() {
-    const input = document.getElementById('live-coach-input');
-    const text = (input?.value || '').trim();
-    if (!text) return;
-    if (input) input.value = '';
-
-    addLiveBubble('user', escapeHtml(text));
-    if (!isOnline()) {
-        // Nothing to send it to — say so now instead of after a 15 s watchdog.
-        addLiveBubble('bot', `<i class="fas fa-wifi text-muted coach-msg-icon"></i> ${escapeHtml(NEEDS_CONNECTION_COPY)}`);
-        return;
-    }
-    const bubble = addLiveBubble('bot', `
+const spinner = (text) => `
         <div class="coach-loading">
             <i class="fas fa-spinner fa-spin"></i>
-            <span>Thinking…</span>
-        </div>
-    `);
+            <span>${escapeHtml(text)}</span>
+        </div>`;
 
-    // First turn carries the compact live state.
+/** @returns {Promise<boolean>} false when no answer came */
+export async function liveCoachSend(text, on, note = '') {
+    if (!AppState.currentWorkout || !AppState.savedData) {
+        showNotification('That workout is finished', 'info');
+        return false;
+    }
+    const at = { via: 'live', on };
+    const before = [...todaysLines()];
+    bubble('user', escapeHtml(text), { text, ...at });
+    if (!isOnline()) {
+        // Nothing to send it to — say so now instead of after a 15 s watchdog.
+        settle(bubble('bot', `<i class="fas fa-wifi text-muted coach-msg-icon"></i> ${escapeHtml(NEEDS_CONNECTION_COPY)}`, at), { failed: true });
+        return false;
+    }
+    const line = bubble('bot', spinner('Thinking…'), at);
+    const quit = new AbortController();
+    answering(() => quit.abort());
+
+    // The compact live state goes with every question: sets were logged since the last one.
     const elapsedMinutes = AppState.workoutStartTime
         ? Math.floor((Date.now() - AppState.workoutStartTime.getTime()) / 60000) : 0;
-    const userTurn = _liveThread.length === 0
-        ? `Live workout state:\n${buildLiveWorkoutContext({
+    const userTurn = `Live workout state:\n${buildLiveWorkoutContext({
             currentWorkout: AppState.currentWorkout,
             savedData: AppState.savedData,
             globalUnit: AppState.globalUnit,
@@ -265,9 +166,7 @@ export async function liveCoachSend() {
             sessionIntent: AppState.savedData?.sessionIntent || null,
             injuries: [AppState.settings?.coachInjuries, leftOutLine()].filter(Boolean).join('. '),
             exerciseUnits: AppState.exerciseUnits || {},
-        })}\n\nQuestion: ${text}`
-        : text;
-    _liveThread.push({ role: 'user', content: userTurn });
+        })}${note ? `\n\n${note}` : ''}\n\nQuestion: ${text}`;
 
     // Watchdog: gyms are dead zones — if the stream goes silent for 15s,
     // abort into the normal error bubble instead of spinning forever.
@@ -277,24 +176,23 @@ export async function liveCoachSend() {
     try {
         const token = await AppState.currentUser?.getIdToken?.();
         if (!token) throw new Error('unauthenticated');
-        _liveAbort = new AbortController();
         watchdog = setInterval(() => {
-            if (Date.now() - lastEventAt > 15000) _liveAbort?.abort('timeout');
+            if (Date.now() - lastEventAt > 15000) quit.abort('timeout');
         }, 5000);
 
         const resp = await fetch(Config.COACH_STREAM_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify({
-                mode: 'live', messages: _liveThread,
+                mode: 'live', messages: asTurns(before, userTurn, 'live'),
                 unit: AppState.globalUnit || 'lbs', today: AppState.getTodayDateString(),
             }),
-            signal: _liveAbort.signal,
+            signal: quit.signal,
         });
         if (resp.status === 429) {
-            _liveThread.pop();
-            if (bubble) bubble.innerHTML = `<i class="fas fa-clock text-warning coach-msg-icon"></i> Daily live-coach limit reached — the full coach tab still works.`;
-            return;
+            line.innerHTML = '<i class="fas fa-clock text-warning coach-msg-icon"></i> That’s all your coach can answer during workouts today. You can still ask from Home.';
+            settle(line, { failed: true });
+            return false;
         }
         if (!resp.ok || !resp.body) throw new Error(`stream ${resp.status}`);
 
@@ -320,43 +218,34 @@ export async function liveCoachSend() {
 
                 if (ev.type === 'delta') {
                     acc += ev.text || '';
-                    if (bubble) bubble.innerHTML = formatCoachResponse(acc);
-                    const wrap = document.getElementById('live-coach-messages');
-                    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+                    line.innerHTML = formatCoachResponse(acc);
                 } else if (ev.type === 'proposal' && ev.proposal) {
-                    renderProposalCard(ev.proposal, bubble);
-                } else if (ev.type === 'status' && bubble && !acc) {
-                    bubble.innerHTML = `
-                        <div class="coach-loading">
-                            <i class="fas fa-spinner fa-spin"></i>
-                            <span>${escapeHtml(ev.text || 'Working…')}</span>
-                        </div>`;
+                    renderProposalCard(ev.proposal, line, at);
+                } else if (ev.type === 'status' && !acc) {
+                    line.innerHTML = spinner(ev.text || 'Working…');
                 } else if (ev.type === 'done') {
                     acc = ev.fullText || acc;
-                    if (bubble) bubble.innerHTML = formatCoachResponse(acc || '…');
+                    line.innerHTML = formatCoachResponse(acc || '…');
                     finished = true;
                 } else if (ev.type === 'error') {
                     throw new Error(ev.message || 'stream error');
                 }
             }
         }
-        _liveThread.push({ role: 'assistant', content: acc });
-        speakCoachAnswer(acc); // live mode TTS — no-op unless the toggle is on
+        if (!finished) throw new Error('the answer was cut off');
+        settle(line, { text: acc });
+        if (coachIsOpen()) speakCoachAnswer(acc); // no-op unless the toggle is on
+        return true;
     } catch (e) {
-        _liveThread.pop();
-        // Manual close (sheet dismissed) stays silent; a watchdog timeout or
-        // network failure gets the honest bubble.
-        const timedOut = _liveAbort?.signal?.reason === 'timeout';
-        if (e?.name === 'AbortError' && !timedOut) return;
         debugLog('live coach failed:', e);
-        if (bubble) {
-            bubble.innerHTML = !isOnline() || isOfflineError(e)
-                ? `<i class="fas fa-wifi text-muted coach-msg-icon"></i> ${escapeHtml(NEEDS_CONNECTION_COPY)}`
-                : `<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> Couldn't reach the coach — try again.`;
-        }
+        line.innerHTML = !isOnline() || isOfflineError(e)
+            ? `<i class="fas fa-wifi text-muted coach-msg-icon"></i> ${escapeHtml(NEEDS_CONNECTION_COPY)}`
+            : '<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> I couldn’t answer. Try again.';
+        settle(line, { failed: true });
+        return false;
     } finally {
         if (watchdog) clearInterval(watchdog);
-        _liveAbort = null;
+        answering(null);
     }
 }
 
@@ -372,45 +261,44 @@ const PROPOSAL_TITLES = {
     skip_exercise: (p) => (p.endSession ? 'End the session here' : `Skip ${p.exercise} today`),
 };
 
-function renderProposalCard(proposal, streamingBubble) {
+function renderProposalCard(proposal, line, at) {
     const id = `prop_${++_proposalSeq}`;
-    _pendingProposals.set(id, proposal);
     const title = (PROPOSAL_TITLES[proposal.kind] || (() => 'Suggestion'))(proposal);
-
-    const wrap = document.getElementById('live-coach-messages');
-    if (!wrap) return;
-    const card = document.createElement('div');
-    card.className = 'live-proposal';
-    card.id = id;
-    card.innerHTML = `
+    const node = bubble('bot', `
         <div class="live-proposal__title">${escapeHtml(title)}</div>
         ${proposal.why ? `<div class="live-proposal__why">${escapeHtml(proposal.why)}</div>` : ''}
         <div class="live-proposal__actions">
-            <button class="live-proposal__apply" onclick="applyLiveProposal('${id}')">Apply</button>
-            <button class="live-proposal__dismiss" onclick="dismissLiveProposal('${id}')">Dismiss</button>
-        </div>
-    `;
-    wrap.appendChild(card);
-    // Keep the in-progress answer as the last bubble.
-    if (streamingBubble?.parentElement === wrap) wrap.appendChild(streamingBubble);
-    wrap.scrollTop = wrap.scrollHeight;
+            <button type="button" class="live-proposal__dismiss" onclick="dismissLiveProposal('${id}')">Leave it</button>
+            <button type="button" class="live-proposal__apply" onclick="applyLiveProposal('${id}')">Do it</button>
+        </div>`, at);
+    node.className = 'live-proposal';
+    node.id = id;
+    _pendingProposals.set(id, { proposal, node });
+    keepLast(line); // the answer stays under the card
 }
 
 // Dismissal is silent and final — remove the card, say nothing.
 export function dismissLiveProposal(id) {
+    const card = _pendingProposals.get(id);
     _pendingProposals.delete(id);
-    document.getElementById(id)?.remove();
+    if (card) dropLine(card.node);
 }
 
 export async function applyLiveProposal(id) {
-    const p = _pendingProposals.get(id);
-    if (!p) return;
+    const card = _pendingProposals.get(id);
+    if (!card) return;
+    const p = card.proposal;
+    if (!AppState.currentWorkout || !AppState.savedData) {
+        dismissLiveProposal(id);
+        showNotification('That workout is finished', 'info');
+        return;
+    }
     // AP-23g — ending the session hands over to the normal finish flow
     // (incomplete-sets check, summary); nothing to re-render here.
     if (p.kind === 'skip_exercise' && p.endSession) {
         logSkip(p);
         dismissLiveProposal(id);
-        closeLiveCoach();
+        foldCoach();
         window.awFinishWorkout?.();
         return;
     }
@@ -426,12 +314,12 @@ export async function applyLiveProposal(id) {
         console.error('❌ Apply proposal failed:', e);
     }
     if (!confirmMsg) {
-        _pendingProposals.set(id, p);
-        showNotification("Couldn't apply — do it manually", 'warning');
+        _pendingProposals.set(id, card);
+        showNotification("Couldn't change it — do it yourself in the workout", 'warning');
         return;
     }
-    dismissLiveProposal(id);
-    addLiveBubble('bot', `<i class="fas fa-check text-primary coach-msg-icon"></i> ${escapeHtml(confirmMsg)}`);
+    Object.assign(card.node, { className: 'coach-panel__did', innerHTML: `<span>${escapeHtml(confirmMsg)}</span>` });
+    settle(card.node, { did: confirmMsg, changed: true });
     debouncedSaveWorkoutData(AppState);
     renderActiveWorkout();
 }
@@ -535,13 +423,9 @@ function applyRest(p) {
 }
 
 // Self-wire handlers rendered from this module's own template strings.
-// (openLiveCoach renders in active-workout-ui's header → wired via main.js.)
 if (typeof window !== 'undefined') {
-    window.liveCoachSend = liveCoachSend;
-    window.liveCoachChip = liveCoachChip;
     window.liveCoachReadiness = liveCoachReadiness;
     window.liveCoachReadinessNote = liveCoachReadinessNote;
     window.applyLiveProposal = applyLiveProposal;
     window.dismissLiveProposal = dismissLiveProposal;
-    window.closeLiveCoach = closeLiveCoach;
 }

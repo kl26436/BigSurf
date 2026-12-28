@@ -56,6 +56,7 @@ const STATIC_ASSETS = [
   '/styles/pages/plate-calculator.css',
   '/styles/pages/body-measurements.css',
   '/styles/pages/ai-coach.css',
+  '/styles/pages/coach-panel.css',
   '/styles/pages/dexa.css',
   '/styles/pages/error-log.css',
   '/styles/pages/metric-detail.css',

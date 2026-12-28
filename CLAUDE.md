@@ -300,6 +300,8 @@ The coach's tools and the Sunday roll write through the Admin SDK, so the phone'
 
 **Home and the Plan page read one header (TP-6 c).** Home's plan line is `planSummaryLine(buildPlanTimeline(...).header)` over `loadPlanSummary()` (plan.js, session-cached; `clearPlanCache()` after any plan write). Never render "week N of M" — say the week's kind.
 
+**One coach.** One panel (`js/core/ui/coach-panel.js`), opened by the bottom bar's Coach button and the one at the top of a workout; no other button opens it or sends it words (`tests/unit/one-coach.test.js`). A screen says what the coach knows and can change there by being a "page" (`coach-here.js` picks it). One conversation a day, `coachHistory/talk_<day>`: the server writes `messages` before its last event, the app adds `talk` after it with merge. What it would change is marked with `data-coach-day` and waits for a tap.
+
 **Any gym, any machine (TP-7).** What's mapped at a gym is what's *remembered* there, never what's *possible*. User-facing pickers and the coach call `rankRotationCandidates({ widen: true, level })` (tier 1 this gym → 2 another gym → 3 the movement on generic gear, equipment `null` = "pick the machine there"); the engine that writes machines automatically (`selectRotation`, the roll) stays tier 1. A trip is an event `kind: 'travel'`; its sessions carry `sessionIntent.travel` and stay out of a lift's series unless it was the same machine.
 
 **Alternates (TP-8).** A template row's `alternates` switch on `plan.varietyCadence` (default biweekly); `variantForWeek` / `resolveWeekExercises` is the only place that decides — start, Plan page and coach all call it. A write path that rebuilds template rows must keep the stored row's fields (`role`, `pattern`, `alternates`, `rotatedFrom`) — see `updateExistingTemplate`.
@@ -534,7 +536,7 @@ The user thinks "workouts." Keep "template" as a code-side concept; never expose
 | `equipment` doc | `machine`: `Add a machine`, `Edit machine`. `Equipment` is only the tab, and kinds of gear (`No equipment`) |
 | `program`, `block` | `plan` |
 | weigh-in entry | `Log weight` |
-| the AI, in code sometimes `trainer` | `your coach`; the tab is `Coach`. Never `trainer` (a Functional Trainer is a machine) |
+| the AI, in code sometimes `trainer` | `your coach`; the button is `Coach`. Never `trainer` (a Functional Trainer is a machine) |
 
 ### 10. Aria and accessibility copy
 

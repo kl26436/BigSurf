@@ -1,7 +1,7 @@
 // Plan talk — the app's side of talking to the trainer about a plan that's
 // open and not started yet: what goes along with a message, and what a change
 // that comes back does to the plan. The trainer's side is
-// functions/plan-talk.js; the box under the plan is ui/plan-talk-ui.js.
+// functions/plan-talk.js; the conversation is ui/coach-panel.js.
 //
 // Pure. Nothing here saves anything.
 

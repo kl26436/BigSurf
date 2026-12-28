@@ -17,8 +17,10 @@ import { LEVEL_LABELS } from '../features/gym-profile.js';
 import { VARIETY_CHOICES, fromOldPlan } from '../features/change-words.js';
 import { inDoubt, worthLooking } from '../features/worth-finding.js';
 import { gearNoteHTML, goesIn, gotIt, rememberFind, unsureLine } from './gear-note.js';
-import { putTalk, stopTalk, newTalk, talkIsBusy, askAbout, tapped } from './plan-talk-ui.js';
-import { talkScreen, withChange, tryAsking, quickChange } from '../features/plan-talk.js';
+import { askAbout, dockCoach, talkIsBusy, tapped, undockCoach } from './coach-panel.js';
+import { chatPage } from '../features/ai-coach-ui.js';
+import { placeWords } from '../features/coach-pick.js';
+import { talkScreen, turnsFor, withChange, tryAsking, quickChange } from '../features/plan-talk.js';
 import { colorOf } from '../features/order-view.js';
 import { typeCard, daysStrip, roundLine, count } from './plan-type-card.js';
 import { planTemplateIds } from '../features/plan-days.js';
@@ -150,8 +152,9 @@ const SCREENS = { questions: questionsScreen, choices: choicesScreen, types: typ
 
 function show(step) {
     _s.step = step;
-    const handle = openSheet({ id: SHEET, size: 'full', className: 'plan-start', onClose: stopTalk, ...SCREENS[step]() });
-    if (step === 'preview' && !_s.saved?.usedAt) putTalk(handle, _s.talk ||= newTalk(), talkingAbout(_s));
+    const handle = openSheet({ id: SHEET, size: 'full', className: 'plan-start', onClose: undockCoach, ...SCREENS[step]() });
+    // The coach stays within reach: open under a plan, folded under the questions and the cards.
+    dockCoach(handle, step === 'preview' && !_s.saved?.usedAt ? talkingAbout(_s) : { ...chatPage({ view: 'plan-start', on: placeWords('plan-start') }), quiet: true });
 }
 
 // ── The questions ────────────────────────────────────────────────────
@@ -423,8 +426,7 @@ function choicesScreen() {
                 <button type="button" class="btn btn-text btn-block" onclick="planStartBack('questions')">Your gym, experience and anything sore</button>
             </div>
             <div class="plan-said" id="plan-said" role="status">${escapeHtml(newsText())}</div>
-            <div id="plan-cards">${cardsHTML()}</div>
-            <button type="button" class="btn btn-text btn-block" onclick="planStartAsk()">Ask the coach for something else</button>`,
+            <div id="plan-cards">${cardsHTML()}</div>`,
         actions: [_s.asked ? { label: 'Change answers', onClick: "planStartBack('questions')" } : { label: 'Close', onClick: 'closePlanStart()' }, { label: 'See every type', onClick: 'planStartTypes()' }],
     };
 }
@@ -447,12 +449,6 @@ export function planStartSeen(i) {
     see(e.plan, 'choices', e.answers);
 }
 
-/** Over to the coach, with the words typed in and not sent. */
-export async function planStartAsk() {
-    closeSheet(SHEET, { immediate: true });
-    (await import('../features/ai-coach-ui.js')).showAICoach({ prefill: 'I’d like a different plan: ' });
-}
-
 export function planStartBack(step) {
     if (!_s) return;
     if (_s.step === 'preview') keepLook();
@@ -461,8 +457,7 @@ export function planStartBack(step) {
 
 /** What they changed and talked about, for when they open the same plan again. */
 function keepLook() {
-    stopTalk();
-    if (_s.original) (_s.looks ||= new Map()).set(_s.original, { draft: _s.draft, rests: _s.rests, talk: _s.talk, openDay: _s.openDay });
+    if (_s.original) (_s.looks ||= new Map()).set(_s.original, { draft: _s.draft, rests: _s.rests, seen: _s.seen, openDay: _s.openDay });
 }
 
 export function planStartTypes() {
@@ -507,7 +502,7 @@ export function planStartSee(id) {
 /** @param {object} [answers] - what it was made for, when that isn't what's picked now */
 function see(plan, back, answers = _s.answers) {
     const had = _s.looks?.get(plan);
-    Object.assign(_s, { back, original: plan, draft: plan, draftAnswers: answers, openDay: null, rests: restChoices(plan.programId, answers.days), talk: null, themes: null, ...had });
+    Object.assign(_s, { back, original: plan, draft: plan, draftAnswers: answers, openDay: null, rests: restChoices(plan.programId, answers.days), seen: null, themes: null, ...had });
     if (had) _s.draft = checkAgain(had.draft, answers, _s.rules);
     show('preview');
 }
@@ -744,7 +739,7 @@ function dayInView() {
     return (open.find(el => el.getBoundingClientRect().bottom > top) || open.at(-1))?.dataset.day || null;
 }
 
-/** What the talk under the plan needs from this page (plan-talk-ui.js). */
+/** What the coach needs from this page (coach-panel.js). */
 function talkingAbout(s) {
     const perSet = () => (s.saved ? MINUTES_PER_SET : minutesPerSet(s.draftAnswers.goal));
     const here = () => _s === s && s.step === 'preview' && Boolean(sheetById(SHEET));
@@ -762,6 +757,12 @@ function talkingAbout(s) {
         return was;
     };
     return {
+        via: 'plan', on: `on ${s.draft.name}`, about: null,
+        hello: () => 'Tell me what you’d like different. The plan above changes as we talk, and it’s only yours once you tap “Use this plan”.',
+        /** The plan as it was after the last answer: what's different since, they changed by hand. */
+        get seen() { return s.seen; },
+        set seen(plan) { s.seen = plan; },
+        turns(lines, words) { return turnsFor(lines, words, s.seen ? this.since(s.seen) : []); },
         plan: () => s.draft,
         screen: (picked) => talkScreen({ plan: s.draft, answers: s.draftAnswers, openDay: dayInView(), picked, fromCards: !s.saved }),
         asks: () => tryAsking(s.draft, s.tips),
@@ -878,7 +879,7 @@ export function usePlanDraft(draftId, button = null) {
             return;
         }
         if (!saved) { showNotification('This plan isn’t here any more. Ask the coach to make it again.', 'warning'); return; }
-        await startPlan(saved, { workouts: workouts || [], gym: saved.gym || null, settings: saved.settings || {}, hadPlan: planTemplateIds(AppState._weekPlan).length > 0 });
+        if (await startPlan(saved, { workouts: workouts || [], gym: saved.gym || null, settings: saved.settings || {}, hadPlan: planTemplateIds(AppState._weekPlan).length > 0 })) closePlanStart(); // the card can be tapped in the talk under the plan itself
     }, { button, label: 'Saving…' });
 }
 
@@ -949,7 +950,6 @@ if (typeof window !== 'undefined') {
     window.planStartTap = planStartTap;
     window.planStartUse = planStartUse;
     window.planGoBack = planGoBack;
-    window.planStartAsk = planStartAsk;
     window.openPlanDraft = openPlanDraft;
     window.usePlanDraft = usePlanDraft;
     window.undoPlanDraft = undoPlanDraft;

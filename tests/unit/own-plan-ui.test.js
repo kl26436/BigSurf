@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// Talking to the trainer about the plan someone is on: what they'd change shows
-// in the plan first, and nothing is saved until they say for how long.
+// Talking to the coach about the plan someone is on, over Home: what they'd
+// change is marked in the page first, and nothing is saved until they say for
+// how long. Real panel, real plan; Home is only its list and the plan's days.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const h = vi.hoisted(() => ({
-    store: new Map(), toasts: [], sent: [], reply: null, finds: [], fail: false, gate: null, workouts: [], changed: 0,
+    store: new Map(), toasts: [], sent: [], reply: null, finds: [], fail: false, gate: null, workouts: [], changed: 0, whole: [], here: null,
     AppState: { currentUser: { uid: 'u1', getIdToken: async () => 'token' }, getTodayDateString: () => '2027-01-06', workoutPlans: [], settings: {} },
 }));
 vi.mock('../../js/core/utils/app-state.js', () => ({ AppState: h.AppState }));
@@ -18,12 +19,20 @@ vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), 
 vi.mock('../../js/core/ui/settings-ui.js', () => ({ updateSetting: (k, v) => { h.AppState.settings[k] = v; } }));
 vi.mock('../../js/core/ui/gear-note.js', async (orig) => ({ ...(await orig()), rememberFind: async (...a) => { h.finds.push(a); return null; } }));
 
+// The part with the whole log, which answers what the plan part can't.
+const whole = { via: 'chat', on: 'on Home', asks: () => [], send: async (words, more) => { h.whole.push([words, more]); return true; } };
+vi.mock('../../js/core/ui/coach-here.js', () => ({ coachHere: async () => h.here() }));
+
 const ui = await import('../../js/core/ui/own-plan-ui.js');
+const panel = await import('../../js/core/ui/coach-panel.js');
+const { rowsHtml } = await import('../../js/core/ui/home-ui.js');
+const { drawMarks } = await import('../../js/core/ui/coach-marks.js');
+const { todaysVersion } = await import('../../js/core/features/just-today.js');
 const { clearPlanCache } = await import('../../js/core/features/plan.js');
 const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
 Element.prototype.scrollIntoView = () => {};
-Object.assign(globalThis.jsdom.window, ui);
-window.addEventListener('bigsurf:data-changed', () => { h.changed += 1; });
+Element.prototype.getClientRects = () => [{}];
+window.addEventListener('bigsurf:data-changed', () => { h.changed += 1; drawHome(); });
 
 const TODAY = '2027-01-06'; // a Wednesday
 const T = (id) => `users/u1/workoutTemplates/${id}`;
@@ -31,18 +40,29 @@ const ex = (name, sets = 3, reps = 10, more = {}) => ({ name, machine: name, set
 const LEGS = [ex('Leg Press', 4, 10, { equipment: 'Hammer Strength Leg Press', video: 'mine' }), ex('Machine Squat'), ex('Pendulum Squat Machine'), ex('Seated Leg Curl Machine', 3, 12)];
 const PUSH = [ex('Seated Chest Press'), ex('Cable Lateral Raise'), ex('Triceps Pushdown')];
 
-const sheet = () => document.getElementById('own-plan');
 const tidy = (el) => el.textContent.replace(/\s+/g, ' ').trim();
-const button = (label, root = sheet()) => [...root.querySelectorAll('button')].find(b => tidy(b) === label);
+const box = () => document.getElementById('coach-panel');
+const button = (label, root = box()) => [...root.querySelectorAll('button')].find(b => tidy(b) === label);
 const tap = (label, root) => { const b = button(label, root); if (!b) throw new Error(`no button "${label}"`); b.click(); };
-const talk = () => sheet().querySelector('.plan-talk');
-const words = () => tidy(talk());
-const line = () => tidy(talk().querySelector('.plan-talk__bar'));
-const input = () => talk().querySelector('textarea');
-const say = (w) => { input().value = w; talk().querySelector('form').requestSubmit(); };
-const day = (key) => sheet().querySelector(`.plan-day[data-day="${key}"]`);
-/** Each exercise on the screen, with what would happen to it. */
-const rows = (key = 'day3') => [...day(key).querySelectorAll('.row-card')].map(r => [tidy(r.querySelector('.row-card__title > span')), r.querySelector('.own-tag') ? tidy(r.querySelector('.own-tag')) : ''].filter(Boolean).join(' | '));
+const words = () => tidy(box());
+const line = () => document.getElementById('coach-wait')?.textContent || '';
+const input = () => box().querySelector('textarea');
+const say = (w) => { input().value = w; box().querySelector('form').requestSubmit(); };
+
+/** Home's list of today's workout, and the other day as the Plan page names it. */
+function drawHome() {
+    const page = document.getElementById('page');
+    if (!page) return;
+    const t = h.AppState.workoutPlans.find(x => x.id === 'legs');
+    const rows = todaysVersion(t, h.AppState.settings, TODAY)?.rows || t.exercises;
+    page.innerHTML = `${rowsHtml(rows.map(e => ({ name: e.name, line: '', tone: '' })), 'legs')}<button class="plan-row" data-coach-day="push">Push</button>`;
+    drawMarks();
+}
+/** Each exercise on Home, with what would happen to it. */
+const marks = (el) => [tidy(el.querySelector('.home-ex__name')), el.querySelector('.own-tag') ? tidy(el.querySelector('.own-tag')) : ''].filter(Boolean).join(' | ');
+const rows = () => [...document.querySelectorAll('#page .home-list .home-ex')].map(marks);
+const pushRows = () => [...document.querySelectorAll('#page .coach-changes > div')].map(marks);
+const pick = (n) => document.querySelectorAll('#page .home-ex')[n].click();
 const until = (f) => vi.waitFor(f, { timeout: 4000 });
 const saved = (id = 'legs') => h.store.get(T(id)).exercises.map(e => e.name);
 
@@ -51,15 +71,22 @@ const row = (name, sets = 3, reps = 10) => ({ name, sets, reps });
 const offer = (exercises, over = {}) => ({ kind: 'plan_offer', today: false, lines: ['Wednesday, Legs: Machine Squat is out, Leg Extension is in.'], days: [{ key: 'day3', name: 'Legs', exercises }], canToday: true, canAlways: true, ...over });
 const TRADE = [row('Leg Press', 4), row('Leg Extension', 3, 12), row('Pendulum Squat Machine'), row('Seated Leg Curl Machine', 3, 12)];
 const offers = (card, text = 'I’d trade one of the squats.') => { h.reply = () => stream([{ type: 'action_card', card }, { type: 'done', fullText: text }]); };
-const offered = async (card = offer(TRADE)) => { offers(card); say('These two feel the same'); await until(() => expect(words()).toContain('Not in your plan yet')); };
+const offered = async (card = offer(TRADE)) => { offers(card); say('These two feel the same'); await until(() => expect(words()).toContain('Nothing has changed yet')); };
 
-const close = async () => { sheet().querySelector('[aria-label="Close"]').click(); await until(() => expect(sheet()).toBeNull()); };
+const close = async () => { panel.foldCoach(); expect(box().hidden).toBe(true); };
 /** As workout-session.js leaves it: the saved workout, and a log of its own. */
 const started = (t = { id: 'legs', name: 'Legs' }) => Object.assign(h.AppState, { currentWorkout: { ...t, exercises: [] }, savedData: { templateId: t.id || null, workoutType: t.name } });
-const open = async (at) => { await ui.openOwnPlan(at); };
+const open = async () => { drawHome(); await panel.openCoach(); };
+/** Nothing of the talk is left, not even what was saved. */
+const startOver = () => { panel.forgetTalk(); ui.forgetOwnTalk(); h.store.delete(`users/u1/coachHistory/talk_${TODAY}`); };
+const plansOnly = () => JSON.stringify([...h.store.entries()].filter(([k]) => !k.includes('coachHistory')));
 beforeEach(async () => {
     vi.useFakeTimers({ now: new Date(`${TODAY}T15:00:00Z`), toFake: ['Date'] });
-    document.body.innerHTML = '';
+    panel.forgetTalk();
+    ui.forgetOwnTalk();
+    document.body.innerHTML = '<main id="page"></main>';
+    h.atPlan = false; h.whole = [];
+    h.here = async () => { const own = await ui.ownPage({ on: 'on Home', atPlan: h.atPlan }); return own ? { ...own, whole } : whole; };
     h.store.clear(); h.toasts = []; h.sent = []; h.finds = []; h.fail = false; h.gate = null; h.workouts = []; h.changed = 0;
     const plans = [{ id: 'push', name: 'Push', exercises: structuredClone(PUSH) }, { id: 'legs', name: 'Legs', exercises: structuredClone(LEGS) }];
     for (const { id, ...t } of plans) h.store.set(T(id), structuredClone(t));
@@ -70,26 +97,31 @@ beforeEach(async () => {
         _cachedEquipment: [], _cachedLocations: [{ id: 'l1', name: 'Downtown Gym', isDefault: true, visitCount: 3 }], currentWorkout: null, savedData: {},
     });
     clearPlanCache();
-    ui.forgetOwnTalk();
     h.reply = () => stream([{ type: 'done', fullText: 'Sure.' }]);
     vi.stubGlobal('fetch', async (url, opts) => { const body = JSON.parse(opts.body); h.sent.push(body); return h.reply(body, opts); });
     await open();
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(async () => { await panel.talkSaved(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-describe('the plan with the trainer under it', () => {
-    it('opens on today’s workout, and says what the trainer can do', () => {
-        expect(tidy(sheet().querySelector('.sheet__header'))).toContain('Your plan');
-        expect(tidy(sheet().querySelector('.sheet__header'))).toContain('Two a week · Today is Legs');
-        expect(day('day3').open).toBe(true);
-        expect(day('day1').open).toBe(false);
-        expect(tidy(day('day3').querySelector('summary'))).toMatch(/^Wednesday · Legs Today · \d+ min/);
-        expect(rows()).toEqual(LEGS.map(e => e.name));
+describe('the coach over Home', () => {
+    it('says what it can do about today, and what it’s about', () => {
         expect(words()).toContain('Today is Legs. If something’s in the way, or you want it different, tell me. I’ll show you what I’d change first, and your plan stays as it is until you say so.');
+        expect(words()).toContain('About today’s Legs');
         expect(button('The leg press is taken')).toBeTruthy();
+        expect(rows()).toEqual(LEGS.map(e => e.name));
+    });
+    it('asks its other half about anything else, and only then', async () => {
+        say('How much did I bench last month?');
+        await until(() => expect(h.whole).toEqual([['How much did I bench last month?', expect.anything()]]));
+        expect(h.sent).toEqual([]);
+        box().querySelector('[data-do="not-about"]').click();
+        expect(words()).not.toContain('About today’s Legs');
+        say('This hurts my elbow');
+        await until(() => expect(h.whole.length).toBe(2));
+        expect(h.whole[1][1].about).toBeNull();
     });
     it('sends their words with the plan, the day and what it’s about', async () => {
-        day('day3').querySelectorAll('.row-card')[1].click();
+        pick(1);
         expect(words()).toContain('About Machine Squat');
         expect(input().placeholder).toBe('What about it?');
         say('Why this one?');
@@ -99,27 +131,39 @@ describe('the plan with the trainer under it', () => {
         expect(body.messages).toEqual([{ role: 'user', content: 'Why this one?' }]);
         expect(body.talk).toMatchObject({ openDay: 'day3', picked: { day: 'day3', name: 'Machine Squat' }, running: { today: 'day3', state: 'todo', ids: { day1: 'push', day3: 'legs' }, just: null, offer: null } });
     });
-    it('a tap on a chosen exercise lets go of it', () => {
-        const second = () => day('day3').querySelectorAll('.row-card')[1];
-        second().click();
-        expect(second().getAttribute('aria-pressed')).toBe('true');
-        second().click();
-        expect(second().getAttribute('aria-pressed')).toBe('false');
+    it('the x lets go of a chosen exercise', () => {
+        const chosen = () => [...document.querySelectorAll('#page .is-picked')].map(marks);
+        pick(1);
+        expect(chosen()).toEqual(['Machine Squat']);
+        box().querySelector('[data-do="not-about"]').click();
+        expect(chosen()).toEqual([]);
+        expect(words()).toContain('About today’s Legs');
+    });
+    it('folded, a tap on the page does what it always did', async () => {
+        const opened = [];
+        globalThis.jsdom.window.showExerciseDetail = (n) => opened.push(n);
+        await close();
+        pick(1);
+        expect(opened).toEqual(['Machine Squat']);
         expect(words()).not.toContain('About Machine Squat');
+        await open();
+        pick(1);
+        expect(opened.length).toBe(1);
+        expect(words()).toContain('About Machine Squat');
     });
     it('a day off, a workout that’s done and one that’s running are said as they are', async () => {
         h.AppState._weekPlan = { days: { mon: 'push', fri: 'legs' }, restDays: ['wed'] };
-        ui.forgetOwnTalk();
+        startOver();
         await open();
         expect(words()).toContain('There’s no workout today. Tell me what you’d like different. I’ll show you what I’d change first, and your plan stays as it is until you say so.');
         h.AppState._weekPlan = { days: { mon: 'push', wed: 'legs' } };
         h.workouts = [{ id: 'w', date: TODAY, templateId: 'legs', workoutType: 'Legs', completedAt: 'x', exercises: {} }];
-        ui.forgetOwnTalk();
+        startOver();
         await open();
         expect(words()).toContain('Legs is done for today.');
         h.workouts = [];
         started();
-        ui.forgetOwnTalk();
+        startOver();
         await open();
         expect(words()).toContain('You’re in the middle of Legs, and that workout stays as it is.');
         say('It’s taken');
@@ -127,35 +171,36 @@ describe('the plan with the trainer under it', () => {
     });
     it('a running workout that isn’t in the plan, and one found again after the app was closed', async () => {
         started({ id: null, name: 'Workout' });
-        ui.forgetOwnTalk();
+        startOver();
         await open();
         expect(words()).toContain('You’re in the middle of a workout, and it stays as it is.');
-        expect(tidy(sheet().querySelector('.sheet__header'))).toContain('A workout is going on now');
-        expect(tidy(sheet())).not.toContain('undefined');
+        expect(words()).not.toContain('undefined');
         Object.assign(h.AppState, { currentWorkout: null, savedData: {} });
         window.inProgressWorkout = { templateId: 'legs', workoutType: 'Legs', exercises: {} };
-        ui.forgetOwnTalk();
+        startOver();
         await open();
         delete window.inProgressWorkout;
         expect(words()).toContain('You’re in the middle of Legs');
     });
-    it('without a plan it goes nowhere, and says so to the button that asked', async () => {
-        document.body.innerHTML = '';
+    it('without a plan its other half answers', async () => {
+        startOver();
         h.AppState._weekPlan = null;
-        expect(await ui.openOwnPlan()).toBe(false);
-        expect(sheet()).toBeNull();
+        expect(await ui.ownPage({ on: 'on Home', atPlan: false })).toBeNull();
+        await open();
+        say('Hello');
+        await until(() => expect(h.whole.map(w => w[0])).toEqual(['Hello']));
     });
 });
 
 describe('what the trainer would change', () => {
     it('is marked in the plan, and nothing is saved', async () => {
-        const had = JSON.stringify([...h.store.entries()]);
+        const had = plansOnly();
         await offered();
         expect(rows()).toEqual(['Leg Press', 'Machine Squat | Would go', 'Leg Extension | Would come in', 'Pendulum Squat Machine', 'Seated Leg Curl Machine']);
-        expect(words()).toContain('Not in your plan yet Wednesday, Legs: Machine Squat is out, Leg Extension is in. Leave it Just today From now on');
+        expect(words()).toContain('Nothing has changed yet Wednesday, Legs: Machine Squat is out, Leg Extension is in. Leave it Just today From now on');
         expect(button('From now on').className).toContain('btn-primary');
         expect(button('Just today').className).not.toContain('btn-primary');
-        expect(JSON.stringify([...h.store.entries()])).toBe(had);
+        expect(plansOnly()).toBe(had);
         expect(h.AppState.settings.justToday).toBeUndefined();
     });
     it('Leave it leaves it, and the trainer knows', async () => {
@@ -192,7 +237,6 @@ describe('what the trainer would change', () => {
         expect(saved()).toEqual(LEGS.map(e => e.name));
         expect(h.AppState.settings.justToday).toMatchObject({ date: TODAY, templateId: 'legs' });
         expect(rows()).toEqual(TRADE.map(e => e.name));
-        expect(tidy(day('day3'))).toContain('Just for today. Next time it’s back to normal.');
         h.reply = () => stream([{ type: 'done', fullText: 'Good.' }]);
         say('Thanks');
         await until(() => expect(words()).toContain('Good.'));
@@ -202,11 +246,11 @@ describe('what the trainer would change', () => {
         await until(() => expect(h.AppState.settings.justToday).toBeNull());
         expect(rows()).toEqual(LEGS.map(e => e.name));
     });
-    it('about another day there’s one button, and that day opens', async () => {
+    it('about another day there’s one button, and it’s marked under that day', async () => {
         await offered(offer([row('Seated Chest Press', 4), row('Cable Lateral Raise')], { days: [{ key: 'day1', name: 'Push', exercises: [row('Seated Chest Press', 4), row('Cable Lateral Raise')] }], canToday: false }));
-        expect(day('day1').open).toBe(true);
-        expect(rows('day1')).toEqual(['Seated Chest Press | Would change', 'Cable Lateral Raise', 'Triceps Pushdown | Would go']);
-        expect(tidy(day('day1'))).toContain('4 sets of 10, was 3 sets of 10');
+        expect(rows()).toEqual(LEGS.map(e => e.name));
+        expect(pushRows()).toEqual(['Seated Chest Press | Would change', 'Triceps Pushdown | Would go']);
+        expect(tidy(document.getElementById('page'))).toContain('4 sets of 10, was 3 sets of 10');
         expect(button('Just today')).toBeUndefined();
         expect(button('From now on')).toBeUndefined();
         tap('Change my plan');
@@ -220,7 +264,7 @@ describe('what the trainer would change', () => {
         say('Shorter');
         await until(() => expect(words()).toContain('Two lifts only.'));
         expect(words()).not.toContain('Leg Extension is in.');
-        expect([...talk().querySelectorAll('[data-do="offer-always"]')].length).toBe(1);
+        expect([...box().querySelectorAll('[data-do="offer-always"]')].length).toBe(1);
         expect(h.sent[1].talk.running.offer.days[0].exercises.map(e => e.name)).toEqual(TRADE.map(e => e.name));
     });
     it('stays there while they ask about it', async () => {
@@ -232,14 +276,25 @@ describe('what the trainer would change', () => {
         tap('From now on');
         await until(() => expect(saved()).toContain('Leg Extension'));
     });
-    it('folded, the line says a change is waiting', async () => {
+    it('folded, one line says a change is waiting, and opens it again', async () => {
         await offered();
-        talk().querySelector('.plan-talk__bar').click();
+        await close();
         expect(line()).toBe('A change is waiting for your OK');
-        talk().querySelector('.plan-talk__bar').click();
+        expect(rows()).toContain('Leg Extension | Would come in');
+        document.getElementById('coach-wait').click();
+        await until(() => expect(button('Leave it')).toBeTruthy());
         tap('Leave it');
-        talk().querySelector('.plan-talk__bar').click();
-        expect(line()).toBe('Talk to your coach');
+        await close();
+        expect(line()).toBe('');
+    });
+    it('waits out of sight while they look at another plan', async () => {
+        await offered();
+        const el = document.body.appendChild(Object.assign(document.createElement('div'), { innerHTML: '<div class="sheet__body"></div><div class="sheet__footer"></div>' }));
+        panel.dockCoach({ el }, { via: 'plan', on: 'on Heavy and light', plan: () => null, asks: () => [] });
+        expect(button('From now on')).toBeUndefined();
+        expect(words()).not.toContain('waiting for your OK');
+        panel.undockCoach();
+        expect(button('From now on')).toBeTruthy();
     });
     it('a plan that changed meanwhile isn’t written over', async () => {
         await offered();
@@ -264,7 +319,7 @@ describe('what the trainer would change', () => {
         offers(offer(TRADE, { days: [{ key: 'day9', name: 'Arms', exercises: TRADE }] }));
         say('Change arms');
         await until(() => expect(words()).toContain('I’d trade one of the squats.'));
-        expect(words()).not.toContain('Not in your plan yet');
+        expect(words()).not.toContain('Nothing has changed yet');
     });
     it('the answer got lost, but what it would change is there', async () => {
         h.reply = () => stream([{ type: 'action_card', card: offer(TRADE) }]);
@@ -353,7 +408,7 @@ describe('coming back to it', () => {
         started();
         await open();
         expect(words()).toContain('These two feel the same');
-        expect(words()).not.toContain('Not in your plan yet');
+        expect(words()).not.toContain('Nothing has changed yet');
         expect(rows()).toEqual(LEGS.map(e => e.name));
     });
     it('the next day starts over', async () => {
@@ -364,10 +419,28 @@ describe('coming back to it', () => {
         h.AppState.getTodayDateString = () => TODAY;
         expect(words()).not.toContain('These two feel the same');
     });
-    it('can open on a day and an exercise', async () => {
-        await close();
-        await open({ templateId: 'push', name: 'Cable Lateral Raise' });
-        expect(day('day1').open).toBe(true);
-        expect(words()).toContain('About Cable Lateral Raise');
+    it('another phone, or the app opened again, has the talk but not the buttons', async () => {
+        await offered();
+        await panel.talkSaved();
+        panel.forgetTalk();
+        ui.forgetOwnTalk();
+        await open();
+        await until(() => expect(words()).toContain('These two feel the same'));
+        expect(words()).toContain('Machine Squat is out, Leg Extension is in. You didn’t take it.');
+        expect(button('From now on')).toBeUndefined();
+        expect(rows()).toEqual(LEGS.map(e => e.name));
+        say('And now?');
+        await until(() => expect(h.sent.length).toBe(2));
+        expect(h.sent[1].messages.map(m => m.role)).toEqual(['user', 'assistant', 'user']);
+    });
+    it('a talk from before this plan part was asked goes along with where it was said', async () => {
+        startOver();
+        h.store.set(`users/u1/coachHistory/talk_${TODAY}`, { day: TODAY, timestamp: `${TODAY}T14:00:00Z`, talk: [{ who: 'me', text: 'My knee aches', at: `${TODAY}T14:00:00Z`, on: 'on History', via: 'chat' }, { who: 'it', text: 'Go easy.', at: `${TODAY}T14:00:05Z`, on: 'on History', via: 'chat' }] });
+        await open();
+        await until(() => expect(words()).toContain('My knee aches'));
+        say('So what about today?');
+        await until(() => expect(h.sent.length).toBe(1));
+        expect(h.sent[0].messages[0].content).toMatch(/, on History\) My knee aches$/);
+        expect(h.sent[0].messages.at(-1).content).toBe('So what about today?');
     });
 });

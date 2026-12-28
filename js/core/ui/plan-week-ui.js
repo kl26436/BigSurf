@@ -28,9 +28,9 @@ export function showBar(root) {
 
 /**
  * A day of the plan. `type` null = no workout, so no picture and nothing to open.
- * @param {{label: string, title: string, line?: string, today?: boolean, type?: string|null, state?: 'done'|null, open?: string, start?: string}} d - `open` and `start` are what a tap calls
+ * @param {{label: string, title: string, line?: string, today?: boolean, type?: string|null, state?: 'done'|null, open?: string, start?: string, workoutId?: string|null}} d - workoutId: so the coach can mark what would change · `open` and `start` are what a tap calls
  */
-export function planDayHTML({ label, title, line = '', today = false, type = null, state = null, open = '', start = '' }) {
+export function planDayHTML({ label, title, line = '', today = false, type = null, state = null, open = '', start = '', workoutId = null }) {
     const inner = `
         <span class="plan-row__day">${escapeHtml(label)}</span>
         ${type ? workoutTypePicHtml(type) : ''}
@@ -40,7 +40,7 @@ export function planDayHTML({ label, title, line = '', today = false, type = nul
     const right = start ? '' : state === 'done'
         ? '<i class="fas fa-circle-check plan-row__done" role="img" aria-label="Done"></i>'
         : '<i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>';
-    return `<div class="${cls}"><button type="button" class="plan-row__open" onclick="${open}">${inner}${right}</button>${start
+    return `<div class="${cls}"${workoutId ? ` data-coach-day="${escapeAttr(workoutId)}"` : ''}><button type="button" class="plan-row__open" onclick="${open}">${inner}${right}</button>${start
         ? `<button type="button" class="btn btn-primary btn-sm" onclick="${start}" aria-label="${escapeAttr(`Start ${title}`)}">Start</button>` : ''}</div>`;
 }
 
@@ -79,7 +79,7 @@ export function weekDaysHTML(weeks, i, { templates = [], weekPlan = null, today,
     return `<div class="plan-week__days">${days.map((d) => {
         if (!d.cells.length) return planDayHTML({ label: d.label, title: d.open ? 'Nothing planned' : 'Rest', today: d.today });
         return d.cells.map(({ cell, index }) => planDayHTML({
-            label: d.label, title: cell.name, today: d.today,
+            label: d.label, title: cell.name, today: d.today, workoutId: cell.status === 'done' ? null : cell.templateId,
             line: [mainLine(cell, unit), placeOf(cell.date)].filter(Boolean).join('. '),
             type: templateType(byId.get(cell.templateId), cell.name),
             state: cell.status === 'done' ? 'done' : null,

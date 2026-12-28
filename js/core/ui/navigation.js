@@ -5,6 +5,7 @@ import { resetPageLock } from './page-lock.js';
 import { closeAllSheets, closeTopSheet, sheetDepth } from './sheet.js';
 import { createBackGuard } from './back-guard.js';
 import { toggleMoreMenu, closeMoreMenu } from './more-menu.js';
+import { coachIsOpen, foldCoach, toggleCoach } from './coach-panel.js';
 
 // UD-1 — the More menu is an openSheet (more-menu.js); re-exported here so
 // main.js's window wiring and older imports keep working.
@@ -42,7 +43,6 @@ const SECTION_IDS = [
     'settings-section',
     'profile-section',
     'body-measurements-entry-section',
-    'ai-coach-section',
     'manual-workout-section',
     'dexa-upload-section',         // B19 — DEXA pages are pages: back stack + system back
     'dexa-history-section',
@@ -87,7 +87,7 @@ let goingBack = false;
 // page's scroll is remembered when you leave it and put back when Back
 // returns to it. Going forward into a page (not a tab root) slides it in.
 
-const TAB_ROOTS = new Set(['dashboard', 'workout-history-section', 'ai-coach-section', 'workout-selector', 'active-workout']);
+const TAB_ROOTS = new Set(['dashboard', 'workout-history-section', 'workout-selector', 'active-workout']);
 const scrollMemory = new Map(); // section id → scrollTop
 
 const motionOK = () => typeof window !== 'undefined'
@@ -189,6 +189,7 @@ function applyHeaderMode(view) {
  */
 export function enterSection(view, { replace = false } = {}) {
     const target = sectionOf(view);
+    foldCoach();
     recordNavigation(view, { replace });
     applyHeaderMode(view);
     SECTION_IDS.forEach((id) => {
@@ -247,6 +248,10 @@ function getCurrentView() {
  *   place, so Back from either leaves both).
  */
 export function navigateTo(view, { replace = false } = {}) {
+    // The coach isn't a page: it opens over the one they're on.
+    if (view === 'ai-coach') { toggleCoach(); return; }
+    foldCoach();
+
     // The old Gyms page: Gyms & machines is the one list now.
     if (view === 'location' || view === 'location-management') {
         window.openGymsAndMachines?.({ replace });
@@ -501,22 +506,6 @@ function routeToView(view) {
             break;
         }
 
-        case 'ai-coach': {
-            // Ensure the section is populated. showAICoach() renders before
-            // navigating, but direct navigateTo('ai-coach') (tab bar, more menu)
-            // lands here with an empty section on first visit.
-            const coachSection = document.getElementById('ai-coach-section');
-            if (coachSection) {
-                if (!coachSection.firstElementChild) {
-                    // Lazy-render on first visit via tab/more-menu entry.
-                    import('../features/ai-coach-ui.js').then(m => m.renderAICoachSection?.());
-                }
-                coachSection.classList.remove('hidden');
-            }
-            setBottomNavVisible(true);
-            break;
-        }
-
         default:
             console.warn(`Unknown view: ${view}`);
             showDashboard();
@@ -750,6 +739,8 @@ function openExerciseManager() {
 export function bottomNavTo(tab) {
     // Another tab while More is up: navigateTo closes it (it's a sheet).
     if (tab !== 'more') closeMoreMenu();
+    if (tab === 'ai-coach') { toggleCoach(); return; }
+    foldCoach();
 
     // Update active tab
     updateBottomNavActive(tab);
@@ -761,9 +752,6 @@ export function bottomNavTo(tab) {
             break;
         case 'history':
             navigateTo('history');
-            break;
-        case 'ai-coach':
-            navigateTo('ai-coach');
             break;
         case 'workout': {
             // Check if there's an active workout (live session or detected on load)
@@ -869,7 +857,7 @@ function topDialog() {
 
 function canGoBackInApp() {
     if (typeof document === 'undefined') return false;
-    if (topDialog() || sheetDepth() > 0) return true;
+    if (topDialog() || sheetDepth() > 0 || coachIsOpen()) return true;
     const current = getCurrentView();
     return navStack.length > 0 || (!!current && current !== 'dashboard');
 }
@@ -889,6 +877,7 @@ function goBackInApp() {
     }
     // A non-dismissible sheet (BW prompt, a save in flight) only closes from its own buttons.
     if (sheetDepth() > 0) { closeTopSheet({ dismissOnly: true }); return; }
+    if (coachIsOpen()) { foldCoach(); return; }
     // Leaving the live workout goes through its own confirm, like its ← button.
     if (getCurrentView() === 'active-workout' && typeof window.awConfirmExit === 'function') {
         window.awConfirmExit();

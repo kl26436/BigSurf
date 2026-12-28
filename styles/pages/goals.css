@@ -80,7 +80,3 @@
 .goal-action--danger .row-card__icon {
     color: var(--danger);
 }
-
-.goals-coach {
-    align-self: flex-start;
-}

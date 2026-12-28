@@ -116,9 +116,12 @@ describe('sending', () => {
 });
 
 describe('what stays on the phone', () => {
-    it('health and coach pages send no words from the page', () => {
-        document.body.innerHTML = '<section id="ai-coach-section">my shoulder hurts</section>';
-        expect(data.captureMoment('ai-coach-section').screenText).toBeNull();
+    it('health pages send no words, and what was said to the coach over a page isn’t sent with it', () => {
+        document.body.innerHTML = '<section id="profile-section">203 lbs</section><section id="dashboard">Legs</section><section id="coach-panel"><div class="coach-panel__asks"><button>Why has my Row stalled?</button></div>my shoulder hurts</section>';
+        expect(data.captureMoment('profile-section').screenText).toBeNull();
+        expect(data.captureMoment('dashboard').screenText).toBe('Legs');
+        data.noteTap(document.querySelector('#coach-panel button'));
+        expect(data.captureMoment(null).taps.at(-1).label).toBe('Something in the coach');
     });
     it('a tap on a field notes its label, never what was typed', () => {
         document.body.innerHTML = '<input aria-label="Body weight" value="203">';

@@ -490,26 +490,6 @@ export async function applyProgramWeekAndStart(templateName) {
     }
 }
 
-/**
- * Secondary path off the hero notice: open the coach with the session ask
- * prefilled (AU-14 — the user sends it), for discussing rather than applying.
- */
-export function askCoachAboutProgramWeek() {
-    import('./ai-coach-ui.js').then(m => {
-        m.showAICoach({ prefill: "What's today's session on my plan? Propose the adjustments." }); // AU-14: prefill, never send
-    }).catch(e => debugLog('program week ask failed:', e));
-}
-
-/**
- * From the pre-Start light-week caution: hand off to the coach to reflow the
- * program against what actually got trained.
- */
-export function askCoachToReflow() {
-    import('./ai-coach-ui.js').then(m => {
-        m.showAICoach({ prefill: 'I trained fewer days than planned recently — can you reflow my plan so this week still makes sense?' }); // AU-14: prefill, never send
-    }).catch(e => debugLog('reflow ask failed:', e));
-}
-
 /** Finished-block banner dismissed — retire the program and re-render. */
 export async function dismissProgramComplete(programId) {
     if (!AppState.currentUser || !programId) return;
@@ -523,17 +503,6 @@ export async function dismissProgramComplete(programId) {
     } catch (e) {
         console.error('❌ Program dismiss failed:', e);
     }
-}
-
-/**
- * "Plan the next block" — hand off to the coach with the ask prefilled. The
- * finished program stays active until the coach supersedes it (create_program
- * deactivates it) so its context is still visible while planning.
- */
-export function planNextBlock() {
-    import('./ai-coach-ui.js').then(m => {
-        m.showAICoach({ prefill: 'My plan\'s weeks just wrapped up — how did they go, and what should the next few weeks be? Propose it.' }); // AU-14: prefill, never send
-    }).catch(e => debugLog('plan next block failed:', e));
 }
 
 // ── Program home → the Block page (AP-24) ──────────────────────────
@@ -558,25 +527,13 @@ export function editProgramSchedule() {
     if (typeof window.openWeekPlanSheet === 'function') window.openWeekPlanSheet();
 }
 
-/** Bring the coach in to change or discuss the program, from the detail sheet. */
-export function discussProgramWithCoach() {
-    closeProgramDetailSheet();
-    import('./ai-coach-ui.js').then(m => {
-        m.showAICoach({ prefill: "Let's review my plan — walk me through the coming weeks, and what we could change." }); // AU-14: prefill, never send
-    }).catch(e => debugLog('program discuss failed:', e));
-}
-
 // Self-wire — the dashboard renders these handlers (same-file assignment
 // keeps template and handler in one cache unit; see CLAUDE.md).
 if (typeof window !== 'undefined') {
     window.startProgramSession = startProgramSession;
     window.applyProgramWeekAndStart = applyProgramWeekAndStart;
-    window.askCoachAboutProgramWeek = askCoachAboutProgramWeek;
-    window.askCoachToReflow = askCoachToReflow;
     window.dismissProgramComplete = dismissProgramComplete;
-    window.planNextBlock = planNextBlock;
     window.openProgramDetailSheet = openProgramDetailSheet;
     window.closeProgramDetailSheet = closeProgramDetailSheet;
     window.editProgramSchedule = editProgramSchedule;
-    window.discussProgramWithCoach = discussProgramWithCoach;
 }

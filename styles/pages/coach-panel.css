@@ -1,0 +1,242 @@
+/* ============================================================================
+   The coach: one panel over the page, above the bottom bar (ui/coach-panel.js)
+   ============================================================================ */
+.coach-panel {
+    --coach-room: 62vh; /* fallback */
+    --coach-room: 62dvh;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    z-index: var(--z-overlay);
+    display: flex;
+    flex-direction: column;
+    max-width: 640px;
+    max-height: var(--coach-room);
+    margin: 0 auto;
+    padding: 0 var(--space-16) var(--space-10);
+    background: var(--bg-card);
+    border-top: 1px solid var(--border-light);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: var(--shadow-lg);
+}
+.coach-panel[hidden],
+.coach-panel [hidden] { display: none; }
+/* In a workout there's no bottom bar to sit on. */
+body:has(#bottom-nav.hidden) .coach-panel { bottom: 0; padding-bottom: calc(var(--space-10) + env(safe-area-inset-bottom, 0px)); }
+.kb-open .coach-panel:not(.coach-panel--docked) {
+    bottom: var(--kb-inset, 0px);
+    padding-bottom: var(--space-10);
+    max-height: calc(100vh - var(--kb-inset, 0px) - var(--safe-top) - var(--tap)); /* fallback */
+    max-height: calc(100dvh - var(--kb-inset, 0px) - var(--safe-top) - var(--tap));
+}
+/* Under the body of a full sheet: a plan they're trying out. */
+.coach-panel--docked {
+    --coach-room: 45vh; /* fallback */
+    --coach-room: 45dvh;
+    position: static;
+    flex-shrink: 0;
+    width: 100%;
+    max-width: none;
+    box-shadow: none;
+}
+.coach-panel--folded { padding-bottom: 0; }
+.coach-panel--folded > :not(.coach-panel__head) { display: none; }
+
+/* The page can still be read to its end behind it. */
+body.coach-open .content-section:not(.hidden) { padding-bottom: calc(66vh + var(--nav-clearance)); }
+
+.coach-panel__head { display: flex; align-items: center; flex-shrink: 0; margin-right: calc(-1 * var(--space-12)); touch-action: none; }
+.coach-panel__bar {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-8);
+    min-width: 0;
+    min-height: var(--tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-strong);
+    font-family: var(--font);
+    font-size: var(--font-md);
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+.coach-panel__bar i { color: var(--primary); }
+.coach-panel__head .btn-icon { width: var(--tap); height: var(--tap); }
+
+.coach-panel__log {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-height: 48px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: var(--space-10);
+}
+.coach-panel__log > * { flex-shrink: 0; }
+.coach-panel__turn { display: flex; flex-direction: column; gap: var(--space-8); }
+.coach-panel__when { align-self: center; font-size: var(--font-xs); color: var(--text-secondary); }
+.coach-panel__me,
+.coach-panel__it {
+    max-width: 100%;
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.coach-panel .coach-panel__me {
+    align-self: flex-end;
+    max-width: 85%;
+    margin: 0;
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-xs);
+    background: var(--primary-bg-intensity-1);
+    color: var(--text-strong);
+}
+.coach-panel__it { white-space: pre-line; color: var(--text-main); }
+.coach-panel .coach-msg.coach-panel__it {
+    align-self: stretch;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    white-space: normal;
+}
+.coach-panel__it > :first-child { margin-top: 0; }
+.coach-panel__it > :last-child { margin-bottom: 0; }
+/* Brought into view under the page's header, with the exercise before it. */
+.home-ex,
+.coach-changes { scroll-margin-top: 130px; }
+.coach-panel__it--wait { color: var(--text-muted); }
+.coach-panel__did {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-md);
+    background: var(--primary-bg);
+    color: var(--text-main);
+    font-size: var(--font-sm);
+}
+.coach-panel__did .btn { flex-shrink: 0; }
+
+/* A change waits for an answer: its buttons stay in sight */
+.coach-panel__offer,
+.coach-panel__extra:not(:empty),
+.coach-panel__asks { flex-shrink: 0; padding-bottom: var(--space-10); }
+.coach-panel__card {
+    padding: var(--space-10) var(--space-12) var(--space-12);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-md);
+    background: var(--primary-bg);
+    color: var(--text-main);
+    font-size: var(--font-sm);
+    line-height: 1.45;
+}
+.coach-panel__card p { margin: var(--space-4) 0 0; }
+.coach-panel__card-title { color: var(--primary); }
+.coach-panel__card-actions { display: flex; gap: var(--space-8); margin-top: var(--space-10); }
+.coach-panel__card-actions .btn {
+    flex: 1 1 auto;
+    min-height: var(--tap);
+    padding-left: var(--space-8);
+    padding-right: var(--space-8);
+    white-space: nowrap;
+}
+
+.coach-panel__asks { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+/* Under a talk they've come back to: one row to swipe, so the talk keeps its room. */
+.coach-panel__asks--row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.coach-panel__asks--row .chip { flex-shrink: 0; }
+.coach-panel__extra { font-size: var(--font-sm); }
+/* A message with its Undo goes over the page, not over the talk. */
+body.coach-open .app-toast { top: calc(var(--bs-space-layout-safeTop, 0px) + 72px); bottom: auto; }
+.coach-panel__asks .chip { min-height: var(--tap); white-space: normal; text-align: left; }
+.coach-panel__form { flex-shrink: 0; }
+.coach-panel__about {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--primary);
+}
+.coach-panel__about .btn-icon { width: var(--tap); height: var(--tap); margin-right: calc(-1 * var(--space-12)); }
+.coach-panel__line { display: flex; align-items: flex-end; gap: var(--space-8); }
+.coach-panel__input {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--tap);
+    max-height: 120px;
+    resize: none;
+    padding: var(--space-10) var(--space-16);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-lg);
+    background: var(--bg-app);
+    color: var(--text-strong);
+    font-family: var(--font);
+    font-size: var(--font-base);
+    line-height: 1.35;
+}
+.coach-panel__input:focus { border-color: var(--primary); }
+.coach-panel__send {
+    flex-shrink: 0;
+    width: var(--tap);
+    height: var(--tap);
+    border: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--text-on-accent);
+    font-size: var(--font-md);
+    cursor: pointer;
+}
+.coach-panel__send:disabled { opacity: 0.4; }
+
+.coach-panel__past { width: 100%; text-align: left; }
+.coach-panel__past .row-card__title,
+.coach-panel__past .row-card__detail { display: block; }
+.coach-panel__past-line { display: block; font-size: var(--font-sm); color: var(--text-secondary); }
+
+/* Folded with something to see: a dot on the button, and one line above the bar */
+body.coach-waiting .bottom-nav__btn[data-tab="ai-coach"],
+body.coach-waiting .aw-coach { position: relative; }
+body.coach-waiting .bottom-nav__btn[data-tab="ai-coach"]::after,
+body.coach-waiting .aw-coach::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: calc(50% - 16px);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--warning);
+}
+body.coach-open .bottom-nav__btn[data-tab="ai-coach"] { color: var(--primary); }
+.coach-wait {
+    position: fixed;
+    left: var(--space-16);
+    right: var(--space-16);
+    bottom: calc(60px + var(--space-8) + env(safe-area-inset-bottom, 0px));
+    z-index: var(--z-overlay);
+    min-height: var(--tap);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    color: var(--text-strong);
+    font-family: var(--font);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
+/* A workout has its own buttons down there, so the dot has to do. */
+body:has(#bottom-nav.hidden) .coach-wait { display: none; }
+
+.home-ex.is-picked { background: var(--bg-card-hi); border-radius: var(--radius-md); }
+.coach-changes { padding: 0 0 var(--space-10) var(--space-16); font-size: var(--font-sm); }
+.coach-changes > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); padding: var(--space-4) 0; }

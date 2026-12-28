@@ -4,6 +4,7 @@
 
 import { typeCard, daysStrip, roundLine, count } from './plan-type-card.js';
 import { colorOf } from '../features/order-view.js';
+import { dayOfTalk } from '../features/coach-day.js';
 import { escapeHtml, escapeAttr, escapeJsArg } from './ui-helpers.js';
 
 const isRest = (d) => !d || /^rest$/i.test(d);
@@ -63,7 +64,8 @@ export function markPlanCard(draftId, beforeId = null) {
 
 /** The preview a past chat ended on, or null. Chats keep their words, not their cards. */
 export async function cardFromChat({ threadId, timestamp } = {}) {
-    const began = Number(/^thread_(\d+)_/.exec(threadId || '')?.[1]);
+    const day = dayOfTalk(threadId);
+    const began = day ? new Date(`${day}T00:00:00`).getTime() : Number(/^thread_(\d+)_/.exec(threadId || '')?.[1]);
     const ended = Date.parse(timestamp);
     if (!began || !ended) return null;
     const { latestDraft } = await import('../features/plan-use.js');

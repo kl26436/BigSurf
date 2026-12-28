@@ -29,6 +29,8 @@ import { orderDaysHTML, orderHeadHTML } from './order-ui.js';
 import { drawPlanChanges, rulesFor } from './plan-changes-ui.js';
 import { weekBarsHTML, weekHeadHTML, weekDaysHTML, showBar } from './plan-week-ui.js';
 import { weekOverrideOf } from '../features/session-intent.js';
+import { setThisWeek } from '../features/lighter-week.js';
+import { drawMarks } from './coach-marks.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { confirmSheet, promptSheet } from './confirm-sheet.js';
 import { cloneForMyWorkouts } from '../features/plan-sessions.js';
@@ -96,6 +98,7 @@ export async function renderBlockPage() {
         _tl = buildPlanTimeline({ ..._ctx, plates: plates(_ctx.unit) });
         _order = orderView(_ctx.weekPlan, _ctx);
         container.innerHTML = planHTML(_tl, _ctx);
+        drawMarks();
         showBar(container);
         drawPlanChanges(_ctx, renderBlockPage); // fills its spots when ready
         drawNext();
@@ -153,7 +156,6 @@ function emptyHTML() {
                 <div class="empty-state-actions empty-state-actions--wide">
                     <button class="btn btn-primary btn-block" onclick="openPlanStart('plan')">Make me a plan</button>
                     <button class="btn btn-secondary btn-block" onclick="openOwnWeek()">Build my own week</button>
-                    <button class="btn btn-secondary btn-block" onclick="startProgramChat()">Talk it through with the coach</button>
                 </div>
             </div>
         </div>`;
@@ -253,18 +255,15 @@ function weekIndex(weeks) {
     return now >= 0 ? now : weeks.findIndex(w => w.state !== 'past');
 }
 
-const coachButton = '<button type="button" class="btn btn-secondary plan-trainer" onclick="blockDiscuss()">Talk to your coach</button>';
-
 function weekPartHTML(tl, ctx) {
-    if (_order) return `${orderHeadHTML(_order, tl.header.nextLighter)}${coachButton}${orderDaysHTML(_order)}`;
+    if (_order) return `${orderHeadHTML(_order, tl.header.nextLighter)}${orderDaysHTML(_order)}`;
     const i = weekIndex(tl.weeks);
-    if (i < 0) return coachButton;
+    if (i < 0) return '';
     const w = tl.weeks[i];
     const chips = [...w.markers.map(m => m.label), ...(switchesThisWeek(w) ? ['Pairs take turns'] : [])];
     return `
         ${weekBarsHTML(tl.weeks, i)}
         ${weekHeadHTML(tl.weeks, i, { chips })}
-        ${coachButton}
         ${weekDaysHTML(tl.weeks, i, {
         templates: ctx.templates, weekPlan: ctx.weekPlan, today: ctx.today, unit: ctx.unit,
         placeOf: (date) => { const t = tripOf(date); return t ? `${t.name}, ${LEVEL_LABELS[t.level || 'hotel'].toLowerCase()}` : ''; },
@@ -302,6 +301,7 @@ export function planShowWeek(i) {
     const at = part.querySelector('.plan-bars')?.scrollLeft || 0;
     _week = w.state === 'current' ? null : w.weekStart;
     part.innerHTML = weekPartHTML(_tl, _ctx);
+    drawMarks();
     const strip = part.querySelector('.plan-bars');
     if (strip) strip.scrollLeft = at;
     strip?.children[i]?.focus?.({ preventScroll: true });
@@ -431,8 +431,7 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
                 <div class="empty-state-compact">
                     <p>This workout has no exercises yet</p>
                     <p class="empty-state-hint">Add some in your workouts and their targets show up here.</p>
-                </div>`)
-            + (saved?.exercises?.length && startable ? `<button type="button" class="btn btn-secondary plan-trainer" onclick="closeBlockSession({ immediate: true }); talkAboutPlan('${escapeJsArg(saved.id)}')">Talk to your coach about it</button>` : ''),
+                </div>`),
         actions: [
             orderIndex == null
                 ? { label: 'Close', onClick: 'closeBlockSession()' }
@@ -446,40 +445,14 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
 
 // ── Actions ──────────────────────────────────────────────────────────
 
-// AU-14 — every plan action PREFILLS the coach input; nothing is sent
-// until the user taps send (they can edit the question first).
-function askCoachSeeded(question) {
-    import('../features/ai-coach-ui.js')
-        .then((m) => m.showAICoach({ prefill: question }))
-        .catch((e) => {
-            console.error('❌ Coach open failed:', e);
-            showNotification("Couldn't open the coach — try again", 'error');
-        });
-}
-
+/** One tap, with a way back. From the start of the week on screen, so the days already done count in it. */
 export function blockAdjustWeek() {
-    const h = _tl?.header;
-    askCoachSeeded(h?.thisWeek
-        ? `Make this week lighter (it's a ${h.thisWeek.replace(/ \d+$/, '').toLowerCase()} in my plan) — I want it a bit easier. Propose the week adjustment.`
-        : 'Make this week lighter — I want it a bit easier.');
-}
-
-export function blockSwapAccessory(exercise) {
-    askCoachSeeded(`Swap ${exercise} in my plan for something that trains the same thing. Show me the best candidates.`);
-}
-
-export function blockPlanNext() {
-    askCoachSeeded('Plan my next few weeks — start with how these went and the draft of what comes next, then propose it.');
-}
-
-/** Under the plan itself. One with no workouts in it yet is the coach's to talk about. */
-export async function blockDiscuss() {
-    try {
-        if (await (await import('./own-plan-ui.js')).openOwnPlan()) return;
-    } catch (e) { debugLog('plan: the trainer didn’t open under it', e); }
-    const h = _tl?.header;
-    const parts = h ? [h.cadenceText, h.thisWeek ? `this week is ${h.thisWeek.toLowerCase()}` : null, h.nextLighter ? `lighter week ${fmtDate(h.nextLighter)}` : null].filter(Boolean) : [];
-    askCoachSeeded(parts.length ? `Let's change my plan (${parts.join(', ')}). ` : "Let's talk about my training plan.");
+    return once('lighter-week', async () => {
+        const from = _tl?.weeks?.find(w => w.state === 'current')?.weekStart || AppState.getTodayDateString();
+        const undo = await setThisWeek({ from, setBy: 'plan' });
+        await renderBlockPage();
+        showNotification('This week is lighter: 10% less weight', 'success', 6000, { label: 'Undo', onClick: () => { undo(); renderBlockPage(); } });
+    });
 }
 
 export async function blockStartSession(templateName) {
@@ -669,10 +642,9 @@ export async function openRotateSheet(templateId, index) {
                     <div class="js-row__info"><div class="js-row__name">${escapeHtml(o.name)}</div><div class="js-row__meta">${escapeHtml(optionMeta(o))}</div></div>
                     <button class="btn btn-secondary btn-sm" onclick="rotateAlternate(${i})" aria-label="${escapeAttr(`Take turns with ${o.name}`)}">Take turns</button>
                     <button class="btn btn-primary btn-sm" onclick="rotateApply(${i})" aria-label="${escapeAttr(`Change ${name} to ${o.name}`)}">Change</button>
-                </div>`).join('') || '<div class="empty-state-compact"><p>Nothing else at your gym does this</p><p class="empty-state-hint">Ask the coach. It can suggest one, and you pick the machine when you get there.</p></div>'}`,
+                </div>`).join('') || '<div class="empty-state-compact"><p>Nothing else at your gym does this</p><p class="empty-state-hint">Tell your coach what you’d rather do.</p></div>'}`,
         actions: [
             { label: 'Close', onClick: 'closeRotateSheet()' },
-            { label: 'Ask the coach instead', onClick: `closeRotateSheet(); blockSwapAccessory('${escapeJsArg(name)}')` },
         ],
     });
 }
@@ -807,9 +779,6 @@ if (typeof window !== 'undefined') {
     window.openOrderDay = openOrderDay;
     window.closeBlockSession = closeBlockSession;
     window.blockAdjustWeek = blockAdjustWeek;
-    window.blockSwapAccessory = blockSwapAccessory;
-    window.blockPlanNext = blockPlanNext;
-    window.blockDiscuss = blockDiscuss;
     window.blockStartSession = blockStartSession;
     window.planEnable = planEnable;
     window.planResume = planResume;

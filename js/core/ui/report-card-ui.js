@@ -18,6 +18,7 @@ import { shortDate, goalsWithStatus, goalName } from '../features/goal-progress.
 import { addDaysTo } from '../features/plan-days.js';
 import { currentWeekPlan } from '../features/week-plan.js';
 import { weekOverrideOf } from '../features/session-intent.js';
+import { setThisWeek } from '../features/lighter-week.js';
 import { changeTitle, sentence } from '../features/change-words.js';
 import { guideFor, loadGuideIndex } from '../features/exercise-guides.js';
 import { once } from './busy.js';
@@ -467,19 +468,7 @@ async function applySwap(p) {
     };
 }
 
-async function applyLighter(p) {
-    const { updateSetting } = await import('./settings-ui.js');
-    const before = { weekOverride: AppState.settings?.weekOverride || null, manualDeload: AppState.settings?.manualDeload || null };
-    updateSetting('weekOverride', {
-        from: p.from, weeks: p.weeks || 1, weightPct: p.weightPct ?? -10,
-        label: p.label || 'Lighter week', ...(p.reason ? { reason: p.reason } : {}), setBy: 'report-card',
-    });
-    if (before.manualDeload) updateSetting('manualDeload', null);
-    return async () => {
-        updateSetting('weekOverride', before.weekOverride);
-        if (before.manualDeload) updateSetting('manualDeload', before.manualDeload);
-    };
-}
+const applyLighter = (p) => setThisWeek({ from: p.from, weeks: p.weeks || 1, weightPct: p.weightPct ?? -10, label: p.label || 'Lighter week', reason: p.reason, setBy: 'report-card' });
 
 /** No Undo here: the Plan page lists these with their own. */
 async function applyWeekChanges(p) {

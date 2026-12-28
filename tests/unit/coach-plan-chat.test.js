@@ -15,6 +15,7 @@ const { clearPlanCache } = await import('../../js/core/features/plan.js');
 const { clearPainNotes } = await import('../../js/core/features/pain-notes.js');
 const coach = await import('../../js/core/features/ai-coach-ui.js');
 const cards = await import('../../js/core/ui/coach-plan-cards.js');
+const panel = await import('../../js/core/ui/coach-panel.js');
 const planUi = await import('../../js/core/ui/plan-start-ui.js');
 const { offerPrograms, designPlan, planOptions } = await import('../../functions/plan-design.js');
 const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
@@ -25,7 +26,9 @@ Object.assign(win, planUi, cards, { coachSeePlan: coach.coachSeePlan, scrollTo: 
 
 const TODAY = AppState.getTodayDateString();
 const get = (p) => h.store.get(`users/u1/${p}`);
-const chat = () => document.getElementById('coach-chat-messages');
+const chat = () => document.getElementById('coach-panel');
+// What was said, without the suggestions and the box.
+const log = () => document.getElementById('coach-chat-messages');
 const button = (label, root = document) => [...root.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim() === label);
 const says = (text) => vi.waitFor(() => expect(h.toasts.at(-1)?.[0]).toBe(text), { timeout: 4000 });
 const shows = (text) => vi.waitFor(() => expect(chat().textContent).toContain(text), { timeout: 4000 });
@@ -51,7 +54,9 @@ const sse = (events) => {
 const answer = (text, ...shown) => [...shown.map(card => ({ type: 'action_card', card })), { type: 'delta', text }, { type: 'done', fullText: text }];
 const lastTurn = () => h.sent.at(-1).messages.at(-1).content;
 
-beforeEach(() => {
+beforeEach(async () => {
+    await panel.talkSaved();
+    panel.forgetTalk();
     h.store.clear(); h.toasts = []; h.sent = []; h.stream = [];
     clearAllWorkoutsCache(); clearPlanCache(); clearPainNotes();
     Object.assign(AppState, {
@@ -61,9 +66,8 @@ beforeEach(() => {
     h.store.set('users/u1/preferences/weekPlan', { days: { mon: 'push' }, restDays: [] });
     h.store.set('users/u1/plan/current', { name: 'Mine', answers: { date: '2026-01-01' } });
     globalThis.fetch = async (_url, req) => { h.sent.push(JSON.parse(req.body)); return sse(h.stream.shift() || answer('OK')); };
-    document.body.innerHTML = '<section id="ai-coach-section"></section>';
-    coach.renderAICoachSection();
-    coach.resetCoachUI();
+    document.body.innerHTML = '';
+    await panel.openCoach();
 });
 
 describe('types to pick from', () => {
@@ -75,7 +79,7 @@ describe('types to pick from', () => {
         expect([...chat().querySelectorAll('.plan-type__name')].map(e => e.textContent)).toEqual(card.choices.map(c => c.name));
         expect(chat().querySelectorAll('.plan-type__pick')).toHaveLength(1);
         expect(chat().textContent).toContain('The catch');
-        expect(chat().lastElementChild.textContent).toContain('I’d pick the first.');
+        expect(log().lastElementChild.textContent).toContain('I’d pick the first.');
         button(`See ${card.choices[1].name}`).click();
         await shows('Here it is.');
         expect(lastTurn()).toContain(`Question: Show me ${card.choices[1].name}`);
@@ -88,7 +92,7 @@ describe('types to pick from', () => {
         h.stream = [answer('One')];
         const first = coach.askCoach('Hi');
         coach.coachSeePlan('Heavy and light');
-        expect(h.toasts.at(-1)[0]).toBe('The coach is still answering');
+        expect(h.toasts.at(-1)[0]).toBe('Your coach is still answering');
         await first;
         expect(h.sent).toHaveLength(1);
     });
@@ -152,7 +156,7 @@ describe('a preview', () => {
         await vi.waitFor(() => expect(get(`planDrafts/${draftId}`).days.some(d => d.exercises.some(e => e.name === to))).toBe(true));
         expect(to).not.toBe(before);
         expect(get(`planDrafts/${draftId}`).answers.days).toBe(5);
-        button('Use this plan', document.getElementById('plan-start')).click();
+        [...document.querySelectorAll('#plan-start .sheet__footer button')].find(b => b.textContent.trim() === 'Use this plan').click();
         await says('Your new plan starts today');
         await vi.waitFor(() => expect(document.getElementById('plan-start')).toBeNull(), { timeout: 4000 });
         expect([...h.store.entries()].filter(([k]) => k.includes('/workoutTemplates/plan_')).some(([, t]) => t.exercises[0].name === to)).toBe(true);
@@ -179,15 +183,16 @@ describe('a preview', () => {
         await planUi.openPlanDraft(draftId);
         expect(document.getElementById('plan-start').textContent).toContain('This plan isn’t here any more');
     });
-    it('comes back with its chat, from Past reviews', async () => {
+    it('comes back with its talk, from Earlier talks', async () => {
         const threadId = `thread_${Date.now() - 1000}_abc`;
         await preview();
-        window._coachHistorySessions = [{ id: threadId, threadId, timestamp: new Date().toISOString(), messages: [{ role: 'user', content: 'Build me one' }, { role: 'assistant', content: 'Here' }] }];
-        coach.showPastCoachSession(threadId);
+        h.store.set(`users/u1/coachHistory/${threadId}`, { threadId, timestamp: new Date().toISOString(), messages: [{ role: 'user', content: 'Build me one' }, { role: 'assistant', content: 'Here' }] });
+        button('Earlier talks').click();
+        await shows('Build me one');
+        chat().querySelector('.coach-panel__past').click();
         await shows('Use this plan');
         // A chat from before it was made doesn't get it.
-        window._coachHistorySessions = [{ id: 'thread_1000_x', threadId: 'thread_1000_x', timestamp: '2020-01-01T00:00:00Z', messages: [{ role: 'user', content: 'Old' }] }];
-        coach.showPastCoachSession('thread_1000_x');
+        panel.showTalk({ id: 'thread_1000_x', threadId: 'thread_1000_x', timestamp: '2020-01-01T00:00:00Z', messages: [{ role: 'user', content: 'Old' }] });
         await new Promise(r => setTimeout(r, 30));
         expect(chat().querySelector('.coach-plan')).toBeNull();
     });

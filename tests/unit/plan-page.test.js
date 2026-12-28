@@ -12,8 +12,6 @@ const h = vi.hoisted(() => ({
     saved: [],
     promptSheet: vi.fn(),
     refresh: vi.fn(),
-    openOwnPlan: vi.fn(async () => true),
-    showAICoach: vi.fn(),
     savePlan: vi.fn(async () => true),
     changeNow: vi.fn(async () => ({ week: '2026-10-05', change: { from: 'Cable Fly' } })),
     undoWeekChange: vi.fn(async () => ({ undone: 1, left: 0 })),
@@ -41,9 +39,8 @@ vi.mock('../../js/core/ui/ui-helpers.js', async (importOriginal) => {
     };
 });
 vi.mock('../../js/core/features/exercise-guides.js', () => ({ workoutTypePicture: (t) => `/pic/${t}.webp` }));
+vi.mock('../../js/core/ui/settings-ui.js', () => ({ updateSetting: (k, v) => { h.AppState.settings[k] = v; } }));
 vi.mock('../../js/core/ui/navigation.js', () => ({ navigateTo: vi.fn() }));
-vi.mock('../../js/core/ui/own-plan-ui.js', () => ({ openOwnPlan: h.openOwnPlan }));
-vi.mock('../../js/core/features/ai-coach-ui.js', () => ({ showAICoach: h.showAICoach }));
 vi.mock('../../js/core/ui/sheet.js', () => ({
     openSheet: vi.fn((o) => {
         let el = document.getElementById(o.id);
@@ -190,11 +187,10 @@ describe('Plan page', () => {
         expect(h.saved).toHaveLength(1);
     });
 
-    it('the coach is above the days, and everything that changes the plan is in one sheet', async () => {
+    it('no coach button of its own, and everything that changes the plan is in one sheet', async () => {
         await renderBlockPage();
         const root = document.getElementById('block-content');
-        const coach = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === 'Talk to your coach');
-        expect(coach.compareDocumentPosition(root.querySelector('.plan-row')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(root.textContent).not.toMatch(/coach/i);
         expect(root.querySelector('[onclick="openPlanMenu()"]')).not.toBeNull();
         const choices = () => { openPlanMenu(); return [...document.querySelectorAll('#plan-menu .row-card__title')].map(b => b.textContent); };
         expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Focus on a muscle', 'Change your days', 'Try a different plan', 'Build your own plan', 'Plan settings']);
@@ -204,18 +200,19 @@ describe('Plan page', () => {
         expect(choices()).toEqual(['Swap an exercise', 'Make this week lighter', 'Change your days', 'Try a different plan', 'Build your own plan']);
     });
 
-    it('talking about the plan opens it with the trainer, or the coach when there’s no workout in it to talk about', async () => {
+    it('a lighter week is one tap, from the start of the week, with a way back', async () => {
         await renderBlockPage();
-        await blockDiscuss();
-        expect(h.openOwnPlan).toHaveBeenCalledTimes(1);
-        expect(h.showAICoach).not.toHaveBeenCalled();
-        h.openOwnPlan.mockResolvedValueOnce(false);
-        await blockDiscuss();
-        await vi.waitFor(() => expect(h.showAICoach).toHaveBeenCalled());
-        expect(h.showAICoach.mock.calls[0][0].prefill).toContain('Let\'s change my plan');
+        showNotification.mockClear();
+        await blockAdjustWeek();
+        expect(h.AppState.settings.weekOverride).toMatchObject({ from: '2026-10-05', weeks: 1, weightPct: -10, setBy: 'plan' });
+        const [msg, , , undo] = showNotification.mock.calls.at(-1);
+        expect([msg, undo.label]).toEqual(['This week is lighter: 10% less weight', 'Undo']);
+        undo.onClick();
+        expect(h.AppState.settings.weekOverride).toBeNull();
+        delete h.AppState.settings.weekOverride;
     });
 
-    it('today’s workout shows today’s version, and can be talked about', async () => {
+    it('today’s workout shows today’s version', async () => {
         await renderBlockPage();
         h.AppState.settings.justToday = { date: '2026-10-08', templateId: 'legs', was: [{ name: 'Hack Squat', sets: 3, reps: 8 }], rows: [{ name: 'Leg Press', sets: 3, reps: 10 }], lines: [] };
         const cells = bars().flatMap((_, i) => { planShowWeek(i); return [...document.querySelectorAll('.plan-row__open')].map(b => b.getAttribute('onclick').match(/\d+/g).map(Number)); });
@@ -224,10 +221,10 @@ describe('Plan page', () => {
             openBlockSession(w, c);
             const el = document.getElementById('block-session-sheet');
             const title = [...el.querySelectorAll('.js-row__name')].map(x => x.textContent.replace('Main lift', '').trim());
-            names.push([title.join(), /Just for today/.test(el.textContent), el.innerHTML.includes("talkAboutPlan('legs')")]);
+            names.push([title.join(), /Just for today/.test(el.textContent)]);
         }
-        expect(names).toContainEqual(['Leg Press', true, true]);
-        expect(names).toContainEqual(['Hack Squat', false, true]);
+        expect(names).toContainEqual(['Leg Press', true]);
+        expect(names).toContainEqual(['Hack Squat', false]);
         delete h.AppState.settings.justToday;
     });
 
@@ -239,7 +236,7 @@ describe('Plan page', () => {
             await renderBlockPage();
             expect(text()).toContain('No plan yet');
             expect(document.querySelector('#block-content .btn-primary').textContent).toBe('Make me a plan');
-            expect(text()).toContain('Talk it through with the coach');
+            expect(text()).not.toMatch(/coach/i);
         }
         [h.plan, h.programs, h.AppState._weekPlan] = had;
     });

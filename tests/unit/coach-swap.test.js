@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
-// "Machine's taken" in the coach sheet: Apply has to change the exercise on the
-// screen, not just what's saved. Runs the real sheet, answer stream and lift
+// "Machine's taken" to the coach: Do it has to change the exercise on the
+// screen, not just what's saved. Runs the real panel, answer stream and lift
 // screen against an in-memory Firestore.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ store: new Map(), toasts: [] }));
 vi.mock('../../js/core/data/firebase-config.js', async () => (await import('../fixtures/firestore-mock.js')).createFirestoreMock(h.store));
 vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), showNotification: (msg, type, _d, action) => h.toasts.push({ msg, type, action }) }));
-vi.mock('../../js/core/ui/navigation.js', async (orig) => ({ ...(await orig()), navigateTo: () => {}, enterSection: () => {} }));
+vi.mock('../../js/core/ui/navigation.js', async (orig) => ({ ...(await orig()), navigateTo: () => {}, enterSection: () => {}, getCurrentView: () => 'active-workout' }));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const aw = await import('../../js/core/workout/active-workout-ui.js');
-const coach = await import('../../js/core/features/coach-live.js');
+await import('../../js/core/features/coach-live.js');
+const panel = await import('../../js/core/ui/coach-panel.js');
 const { clearAllWorkoutsCache } = await import('../../js/core/data/data-manager.js');
 const { namesAsPlanned } = await import('../../js/core/features/session-swap.js');
 
@@ -25,22 +26,22 @@ const flush = async () => { for (let i = 0; i < 40; i++) await new Promise(r => 
 const session = () => AppState.currentWorkout.exercises;
 const title = () => document.querySelector('.aw-hero__name')?.textContent.trim().split('\n')[0].trim();
 const machineLine = () => document.querySelector('.aw-equip-line__name')?.textContent.trim();
-const said = () => [...document.querySelectorAll('#live-coach-messages .coach-msg--bot')].at(-1)?.textContent.trim();
+const said = () => document.querySelector('#coach-panel .coach-panel__did')?.textContent.trim();
 const card = () => document.querySelector('.live-proposal');
 
-/** Ask, get this card back, tap Apply. */
+/** Ask, get this card back, tap Do it. */
 async function apply(proposal, taps = 1) {
     globalThis.fetch = async () => new Response([{ type: 'proposal', proposal: { kind: 'swap', equipment: null, why: '', ...proposal } }, { type: 'done', fullText: 'Use that.' }]
         .map(e => `data: ${JSON.stringify(e)}\n\n`).join(''), { status: 200 });
-    coach.openLiveCoach();
-    coach.liveCoachChip("Machine's taken"); await flush();
+    await panel.openCoach(); await panel.send('The machine is taken'); await flush();
     const button = card().querySelector('.live-proposal__apply').getAttribute('onclick');
     for (let i = 0; i < taps; i++) window.eval(button);
     await vi.waitFor(() => expect(h.toasts.length + (card() ? 0 : 1)).toBeGreaterThan(0)); await flush();
 }
 
 Element.prototype.scrollIntoView = () => {};
-beforeEach(() => {
+beforeEach(async () => {
+    await panel.talkSaved(); panel.forgetTalk();
     h.store.clear(); h.toasts.length = 0; clearAllWorkoutsCache();
     document.body.innerHTML = '<div id="active-workout"></div>';
     const rows = () => [row('Leg Press', { equipment: 'Leg Press' }), row('Leg Extension')];
@@ -94,7 +95,7 @@ describe('a swap the coach suggests', () => {
     });
     it('says so when the exercise isn’t in this workout', async () => {
         await apply({ fromExercise: 'Bench Press', toExercise: 'Push-Up' });
-        expect(h.toasts.at(-1).msg).toMatch(/Couldn't apply/);
+        expect(h.toasts.at(-1).msg).toMatch(/Couldn't change it/);
         expect(card()).not.toBeNull();
         expect(title()).toBe('Leg Press');
     });

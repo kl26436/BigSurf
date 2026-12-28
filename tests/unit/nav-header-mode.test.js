@@ -54,7 +54,7 @@ afterEach(async () => {
 
 describe('logo bar visibility (one rule in navigation)', () => {
     it('hides the logo on every view that has its own page header', () => {
-        for (const view of ['plan', 'block', 'exercise-detail', 'equipment', 'settings', 'plate-calculator', 'ai-coach']) {
+        for (const view of ['plan', 'block', 'exercise-detail', 'equipment', 'settings', 'plate-calculator']) {
             go('dashboard');
             expect(logo()).toBe('flex');
             go(view);
