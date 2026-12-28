@@ -168,6 +168,8 @@ export function currentWeekPlan({ workouts = null, templates = null, today = nul
 
 /**
  * The first workout after today that isn't the one already on screen.
+ * With nothing left this week it's next week as planned: what was done or
+ * moved this week says nothing about that one.
  * `known`: ids that still exist, so a deleted workout is passed over.
  * @returns {{templateId: string, label: string}|null} label: 'Thursday'
  */
@@ -179,8 +181,14 @@ export function nextPlanned(plan, satisfied, { today = new Date(), skipId = null
         return d ? { templateId: d.templateId, label: DAY_LABELS[dayKeyOf(new Date(`${d.date}T12:00:00`))] } : null;
     }
     const { effective } = reflowWeek(plan, satisfied, today);
-    for (const key of DAY_KEYS.slice(DAY_KEYS.indexOf(dayKeyOf(today)) + 1)) {
+    const todayIdx = DAY_KEYS.indexOf(dayKeyOf(today));
+    for (const key of DAY_KEYS.slice(todayIdx + 1)) {
         if (fits(effective[key])) return { templateId: effective[key], label: DAY_LABELS[key] };
+    }
+    for (const [i, key] of DAY_KEYS.entries()) {
+        const id = plan?.days?.[key];
+        // On a Tuesday, a bare "Friday" would read as this week's.
+        if (fits(id) && id !== 'rest') return { templateId: id, label: i < todayIdx ? DAY_LABELS[key] : `Next ${DAY_LABELS[key]}` };
     }
     return null;
 }
