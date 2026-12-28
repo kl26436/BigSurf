@@ -232,7 +232,7 @@ async function writeWorkoutData(state) {
         // every cached reader — dashboard, last-session prefill — should see.
         // In-progress autosaves (completedAt null) leave the cache alone so a
         // workout's own saves never force a refetch per exercise.
-        if (savedDoc.completedAt && !savedDoc.cancelledAt) clearAllWorkoutsCache();
+        if (savedDoc.completedAt && !savedDoc.cancelledAt) historyChanged(state);
 
         // CRITICAL: Update window.inProgressWorkout so exercise changes persist on resume
         // This ensures added/deleted exercises are retained when closing and reopening workout
@@ -545,7 +545,7 @@ export async function updateHistoricalWorkout(state, workoutId, patch) {
     const docRef = doc(db, 'users', state.currentUser.uid, 'workouts', workoutId);
     // Local-first (see saveWorkoutData) — resolves once the edit is on the device.
     await updateDoc(docRef, patch);
-    clearAllWorkoutsCache();
+    await historyChanged(state);
 }
 
 /**
@@ -560,6 +560,7 @@ export async function deleteWorkoutById(state, workoutId) {
     try {
         const docRef = doc(db, 'users', state.currentUser.uid, 'workouts', workoutId);
         await withTimeout(deleteDoc(docRef));
+        await historyChanged(state);
         return true;
     } catch (error) {
         console.error('Error deleting workout:', error);
@@ -960,6 +961,27 @@ let _allWorkoutsGen = 0;
 export function clearAllWorkoutsCache() {
     _allWorkoutsCache = null;
     _allWorkoutsGen += 1;
+    // "Last time" is worked out from the same history.
+    clearLastSessionCache();
+    if (typeof window !== 'undefined') window.dispatchEvent?.(new CustomEvent('bigsurf:history-stale'));
+}
+
+/**
+ * A past workout was added, edited or deleted: drop every copy and put the
+ * new list on `state.workouts`, which the exercise, muscle and machine pages
+ * read. Only Home used to refill it, so an edit from History stayed invisible
+ * on those pages until Home was opened or the app was reloaded (Dec 2026).
+ * Reads the device first, so it works offline. Never throws.
+ */
+export async function historyChanged(state) {
+    clearAllWorkoutsCache();
+    try { await loadAllWorkouts(state, { throwOnError: true }); } catch (e) { console.error('❌ History re-read failed:', e); }
+}
+
+/** Remember a history read, for this module and for the pages. */
+function keepWorkouts(state, uid, fetchedAt, data) {
+    _allWorkoutsCache = { uid, fetchedAt, data };
+    if (state.currentUser?.uid === uid) state.workouts = data;
 }
 
 function parseWorkouts(snapshot) {
@@ -1034,11 +1056,11 @@ export async function loadAllWorkouts(state, { throwOnError = false, fresh = fal
                 if (!snap.empty) local = parseWorkouts(snap);
             } catch { /* no cache (memory-only persistence) — the server path below */ }
             if (local) {
-                if (gen === _allWorkoutsGen) _allWorkoutsCache = { uid, fetchedAt: now, data: local };
+                if (gen === _allWorkoutsGen) keepWorkouts(state, uid, now, local);
                 const before = workoutsFingerprint(local);
                 serverRead(uid, gen).then((server) => {
                     if (gen !== _allWorkoutsGen) return; // invalidated meanwhile — a newer read owns the cache
-                    _allWorkoutsCache = { uid, fetchedAt: Date.now(), data: server };
+                    keepWorkouts(state, uid, Date.now(), server);
                     if (workoutsFingerprint(server) !== before && typeof window !== 'undefined') {
                         window.dispatchEvent(new CustomEvent('bigsurf:data-changed', { detail: { what: 'workouts' } }));
                     }
@@ -1047,7 +1069,7 @@ export async function loadAllWorkouts(state, { throwOnError = false, fresh = fal
             }
         }
         const workouts = await serverRead(uid, gen);
-        if (gen === _allWorkoutsGen) _allWorkoutsCache = { uid, fetchedAt: now, data: workouts };
+        if (gen === _allWorkoutsGen) keepWorkouts(state, uid, now, workouts);
         return workouts;
     } catch (error) {
         console.error('❌ Error loading all workouts:', error);

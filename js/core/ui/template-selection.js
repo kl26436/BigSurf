@@ -171,7 +171,7 @@ let activeEditorTemplateId = null;
 
 /** Phase 7 — session-level cache for last-session lookups so re-renders of the
  *  selector don't re-hit Firestore. Key = `${exerciseName}__${equipment}`.
- *  Cleared by clearSelectorCache (called on workout complete). */
+ *  Cleared by clearSelectorCache (every history change). */
 const _lastSessionCache = new Map();
 
 async function getLastSessionForExercise(exerciseName, equipment = null) {
@@ -1905,11 +1905,12 @@ export function searchWorkoutTemplates(query) {
     renderTemplateRows(listContainer, sortTemplatesByRecency(matched), false);
 }
 
-/** Clear cached workout history (call on workout complete/start) */
+/** Clear cached workout history. Runs on every history change (listener below). */
 export function clearSelectorCache() {
     cachedWorkoutHistory = null;
     _lastSessionCache.clear();
 }
+if (typeof window !== 'undefined') window.addEventListener('bigsurf:history-stale', clearSelectorCache);
 
 /** A coach action card just refetched AppState.workoutPlans from the server.
  *  Accept that fetch as current — otherwise ensureSelectorContext's 30s

@@ -4,7 +4,7 @@
 import { AppState } from '../utils/app-state.js';
 import { showNotification, setHeaderMode, stopActiveWorkoutRestTimer, escapeAttr, escapeHtml, openModal, closeModal, formatSet, unitLabel, escapeJsArg } from '../ui/ui-helpers.js';
 import { setBottomNavVisible, navigateTo, setWorkoutActiveState, enterSection } from '../ui/navigation.js';
-import { saveWorkoutData, clearLastSessionCache, clearAllWorkoutsCache, loadAllWorkouts } from '../data/data-manager.js';
+import { saveWorkoutData, clearLastSessionCache, historyChanged, loadAllWorkouts } from '../data/data-manager.js';
 import {
     detectLocation,
     setSessionLocation,
@@ -692,8 +692,9 @@ async function completeWorkoutNow() {
     window.inProgressWorkout = null;
     clearLastSessionCache();
     // Invalidate the dashboard's full-history cache so the just-completed
-    // workout shows up in body-part stats / streaks on next render.
-    clearAllWorkoutsCache();
+    // workout shows up in body-part stats / streaks on next render, and
+    // re-read it now for the exercise and machine pages.
+    historyChanged(AppState);
 
     // 5.6.0 — one-off templates auto-archive after their first completed use:
     // built for one occasion, then out of the way (unarchive brings it back).

@@ -9,7 +9,7 @@ import { openSheet, closeSheet, sheetById } from './sheet.js';
 import { navigateBack } from './navigation.js';
 import { db, doc, updateDoc, arrayUnion, arrayRemove, deleteField, writeBatch } from '../data/firebase-config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { clearAllWorkoutsCache } from '../data/data-manager.js';
+import { historyChanged } from '../data/data-manager.js';
 import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
 import {
     loadEquipmentCatalog,
@@ -569,7 +569,7 @@ export async function linkOrphanToSuggestion(orphanName, equipmentId) {
         }
         // Rewrote workout docs — downstream loadAllWorkouts consumers (dashboard,
         // history) must not serve the pre-rewrite cache for the next 5 minutes.
-        if (rewritten > 0) clearAllWorkoutsCache();
+        if (rewritten > 0) await historyChanged(AppState);
 
         // 3. Refresh state
         allEquipment = await getManager().getUserEquipment();
@@ -830,7 +830,7 @@ export async function deleteOrphanFromHistory(orphanName) {
             }
             await batch.commit();
         }
-        if (affected.length > 0) clearAllWorkoutsCache();
+        if (affected.length > 0) await historyChanged(AppState);
 
         if (unlinkedEquipment) unlinkedEquipment.delete(orphanName);
         showNotification(`Removed "${orphanName}" from ${affected.length} workout${affected.length !== 1 ? 's' : ''}`, 'success', 2000);
