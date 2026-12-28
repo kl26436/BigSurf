@@ -41,6 +41,7 @@ vi.mock('../../js/core/workout/active-workout-ui.js', () => ({
 import {
     deriveExerciseNames,
     rekeyExercisesContiguous,
+    __testing,
 } from '../../js/core/workout/edit-history-inline.js';
 
 // MIRRORS: js/core/workout/edit-history-inline.js#wehCommitSet (lines 504-534)
@@ -250,5 +251,18 @@ describe('exerciseNames stays in sync with exercises (post-edit invariant)', () 
 
         // originalWorkout.exercises array should still be in lockstep.
         expect(state.originalWorkout.exercises.map((e) => e.name)).toEqual(['A', 'C', 'D']);
+    });
+});
+
+describe('the bar and "It\'s right" survive an edit in History', () => {
+    it('loads and saves both', () => {
+        const bar = { name: 'EZ bar', weight: 30, unit: 'lbs' };
+        const state = __testing.buildEditStateFromWorkout('w1', {
+            date: '2026-05-01', exerciseNames: { exercise_0: 'Barbell Curl' },
+            exercises: { exercise_0: { equipment: 'Barbell', equipmentId: 'bar', bar, sets: [{ reps: 10, weight: 70, weightOk: true }] } },
+        });
+        const row = __testing.deriveSavePayload(state).exercises.exercise_0;
+        expect(row.bar).toEqual(bar);
+        expect(row.sets[0].weightOk).toBe(true);
     });
 });

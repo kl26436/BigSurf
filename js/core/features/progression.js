@@ -115,7 +115,7 @@ export const LIGHT_DIP_SHARE = 0.75;
 export const LIGHT_RETURN_SHARE = 0.9;
 export const LIGHT_RETURN_DAYS = 14;
 
-export function buildExerciseSessions(allWorkouts, exName, displayUnit, { excludeRecovery = true, machine = null } = {}) {
+export function buildExerciseSessions(allWorkouts, exName, displayUnit, { excludeRecovery = true, machine = null, bar = null } = {}) {
     if (!Array.isArray(allWorkouts) || !exName) return [];
     const sessions = [];
     const machinesSeen = new Set();
@@ -138,8 +138,11 @@ export function buildExerciseSessions(allWorkouts, exName, displayUnit, { exclud
             // Plate-relative: on a base-weight machine the advisory has to
             // talk in the same number the set row asks for, or "bump to 385"
             // sits above a field the user types 270 into.
-            const wOf = (s) => toDisplayUnit(
-                plateRelative(s), s.originalUnit || 'lbs', displayUnit);
+            // With a bar: plates for TODAY'S bar, whatever bar was used then.
+            const barWeight = bar ? convertToUnit(bar.weight, bar.unit, displayUnit) : 0;
+            const wOf = (s) => (bar
+                ? Math.max(0, toDisplayUnit(s.weight, s.originalUnit || 'lbs', displayUnit) - barWeight)
+                : toDisplayUnit(plateRelative(s), s.originalUnit || 'lbs', displayUnit));
             let topWeight = 0;
             for (const s of working) {
                 topWeight = Math.max(topWeight, wOf(s));

@@ -519,6 +519,16 @@
 .right-machine { display: flex; flex-direction: column; gap: var(--space-8); }
 .right-machine__why { margin: 0 0 var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
 
+.bar-sheet { display: flex; flex-direction: column; gap: var(--space-8); }
+.bar-row { width: 100%; text-align: left; }
+.bar-row .row-card__title,
+.bar-row .row-card__subtitle { display: block; }
+.bar-row > i { color: var(--primary); }
+.bar-row--on { border-color: var(--primary); }
+.bar-add { display: flex; flex-direction: column; gap: var(--space-8); }
+.bar-add__weight { display: flex; gap: var(--space-8); }
+.bar-add__weight .segmented { flex-shrink: 0; }
+
 /* === LAST SESSION ROW ===
    One read-only fact, one tap target: the whole row (a <button>) opens this
    lift's progress detail. Unit pill and cross-equipment glyph were retired —

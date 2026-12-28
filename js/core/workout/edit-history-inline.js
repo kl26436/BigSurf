@@ -19,6 +19,9 @@ import { openSharedAddExerciseSheet, openSharedEquipmentSheet, equipBaseIn } fro
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { setRowEquipment } from '../data/equipment-row.js';
 import { sameMachine } from '../features/progression.js';
+import { isBarbell } from '../features/barbell.js';
+import { setWithBase } from '../data/starting-weight.js';
+import { barText, openBarSheet } from './bar-sheet.js';
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -256,6 +259,7 @@ function buildEditStateFromWorkout(docId, workoutData) {
                 || (originalSlotNameMatches ? originalAtIdx?.equipment : null)
                 || null,
             equipmentId: (e.equipment ? e.equipmentId : (equipFromSlot ? originalAtIdx.equipmentId : null)) || null,
+            ...(e.bar ? { bar: e.bar } : {}),
             equipmentLocation: e.equipmentLocation
                 || (originalSlotNameMatches ? originalAtIdx?.equipmentLocation : null)
                 || null,
@@ -398,6 +402,7 @@ function deriveSavePayload(state) {
             name: e.name,
             equipment: e.equipment || null,
             ...(e.equipment && e.equipmentId ? { equipmentId: e.equipmentId } : {}),
+            ...(e.equipment && e.bar ? { bar: e.bar } : {}),
             equipmentLocation: e.equipmentLocation || null,
             sets: (e.sets || []).map(normalizeSet),
             notes: e.notes || '',
@@ -743,6 +748,24 @@ export function wehChangeEquipment(exKey) {
     if (!editState) return;
     const ex = editState.exercises[exKey];
     if (!ex) return;
+    const docs = AppState._cachedEquipment || [];
+    const doc = docs.find(d => d.id === ex.equipmentId) || docs.find(d => d.name === ex.equipment);
+    if (ex.equipment && isBarbell(doc)) {
+        openBarSheet({
+            doc, bar: ex.bar || null,
+            onPick: (bar) => {
+                ex.bar = { name: bar.name, weight: bar.weight, unit: bar.unit };
+                ex.sets = ex.sets.map(s => setWithBase(s, bar, { bar: true, hadBase: true }) || s);
+                renderEditMode();
+            },
+            onOther: () => openWehMachinePicker(ex),
+        });
+        return;
+    }
+    openWehMachinePicker(ex);
+}
+
+function openWehMachinePicker(ex) {
     openSharedEquipmentSheet({
         exerciseName: ex.name,
         currentEquipment: ex.equipment,
@@ -759,6 +782,8 @@ export function wehChangeEquipment(exKey) {
             ex.equipment = next.equipment;
             if (next.equipmentId) ex.equipmentId = next.equipmentId;
             else delete ex.equipmentId;
+            // The bar belonged to the gear before.
+            if (moved) delete ex.bar;
             renderEditMode();
         },
     });
@@ -859,7 +884,7 @@ export function renderEditMode() {
 function renderExerciseCard(key, exercise) {
     const cat = inferCategory(exercise.name);
     const iconClass = getCategoryIcon(cat);
-    const equipText = exercise.equipment || 'Choose equipment';
+    const equipText = exercise.equipment ? `${exercise.equipment}${exercise.bar ? ` · ${barText(exercise.bar)}` : ''}` : 'Choose equipment';
     const unit = exercise.displayUnit;
 
     const setsHTML = (exercise.sets || [])

@@ -15,6 +15,18 @@ import { stripSessionFields, templateSetCount, exerciseKeysInOrder } from '../ut
 
 const usable = (docs) => (Array.isArray(docs) ? docs.filter((d) => d && d.id) : []);
 
+/** One row's machine: by id, then by name, then by an old name only one machine has. */
+export function machineOf(name, id, docs) {
+    const list = usable(docs);
+    const own = id ? list.find((d) => d.id === id) : null;
+    if (own) return own;
+    const lower = String(name || '').toLowerCase();
+    const named = lower ? list.find((d) => d.name?.toLowerCase() === lower) : null;
+    if (named) return named;
+    const hits = machinesNamed(name, list);
+    return hits.length === 1 ? hits[0] : null;
+}
+
 /** Does this machine answer to `norm` (its name or one of its aliases)? */
 function answersTo(doc, norm) {
     return normalizeEquipName(doc?.name) === norm

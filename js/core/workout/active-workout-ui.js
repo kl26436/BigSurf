@@ -31,7 +31,10 @@ import {
 } from './set-seeding.js';
 import { isBuiltInWeight } from '../data/builtin-weights.js';
 import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
-import { setRowEquipment, surfacedMachineProblem } from '../data/equipment-row.js';
+import { machineOf, setRowEquipment, surfacedMachineProblem } from '../data/equipment-row.js';
+import { isBarbell, setsForBar, withBar } from '../features/barbell.js';
+import { setWithBase } from '../data/starting-weight.js';
+import { barText, currentBar, openBarSheet } from './bar-sheet.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { suggestMachinesForExercise } from '../features/exercise-machine-matcher.js';
 import { getEquipmentAtLocation, getExercisesAtLocation } from '../features/equipment-planner.js';
@@ -788,7 +791,7 @@ function renderExerciseView(exercise, idx, savedEx) {
     const equipmentName = savedEx.equipment || exercise.equipment || null;
     const equipmentId = savedEx.equipmentId || exercise.equipmentId || null;
     const isBW = isBodyweightExercise(exercise);
-    const equipDoc = getEquipmentDoc(equipmentName, equipmentId);
+    const equipDoc = gearFor(idx);
     const hasBaseWeight = !isBW && equipDoc && equipDoc.baseWeight > 0;
 
     // Equipment unit memory: a machine the user has flipped to kg opens in kg
@@ -897,7 +900,7 @@ function renderExerciseView(exercise, idx, savedEx) {
 }
 
 function renderEquipLine(equipmentName, idx, equipmentId = null) {
-    const eq = getEquipmentDoc(equipmentName, equipmentId);
+    const eq = withBar(getEquipmentDoc(equipmentName, equipmentId), AppState.savedData?.exercises?.[`exercise_${idx}`]?.bar);
     const sessionLoc = AppState.savedData?.location;
     const state = machineLineState({
         equipmentName,
@@ -908,9 +911,12 @@ function renderEquipLine(equipmentName, idx, equipmentId = null) {
     if (state.kind === 'hidden') return '';
     if (state.kind === 'choose' && needsNoMachine(AppState.currentWorkout?.exercises?.[idx], AppState.exerciseDatabase)) return '';
     let baseWeightStr = '';
-    if (eq?.baseWeight) {
+    if (isBarbell(eq)) {
+        const bar = currentBar(eq, AppState.savedData?.exercises?.[`exercise_${idx}`]?.bar);
+        baseWeightStr = bar ? ` · ${barText(bar)}` : eq.baseWeight ? ` · ${eq.baseWeight} ${unitLabel(eq.baseWeightUnit)} bar` : '';
+    } else if (eq?.baseWeight) {
         const bwUnit = eq.baseWeightUnit || 'lb';
-        baseWeightStr = ` · ${eq.baseWeight} ${bwUnit} ${eq.type === 'barbell' ? 'bar' : 'base'}`;
+        baseWeightStr = ` · ${eq.baseWeight} ${bwUnit} base`;
     }
     // Machine settings ("Seat 4 · Pin 13") fold into the same line — one row,
     // one tap target (opens the equipment picker). Editing settings and
@@ -1099,14 +1105,17 @@ function renderBWBanner() {
 // to name match. equipmentId comes from the backfilled `equipmentId` field on the
 // exercise/savedEx; when absent or unmatched we resolve by name exactly as before.
 function getEquipmentDoc(equipmentName, equipmentId = null) {
-    const list = AppState._cachedEquipment;
-    if (!list) return null;
-    if (equipmentId) {
-        const byId = list.find(e => e.id === equipmentId);
-        if (byId) return byId;
-    }
-    if (!equipmentName) return null;
-    return list.find(e => e.name?.toLowerCase() === equipmentName.toLowerCase()) || null;
+    return machineOf(equipmentName, equipmentId, AppState._cachedEquipment);
+}
+
+/** The gear one exercise is on right now, with its bar when it's a barbell. For anything that reads baseWeight. */
+function gearFor(idx) {
+    const exercise = AppState.currentWorkout?.exercises?.[idx];
+    const savedEx = AppState.savedData?.exercises?.[`exercise_${idx}`];
+    const doc = getEquipmentDoc(
+        savedEx?.equipment || exercise?.equipment || null,
+        savedEx?.equipmentId || exercise?.equipmentId || null);
+    return withBar(doc, savedEx?.bar);
 }
 
 /**
@@ -1231,11 +1240,7 @@ function renderLastSessionCard(exerciseName, idx) {
     // Plate-relative on base-weight gear: history stores totals, but the
     // number the user needs at the rack is what to load (8/12 report). The
     // nudge uses the same plate-relative sets so "+10" lands on 280, not 390.
-    const savedExForCard = AppState.savedData?.exercises?.[`exercise_${idx}`];
-    const cardEquip = getEquipmentDoc(
-        savedExForCard?.equipment || exercise.equipment || null,
-        savedExForCard?.equipmentId || exercise.equipmentId || null
-    );
+    const cardEquip = gearFor(idx);
     // `base` stays in the doc's own unit (the nudge below takes base + baseUnit);
     // a legacy total loses the base in the SET's unit.
     const base = (!isBodyweightExercise(exercise) && cardEquip?.baseWeight > 0) ? cardEquip.baseWeight : 0;
@@ -1921,7 +1926,7 @@ export function awToggleSet(exerciseIdx, setIdx) {
         const exercise = AppState.currentWorkout.exercises[exerciseIdx];
         const isBW = isBodyweightExercise(exercise);
         const equipName = savedEx.equipment || exercise.equipment || null; // not exercise.machine — see renderExerciseView
-        const equipDoc = getEquipmentDoc(equipName, savedEx.equipmentId || exercise.equipmentId || null);
+        const equipDoc = gearFor(exerciseIdx);
 
         // No weight anywhere on a lift that needs one: ask once instead of
         // logging 0. A second tap means it.
@@ -2877,7 +2882,37 @@ function equipLocationCue(eq, locName) {
     return `${offGym ? 'At ' : ''}${locs.join(', ')}`;
 }
 
-export async function awOpenEquipmentSheet(exerciseIdx) {
+/** The machine line: a barbell asks which bar, anything else which machine. */
+export function awOpenEquipmentSheet(exerciseIdx) {
+    const gear = gearFor(exerciseIdx);
+    if (!isBarbell(gear)) return openMachinePicker(exerciseIdx);
+    exerciseMenuOpen = false;
+    awCloseMenus();
+    const exercise = AppState.currentWorkout.exercises[exerciseIdx];
+    const savedEx = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`];
+    // The list's own entry, not gearFor's copy: a new bar is added to it.
+    const doc = getEquipmentDoc(savedEx?.equipment || exercise.equipment || null, savedEx?.equipmentId || exercise.equipmentId || null);
+    return openBarSheet({
+        doc,
+        bar: savedEx?.bar || null,
+        onPick: (bar) => awPickBar(AppState.currentWorkout.exercises.indexOf(exercise), bar),
+        onOther: () => openMachinePicker(AppState.currentWorkout.exercises.indexOf(exercise)),
+    });
+}
+
+/** Another bar: the plates stay, the totals follow. Ticked sets that don't say their plates stay as logged. */
+export function awPickBar(exerciseIdx, bar) {
+    if (!AppState.currentWorkout?.exercises?.[exerciseIdx]) return;
+    const key = `exercise_${exerciseIdx}`;
+    const savedEx = AppState.savedData.exercises[key] || (AppState.savedData.exercises[key] = { sets: [] });
+    savedEx.bar = { name: bar.name, weight: bar.weight, unit: bar.unit };
+    savedEx.sets = (savedEx.sets || []).map(s => (s?.completed ? setWithBase(s, bar, { bar: true, hadBase: true }) || s : s));
+    debouncedSaveWorkoutData(AppState);
+    renderAll();
+    loadAutofillForExercise(exerciseIdx, { reseed: true, trigger: 'equipment' });
+}
+
+async function openMachinePicker(exerciseIdx) {
     exerciseMenuOpen = false;
     equipSearchQuery = '';
     equipSheetShowAll = false;
@@ -3747,6 +3782,7 @@ export async function awSelectEquipment(exerciseIdx, equipName, equipId = null) 
     // machine's id here made every id-first resolver (base weight, plate calc,
     // settings sheet, PR keying) read the wrong equipment doc after a swap —
     // e.g. a plate-loaded machine's 45 lb base silently added to cable sets.
+    if (AppState.savedData.exercises[key].equipmentId !== resolvedId) delete AppState.savedData.exercises[key].bar;
     AppState.savedData.exercises[key].equipmentId = resolvedId;
 
     // Also update template exercise
@@ -3813,7 +3849,7 @@ function askAboutMachine(exerciseIdx, doc) {
     askRightMachine({
         exercise: getExerciseName(exercise),
         doc,
-        onMachine: () => { if (at() >= 0) awOpenEquipmentSheet(at()); },
+        onMachine: () => { if (at() >= 0) openMachinePicker(at()); },
         onExercise: () => {
             if (at() < 0) return;
             awReplaceExercise(at(), {
@@ -4546,7 +4582,7 @@ export function awToggleUnit(exerciseIdx) {
 
         const exercise = AppState.currentWorkout.exercises[exerciseIdx];
         const isBW = isBodyweightExercise(exercise);
-        const equipDoc = getEquipmentDoc(savedEx?.equipment || exercise?.equipment || null, savedEx?.equipmentId || exercise?.equipmentId || null);
+        const equipDoc = gearFor(exerciseIdx);
         const hasBaseWeight = !isBW && equipDoc && equipDoc.baseWeight > 0;
 
         // Update weight inputs to the new unit. Only a typed or logged row
@@ -4922,8 +4958,8 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
     // Without this, autofill ran with the template's stale equipment and
     // overwrote whatever the user just chose — and on a reordered exercise it
     // could point to a machine that wasn't even at the current gym.
-    const equipName = savedEx?.equipment || exercise.equipment || null;
-    const equipId = savedEx?.equipment ? (savedEx.equipmentId || null) : (exercise.equipmentId || null);
+    let equipName = savedEx?.equipment || exercise.equipment || null;
+    let equipId = savedEx?.equipment ? (savedEx.equipmentId || null) : (exercise.equipmentId || null);
     // Location-aware autofill: prefer last-session matches at the current gym
     // so users on multiple gyms get the right numbers for "this exercise here".
     const sessionLoc = AppState.savedData?.location;
@@ -4969,6 +5005,15 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             AppState._cachedEquipment = await new FirebaseWorkoutManager(AppState).getUserEquipment();
         } catch (e) { debugLog('equipment cache load failed', e); }
         if (superseded()) return bail();
+    }
+
+    // An undone plan change can bring back a machine that was combined with
+    // another since. Its old name is an alias there, so the row follows it.
+    const machine = machineOf(equipName, equipId, AppState._cachedEquipment);
+    if (equipId && machine && machine.id !== equipId) {
+        Object.assign(savedEx?.equipment ? savedEx : exercise, { equipment: machine.name, equipmentId: machine.id });
+        equipName = machine.name;
+        equipId = machine.id;
     }
 
     // Equipment-change call sites pass a stale `_lastSessionSets` from the
@@ -5022,7 +5067,11 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             sourceUnits: [...new Set((lastSession.sets || []).map(s => s.originalUnit || 'lbs'))],
             platesKnownCount: (lastSession.sets || []).filter(s => typeof s._plateWeight === 'number' && s._equipBaseWeight > 0).length,
         } : { found: false };
-        trace.baseWeight = getEquipmentDoc(equipName, equipId)?.baseWeight || 0;
+        // A barbell: the bar picked today, else the one from last time.
+        const gear = getEquipmentDoc(equipName, equipId);
+        const bar = isBarbell(gear) ? (savedEx?.bar || (sameMachine && lastSession?.bar) || null) : null;
+        if (bar && lastSession && sameMachine) lastSession.sets = setsForBar(lastSession.sets, bar);
+        trace.baseWeight = withBar(gear, bar)?.baseWeight || 0;
         exercise._noHistory = !lastSession?.sets?.length;
         // Silent health check: if the surfaced last-session equipment
         // doesn't exist in the user's library, or came from an exercise
@@ -5068,6 +5117,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
                     // AU-12 — this machine's series only (sameMachine already gates the nudge).
                     const sessions = buildExerciseSessions(allWorkouts, exName, nudgeUnit, {
                         machine: equipName || equipId ? { name: equipName, id: equipId } : null,
+                        bar,
                     });
                     const repTarget = exercise.defaultReps || exercise.reps || null;
                     // Plate-aware jump: without 2.5s the smallest real barbell
@@ -5136,6 +5186,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
                 sx.equipmentId = adopted.id || null;
             }
         }
+        if (bar && !sx.bar && sx.equipment) sx.bar = bar;
         if (exercise.group) sx.group = exercise.group;
         // A deload week's effort cap shows as the RPE "aim" whatever path started it.
         if (intent?.mode === 'deload' && intent.rpeTarget && !exercise._rpeTarget) exercise._rpeTarget = intent.rpeTarget;
