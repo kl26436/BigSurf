@@ -640,20 +640,21 @@ export async function deleteLocation(locationId) {
         return;
     }
 
-    // Soft-delete: hide locally + show an undo toast for 6 seconds before
+    // Soft-delete: hide locally + offer Undo while the toast is up, before
     // hitting Firestore. Accidental deletes (the Bellagio incident) are
     // recoverable with one tap. We re-render immediately so the row
     // disappears from the list while the timer runs.
     const removedSnapshot = { ...location };
     const removedIndex = cachedLocations.findIndex((l) => l.id === locationId);
     cachedLocations = cachedLocations.filter((l) => l.id !== locationId);
-    showLocationUndoToast(removedSnapshot, removedIndex);
+    deleteWithUndo(removedSnapshot, removedIndex);
     navigateBack();
 }
 
 // Track the pending delete so the undo button can intercept before the
 // Firestore write fires.
 let _pendingLocationDelete = null;
+const UNDO_MS = 8500; // the toast with its Undo is up for 8 s, plus its fade
 
 /** Signing out: a deleted gym that still has its Undo is deleted now. */
 export async function finishGymDelete() {
@@ -662,14 +663,11 @@ export async function finishGymDelete() {
     await _pendingLocationDelete.commit();
 }
 
-function showLocationUndoToast(location, originalIndex) {
-    // Tear down any existing undo toast — if the user is rapid-firing
-    // deletes, only the most recent one gets the undo affordance. The EARLIER
+function deleteWithUndo(location, originalIndex) {
+    // Only the most recent delete can be undone. The EARLIER
     // pending delete must still happen: flush it now (fire-and-forget),
-    // otherwise deleting gym A then gym B within 6s silently dropped A's
+    // otherwise deleting gym A then gym B right after silently dropped A's
     // Firestore delete and A reappeared on next load.
-    const existing = document.getElementById('location-undo-toast');
-    if (existing) existing.remove();
     if (_pendingLocationDelete) {
         clearTimeout(_pendingLocationDelete.timeoutId);
         _pendingLocationDelete.commit();
@@ -711,33 +709,16 @@ function showLocationUndoToast(location, originalIndex) {
             return true;
         },
     };
-    pending.timeoutId = setTimeout(pending.commit, 6000);
+    pending.timeoutId = setTimeout(pending.commit, UNDO_MS);
     _pendingLocationDelete = pending;
 
-    const toast = document.createElement('div');
-    toast.id = 'location-undo-toast';
-    toast.className = 'app-toast app-toast--undo';
-    toast.setAttribute('role', 'alert');
-    toast.innerHTML = `
-        <span class="app-toast__msg">Deleted ${escapeHtml(location.name)}</span>
-        <button type="button" class="app-toast__undo">Undo</button>
-    `;
-    document.body.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add('app-toast--show'));
-
-    toast.querySelector('.app-toast__undo')?.addEventListener('click', () => {
-        // If the commit already fired (tap raced the 6s timer during the toast's
-        // exit animation), do NOT fake a successful undo — the doc is deleting.
-        if (!pending.cancel()) return;
-        const insertAt = Math.min(originalIndex, cachedLocations.length);
-        cachedLocations.splice(insertAt, 0, location);
-        gymsChanged();
-        toast.classList.remove('app-toast--show');
-        setTimeout(() => toast.remove(), 200);
+    showNotification(`${location.name} deleted`, 'success', null, {
+        label: 'Undo',
+        onClick: () => {
+            // The delete already went out: don't pretend it was undone.
+            if (!pending.cancel()) return;
+            cachedLocations.splice(Math.min(originalIndex, cachedLocations.length), 0, location);
+            gymsChanged();
+        },
     });
-
-    setTimeout(() => {
-        toast.classList.remove('app-toast--show');
-        setTimeout(() => toast.remove(), 200);
-    }, 6000);
 }

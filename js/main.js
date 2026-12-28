@@ -174,7 +174,6 @@ import {
     wehCancelSetEdit,
     wehCycleSetType,
     wehRemoveSet,
-    wehUndoRemoveSet,
     wehAddSet,
     wehRemoveExercise,
     wehAddExercise,
@@ -450,7 +449,6 @@ window.wehCommitSet = wehCommitSet;
 window.wehCancelSetEdit = wehCancelSetEdit;
 window.wehCycleSetType = wehCycleSetType;
 window.wehRemoveSet = wehRemoveSet;
-window.wehUndoRemoveSet = wehUndoRemoveSet;
 window.wehAddSet = wehAddSet;
 window.wehRemoveExercise = wehRemoveExercise;
 window.wehAddExercise = wehAddExercise;

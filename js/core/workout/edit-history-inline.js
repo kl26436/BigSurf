@@ -45,11 +45,6 @@ let originalState = null;
 // Shape: { exerciseKey, setIndex, draftReps: string, draftWeight: string }
 let editingSet = null;
 
-// Holds the most recently removed set so the undo toast can restore it.
-// Shape: { exerciseKey, setIndex, set, expiresAt }
-let pendingUndo = null;
-let pendingUndoTimer = null;
-
 // ---------------------------------------------------------------------------
 // Public entry / exit
 // ---------------------------------------------------------------------------
@@ -73,7 +68,6 @@ export async function enterHistoricalEditMode(docId) {
     editState = buildEditStateFromWorkout(docId, workoutData);
     originalState = deepClone(editState);
     editingSet = null;
-    clearPendingUndo();
 
     // Make sure the detail section is visible — caller might have come from
     // the calendar modal which uses a different element.
@@ -121,7 +115,6 @@ export async function saveHistoricalEdits() {
     editState = null;
     originalState = null;
     editingSet = null;
-    clearPendingUndo();
 
     // Re-open the read-only modal with the fresh data.
     if (window.workoutHistory) {
@@ -154,7 +147,6 @@ export async function discardHistoricalEdits() {
     editState = null;
     originalState = null;
     editingSet = null;
-    clearPendingUndo();
 
     // Restore the read-only modal.
     if (window.workoutHistory) {
@@ -204,7 +196,6 @@ function clearEditState() {
     editState = null;
     originalState = null;
     editingSet = null;
-    clearPendingUndo();
 }
 
 export function isInEditMode() {
@@ -644,20 +635,18 @@ export function wehRemoveSet(exKey, setIdx) {
     if (!editState) return;
     const ex = editState.exercises[exKey];
     if (!ex || !ex.sets[setIdx]) return;
-    const removed = ex.sets[setIdx];
-    ex.sets.splice(setIdx, 1);
-    pendingUndo = { exerciseKey: exKey, setIndex: setIdx, set: removed };
-    showUndoToast(`Set ${setIdx + 1} removed`);
-    renderEditMode();
-}
-
-export function wehUndoRemoveSet() {
-    if (!pendingUndo || !editState) return;
-    const ex = editState.exercises[pendingUndo.exerciseKey];
-    if (!ex) { clearPendingUndo(); return; }
-    const idx = Math.min(pendingUndo.setIndex, ex.sets.length);
-    ex.sets.splice(idx, 0, pendingUndo.set);
-    clearPendingUndo();
+    const [removed] = ex.sets.splice(setIdx, 1);
+    const editing = editState;
+    showNotification(`Set ${setIdx + 1} removed`, 'success', null, {
+        label: 'Undo',
+        onClick: () => {
+            // Saved, discarded, or on to another workout since: nothing to put back.
+            // Found by the exercise itself: removing an exercise renumbers the keys.
+            if (editState !== editing || !Object.values(editState.exercises).includes(ex)) return;
+            ex.sets.splice(Math.min(setIdx, ex.sets.length), 0, removed);
+            renderEditMode();
+        },
+    });
     renderEditMode();
 }
 
@@ -1018,43 +1007,6 @@ function inferCategory(exerciseName) {
     });
     if (found && found.category) return String(found.category).toLowerCase();
     return 'other';
-}
-
-// ---------------------------------------------------------------------------
-// Undo toast
-// ---------------------------------------------------------------------------
-
-function showUndoToast(message) {
-    if (pendingUndoTimer) clearTimeout(pendingUndoTimer);
-
-    const existing = document.querySelector('.weh-undo-toast');
-    if (existing) existing.remove();
-
-    const toast = document.createElement('div');
-    toast.className = 'weh-undo-toast';
-    toast.setAttribute('role', 'status');
-    toast.innerHTML = `
-        <span class="weh-undo-toast__msg">${escapeHtml(message)}</span>
-        <button class="weh-undo-toast__btn" onclick="wehUndoRemoveSet()">Undo</button>
-    `;
-    document.body.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add('weh-undo-toast--show'));
-
-    pendingUndoTimer = setTimeout(() => {
-        clearPendingUndo();
-        toast.classList.remove('weh-undo-toast--show');
-        setTimeout(() => toast.remove(), 200);
-    }, 5000);
-}
-
-function clearPendingUndo() {
-    pendingUndo = null;
-    if (pendingUndoTimer) {
-        clearTimeout(pendingUndoTimer);
-        pendingUndoTimer = null;
-    }
-    const existing = document.querySelector('.weh-undo-toast');
-    if (existing) existing.remove();
 }
 
 // ---------------------------------------------------------------------------
