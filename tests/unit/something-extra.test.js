@@ -26,7 +26,7 @@ const set = (completed = true) => ({ reps: 10, weight: 100, originalUnit: 'lbs',
 const rows = () => ['Leg Press', 'Leg Extension'].map(name => ({ name, machine: name, sets: 1, reps: 10 }));
 const session = () => AppState.currentWorkout.exercises;
 const text = (sel) => document.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim() || '';
-const listNames = () => [...document.querySelectorAll('#aw-add-exercise-list .aw-add-ex-row__name')].map(e => e.firstChild.textContent);
+const listNames = () => [...document.querySelectorAll('#aw-add-exercise-list .ex-tile__name')].map(e => e.textContent);
 
 function start({ done = [true, true], intent = null, freestyle = false } = {}) {
     AppState.workoutPlans = [{ id: 'legs', name: 'Legs', exercises: rows() }];

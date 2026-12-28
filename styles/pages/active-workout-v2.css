@@ -961,17 +961,6 @@
 .aw-equip-section {
     margin-bottom: 8px;
 }
-/* Section title inside the add-exercise sheet (F3 "Possible at [gym]"). */
-.aw-add-ex-group-title {
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    padding: 10px 4px 4px;
-    border-bottom: 1px solid var(--border-subtle);
-    margin-bottom: 2px;
-}
 .aw-equip-section__title {
     font-size: var(--font-2xs);
     font-weight: 700;
@@ -1237,22 +1226,14 @@
     cursor: pointer;
 }
 .aw-add-ex-row:active { background: var(--bg-card-hover); }
-.aw-add-ex-row .guide-thumb { width: 64px; height: 64px; }
 .aw-add-ex-row__name {
     flex: 1;
     font-size: var(--font-sm);
     font-weight: 600;
     color: var(--text-strong);
 }
-.aw-add-ex-row__like {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
 .aw-add-ex-more { margin: var(--space-12) 0; }
 .aw-something-extra { margin: var(--space-12) 14px 0; }
-.aw-add-ex-row__text { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
-.aw-add-ex-row__muscle { font-size: var(--font-xs); color: var(--text-muted); }
-.aw-add-ex-row__muscle:empty { display: none; }
 
 .aw-add-ex-row__cat {
     font-size: var(--font-2xs);
@@ -1329,18 +1310,6 @@
     font-size: var(--font-2xs);
     font-weight: 700;
     color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-}
-/* Phase 4 — already-added rows are visually muted and not tappable. */
-.aw-add-ex-row--added {
-    opacity: 0.45;
-    cursor: default;
-}
-.aw-add-ex-row--added:active { background: transparent; }
-.aw-add-ex-row--added .aw-add-ex-row__cat {
-    color: var(--primary);
-    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: var(--tracking-eyebrow);
 }

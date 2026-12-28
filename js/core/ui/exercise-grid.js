@@ -8,7 +8,9 @@
 import { AppState } from '../utils/app-state.js';
 import { guideFor } from '../features/exercise-guides.js';
 import { updateSetting } from './settings-ui.js';
-import { escapeAttr, escapeHtml } from './ui-helpers.js';
+import { escapeAttr, escapeHtml, formatSet } from './ui-helpers.js';
+import { likeLine } from '../features/exercise-taxonomy.js';
+import { muscleLabel } from './exercise-guide-ui.js';
 
 const HOLD_MS = 280;
 const MOVED_PX = 10; // further than this is a scroll, not a hold
@@ -38,7 +40,20 @@ export function exerciseTileHtml(name, { line = '', attrs = '', badge = '', corn
         </div>`;
 }
 
-export const exerciseGridHtml = (tiles) => `<div class="ex-grid">${tiles.join('')}</div>`;
+/**
+ * What's worth saying under a name: the top set of the last time, else what a
+ * less common one is like, else the muscle.
+ * @param {object} exercise
+ * @param {Map|null} log - loggedExercises()
+ */
+export function exerciseLine(exercise, log) {
+    const name = exercise.name || exercise.machine || '';
+    const top = log?.get(name.trim().toLowerCase())?.top;
+    if (top) return formatSet(top, AppState.globalUnit || 'lbs', { effort: false });
+    return likeLine(exercise) || muscleLabel(name, exercise._view?.bodyPart || exercise.bodyPart);
+}
+
+export const exerciseGridHtml = (tiles) => (tiles.length ? `<div class="ex-grid">${tiles.join('')}</div>` : '');
 
 /** Said above the pictures until someone has held one. */
 export function holdHintHtml(names) {

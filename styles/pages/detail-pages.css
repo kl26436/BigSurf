@@ -650,3 +650,18 @@
     font-weight: 600;
     color: var(--text-strong);
 }
+/* Add to a workout: stays above the bottom bar while the page scrolls. */
+.exd-add {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    z-index: var(--z-sticky);
+    max-width: 640px;
+    margin: 0 auto;
+    padding: var(--space-20) var(--space-16) var(--space-12);
+    background: linear-gradient(to top, var(--bg-app) 70%, transparent);
+    pointer-events: none;
+}
+.exd-add .btn { pointer-events: auto; }
+#exercise-detail-content .d-content { padding-bottom: calc(var(--nav-clearance) + 72px); }

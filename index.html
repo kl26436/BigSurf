@@ -141,6 +141,8 @@
         <link rel="modulepreload" href="js/core/features/muscle-map.js">
         <link rel="modulepreload" href="js/core/features/exercise-guides.js">
         <link rel="modulepreload" href="js/core/ui/exercise-guide-ui.js">
+        <link rel="modulepreload" href="js/core/ui/exercise-grid.js">
+        <link rel="modulepreload" href="js/core/features/used-exercises.js">
         <link rel="modulepreload" href="js/core/data/equipment-catalog.js">
         <link rel="modulepreload" href="js/core/data/equipment-catalog-helpers.js">
         <link rel="modulepreload" href="js/core/workout/set-seeding.js">
@@ -187,8 +189,7 @@
         <link rel="modulepreload" href="js/core/ui/workout-history-ui.js">
         <link rel="modulepreload" href="js/core/workout/edit-history-inline.js">
         <link rel="modulepreload" href="js/core/features/manual-workout.js">
-        <link rel="modulepreload" href="js/core/ui/exercise-grid.js">
-        <link rel="modulepreload" href="js/core/features/used-exercises.js">
+        <link rel="modulepreload" href="js/core/ui/add-to-workout.js">
         <link rel="modulepreload" href="js/core/ui/exercise-manager-ui.js">
         <link rel="modulepreload" href="js/core/features/location-ui.js">
         <link rel="modulepreload" href="js/core/features/body-measurements-ui.js">
@@ -898,6 +899,8 @@
             <div class="content-section-body">
                 <div id="exercise-manager-grid" class="exercise-list-container"></div>
             </div>
+            <!-- Filled by add-to-workout.js once someone taps + -->
+            <div id="adding-bar" class="adding-bar hidden"></div>
         </section>
 
         <!-- Edit Exercise Section (Full Screen, Phase F §1 spec-aligned) -->

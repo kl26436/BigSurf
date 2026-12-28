@@ -82,7 +82,7 @@ describe('Create in the Add exercise sheet', () => {
     it('sits under the matches, so half-typed text is not the first thing to tap', () => {
         aw.awAddExercise();
         aw.awSetAddSearch('Ex');
-        const rows = [...document.querySelectorAll('#aw-add-exercise-list .aw-add-ex-row')].map(r => r.textContent);
+        const rows = [...document.querySelectorAll('#aw-add-exercise-list .ex-tile, #aw-add-exercise-list .aw-add-ex-row')].map(r => r.textContent);
         expect(rows[0]).toMatch(/Leg Extension/);
         expect(rows.at(-1)).toMatch(/Create "Ex"/);
     });

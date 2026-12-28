@@ -14,7 +14,8 @@ import { findInLibrary, namesDone } from '../features/exercise-taxonomy.js';
 import { loggedExercises } from '../features/used-exercises.js';
 import { similarExercises } from '../features/similar-exercises.js';
 import { hydrateGuideSection, muscleLabel } from './exercise-guide-ui.js';
-import { exerciseGridHtml, exerciseTileHtml } from './exercise-grid.js';
+import { exerciseGridHtml, exerciseLine, exerciseTileHtml } from './exercise-grid.js';
+import { addPageButtonHtml } from './add-to-workout.js';
 
 function bodyPartColor(bp) {
     const map = { chest: 'var(--cat-push)', back: 'var(--cat-pull)', legs: 'var(--cat-legs)', shoulders: 'var(--cat-shoulders)', arms: 'var(--cat-arms)', core: 'var(--cat-core)' };
@@ -56,6 +57,7 @@ export function renderExerciseDetail(exerciseName) {
             </div>
             ${tab === 'how' ? howHtml(exerciseName) : tab === 'progress' ? progressHtml(exerciseName) : '<div id="exd-places"></div>'}
         </div>
+        <div class="exd-add">${addPageButtonHtml(exerciseName)}</div>
     `;
     if (tab === 'how') hydrateGuideSection(document.getElementById('exd-clip'), document.getElementById('exd-steps'), exerciseName);
     if (tab === 'gear') hydratePlaces(exerciseName);
@@ -89,9 +91,8 @@ function howHtml(exerciseName) {
             <div class="sec-head"><h3>Similar exercises</h3></div>
             ${exerciseGridHtml(similar.map(ex => {
         const name = ex.name || ex.machine;
-        const top = log.get(name.trim().toLowerCase())?.top;
         return exerciseTileHtml(name, {
-            line: top ? formatSet(top, unit, { effort: false }) : muscleLabel(name, ex.bodyPart),
+            line: exerciseLine(ex, log),
             attrs: `onclick="showExerciseDetail('${escapeJsArg(name)}', 'how')"`,
         });
     }))}` : ''}

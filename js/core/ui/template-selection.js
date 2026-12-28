@@ -1214,6 +1214,70 @@ export async function flushPendingTemplateEdits() {
     await pendingTemplateEdits.flush();
 }
 
+/** A library exercise as a row in a saved workout. */
+const rowFromLibrary = (exercise) => ({
+    name: exercise.name || exercise.machine,
+    machine: exercise.machine || exercise.name,
+    bodyPart: exercise.bodyPart || '',
+    category: exercise.category || '',
+    equipmentType: exercise.equipmentType || '',
+    equipment: exercise.equipment || '',
+    sets: exercise.sets || 3,
+    reps: exercise.reps || 10,
+    weight: exercise.weight || 0,
+});
+
+// ── From the exercise library (add-to-workout.js) ────────────────────
+
+/** The saved workouts to offer, in the Workouts page's order. Starters only when there's nothing else. */
+export async function workoutsToAddTo() {
+    await ensureSelectorContext();
+    const { today, comingUp, others, older, starters } = workoutsList({
+        templates: loadedTemplates,
+        workouts: cachedWorkoutHistory || [],
+        weekPlan: currentWeekPlan({ workouts: cachedWorkoutHistory, templates: loadedTemplates }),
+        today: AppState.getTodayDateString(),
+    });
+    const own = [...(today ? [today.template] : []), ...comingUp.map(c => c.template), ...others, ...older];
+    return (own.length ? own : starters).map(t => ({ ...t, exercises: normalizeExercisesToArray(t.exercises) }));
+}
+
+/** @returns {Promise<boolean>} false when it wasn't saved */
+async function changeSavedExercises(templateId, next) {
+    await ensureSelectorContext();
+    const template = loadedTemplates.find(t => t._id === templateId);
+    if (!template) return false;
+    // A copy: the workout keeps what it had if this can't be saved.
+    return saveTemplateInline(template, next([...normalizeExercisesToArray(template.exercises)]));
+}
+
+export function addExerciseToWorkout(templateId, exercise) {
+    return changeSavedExercises(templateId, rows => [...rows, rowFromLibrary(exercise)]);
+}
+
+/** Takes out the last row with this name. */
+export function removeExerciseFromWorkout(templateId, name) {
+    return changeSavedExercises(templateId, (rows) => {
+        const i = rows.map(getExerciseName).lastIndexOf(name);
+        return i < 0 ? rows : rows.filter((_, k) => k !== i);
+    });
+}
+
+/** The saved workout with this name, or a new empty one. Null when it couldn't be made. */
+export async function workoutNamed(name) {
+    await ensureSelectorContext();
+    const called = (t) => t._name?.trim().toLowerCase() === name.toLowerCase();
+    let found = loadedTemplates.find(t => !t.archived && called(t));
+    if (!found) {
+        // An id of its own: one made from the name could be another workout's.
+        const fresh = { _id: `workout_${Date.now()}`, _name: name, category: 'other', suggestedDays: [] };
+        if (!(await saveTemplateInline(fresh, []))) return null;
+        await ensureSelectorContext();
+        found = loadedTemplates.find(t => t._id === fresh._id);
+    }
+    return found && { ...found, exercises: normalizeExercisesToArray(found.exercises) };
+}
+
 /**
  * Open the shared add-exercise sheet for the template editor's "+ Add"
  * flow. Inserts the picked exercise at the end of the template list and
@@ -1230,18 +1294,7 @@ async function openAddExerciseSheetForTemplate(templateId) {
         targetWorkoutLabel: template._name,
         alreadyAdded,
         onSelect: async (exerciseRecord) => {
-            const newExercise = {
-                name: exerciseRecord.name || exerciseRecord.machine,
-                machine: exerciseRecord.machine || exerciseRecord.name,
-                bodyPart: exerciseRecord.bodyPart || '',
-                category: exerciseRecord.category || '',
-                equipmentType: exerciseRecord.equipmentType || '',
-                equipment: exerciseRecord.equipment || '',
-                sets: exerciseRecord.sets || 3,
-                reps: exerciseRecord.reps || 10,
-                weight: exerciseRecord.weight || 0,
-            };
-            exercises.push(newExercise);
+            exercises.push(rowFromLibrary(exerciseRecord));
             template.exercises = exercises;
             await saveTemplateInline(template, exercises);
             refreshEditorOrList();
@@ -1364,9 +1417,11 @@ async function saveTemplateInline(template, exercises) {
         if (idx >= 0) plans[idx] = patched;
         else plans.push(patched);
         AppState.workoutPlans = [...plans];
+        return true;
     } catch (err) {
         console.error('Error saving template:', err);
         showNotification("Couldn't save changes", 'error');
+        return false;
     }
 }
 

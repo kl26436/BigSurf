@@ -120,7 +120,7 @@ describe('Push and Pull', () => {
         const chips = [...document.querySelectorAll('.aw-sheet__chips .chip')];
         expect(chips[0].textContent).toBe('Push');
         expect(chips[0].classList.contains('active')).toBe(true);
-        const names = () => [...document.querySelectorAll('.aw-add-ex-row__name')].map((n) => n.textContent);
+        const names = () => [...document.querySelectorAll('.ex-tile__name')].map((n) => n.textContent);
         expect(names()).toHaveLength(library.filter((e) => matchesFocus(e, 'Push') && !e.extra).length);
         aw.awSetAddSearch('leg curl');
         expect(names().some((n) => /leg curl/i.test(n))).toBe(true);

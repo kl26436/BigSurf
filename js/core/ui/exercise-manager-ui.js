@@ -2,18 +2,18 @@
 // Handles the integrated exercise manager modal
 
 import { AppState } from '../utils/app-state.js';
-import { showNotification, escapeHtml, escapeAttr, formatSet, openModal, closeModal, escapeJsArg } from './ui-helpers.js';
+import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { countReassignmentImpact, reassignEquipment, loadAllWorkouts } from '../data/data-manager.js';
 import { setBottomNavVisible, enterSection, forgetPage, isGoingBack, navigateBack, showExerciseDetail } from './navigation.js';
-import { muscleLabel } from './exercise-guide-ui.js';
-import { exerciseGridHtml, exerciseTileHtml, holdHintHtml } from './exercise-grid.js';
+import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from './exercise-grid.js';
+import { addButtonHtml, doneAdding } from './add-to-workout.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { getExerciseName } from '../utils/workout-helpers.js';
 import {
     BODY_PARTS as TAXONOMY_BODY_PARTS, BODY_PART_FOCUS, FOCUS_TAGS,
-    canonicalBodyPart, findInLibrary, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises, isLessCommon, likeLine,
+    canonicalBodyPart, findInLibrary, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises, isLessCommon,
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
 import { guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
@@ -117,7 +117,7 @@ export function openExerciseManager() {
         }
 
         // Back from an exercise: the search and the filters stay as they were.
-        if (!isGoingBack()) resetFilters();
+        if (!isGoingBack()) { resetFilters(); doneAdding(); }
         renderMuscleChips();
         loadExercises();
     }
@@ -384,14 +384,12 @@ async function loadExercises() {
 
 const isFavorite = (name) => (window.exerciseLibrary?.isFavorite?.(name) ? 1 : 0);
 
-/** One picture: what you did last time, or the muscle it trains. */
-function exerciseTile(exercise, logged) {
-    const muscle = muscleLabel(exercise.name, exercise._view?.bodyPart);
-    const line = logged?.top ? formatSet(logged.top, AppState.globalUnit || 'lbs', { effort: false }) : likeLine(exercise) || muscle;
+function exerciseTile(exercise, log) {
     return exerciseTileHtml(exercise.name, {
-        line,
+        line: exerciseLine(exercise, log),
         attrs: `data-action="exerciseCardClick" data-exercise-id="${escapeAttr(exercise.id)}"`,
         badge: isFavorite(exercise.name) ? '<i class="fas fa-star ex-tile__fav" role="img" aria-label="Favorite"></i>' : '',
+        corner: addButtonHtml(exercise.name),
     });
 }
 
@@ -419,15 +417,14 @@ function renderExercises(searchTerm = '') {
     }
 
     const log = loggedExercises(AppState.exerciseDatabase, AppState.workouts);
-    const logOf = (ex) => log.get(ex.name.trim().toLowerCase());
-    const timesOf = (ex) => logOf(ex)?.times || 0;
+    const timesOf = (ex) => log.get(ex.name.trim().toLowerCase())?.times || 0;
     const done = namesDone(AppState.workouts);
     const sorted = [...filteredExercises].sort((a, b) => isFavorite(b.name) - isFavorite(a.name)
         || timesOf(b) - timesOf(a)
         || Number(isLessCommon(a, done)) - Number(isLessCommon(b, done))
         || a.name.localeCompare(b.name));
     const group = (title, list) => (list.length
-        ? `${title ? `<div class="group-label">${title}</div>` : ''}${exerciseGridHtml(list.map(ex => exerciseTile(ex, logOf(ex))))}`
+        ? `${title ? `<div class="group-label">${title}</div>` : ''}${exerciseGridHtml(list.map(ex => exerciseTile(ex, log)))}`
         : '');
     const yours = searchTerm ? [] : sorted.filter(timesOf);
     grid.innerHTML = holdHintHtml(sorted.map(ex => ex.name)) + (yours.length

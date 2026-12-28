@@ -73,3 +73,59 @@
     font-size: var(--font-xs);
     color: var(--text-muted);
 }
+
+/* + on a picture: a 48px target in its corner, a smaller mark inside it. */
+.ex-tile__add {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+.ex-tile__add i {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--bg-app);
+    font-size: var(--font-sm);
+    color: var(--text-strong);
+}
+.ex-tile__add.is-in i { background: var(--primary); color: var(--text-on-accent); }
+.ex-tile:has(.is-in) .ex-tile__pic { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ex-tile--in { opacity: 0.45; }
+.ex-tile--in .ex-tile__open { cursor: default; }
+
+/* Where the + is putting them, until Done. */
+.adding-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    padding: var(--space-10) var(--pad-page);
+    background: var(--bg-card-hi);
+    border-top: 1px solid var(--border-subtle);
+}
+.adding-bar.hidden { display: none; }
+.adding-bar__text { flex: 1; min-width: 0; }
+.adding-bar__to {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.adding-bar__count { font-size: var(--font-xs); color: var(--text-muted); }
+.add-to-list { display: flex; flex-direction: column; gap: var(--space-8); }
+.add-to-row { width: 100%; font: inherit; color: inherit; text-align: left; }
+.add-to-row .row-card__title,
+.add-to-row .row-card__subtitle { display: block; }

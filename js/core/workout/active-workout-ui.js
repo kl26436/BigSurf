@@ -5,7 +5,7 @@ import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, formatSet, escapeJsArg } from '../ui/ui-helpers.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.js';
-import { findInLibrary, isLessCommon, likeLine, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
+import { findInLibrary, isLessCommon, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
 import { Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
@@ -19,6 +19,8 @@ import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from
 import { videoPlayerHtml } from './form-video.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, muscleLabel, setClipLarge } from '../ui/exercise-guide-ui.js';
+import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from '../ui/exercise-grid.js';
+import { loggedExercises } from '../features/used-exercises.js';
 import { guideFor, guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
 import { openSheet as openSheetPrimitive, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
@@ -762,15 +764,6 @@ export function awToggleClip(idx) {
     renderAll();
 }
 window.awToggleClip = awToggleClip;
-
-/** An add-exercise row's text: the name, the muscle it trains, and a line about it if there is one. */
-function addRowTextHtml(name, bodyPart, line = '') {
-    return `<span class="aw-add-ex-row__text">
-                <span class="aw-add-ex-row__name">${escapeHtml(name)}</span>
-                <span class="aw-add-ex-row__muscle">${escapeHtml(muscleLabel(name, bodyPart))}</span>
-                ${line ? `<span class="aw-add-ex-row__like">${escapeHtml(line)}</span>` : ''}
-            </span>`;
-}
 
 /** The guide for the lift on screen, with a tab for the machine picked for it. */
 export async function awShowGuide(idx) {
@@ -3981,7 +3974,7 @@ function lessCommonHTML(library, filter, search, rowOf) {
     const rest = library.filter(ex => isLessCommon(ex, done) && (filter === 'All' || inAddFilter(ex, filter)));
     if (!rest.length) return '';
     return _showLessCommon
-        ? `<div class="aw-add-ex-group">Less common</div>${rest.map(rowOf).join('')}`
+        ? `<div class="aw-add-ex-group">Less common</div>${exerciseGridHtml(rest.map(rowOf))}`
         : `<button type="button" class="btn btn-secondary btn-full aw-add-ex-more" onclick="awShowLessCommon()">Show more exercises (${rest.length})</button>`;
 }
 
@@ -3992,9 +3985,21 @@ export function awShowLessCommon() {
 }
 window.awShowLessCommon = awShowLessCommon;
 
-/** The name in an add list, with what a less common one is like. */
-function addRowNameHTML(ex) {
-    return addRowTextHtml(ex.name || ex.machine || 'Unknown', ex.bodyPart, likeLine(ex));
+/** Browsing starts with the ones they do, most often first. A search keeps its own order. */
+function yoursFirst(list, log, search) {
+    if (String(search || '').trim()) return list;
+    const times = (ex) => log.get((ex.name || ex.machine || '').trim().toLowerCase())?.times || 0;
+    return list.map((ex, i) => ({ ex, i, n: times(ex) })).sort((a, b) => b.n - a.n || a.i - b.i).map(x => x.ex);
+}
+
+/** One exercise in an add list: the whole tile picks it. */
+function addTileHtml(ex, log, { onclick, line = '', added = false }) {
+    const name = ex.name || ex.machine || 'Unknown';
+    return exerciseTileHtml(name, {
+        line: added ? 'In this workout' : line || exerciseLine(ex, log),
+        attrs: added ? 'aria-disabled="true"' : `onclick="${onclick}"`,
+        className: added ? 'ex-tile--in' : '',
+    });
 }
 
 // ── Something extra (something-extra.js) ─────────────────────────────
@@ -4041,11 +4046,8 @@ function renderSomethingExtraInPlace() {
 function extraRowsHTML() {
     const picks = extrasNow();
     if (!picks?.length) return '';
-    return `<div class="aw-add-ex-group">Something extra</div>${picks.map((p, i) => `
-        <div class="aw-add-ex-row" onclick="awAddExtra(${i})">
-            ${guideThumbHtml(p.name)}
-            ${addRowTextHtml(p.name, p.bodyPart, [extraDose(p), p.equipment, p.why].filter(Boolean).join(' · '))}
-        </div>`).join('')}<div class="aw-add-ex-group">All exercises</div>`;
+    const tiles = picks.map((p, i) => addTileHtml(p, null, { onclick: `awAddExtra(${i})`, line: [extraDose(p), p.equipment, p.why].filter(Boolean).join(' · ') }));
+    return `<div class="aw-add-ex-group">Something extra</div>${exerciseGridHtml(tiles)}<div class="aw-add-ex-group">All exercises</div>`;
 }
 
 /** Add one for today. The saved workout stays as it is. */
@@ -4163,7 +4165,9 @@ let _guidesLoaded = false;
  */
 function buildAddExerciseListHTML() {
     const library = withWorkoutOnlyExercises(AppState.exerciseDatabase || []);
-    const filtered = filterAddExerciseList(library, addExerciseFilter, addExerciseSearch);
+    const log = loggedExercises(AppState.exerciseDatabase, AppState.workouts);
+    const filtered = yoursFirst(filterAddExerciseList(library, addExerciseFilter, addExerciseSearch), log, addExerciseSearch);
+    const tileOf = (ex) => addTileHtml(ex, log, { onclick: `awInsertExercise('${escapeJsArg(ex.name || ex.machine || 'Unknown')}')` });
 
     // Show an inline "+ Create" row when the search yields no exact match —
     // create + insert in one tap instead of a detour through the library.
@@ -4192,25 +4196,15 @@ function buildAddExerciseListHTML() {
             .slice(0, 5);
         if (recent.length) {
             recentHTML = `<div class="aw-add-ex-group">Recent</div>`
-                + recent.map(r => `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(r.name)}')">
-                    ${guideThumbHtml(r.name)}
-                    ${addRowTextHtml(r.name, r.bodyPart)}
-                </div>`).join('')
+                + exerciseGridHtml(recent.map(tileOf))
                 + `<div class="aw-add-ex-group">All exercises</div>`;
         }
     }
 
-    const rowOf = (ex) => {
-        const name = ex.name || ex.machine || 'Unknown';
-        return `<div class="aw-add-ex-row" onclick="awInsertExercise('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name)}
-            ${addRowNameHTML(ex)}
-        </div>`;
-    };
-
-    return (trimmed ? '' : extraRowsHTML()) + recentHTML + filtered.slice(0, 50).map(rowOf).join('')
+    return (trimmed ? '' : extraRowsHTML()) + holdHintHtml(filtered.map(ex => ex.name || ex.machine)) + recentHTML
+        + exerciseGridHtml(filtered.slice(0, 50).map(tileOf))
         + (filtered.length > 50 ? `<div class="aw-add-ex-truncated">Showing 50 of ${filtered.length} — refine your search</div>` : '')
-        + lessCommonHTML(library, addExerciseFilter, addExerciseSearch, rowOf)
+        + lessCommonHTML(library, addExerciseFilter, addExerciseSearch, tileOf)
         // Under the matches: on top, a half-typed "Ex" was the first thing to tap.
         + createRowHTML
         + (filtered.length === 0 && !createRowHTML && !recentHTML ? '<div class="aw-add-ex-empty">No exercises found</div>' : '');
@@ -4265,7 +4259,8 @@ export function awSetAddSearch(query) {
     updateAddExerciseList();
 }
 
-export function awInsertExercise(exerciseName) {
+/** Put one at the end of the workout; it opens with last time's sets. Returns its place. */
+function appendExercise(exerciseName) {
     const library = AppState.exerciseDatabase || [];
     const template = library.find(ex => (ex.name || ex.machine) === exerciseName);
 
@@ -4286,6 +4281,26 @@ export function awInsertExercise(exerciseName) {
     loadAutofillForExercise(idx, { reseed: true, trigger: 'insert' });
 
     debouncedSaveWorkoutData(AppState);
+    return idx;
+}
+
+/** From the exercise library, while a workout is going on: it waits at the end. */
+export function addToLiveWorkout(exerciseName) {
+    appendExercise(exerciseName);
+    renderAll();
+}
+
+/** Take back the last one with this name. False once a set of it is done. */
+export function takeOutOfLiveWorkout(exerciseName) {
+    const idx = (AppState.currentWorkout?.exercises || []).map(getExerciseName).lastIndexOf(exerciseName);
+    if (idx < 0 || liftStarted(idx)) return false;
+    removeExerciseAt(idx);
+    renderAll();
+    return true;
+}
+
+export function awInsertExercise(exerciseName) {
+    const idx = appendExercise(exerciseName);
     awCloseSheet();
 
     // Jump to new exercise
@@ -4426,23 +4441,13 @@ function renderSharedAddListBody() {
     const ctx = _sharedAddExerciseContext;
     if (!ctx) return '';
 
-    const filtered = getFilteredSharedAddExercises();
+    const log = loggedExercises(AppState.exerciseDatabase, AppState.workouts);
+    const filtered = yoursFirst(getFilteredSharedAddExercises(), log, _sharedAddSearch);
     const slice = filtered.slice(0, 50);
 
     const renderRow = (ex) => {
         const name = ex.name || ex.machine || 'Unknown';
-        const isAdded = ctx.alreadyAdded.has(name.toLowerCase());
-        if (isAdded) {
-            return `<div class="aw-add-ex-row aw-add-ex-row--added">
-                ${guideThumbHtml(name)}
-                ${addRowNameHTML(ex)}
-                <span class="aw-add-ex-row__cat">Added</span>
-            </div>`;
-        }
-        return `<div class="aw-add-ex-row" onclick="awSharedAddInsert('${escapeJsArg(name)}')">
-            ${guideThumbHtml(name)}
-            ${addRowNameHTML(ex)}
-        </div>`;
+        return addTileHtml(ex, log, { onclick: `awSharedAddInsert('${escapeJsArg(name)}')`, added: ctx.alreadyAdded.has(name.toLowerCase()) });
     };
 
     // F3: leading "Done at [gym]" group (same rows, one extra section —
@@ -4451,13 +4456,13 @@ function renderSharedAddListBody() {
     if (ctx.gymSection && !_sharedAddSearch && _sharedAddFilter === 'All'
         && ctx.gymSection.exercises?.length > 0) {
         gymHtml = `
-            <div class="aw-add-ex-group-title">Done at ${escapeHtml(ctx.gymSection.gym)}</div>
-            ${ctx.gymSection.exercises.map(renderRow).join('')}
-            <div class="aw-add-ex-group-title">All exercises</div>
+            <div class="aw-add-ex-group">Done at ${escapeHtml(ctx.gymSection.gym)}</div>
+            ${exerciseGridHtml(ctx.gymSection.exercises.map(renderRow))}
+            <div class="aw-add-ex-group">All exercises</div>
         `;
     }
 
-    const rowsHtml = gymHtml + slice.map(renderRow).join('');
+    const rowsHtml = holdHintHtml(slice.map(ex => ex.name || ex.machine)) + gymHtml + exerciseGridHtml(slice.map(renderRow));
     const truncated = filtered.length > 50
         ? `<div class="aw-add-ex-truncated">Showing 50 of ${filtered.length} — refine your search</div>`
         : '';
