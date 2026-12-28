@@ -33,6 +33,7 @@ const { pickPrimaries } = require('./progress-scoreboard');
 const { rowName, optionKey, standIns, RECENT_DAYS } = require('./exercise-pool');
 const { addDaysTo } = require('./plan-days');
 const { usualGym } = require('./gym-profile');
+const { tooAlike } = require('./look-alikes');
 
 const VARIETY = {
     steady: { small: { from: 8, by: 12, cap: 24 }, main: null },
@@ -231,6 +232,12 @@ function planChanges({
         // Most of a workout stays familiar.
         const now = rows.map(r => lc(rowName(r)));
         const others = (s) => (distinct ? { unlike: now.map((n, i) => (n === lc(rowName(rows[i])) ? rows[i] : { name: n })).filter((_, i) => i !== s.index) } : {});
+        // A change nobody asked for never puts a movement in the workout twice.
+        const full = (r) => ({ ...(library.find(e => lc(e.name) === lc(rowName(r))) || {}), ...r });
+        const repeats = (s, to) => {
+            const rest = (others(s).unlike || []).map(full);
+            return Boolean(to && rest.length && tooAlike(to, rest) && !tooAlike(full(s.row), rest));
+        };
         const options = (s) => {
             const rare = now.filter((n, i) => i !== s.index && lessCommon.has(n)).length;
             return pool.filter(o => !usedKeys.has(optionKey(o.name, o.equipment)) && !(rare >= MOST_EXTRAS && lessCommon.has(lc(o.name))));
@@ -239,9 +246,10 @@ function planChanges({
         for (const s of queue) {
             if (made >= room && !asked(s)) break;
             if (s.main && !asked(s) && changes.some(c => c.main && !c.asked)) continue; // one main lift at a time
-            const [to] = standIns(s.row, options(s), {
+            const [first] = standIns(s.row, options(s), {
                 usedNames, usedMachines, recent: recentlyOut(s.row, { log, today }), avoid, maxLearn, today, library, newExercise: s.main ? 'main' : s.code === 'hurts', extras, ...others(s),
             });
+            const to = asked(s) || !repeats(s, first) ? first : null;
             if (!to) { s.stay = 'nothing else here for this movement'; continue; }
             changes.push({
                 kind: 'swap', templateId: t.id, templateName: s.templateName, index: s.index, main: s.main, asked: asked(s),
@@ -259,7 +267,7 @@ function planChanges({
                 if (made >= room) break;
                 if (s.main || s.code === 'kept' || (s.row.alternates || []).length || changes.some(c => c.templateId === t.id && c.index === s.index)) continue;
                 const [to] = standIns(s.row, options(s), { usedNames, usedMachines, recent: recentlyOut(s.row, { log, today }), avoid, maxLearn, today, library, extras, ...others(s) });
-                if (!to) continue;
+                if (!to || repeats(s, to)) continue;
                 changes.push({
                     kind: 'turns', templateId: t.id, templateName: s.templateName, index: s.index, main: false, asked: false,
                     from: s.name, fromEquipment: s.row.equipment || null, to: to.name, equipment: to.equipment, equipmentId: to.equipmentId,

@@ -13,7 +13,7 @@
 //   node scripts/sync-mirror.mjs js/core/features/program-catalog.js functions/program-catalog.js
 
 const { allowed, isExtra, loadsSore, LEADS } = require('./exercise-pool');
-const { tooAlike } = require('./look-alikes');
+const { tooAlike, feelsTheSame } = require('./look-alikes');
 
 const GOALS = ['muscle', 'strength', 'both', 'health'];
 const EXPERIENCE = ['new', 'some', 'years'];
@@ -51,6 +51,17 @@ const SLOTS = {
 
 /** When nothing fits a slot (no bar at home, a sore knee), the nearest thing that still trains the same area. */
 const INSTEAD = { pulldown: ['row'], row: ['pulldown'], fly: ['press'], overhead: ['sideRaise'], press: ['fly'], squat: ['legExtension', 'thrust'], legExtension: ['squat', 'thrust'], hinge: ['thrust', 'legCurl'], thrust: ['hinge', 'legCurl'], legCurl: ['hinge', 'thrust'] };
+
+/**
+ * When a workout asks for a movement it already has, and there's no other one
+ * like it: something else for the same area. `as` is the slot its sets and reps
+ * go by. Only for plans that ask for no movement twice (buildFrom, `distinct`).
+ */
+const SOMETHING_NEW = {
+    pulldown: [{ p: 'vertical-pull', c: false, s: 'pullover', as: 'fly' }], row: [{ p: 'vertical-pull', c: false, s: 'pullover', as: 'fly' }],
+    overhead: [{ p: 'rear-delt', c: false, as: 'rearDelt' }, { p: 'shrug', c: false, as: 'rearDelt' }],
+    sideRaise: [{ p: 'lateral-delt', c: false, s: 'front-raise', as: 'sideRaise' }, { p: 'lateral-delt', c: false, s: 'upright-row', as: 'sideRaise' }],
+};
 
 const d = (name, slots, strong = 0, light = 0) => ({ name, slots: slots.split(' '), strong, light });
 
@@ -368,10 +379,10 @@ const slotFits = (slot, o) => o.pattern === slot.p && o.compound === slot.c && (
  * so its history carries over; elsewhere something known to be here, simple
  * enough, and not used in the plan yet. `stale`: what they've done long enough
  * that it was about to change anyway, so a new plan starts with something else.
- * `unlike`: what's already in that workout, when nothing in it may feel the same.
+ * `clash`: says what in that workout it's too much like, if that matters.
  */
-function pickFor(slot, pool, { used, unlike = [], machines, avoid, maxLearn, lead, light = false, mains, stale, experience, best = [], easy }) {
-    const options = pool.filter(o => slotFits(slot, o) && !used.has(o.name.toLowerCase()) && (easy || !o.easyBodyweight) && allowed(o, { avoid, maxLearn }) && !(unlike.length && tooAlike(o, unlike)));
+function pickFor(slot, pool, { used, clash = null, machines, avoid, maxLearn, lead, light = false, mains, stale, experience, best = [], easy }) {
+    const options = pool.filter(o => slotFits(slot, o) && !used.has(o.name.toLowerCase()) && (easy || !o.easyBodyweight) && allowed(o, { avoid, maxLearn }) && !clash?.(o));
     const place = (o) => { const i = best.indexOf(o.name); return i < 0 ? best.length : i; };
     const old = (o) => stale.has(o.name.toLowerCase());
     const score = (o) => [
@@ -408,7 +419,7 @@ function buildProgram(id, answers = {}) {
 /**
  * The same for days that aren't in the catalog as they stand.
  * @param {{id, name, days, gentle?}} program
- * @param {{distinct?: boolean}} answers - distinct: no two exercises in a workout that feel the same,
+ * @param {{distinct?: boolean}} answers - distinct: no movement twice in a workout,
  *   while anything else fits. The coach's own plans don't ask for it yet: its test was run without.
  */
 function buildFrom(program, order, { minutes = 60, goal = 'both', experience = 'some', pool = [], avoid = null, mains = [], stale = [], distinct = false } = {}) {
@@ -435,21 +446,25 @@ function buildFrom(program, order, { minutes = 60, goal = 'both', experience = '
             const slotKey = day.slots[i];
             if (!slotKey) continue;
             const lead = i === 0;
-            const rx = prescribe(slotKey, { goal, experience, lead, strong: Boolean(day.strong), light: Boolean(day.light), gentle: program.gentle });
+            const forSlot = (key) => prescribe(key, { goal, experience, lead, strong: Boolean(day.strong), light: Boolean(day.light), gentle: program.gentle });
+            let rx = forSlot(slotKey);
             if (Math.min(rx.sets, left[k]) < 2) continue;
             // Something not in the plan yet; then the same exercise on another
             // day; then the nearest movement that trains the same area.
             const today = new Set(built[k].map(r => r.name.toLowerCase()));
-            const tryKeys = [slotKey, ...(INSTEAD[slotKey] || [])];
+            const slots = [slotKey, ...(INSTEAD[slotKey] || [])].map(key => SLOTS[key]);
             const how = { machines, avoid, maxLearn, lead, light: Boolean(day.light), mains: mainSet, stale: staleSet, experience, best: experience === 'new' ? [] : (LEADS[day.strong || goal === 'strength' ? 'strength' : 'muscle'][slotKey] || []) };
             let o = null;
-            for (const unlike of distinct ? [built[k], []] : [[]]) {
-                for (const from of [usual, wider]) {
-                    for (const easy of noStack ? [true] : [false, true]) {
-                        for (const key of tryKeys) o = o || pickFor(SLOTS[key], from, { used, unlike, easy, ...how }) || pickFor(SLOTS[key], from, { used: today, unlike, easy, ...how });
-                    }
+            // A movement the workout doesn't have yet; then at least one that feels different; then anything.
+            const clashes = distinct ? [x => tooAlike(x, built[k]), x => feelsTheSame(x, built[k]), null] : [null];
+            const find = (some, clash) => {
+                for (const from of [usual, wider]) for (const easy of noStack ? [true] : [false, true]) for (const slot of some) {
+                    const got = pickFor(slot, from, { used, clash, easy, ...how }) || pickFor(slot, from, { used: today, clash, easy, ...how });
+                    if (got) { if (slot.as) rx = forSlot(slot.as); return got; }
                 }
-            }
+                return null;
+            };
+            clashes.forEach((clash, n) => { o = o || find(slots, clash) || (distinct && !n && built[k].length ? find(SOMETHING_NEW[slotKey] || [], clash) : null); });
             if (!o) { gaps.push({ day: k, slot: slotKey }); continue; }
             // They do it every week, so it stays, but nothing goes heavy on a sore joint.
             const tender = loadsSore(o, avoid);

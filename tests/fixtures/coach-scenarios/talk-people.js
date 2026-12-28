@@ -10,11 +10,11 @@ import EXERCISES from '../../../functions/data/exercises.json';
 export const TALK_DAY = '2026-10-25';
 const machine = (id, name, exerciseTypes) => ({ id, name, equipmentType: 'Machine', exerciseTypes, locations: [GYM], lastUsed: null });
 
-/** Five days, an hour, years in, at a big gym with two squat machines saved. */
+/** Five days, an hour, years in, at a big gym with two squat machines and an incline press saved. */
 export function talker(more = {}) {
     return baseUser({
         today: TALK_DAY, workouts: pplHistory({ today: TALK_DAY, weeks: 13 }), settings: { profileExperience: 'advanced', coachGoal: 'recomp' },
-        equipment: [...EQUIPMENT, machine('eq_power', 'Power Squat Pro', ['Machine Squat']), machine('eq_pendulum', 'Arc Pendulum', ['Pendulum Squat Machine'])],
+        equipment: [...EQUIPMENT, machine('eq_power', 'Power Squat Pro', ['Machine Squat']), machine('eq_pendulum', 'Arc Pendulum', ['Pendulum Squat Machine']), machine('eq_incline', 'Iso Incline Press', ['Incline Chest Press (Machine)'])],
         locations: [{ id: 'location_eval_1', name: GYM, latitude: 40.7, longitude: -74.0, equipmentLevel: 'full' }],
         ...more,
     });
@@ -38,6 +38,14 @@ export const twoSquats = (days) => days.map(d => (d.key !== 'legs' ? d : {
     ...d, exercises: [
         row('Leg Press', 3, [8, 12], { equipment: 'Hammer Strength Leg Press', role: 'primary' }), row('Machine Squat', 3, [8, 12], { equipment: 'Power Squat Pro' }),
         row('Seated Leg Curl Machine', 3, [10, 15]), row('Pendulum Squat Machine', 3, [10, 15], { equipment: 'Arc Pendulum' }), row('Barbell Romanian Deadlift', 3, [8, 12]), row('Dumbbell Calf Raise', 3, [10, 15]),
+    ],
+}));
+
+/** From the first real talk: an incline press on a machine and another with a barbell, next to a flat press and a fly. */
+export const twoInclines = (days) => days.map(d => (d.key !== 'chest' ? d : {
+    ...d, exercises: [
+        row('Incline Chest Press (Machine)', 4, [5, 8], { equipment: 'Iso Incline Press', role: 'primary' }), row('Flat Barbell Bench Press', 4, [6, 10]), row('Barbell Incline Bench Press', 4, [6, 10]),
+        row('Cable Chest Fly', 3, [10, 15]), row('Machine Crunch', 3, [10, 15]),
     ],
 }));
 

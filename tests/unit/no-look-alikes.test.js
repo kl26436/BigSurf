@@ -8,7 +8,7 @@ import { dealThree, screenRules } from '../../js/core/features/plan-shape.js';
 import { standIns, buildPool, allowed } from '../../js/core/features/exercise-pool.js';
 import { planChanges } from '../../js/core/features/exercise-clock.js';
 import { somethingElse } from '../../js/core/features/session-swap.js';
-import { kindOf, tooAlike, likelyJoints } from '../../js/core/features/look-alikes.js';
+import { kindOf, moveOf, tooAlike, feelsTheSame, likelyJoints } from '../../js/core/features/look-alikes.js';
 
 const TODAY = '2027-01-13';
 const GYM = 'Made Up Gym';
@@ -49,6 +49,31 @@ describe('a new plan', () => {
             for (const id of programsFor({ ...a, more: true })) twins(draftOf(id, a, rules)).forEach(t => bad.push(`${id} ${days} ${goal}: ${t}`));
         }
         expect(bad).toEqual([]);
+    });
+    it('a chest day has one incline press, whatever it’s on', () => {
+        const rules = screenRules(rulesAt(ask, mapped));
+        for (const minutes of [45, 60, 75]) {
+            const chest = draftOf('one-area', { ...ask, minutes }, rules).days.find(d => d.key === 'chest');
+            const moves = rowsOf(chest).map(moveOf);
+            expect(new Set(moves).size, `${minutes}: ${chest.exercises.map(e => e.name).join(', ')}`).toBe(moves.length);
+        }
+    });
+    it('a shoulders day is one press and one side raise, with something else in the other two places', () => {
+        const shoulders = draftOf('one-area', { ...ask, minutes: 60 }, screenRules(rulesAt(ask, mapped))).days.find(d => d.key === 'shoulders');
+        const moves = rowsOf(shoulders).map(moveOf);
+        expect(moves.filter(m => m === 'overhead press').length).toBe(1);
+        expect(moves.filter(m => m === 'side raise').length).toBe(1);
+        expect(moves).toEqual(expect.arrayContaining(['rear raise', 'face pull', 'front raise']));
+        // Small ones get small-lift reps, whatever place they took.
+        for (const r of shoulders.exercises.slice(1).filter(e => e.repRange)) expect(r.repRange[0], r.name).toBeGreaterThanOrEqual(10);
+    });
+    it('with little to choose from at home, a day is still full, and no two feel the same if it can be helped', () => {
+        for (const id of programsFor({ ...ask, more: true })) {
+            const a = { ...ask, gymLevel: 'home' };
+            const before = draftOf(id, a, { ...screenRules(rulesAt(a)), distinct: false });
+            const after = draftOf(id, a, screenRules(rulesAt(a)));
+            after.days.forEach((d, i) => expect(d.exercises.length, `${id} ${d.name}`).toBe(before.days[i].exercises.length));
+        }
     });
     it('nor do the three cards, with extra work asked for', () => {
         for (const bringUp of [[], ['shoulders'], ['biceps', 'triceps'], ['chest']]) {
@@ -105,6 +130,12 @@ describe('changing one exercise', () => {
         const got = standIns({ name: 'Leg Press' }, small, { library, unlike: [{ name: 'Hack Squat Machine' }] });
         expect(got.map(o => o.name)).toEqual(['Pendulum Squat Machine']);
     });
+    it('and then the one on other equipment comes before the one that feels the same', () => {
+        const press = (name, equipmentType) => ({ name, equipmentType, pattern: 'horizontal-push', compound: true, shape: null, joints: [], learn: 1, times: 0 });
+        const got = standIns({ name: 'Decline Dumbbell Press' }, [press('Dumbbell Bench Press', 'Dumbbell'), press('Seated Chest Press', 'Machine')], { library, unlike: [{ name: 'Flat Barbell Bench Press' }] });
+        expect(got.map(o => o.name)).toEqual(['Seated Chest Press']);
+        expect(feelsTheSame(got[0], [{ name: 'Flat Barbell Bench Press' }])).toBeNull();
+    });
     it('“something else today” follows the same rule', () => {
         const pool = buildPool({ library, equipment: MACHINES, location: GYM, level: 'full' });
         const rules = { pool, library, avoid: { names: [], joints: [] }, maxLearn: 3, today: TODAY, extras: 'later', distinct: true };
@@ -132,5 +163,12 @@ describe('the weekly changes', () => {
         const { changes } = planChanges({ templates, workouts, pool, library, today: '2027-01-04', variety: 'lots', mainsMayChange: true, distinct: true });
         expect(changes.length).toBeGreaterThan(0);
         expect(kindOf({ name: 'Leg Press' })).toBe('leg press');
+    });
+    it('one they asked to be rid of still goes, even if only another squat is left', () => {
+        const pool = buildPool({ library, level: 'full', workouts }).filter(o => !/leg press|hip press/i.test(o.name) || o.name === 'Leg Press');
+        const asked = [{ ...templates[0], exercises: templates[0].exercises.map(r => (r.name === 'Leg Press' ? { ...r, change: 'asked' } : r)) }];
+        const go = (t) => planChanges({ templates: t, workouts, pool, library, today: '2027-01-04', variety: 'some', mainsMayChange: true, distinct: true }).changes.find(c => c.from === 'Leg Press');
+        expect(go(templates)).toBeUndefined();
+        expect(go(asked)?.to).toMatch(/squat/i);
     });
 });

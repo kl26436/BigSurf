@@ -2,7 +2,7 @@
 // with a leg press, a hip press, a machine squat and a pendulum squat.
 import { describe, it, expect } from 'vitest';
 import library from '../../data/exercises.json';
-import { kindOf, tooAlike, likelyJoints } from '../../js/core/features/look-alikes.js';
+import { kindOf, moveOf, tooAlike, feelsTheSame, likelyJoints } from '../../js/core/features/look-alikes.js';
 
 const ex = (name) => library.find(e => e.name === name) || { name };
 const same = (a, b) => kindOf(ex(a)) === kindOf(ex(b));
@@ -47,6 +47,25 @@ describe('what may join a workout', () => {
     it('two of leg press and squat are plenty, however different', () => {
         expect(tooAlike(ex('Barbell Back Squat'), [ex('Leg Press'), ex('Hack Squat Machine')])).toBeTruthy();
         expect(tooAlike(ex('Walking Lunge'), [ex('Leg Press'), ex('Hack Squat Machine')])).toBeNull();
+    });
+    // Someone's first talk with the trainer: "Isn't incline machine and barbell incline press the same thing?"
+    it.each([
+        ['Barbell Incline Bench Press', 'Incline Chest Press (Machine)'], ['Flat Barbell Bench Press', 'Seated Chest Press'], ['Dumbbell Rows', 'Cable Rows'],
+        ['Pull-Up', 'Lat Pulldown'], ['Dumbbell Shoulder Press', 'Shoulder Press Machine'], ['Cable Lateral Raise', 'Lateral Raise Machine'],
+        ['Barbell Curl', 'Cable Bicep Curl'], ['Barbell Back Squat', 'Hack Squat Machine'], ['Dumbbell Rear Delt Fly', 'Reverse Pec Deck'],
+    ])('the same movement on other equipment is still the same movement: %s and %s', (a, b) => {
+        expect(moveOf(ex(a))).toBe(moveOf(ex(b)));
+        expect(tooAlike(ex(a), [ex(b)])).toBe(b);
+        expect(tooAlike(ex(b), [ex(a)])).toBe(a);
+    });
+    it('another angle is another movement', () => {
+        for (const [a, b] of [['Barbell Incline Bench Press', 'Flat Barbell Bench Press'], ['Decline Dumbbell Press', 'Seated Chest Press'], ['Lat Pulldown', 'Cable Rows'], ['Barbell Curl', 'Dumbbell Hammer Curl'], ['Pec Deck', 'Seated Chest Press']]) {
+            expect(tooAlike(ex(a), [ex(b)]), `${a} and ${b}`).toBeNull();
+        }
+    });
+    it('where nothing else fits, other equipment is still better than the same feel twice', () => {
+        expect(feelsTheSame(ex('Barbell Incline Bench Press'), [ex('Incline Chest Press (Machine)')])).toBeNull();
+        expect(feelsTheSame(ex('Barbell Incline Bench Press'), [ex('Incline Dumbbell Press')])).toBe('Incline Dumbbell Press');
     });
     it('knows an exercise by either of the names a row can have', () => {
         expect(tooAlike({ machine: 'Pendulum Squat' }, [{ machine: 'Machine Squat' }])).toBe('Machine Squat');

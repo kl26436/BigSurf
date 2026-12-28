@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
 import { seedDocs, UID, GYM } from '../fixtures/coach-scenarios/build.js';
-import { talker, planFor, twoSquats, abWheel, onScreen, ANSWERS, TALK_DAY } from '../fixtures/coach-scenarios/talk-people.js';
+import { talker, planFor, twoSquats, twoInclines, abWheel, onScreen, ANSWERS, TALK_DAY } from '../fixtures/coach-scenarios/talk-people.js';
 import { loadPlanData } from '../../functions/plan-roll.js';
 import { planTalk, asItIs } from '../../functions/plan-talk.js';
 import { COACH_MODEL } from '../../functions/coach-prompts.js';
@@ -63,6 +63,21 @@ describe('what the trainer is told', () => {
         expect(sent.slice(0, 2)).toEqual([{ role: 'user', content: 'Why legs on day 3?' }, { role: 'assistant', content: 'So your back rests.' }]);
         expect(sent[2].content).toMatch(/THE PLAN ON THEIR SCREEN[\s\S]*They say: ok$/);
     });
+    // The first real talk: it offered a flat press to someone looking at a day with a flat press in it.
+    it('what each day already has, and what would be new to it', async () => {
+        const all = told((await talkTo({ edit: twoInclines, openDay: 'chest' })).talk);
+        const day = all.slice(all.indexOf('(key chest)'), all.indexOf('Day 2'));
+        expect(day).toContain('Already in it: incline press twice (Incline Chest Press (Machine) and Barbell Incline Bench Press), flat press (Flat Barbell Bench Press), fly (Cable Chest Fly), crunch (Machine Crunch).');
+        const fresh = day.split('\n').find(l => l.startsWith('New to it: '));
+        expect(fresh).toMatch(/decline press \(Decline /);
+        expect(fresh).not.toMatch(/flat press|incline press|[,:] fly \(|crunch \(/);
+        expect(all).toContain('Barbell Incline Bench Press is the same movement as Incline Chest Press (Machine), on day 1.');
+    });
+    it('nothing is offered as new that they asked to leave out, or that the gym may not have', async () => {
+        const user = talker({ plan: { avoid: { names: ['Decline Chest Press', 'Decline Dumbbell Press'], joints: [] } } });
+        const fresh = told((await talkTo({ user, edit: twoInclines, openDay: 'chest' })).talk).split('\n').filter(l => l.startsWith('New to it: ')).join('\n');
+        expect(fresh).not.toMatch(/Decline (Chest|Dumbbell) Press|Chest Dip|Ab Wheel/);
+    });
     it('one tool, the coach’s own model, and no more than a short think', async () => {
         const { request } = (await talkTo()).talk;
         expect(request.model).toBe(COACH_MODEL);
@@ -111,8 +126,17 @@ describe('changing the plan', () => {
         const { change, plan } = await talkTo();
         const input = { days: [swapped(plan, 'legs', 'Dumbbell Calf Raise', 'Smith Machine Squat')] };
         const out = await change(input);
-        expect(out.error.problems.join(' ')).toMatch(/Smith Machine Squat feels the same as (Machine Squat|Pendulum Squat Machine)/);
+        expect(out.error.problems.join(' ')).toMatch(/Smith Machine Squat is the same movement as (Machine Squat|Pendulum Squat Machine)/);
         expect((await change({ ...input, theyInsist: true })).actionCard.days[0].exercises.map(r => r.name)).toContain('Smith Machine Squat');
+    });
+    it('a movement the day already has goes back with what would be new, whatever it’s on', async () => {
+        const { change } = await talkTo({ edit: twoInclines, openDay: 'chest' });
+        const trade = (to, more = {}) => change({ swaps: [{ day: 'chest', out: 'Barbell Incline Bench Press', in: to }], ...more });
+        const flat = trade('Seated Chest Press').error;
+        expect(flat.problems[0]).toMatch(/^Seated Chest Press is the same movement as Flat Barbell Bench Press, already in "Chest"\. New to that day: .*decline press \(Decline /);
+        expect(trade('Dumbbell Fly').error.problems[0]).toMatch(/same movement as Cable Chest Fly/);
+        expect(trade('Decline Dumbbell Press').result.changed.join(' ')).toMatch(/Barbell Incline Bench Press is out, Decline Dumbbell Press is in/);
+        expect((await talkTo({ edit: twoInclines })).change({ swaps: [{ day: 'chest', out: 'Barbell Incline Bench Press', in: 'Seated Chest Press' }], theyInsist: true }).result).toBeTruthy();
     });
     it('what was already wrong with the plan isn’t held against a change that has nothing to do with it', async () => {
         const { change, plan } = await talkTo(); // two squat machines on leg day

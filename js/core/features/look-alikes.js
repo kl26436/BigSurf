@@ -33,7 +33,7 @@ const MOVES = {
     'anti-rotation': [[/side plank/, 'side plank'], [/pallof/, 'pallof press'], [/carry|side bend/, 'side bend'], [/./, 'twist']],
 };
 
-/** These feel different with free weights, on a machine, or with your own weight: a bench press and a chest press machine both earn a place. */
+/** The same movement, but it does feel different with free weights, on a machine, or with your own weight. */
 const FEEL_MATTERS = new Set(['squat', 'flat press', 'incline press', 'decline press', 'overhead press', 'row', 'supported row', 'pulldown', 'side raise', 'rear raise']);
 /** Raises on a cable aren't raises on a machine. On a row or a pulldown it makes no difference. */
 const CABLE_COUNTS = new Set(['side raise', 'rear raise']);
@@ -57,19 +57,31 @@ export function kindOf(ex) {
     return FEEL_MATTERS.has(move) ? `${move}, ${feelOf(ex, move)}` : move;
 }
 
-const isSquatOrPress = (kind) => /^(squat|leg press)/.test(kind || '');
+/** "incline press", for one with a barbell and for one on a machine. */
+export const moveOf = (ex) => kindOf(ex)?.split(', ')[0] || null;
+
+const SQUATS = new Set(['squat', 'leg press']);
 /** A leg press and a squat are a normal pair. A third one is more of the same. */
 const MOST_SQUATS = 2;
 
-/** The exercise already in this workout that `ex` is too much like, by name. Null when it brings something new. */
-export function tooAlike(ex, others = []) {
-    const kind = kindOf(ex);
-    if (!kind) return null;
-    const twin = others.find(o => kindOf(o) === kind);
+function twinOf(ex, others, by) {
+    const mine = by(ex);
+    if (!mine) return null;
+    const twin = others.find(o => by(o) === mine);
     if (twin) return nameOf(twin);
-    const squats = isSquatOrPress(kind) ? others.filter(o => isSquatOrPress(kindOf(o))) : [];
+    const squats = SQUATS.has(moveOf(ex)) ? others.filter(o => SQUATS.has(moveOf(o))) : [];
     return squats.length >= MOST_SQUATS ? nameOf(squats[0]) : null;
 }
+
+/**
+ * The exercise already in this workout that `ex` is too much like, by name. Null
+ * when it brings something new. An incline press is an incline press, on a
+ * barbell or on a machine.
+ */
+export const tooAlike = (ex, others = []) => twinOf(ex, others, moveOf);
+
+/** The same, but other equipment counts as different: for when there's nothing new left to pick. */
+export const feelsTheSame = (ex, others = []) => twinOf(ex, others, kindOf);
 
 const bare = (n) => lc(n).replace(/ machine$/, '');
 

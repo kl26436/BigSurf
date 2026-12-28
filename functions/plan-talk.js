@@ -16,7 +16,7 @@ const { checkAgain, setsLine } = require('./plan-start');
 const { minutesOf, minutesPerSet, whatChanged, listWords } = require('./plan-diff');
 const { allowed, isExtra, musclesOf, standIns, rowName } = require('./exercise-pool');
 const { MINUTES_PER_SET, repsFor } = require('./program-catalog');
-const { kindOf, tooAlike } = require('./look-alikes');
+const { kindOf, moveOf, tooAlike, feelsTheSame } = require('./look-alikes');
 const { THINGS, thingFor } = require('./gym-finds');
 const { findInLibrary } = require('./exercise-taxonomy');
 const { inferPattern } = require('./movement-patterns');
@@ -34,13 +34,15 @@ const TALK_PROMPT = `You are the trainer inside a workout app. Someone is lookin
 HOW TO ANSWER
 - One to four short sentences. No lists, headings, bold, emoji or dashes. Everyday words: "front of your thighs", not "quads".
 - If they ask for something, or don't like something, change it first with change_plan, then say what you did and why. Don't ask permission: they can undo it. Say nothing before the change. It’s only done when the tool lists what changed. If you really can't tell what they want, ask one short question and change nothing.
+- "Aren't these two the same?" is a complaint, not only a question. If they're right, change one of them.
 - If they only ask a question, answer it and change nothing.
 - If their idea would make the plan worse, say so honestly and offer something better. It's their plan: if they still want it, do it.
 - Say only what's true of the plan as change_plan left it. Don't list what the plan already shows on the screen.
 
 CHOOSING EXERCISES
 - Use only names from the lists below, spelled the same. They're for you: say names the way people do.
-- Two exercises of the same kind in one workout feel like the same thing twice. Leg presses and squats feel alike too, so at most two of those in a workout. When they say something feels the same, put in a different kind, not another one like it.
+- A workout has each movement once. An incline press on a machine and one with a barbell are the same movement twice. Leg presses and squats feel alike too, so at most two of those in a workout.
+- Under each day the plan says what's already in it and what would be new to it. Look there before you name an exercise, also when you only suggest one: never offer a movement the day already has.
 - What they've done often is safe ground. Something new is worth saying why.
 - Keep a workout about as long as it was unless they ask for more or less time.
 
@@ -201,8 +203,34 @@ function personText(data, person, rules, answers, today) {
     return lines.join('\n');
 }
 
+/** Each movement in a workout, with the exercises that do it. */
+function movesIn(rows) {
+    const moves = new Map();
+    for (const r of rows) {
+        const move = moveOf(r);
+        if (move) moves.set(move, [...(moves.get(move) || []), rowName(r)]);
+    }
+    return moves;
+}
+
+/** Two squats are one movement; a leg press and two squats only feel alike. */
+const likeness = (r, twin, rows) => (moveOf(r) === moveOf(rows.find(x => rowName(x) === twin)) ? 'is the same movement as' : 'feels a lot like');
+
+/** How many movements to name as new to a day, and how many exercises for each. */
+const NEW_MOVES = 8;
+const NEW_NAMES = 2;
+
+/** What would bring something new to a workout: movements it doesn't have, for the areas it trains, that are known to be there. */
+function newTo(rows, rules, answers) {
+    const areas = new Set(rows.map(r => inferPattern(r)).filter(Boolean));
+    const fits = rules.pool.filter(o => areas.has(o.pattern) && !o.unsure && o.addOn !== 'only' && !isExtra(o)
+        && allowed(o, { avoid: rules.avoid, maxLearn: maxLearnOf(answers) }) && !tooAlike(o, rows));
+    const moves = movesIn(fits.sort((a, b) => b.times - a.times));
+    return [...moves].slice(0, NEW_MOVES).map(([move, names]) => `${move} (${[...new Set(names)].slice(0, NEW_NAMES).join(', ')})`).join(', ');
+}
+
 /** The plan as it is right now, with what the app can see is off about it. */
-function planText(plan, rules, perSet) {
+function planText(plan, rules, perSet, answers) {
     const seen = new Set();
     const out = [`THE PLAN ON THEIR SCREEN: ${plan.name || 'no name'}. Not started yet.`];
     const alike = [];
@@ -216,8 +244,12 @@ function planText(plan, rules, perSet) {
             const unsure = optionFor(rules.pool, r)?.unsure;
             out.push(`- ${rowName(r)}, ${setsLine(r)}${r.equipment ? `, on ${r.equipment}` : ''}${unsure ? `, NOT SURE THIS GYM HAS IT (${unsure})` : ''}`);
             const twin = tooAlike(r, day.exercises.slice(0, n));
-            if (twin) alike.push(`${rowName(r)} feels a lot like ${twin} on day ${i + 1}.`);
+            if (twin) alike.push(`${rowName(r)} ${likeness(r, twin, day.exercises)} ${twin}, on day ${i + 1}.`);
         });
+        const has = [...movesIn(day.exercises)].map(([move, names]) => `${move}${names.length > 1 ? (names.length === 2 ? ' twice' : ` ${names.length} times`) : ''} (${listWords(names)})`);
+        if (has.length) out.push(`Already in it: ${has.join(', ')}.`);
+        const fresh = newTo(day.exercises, rules, answers);
+        if (fresh) out.push(`New to it: ${fresh}.`);
     });
     const sets = Object.entries(plan.check.sets).map(([m, n]) => `${m} ${n}`).join(', ');
     return [...out, `Sets a week: ${sets}.`, ...alike].join('\n');
@@ -365,8 +397,14 @@ function problemsWith(before, after, rules, answers) {
         const isNew = (r) => !had.has(lc(r.name));
         const told = new Set();
         for (const r of day.exercises.filter(isNew)) {
-            const twin = tooAlike(r, day.exercises.filter(x => x !== r));
-            if (twin && !told.has(lc(twin))) { told.add(lc(r.name)); soft.push(`${r.name} feels the same as ${twin}, in "${day.name}".`); }
+            const rest = day.exercises.filter(x => x !== r);
+            const twin = tooAlike(r, rest);
+            if (!twin || told.has(lc(twin))) continue;
+            const fresh = newTo(rest, rules, answers);
+            // With nothing new to give them, the same movement on other equipment is fine.
+            if (!fresh && !feelsTheSame(r, rest)) continue;
+            told.add(lc(r.name));
+            soft.push(`${r.name} ${likeness(r, twin, rest)} ${twin}, already in "${day.name}".${fresh ? ` New to that day: ${fresh}.` : ''}`);
         }
         const unsure = day.exercises.filter(r => optionFor(rules.pool, r)?.unsure);
         const [first] = day.exercises;
@@ -416,7 +454,7 @@ function planTalk(data, onScreen, { today, memoryBlock = '' }) {
         const picked = onScreen.picked;
         const at = start.days.find(d => d.key === picked?.day && d.exercises.some(r => same(r.name, picked.name)));
         const where = at ? `They tapped ${clean(picked.name, 80)} on day ${n(at.key)} before writing this.` : (open ? `They have day ${n(open.key)}, ${open.name}, open.` : 'No day is open.');
-        return [...said, { role: 'user', content: `${planText(start, rulesAtStart, perSet)}\n\n${where}\n\nThey say: ${last?.content || ''}` }];
+        return [...said, { role: 'user', content: `${planText(start, rulesAtStart, perSet, answers)}\n\n${where}\n\nThey say: ${last?.content || ''}` }];
     }
 
     function changePlan(input) {

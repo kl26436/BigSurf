@@ -22,7 +22,7 @@
 const { inferPattern, inferRole, patternsForEquipment } = require('./movement-patterns');
 const { PATTERN_BODY_PART, findInLibrary } = require('./exercise-taxonomy');
 const { LEVEL_IMPLEMENTS, EQUIPMENT_LEVELS } = require('./gym-profile');
-const { tooAlike, likelyJoints } = require('./look-alikes');
+const { tooAlike, feelsTheSame, likelyJoints } = require('./look-alikes');
 const { THINGS, thingFor } = require('./gym-finds');
 
 /** A swapped-out exercise isn't offered again for this long. */
@@ -334,8 +334,8 @@ function standIns(row, pool, { usedNames = [], usedMachines = [], recent = [], a
         return allowed(o, { avoid, maxLearn });
     });
     const others = unlike.map(r => ({ ...(known(rowName(r)) || {}), ...r }));
-    const fresh = others.length ? fits.filter(o => !tooAlike(o, others)) : fits;
-    const options = fresh.length ? fresh : fits;
+    // A movement that workout doesn't have yet; then at least one that feels different; then anything.
+    const options = [tooAlike, feelsTheSame].map(clash => fits.filter(o => !clash(o, others))).find(some => some.length) || fits;
     const family = (t) => ({ barbell: 'free', dumbbell: 'free', machine: 'fixed', cable: 'fixed' }[lc(t)] || lc(t));
     const rank = (o) => [
         extras === 'last' && isExtra(o) ? 1 : 0,
