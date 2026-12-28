@@ -181,6 +181,18 @@ describe("Don't track a machine", () => {
         expect(AppState.savedData.exercises.exercise_0.equipmentId).toBeUndefined();
     });
 
+    it('a machine switched to just for today leaves the saved workout alone', async () => {
+        await aw.awSelectEquipment(0, HACK.name, HACK.id);
+        await aw.awSkipEquipment(0);
+        expect(row().equipmentId).toBeNull();
+        await new Promise(r => setTimeout(r, 50));
+        expect(template()).toBeUndefined(); // never saved
+        expect(AppState.workoutPlans[0].exercises[0]).toMatchObject({ equipment: LP.name, equipmentId: LP.id });
+        toasts.find(t => t.action).action.onClick();
+        expect(row()).toMatchObject({ equipment: HACK.name, equipmentId: HACK.id });
+        expect(AppState.workoutPlans[0].exercises[0].equipmentId).toBe(LP.id);
+    });
+
     it('with nothing picked it says nothing and saves no template', async () => {
         start({ machine: 'Leg Press', name: 'Leg Press' });
         await aw.awSkipEquipment(0);
@@ -235,6 +247,26 @@ describe('Browse by body part', () => {
         lib.closeQuickAddSheet();
         await saving;
         expect(onDone.mock.calls).toEqual([[[]]]);
+    });
+
+    it('a machine you renamed is picked, not added again', async () => {
+        await lib.openQuickAddSheet('Gym A', { onDone: () => {} });
+        const ref = rowRef();
+        closeAllSheets({ immediate: true });
+        const mine = (id, name, gym) => ({ id, name, catalogRef: ref, equipmentType: 'Machine', locations: [gym], exerciseTypes: [] });
+        const docs = [mine('eq_b', 'Old one at B', 'Gym B'), mine('eq_mine', 'The red one', 'Gym A')];
+        docs.forEach(d => store.set(`users/u1/equipment/${d.id}`, d));
+        AppState._cachedEquipment = docs;
+        const count = () => [...store.values()].filter(d => d.catalogRef === ref).length;
+        const onDone = vi.fn();
+        await lib.openQuickAddSheet('Gym A', { onDone });
+        await lib.toggleQuickAddRow(ref);
+        expect(onDone.mock.calls[0][0][0]).toMatchObject({ id: 'eq_mine', name: 'The red one' });
+        expect(count()).toBe(2);
+        // At a gym that has none, it's yours from elsewhere, now tagged here too.
+        await lib.openQuickAddSheet('Gym C', { onDone });
+        await lib.toggleQuickAddRow(ref);
+        expect(count()).toBe(2);
     });
 
     it('from the Equipment page a tap still only ticks', async () => {

@@ -1222,6 +1222,7 @@ async function promoteCatalogToEquipment(catalogRef, gymName = null, { refresh =
                 // in the workout picker and counts toward planner compatibility.
                 // Only applies on create; existing docs keep their exerciseTypes.
                 exerciseTypes: suggestMachineExercises(machine.name),
+                sameCatalogMachineAt: gymName,
             },
             null,
         );

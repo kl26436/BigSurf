@@ -2608,8 +2608,9 @@ async function awSharedEquipFastPathNow(type, name) {
 }
 
 /**
- * "Don't track a machine": clears it here and, when it came from the saved
- * workout, there too, so it isn't back next week. Name and id always move
+ * "Don't track a machine": clears it here and, when the saved workout has the
+ * same one, there too, so it isn't back next week. A machine you only switched
+ * to for today leaves the saved workout's own alone. Name and id always move
  * together. Undo puts all of it back.
  */
 export async function awSkipEquipment(exerciseIdx) {
@@ -2629,7 +2630,7 @@ export async function awSkipEquipment(exerciseIdx) {
     const exName = getExerciseName(exercise);
 
     await awSelectEquipment(exerciseIdx, '');
-    const savedBefore = setSavedWorkoutMachine(exName, null);
+    const savedBefore = setSavedWorkoutMachine(exName, null, before.saved.equipment ? before.saved : before.exercise);
 
     showNotification(`Machine off for ${exName}`, 'info', 0, {
         label: 'Undo',
@@ -2653,9 +2654,10 @@ export async function awSkipEquipment(exerciseIdx) {
 /**
  * Set or clear one exercise's machine in the saved workout this session came
  * from. Returns what was there, or null when there was nothing to change (then
- * nothing is written). The save runs in the background.
+ * nothing is written). With `only`, that machine is the only one it replaces.
+ * The save runs in the background.
  */
-function setSavedWorkoutMachine(exName, machine) {
+function setSavedWorkoutMachine(exName, machine, only = null) {
     const { templateId, workoutType } = AppState.savedData || {};
     const plans = AppState.workoutPlans || [];
     const tpl = (templateId && plans.find(p => p.id === templateId))
@@ -2667,6 +2669,7 @@ function setSavedWorkoutMachine(exName, machine) {
     const prev = exercises[i].equipment
         ? { name: exercises[i].equipment, id: exercises[i].equipmentId || null } : null;
     if (!prev && !machine) return null;
+    if (only && (prev.id && only.equipmentId ? prev.id !== only.equipmentId : prev.name !== only.equipment)) return null;
 
     tpl.exercises = exercises.map((e, n) => (n === i ? setRowEquipment(e, machine || {}, AppState._cachedEquipment || []) : e));
     saveSavedWorkout(tpl);
@@ -3335,6 +3338,7 @@ async function addCatalogMachineDoc(machine) {
         ...(c.locName ? { locations: [c.locName] } : {}),
         ...(c.exerciseName ? { exerciseTypes: [c.exerciseName] } : {}),
         createdVia: 'catalog',
+        sameCatalogMachineAt: c.locName || null,
         knownEquipment: AppState._cachedEquipment || [],
     });
 }
