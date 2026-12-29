@@ -105,7 +105,7 @@ function ensureVapidConfigured() {
         console.error('❌ PUSH KEY MISMATCH: VAPID_PRIVATE_KEY does not belong to VAPID_PUBLIC_KEY, so no notification will arrive. Were functions deployed from an old branch?');
     }
     webpush.setVapidDetails(
-        'mailto:support@bigsurf.app',
+        'mailto:support@bigsurf.fit',
         PUSH_KEY,
         vapidPrivateKey.value()
     );
@@ -519,7 +519,7 @@ exports.reverseGeocode = functions.https.onCall(async (data, context) => {
     }
 
     return new Promise((resolve, reject) => {
-        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`;
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${Number(latitude).toFixed(2)}&lon=${Number(longitude).toFixed(2)}&zoom=10`;
 
         const options = {
             headers: {
@@ -1184,7 +1184,7 @@ exports.getTrainingRecommendation = functions.runWith({
                         if (res.statusCode === 200) {
                             resolve(parsed);
                         } else {
-                            console.error('❌ Claude API error:', res.statusCode, body);
+                            console.error('❌ Claude API error:', res.statusCode, parsed.error?.type || '');
                             reject(new Error(`Claude API error: ${res.statusCode}`));
                         }
                     } catch (e) {
@@ -1581,7 +1581,7 @@ exports.identifyMachine = functions.runWith({
         });
         if (!upstream.ok) {
             const errBody = await upstream.text().catch(() => '');
-            console.error('❌ Vision API error:', upstream.status, errBody.slice(0, 300));
+            console.error('❌ Vision API error:', upstream.status, /"type":\s*"(\w+_error)"/.exec(errBody)?.[1] || '');
             throw new functions.https.HttpsError('internal', "Couldn't analyze the photo — try again.");
         }
         const response = await upstream.json();
@@ -1591,7 +1591,7 @@ exports.identifyMachine = functions.runWith({
             const cleaned = rawText.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
             identified = JSON.parse(cleaned);
         } catch (e) {
-            console.error('❌ Machine ID JSON parse failed:', rawText.slice(0, 300));
+            console.error('❌ Machine ID JSON parse failed:', rawText.length, 'characters');
             throw new functions.https.HttpsError('internal', "Couldn't read the photo — try a clearer shot.");
         }
         if (!identified.name) {
@@ -2003,7 +2003,7 @@ Build the workout now. Return ONLY the JSON object.`;
                         if (res.statusCode === 200) {
                             resolve(parsed);
                         } else {
-                            console.error('❌ Claude API error:', res.statusCode, body);
+                            console.error('❌ Claude API error:', res.statusCode, parsed.error?.type || '');
                             reject(new Error(`Claude API error: ${res.statusCode}`));
                         }
                     } catch (e) {
@@ -2042,7 +2042,7 @@ Build the workout now. Return ONLY the JSON object.`;
                 }
             }
         } catch (e) {
-            console.error('❌ Failed to parse template JSON:', rawText);
+            console.error('❌ Failed to parse template JSON:', rawText.length, 'characters');
             throw new functions.https.HttpsError('internal', 'AI returned invalid template format');
         }
 
@@ -2210,7 +2210,7 @@ exports.extractDexaData = functions.runWith({
                         if (res.statusCode === 200) {
                             resolve(parsed);
                         } else {
-                            console.error(`❌ Claude API error ${res.statusCode}:`, body);
+                            console.error('❌ Claude API error:', res.statusCode, parsed.error?.type || '');
                             reject(new Error(`Claude API error: ${res.statusCode}`));
                         }
                     } catch (e) {
@@ -2231,7 +2231,8 @@ exports.extractDexaData = functions.runWith({
             const cleaned = rawText.replace(/^```json?\s*/i, '').replace(/\s*```$/i, '').trim();
             extractedData = JSON.parse(cleaned);
         } catch (e) {
-            console.error('❌ Failed to parse DEXA extraction JSON:', rawText);
+            // Never the text itself: it's someone's scan.
+            console.error('❌ Failed to parse DEXA extraction JSON:', rawText.length, 'characters');
             throw new functions.https.HttpsError('internal', 'AI could not extract data from this PDF. Try manual entry.');
         }
 
@@ -2240,7 +2241,7 @@ exports.extractDexaData = functions.runWith({
             console.warn('⚠️ DEXA extraction missing totalBodyFat, returning partial data');
         }
 
-        console.log(`✅ DEXA scan extracted for user ${userId}: ${extractedData.totalBodyFat}% body fat`);
+        console.log(`✅ DEXA scan extracted for user ${userId}`);
 
         return {
             extractedData,

@@ -31,6 +31,12 @@ export async function reverseGeocode(lat, lng) {
     });
 }
 
+/**
+ * About a kilometre, which still names the right town. A gym can be someone's
+ * garage, and OpenStreetMap asks not to be sent where a person lives.
+ */
+const roughly = (degrees) => Number(degrees).toFixed(2);
+
 async function processQueue() {
     if (processing) return;
     processing = true;
@@ -42,7 +48,7 @@ async function processQueue() {
         }
         lastCallAt = Date.now();
         try {
-            const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&format=json&zoom=14&addressdetails=1`;
+            const url = `https://nominatim.openstreetmap.org/reverse?lat=${roughly(lat)}&lon=${roughly(lng)}&format=json&zoom=14&addressdetails=1`;
             const resp = await fetch(url, {
                 headers: {
                     // Nominatim's policy asks for a UA. They throttle anonymous heavy users.
