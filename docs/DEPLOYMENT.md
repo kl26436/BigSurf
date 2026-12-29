@@ -1,83 +1,64 @@
-# Firebase Hosting Deployment Guide
+# Connecting your own Firebase project
 
-> The current way to deploy (test copy first, live through `scripts/deploy-live.mjs`) is in `CLAUDE.md` under Deployment. The rest of this page is the original first-time setup.
+This is for running your own copy of the app. Releases of bigsurf.fit follow the Deployment section of [CLAUDE.md](../CLAUDE.md).
 
-## Prerequisites
+As checked in, the code points at the live app's project. Do steps 1 to 3 before opening a local copy.
 
-### 1. Install Node.js
-Download and install Node.js from: https://nodejs.org/
+## 1. Create the project
 
-Choose the LTS (Long Term Support) version for Windows.
+In the [Firebase console](https://console.firebase.google.com):
 
-After installation, restart your terminal/command prompt and verify:
-```bash
-node --version
-npm --version
-```
+1. Create a project and add a web app to it.
+2. Under Authentication, turn on Google sign-in and add `localhost` to the authorized domains.
+3. Create a Firestore database in production mode.
+4. For DEXA reports, turn on Cloud Storage.
+5. For Cloud Functions, move the project to the Blaze (pay as you go) plan.
 
-## Deployment Steps
+## 2. Point the code at it
 
-### 2. Install Firebase CLI
+- `js/core/data/firebase-projects.js`: put your web app's settings in `LIVE_CONFIG`. A Firebase web config isn't a secret. The database rules protect the data.
+- `.firebaserc`: replace the project ID, and the hosting site names under `prod` and `dev`.
+- Admin account: after signing in once, put your user ID in `firestore.rules`, `functions/index.js` and `js/core/utils/config.js`.
+
+Some files in `scripts/` name the live project too. Check a script before running it.
+
+## 3. Deploy the database rules
+
 ```bash
 npm install -g firebase-tools
-```
-
-### 3. Login to Firebase
-```bash
 firebase login
-```
-This will open a browser window for you to authenticate with your Google account.
-
-### 4. Deploy to Firebase Hosting
-```bash
-firebase deploy
+firebase deploy --only firestore
+firebase deploy --only storage     # if you turned on Cloud Storage
 ```
 
-Your app will be deployed to: `https://workout-tracker-b94b6.web.app`
+The app can now run locally: `npx serve -l 8080`, then http://localhost:8080. The built-in exercise list comes from `data/exercises.json` until you load one into Firestore with `scripts/add-library-exercises.mjs`.
 
-## Post-Deployment
+## 4. Cloud Functions (optional)
 
-### Verify Authorized Domains
-1. Go to Firebase Console: https://console.firebase.google.com/
-2. Select your project: `workout-tracker-b94b6`
-3. Navigate to **Authentication** > **Settings** > **Authorized domains**
-4. Ensure these domains are listed:
-   - `workout-tracker-b94b6.web.app`
-   - `workout-tracker-b94b6.firebaseapp.com`
-   - `localhost` (for development)
-
-### Test Your Deployment
-1. Visit your deployed URL
-2. Test sign-in functionality (should use redirect, not popup)
-3. Test PWA installation on mobile device
-4. Verify workout creation and history
-
-## Useful Commands
+The coach, notifications, place names and Withings sync need these. Install their packages, then store four secrets. The deploy asks for any that are missing:
 
 ```bash
-# View deployment history
-firebase hosting:channel:list
-
-# Deploy to preview channel (test before production)
-firebase hosting:channel:deploy preview
-
-# View logs
-firebase deploy --only hosting --debug
+npm ci --prefix functions
+firebase functions:secrets:set ANTHROPIC_API_KEY
+firebase functions:secrets:set VAPID_PRIVATE_KEY
+firebase functions:secrets:set WITHINGS_CLIENT_ID
+firebase functions:secrets:set WITHINGS_CLIENT_SECRET
+firebase deploy --only functions
 ```
 
-## Troubleshooting
+`npx web-push generate-vapid-keys`, run inside `functions/`, makes a notification key pair. The public half goes in `functions/index.js` and `js/core/utils/push-notification-manager.js`.
 
-### Sign-in redirect not working
-- Check Authorized domains in Firebase Console
-- Verify firebase.json rewrites are correct
-- Check browser console for errors
+The AI features cost money per use. Set a spending limit in the Claude Console.
 
-### PWA not installing
-- Ensure BigSurf.png exists in root directory
-- Check manifest.json paths are relative
-- Verify HTTPS connection (required for PWA)
+## 5. Hosting
 
-### Changes not appearing
-- Hard refresh browser: Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac)
-- Clear browser cache
-- Check Firebase Hosting cache headers in firebase.json
+```bash
+firebase deploy --only hosting:dev
+firebase deploy --only hosting:prod
+```
+
+## If something doesn't work
+
+- **Sign-in fails:** check that the address is in the authorized domains.
+- **An old version keeps showing:** close every open copy of the app and open it again.
+- **"Missing or insufficient permissions":** the rules in step 3 haven't been deployed to this project.

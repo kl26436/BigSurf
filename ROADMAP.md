@@ -1,5 +1,7 @@
 # Big Surf Workout Tracker — Roadmap
 
+> History, from spring 2026. For what the app does now see [README.md](README.md), and for how it works see [CLAUDE.md](CLAUDE.md).
+
 ## Completed (2025–2026)
 
 All original overhaul phases have shipped:

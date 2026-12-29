@@ -1,7 +1,7 @@
 {
   "name": "bigsurf",
   "version": "1.0.0",
-  "description": "A mobile-first workout tracking web application with Firebase backend. Track your gym sessions, manage exercises and equipment, monitor progress with an intuitive interface designed for use at the gym.",
+  "description": "A workout tracker for the phone: plans, lifting, machines and gyms, progress and an AI coach.",
   "main": "service-worker.js",
   "directories": {
     "doc": "docs"

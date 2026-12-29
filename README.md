@@ -1,267 +1,147 @@
-# Big Surf Workout Tracker
+# Big Surf
 
-A mobile-first workout tracking web application with Firebase backend. Track your gym sessions, manage exercises and equipment, monitor progress with an intuitive interface designed for use at the gym.
+A workout tracker for the phone: plan your training, log it at the gym, and see whether it's working. It keeps track of which gym and which machine you used, so your numbers compare like with like.
 
-**[https://bigsurf.fit](https://bigsurf.fit)** - Try it now with your Google account
+**Live at [bigsurf.fit](https://bigsurf.fit)**, with a Google account.
 
-## Features
+## What it does
 
-- **Google Authentication** - Secure sign-in with Google accounts
-- **Active Workout V2** - Wizard-style one-exercise-at-a-time UI with bottom sheets for add/replace/equipment
-- **Unified Workouts page** - Single "Workouts" surface that's both the picker and the inline editor (rename, sets/reps/weight steppers, equipment picker, notes — all on one tap-to-expand row)
-- **Real-time tracking** - Sets, reps, and weights logged as you work out; per-exercise unit toggle
-- **Multiple workouts per day** - Log morning cardio and evening lifting separately (Schema v3.0)
-- **Exercise library** - Pre-loaded exercises with form videos + custom exercises
-- **Equipment tracking** - Track which machine/equipment you used for accurate progress comparisons; per-equipment base weight (e.g. dumbbells, fixed-weight cable stacks)
-- **Location management** - GPS-based gym detection (500 m radius); equipment auto-associates with the gym you're at
-- **Workout history** - Calendar view with detailed workout logs
-- **Progress tracking** - Body-part dashboard cards with weekly volume + sparklines; personal records per exercise/equipment
-- **Last-session meta** - Every exercise row shows "Last: 10×135 · 8×135 · 3d ago" pulled from your history
-- **Manual entry** - Add past workouts retroactively
-- **Rest timers** - Automatic rest timer between sets, with optional push notification on lock screen
-- **Body measurements** - Body weight tracking with 7-day average chart; DEXA scan import
-- **Weekly goals + streaks** - Visual progress ring + consecutive-day streak counter
-- **AI Coach** - Rules-based training insights (no API), plus optional LLM-backed coach
-- **Mobile-first design** - Optimized for gym use on your phone
+- **Plans that keep going**: made from a few questions, talked through with the coach, or built by hand. They run on fixed days or in order.
+- **Lifting**: one exercise at a time, with last time's numbers filled in, a rest timer, supersets and a plate calculator.
+- **Machines and gyms**: finds your gym by GPS and remembers which machines are there. When you switch machines, the exercise follows.
+- **Ready-made workouts** by body part, level, time and gear, or add exercises as you go.
+- **Exercise library** with pictures, muscles, steps and your own history.
+- **Progress**: sets per muscle, trends, personal records, goals and a weekly report card.
+- **Body**: weight, measurements and DEXA scans, with optional Withings sync.
+- **An AI coach** that reads your training history, answers questions and suggests changes for you to accept.
+- **Works without signal**: workouts are saved on the phone and sync later. The coach needs a connection.
+- **Your data**: export it, import it, or delete your account from Settings.
 
-## Quick Start
+## Tech stack
 
-### Prerequisites
+| Part | What it uses |
+|---|---|
+| App | Plain JavaScript (ES modules), HTML and CSS. No framework and no build step |
+| Installable | Web app manifest and a service worker |
+| Sign-in | Firebase Authentication, with Google |
+| Database | Cloud Firestore, with its on-device cache for working offline |
+| Server | Firebase Cloud Functions on Node.js 22 |
+| Files | Cloud Storage, for DEXA reports and exercise clips |
+| Hosting | Firebase Hosting |
+| AI | Anthropic's Claude, called only from Cloud Functions |
+| Notifications | Web Push |
+| Maps and places | Leaflet and OpenStreetMap |
+| Charts | Hand-written SVG, no chart library |
+| Tests and checks | Vitest, ESLint, Prettier and the project's own design checks |
 
-- Modern web browser (Chrome, Firefox, Safari, Edge)
-- Firebase account (for backend)
-- Google account (for authentication)
+## How it fits together
 
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/kl26436/BigSurf-B.git
-   cd BigSurf-B
-   ```
-
-2. **Configure Firebase**
-   - Create a Firebase project at [console.firebase.google.com](https://console.firebase.google.com)
-   - Enable Google Authentication
-   - Create a Firestore database
-   - Copy your Firebase config to `js/core/data/firebase-config.js`
-
-3. **Set up Firestore Security Rules**
-   ```javascript
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /users/{userId}/{document=**} {
-         allow read, write: if request.auth != null && request.auth.uid == userId;
-       }
-       match /exercises/{exerciseId} {
-         allow read: if request.auth != null;
-         allow write: if false;
-       }
-       match /workouts/{workoutId} {
-         allow read: if request.auth != null;
-         allow write: if false;
-       }
-       match /{document=**} {
-         allow read, write: if false;
-       }
-     }
-   }
-   ```
-
-4. **Install dev dependencies** (for tests and lint only — the app itself has no build step)
-   ```bash
-   npm install
-   ```
-
-5. **Serve the app**
-   ```bash
-   # Using Python
-   python -m http.server 8000
-
-   # Or using Node.js
-   npx serve
-   ```
-
-6. **Open in browser**
-   ```
-   http://localhost:8000
-   ```
-
-## Development scripts
-
-```bash
-npm test                # Vitest unit tests (357+ tests, ~1.5s)
-npm run test:watch      # Watch mode
-npm run lint            # ESLint (0 errors, ~127 warnings — mostly unused-vars)
-npm run lint:fix        # Auto-fix simple issues
-npm run format          # Prettier write
-npm run audit:design    # Design-system budget audit (font-size literals, raw colors, etc.)
 ```
+Phone (index.html, js/, service worker)
+  ├── Firebase Authentication   who you are
+  ├── Firestore                 reads and writes your own data, limited by firestore.rules
+  └── Cloud Functions           anything that needs a secret or a schedule
+        ├── Claude              the coach, machine photos, DEXA reports
+        ├── Withings            weight sync
+        ├── OpenStreetMap       place names
+        └── Web Push            rest timer and weekly messages
+```
+
+- **Rules are kept apart from screens.** Training rules in `js/core/features/` are mostly pure functions with tests. Pages in `js/core/ui/` and `js/core/workout/` draw them.
+- **Some rules run in both places.** Cloud Functions can't import from `js/`, so those files are copied into `functions/` by `scripts/sync-mirror.mjs`, and a test fails if a copy drifts.
+- **The coach works through tools.** It looks up history and proposes changes with a fixed set of functions, and the limits on what it may change are enforced in code (`functions/coach-guards.js`).
+- **API keys stay on the server**, in Secret Manager.
 
 ## Project structure
 
 ```
-BigSurf/
-├── index.html                       # Main application shell — all sections + dialogs live here
-├── service-worker.js                # PWA service worker
-├── manifest.json                    # PWA manifest
-├── CLAUDE.md                        # Project guidance for Claude Code (architecture, conventions)
-├── README.md                        # This file
-├── ROADMAP.md                       # Forward-looking roadmap (what's next)
-├── DESIGN-BACKLOG.md                # Design debt tracker
-├── firebase.json, firestore.rules   # Firebase deploy config
-├── styles/
-│   ├── index.css                    # @imports all modules in load order
-│   ├── tokens.css                   # Design tokens (colors, fonts, radius, z-index)
-│   ├── reset.css                    # Reset + base styles
-│   ├── components/                  # cards, buttons, modals, nav, chips, fields, etc.
-│   ├── pages/                       # Per-page styles (dashboard, workout, templates, history, …)
-│   └── utilities.css                # .hidden, .text-primary, layout helpers
-├── docs/                            # Reference docs (deployment guide, mobile QA checklist)
-├── specs/                           # Design specs + briefs (reference)
-│   ├── equipment-system-v2.md       # Equipment system architecture (data model, migration)
-│   └── equipment-library-redesign-brief.md  # UX design brief for mockups
-├── functions/                       # Firebase Cloud Functions (push notifications, geocoding, Withings)
-├── mockups/                         # Reference HTML mockups (design reference)
-├── scripts/                         # Tooling (design-audit, copy-lint, pre-commit hook, archive of one-offs)
-├── tests/
-│   ├── fixtures/                    # Mock workouts/PRs for tests
-│   └── unit/                        # 20+ Vitest test files (no Firebase/DOM)
-└── js/
-    ├── main.js                      # Entry point — imports + window assignments for inline onclicks
-    └── core/
-        ├── app-initialization.js    # App startup, auth listener, keyboard-aware focus handler
-        ├── data/                    # Data layer
-        │   ├── firebase-config.js          # SDK init
-        │   ├── firebase-workout-manager.js # Templates, exercises, equipment, locations
-        │   ├── data-manager.js             # Save/load workouts, loadAllWorkouts cache, getLastSessionDefaults
-        │   ├── data-export-import.js       # CSV / JSON export + import
-        │   ├── exercise-library.js         # Favorites
-        │   └── schema-migration.js         # v2→v3 migration
-        ├── features/                # Feature modules
-        │   ├── ai-coach-ui.js              # AI Coach modal
-        │   ├── body-measurements{,.ui}.js  # Weight tracking + dashboard widget + entry modal
-        │   ├── dexa-scan{,-ui}.js          # DEXA scan import + history views
-        │   ├── equipment-planner.js        # Equipment-aware exercise ranking ("at this gym")
-        │   ├── location-{service,ui}.js    # GPS detection + locations UI
-        │   ├── manual-workout.js           # Manual workout entry (full-page two-step)
-        │   ├── plate-calculator.js         # Plate breakdown
-        │   ├── pr-tracker.js               # PR detection + reassignment migration
-        │   ├── stats-tracker.js            # Weekly stats (delegates streaks to streak-tracker)
-        │   ├── streak-tracker.js           # Canonical streak calculation
-        │   ├── superset-manager.js         # Exercise grouping
-        │   └── training-insights.js        # Rules engine for dashboard insights
-        ├── ui/                      # UI surfaces
-        │   ├── dashboard-ui.js             # Dashboard render — body-part cards, recent PRs, insights
-        │   ├── equipment-library-ui.js     # Equipment library page
-        │   ├── exercise-manager-ui.js      # Exercise library + create-exercise modal host
-        │   ├── navigation.js               # Bottom nav + section routing
-        │   ├── settings-ui.js              # Settings page + onboarding flow
-        │   ├── confirm-sheet.js            # confirmSheet()/promptSheet() — promise-based native-dialog replacement
-        │   ├── equipment-picker.js         # Equipment picker render helper
-        │   ├── template-selection.js       # Workouts page — unified library + inline editor
-        │   ├── ui-helpers.js               # Notifications, conversions, modal helpers
-        │   └── workout-history-ui.js       # History modal
-        ├── utils/                   # Utilities (config, app-state, error handler, etc.)
-        └── workout/                 # Workout logic
-            ├── exercise-ui.js              # Legacy v1 exercise cards (still used in places)
-            ├── active-workout-ui.js        # V2 wizard-style active workout + bottom sheets
-            ├── rest-timer.js               # Rest timer (header + modal)
-            ├── workout-core.js             # Top-level workout lifecycle re-exports
-            ├── workout-history.js          # Calendar + history data
-            ├── workout-management-ui.js    # Equipment picker + create-exercise modal (template editor retired in Phase 9)
-            └── workout-session.js          # Workout completion, summary modal
+index.html            The app's page
+service-worker.js     Offline copy of the app, and notifications
+manifest.json         Install details
+js/
+  main.js             Entry point
+  core/data/          Firestore reads and writes, caching, sync, import and export
+  core/features/      Training rules: plans, progress, records, goals, machines
+  core/ui/            Pages and sheets
+  core/workout/       The lifting screen, finishing and editing workouts
+  core/utils/         Shared helpers, state and settings
+styles/               CSS: tokens, components, pages
+assets/               Logo, icons and fonts
+data/                 Fallback exercise list
+functions/            Cloud Functions: coach, weekly jobs, notifications, integrations
+firestore.rules       Who can read and write what (storage.rules for files)
+scripts/              Deploys, backups, data loading and code checks
+tests/                Unit tests, shared test data and coach evaluations
+docs/                 Design notes and plans, listed in docs/README.md
+specs/, mockups/      Earlier specs and HTML mockups
 ```
 
-## Usage
-
-### Starting a workout
-
-1. Sign in with your Google account
-2. Tap the green "Workouts" button in the bottom nav
-3. Tap the play button on any row to start it (or tap the row body to expand the inline editor first)
-4. Track your sets, reps, and weights in real-time
-5. Complete the workout to save to history
-
-### Editing a workout (template)
-
-The Workouts page is also the editor — there's no separate "manage templates" surface.
-
-1. Tap a workout row to expand it
-2. Edit the title inline, change category + schedule via the Details accordion, or tap an exercise to expand its sets/reps/weight steppers + equipment pill + notes
-3. Use the "+" next to EXERCISES to add via the same shared add-exercise sheet the active workout uses
-4. Saves are automatic on blur — no Save button
-
-### Managing equipment
-
-1. When picking equipment for any exercise (active workout or template), the picker opens a categorized sheet: For this exercise / At this gym / Other
-2. Equipment auto-associates with your current gym location once you log a set
-3. View and manage equipment from More → Equipment library
-
-### Viewing history
-
-1. Tap "History" in the bottom navigation
-2. Browse calendar view — dates with workouts are highlighted
-3. Tap any date to view workout details
-4. Multiple workouts per day are supported with a picker modal
-
-## Tech stack
-
-- **Frontend**: Vanilla JavaScript (ES6 modules), HTML5, CSS3
-- **Backend**: Firebase (Firestore + Authentication + Cloud Functions for push notifications & geocoding)
-- **No build process**: Direct ES6 module imports in the browser
-- **Tests**: Vitest (no Firebase / DOM dependencies — pure-function isolation)
-- **CDN**: Firebase SDK 10.7.1, Font Awesome 6.0.0, Chart.js 4.4.1, Leaflet 1.9.4
+`npm run files` lists every module with one line on what it does. `npm run files -- plan` shows only those that mention "plan".
 
 ## Data model
 
-### Firestore collections
+Everything a person logs is under their own user ID, and only they can read it from the app.
 
 ```
 users/{userId}/
-  ├── workouts/{docId}            # Workout sessions — Schema v3.0, doc ID = {date}_{ts}_{rand}
-  ├── workoutTemplates/{id}       # Custom workout templates (also stores hidden-default markers)
-  ├── exercises/{id}              # User-created exercises (overrides + customs)
-  ├── equipment/{id}              # Equipment with locations[], exerciseTypes[], exerciseVideos{}
-  ├── locations/{id}              # Saved gym locations with GPS
-  ├── stats/personalRecords       # PR records keyed by exercise → equipment → metric
-  └── preferences/
-      ├── settings                # Global settings (units, rest timer, weekly goal, …)
-      └── favorites               # Favorite exercise names
-exercises/{id}                    # Global exercise library (read-only)
-workouts/{id}                     # Global workout templates (read-only)
+  workouts/             Logged workouts, any number a day
+  workoutTemplates/     Saved workouts
+  programs/, plan/      The training plan
+  equipment/            Machines
+  locations/            Gyms
+  customExercises/      Their own exercises
+  exerciseOverrides/    Their changes to built-in exercises
+  hiddenExercises/      Built-in exercises they hid
+  stats/                Personal records
+  measurements/, dexa/  Body data
+  goals/, events/       What they're training for
+  reportCards/          Weekly report cards
+  coachHistory/         Conversations with the coach
+  preferences/          Settings
+exercises/              Built-in exercises (read-only)
+exerciseGuides/         How to do them (read-only)
+equipmentCatalog/       Machines by maker (read-only, except for the admin)
 ```
 
-See [CLAUDE.md](CLAUDE.md) for full document shapes and date-handling rules.
+This leaves out a few bookkeeping collections. Document shapes are in [CLAUDE.md](CLAUDE.md), and access is set by [firestore.rules](firestore.rules).
 
-## Debug Tools
+## Running it
 
-Access via browser console:
-```javascript
-// Run all health checks
-window.runAllDebugChecks()
+You need [Node.js](https://nodejs.org) 22.
 
-// Debug weekly stats
-window.debugWeeklyStats()
-
-// View app state
-console.log(window.AppState)
+```bash
+git clone https://github.com/kl26436/BigSurf.git
+cd BigSurf
+npm install
+npm ci --prefix functions
+npm test
 ```
+
+The tests don't need a Firebase account.
+
+**The checked-in settings point at the live app.** To open the app locally with your own data, first connect your own Firebase project by following [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Then serve the folder and open http://localhost:8080:
+
+```bash
+npx serve -l 8080
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run check` | Lint, design rules, preload list and unit tests in one go |
+| `npm test` | Unit tests |
+| `npm run lint` | ESLint |
+| `npm run audit:design:strict` | Design and wording rules |
+| `npm run build:preload` | Updates the preload list in `index.html` after adding or removing a module |
+| `npm run eval:coach` | Tests the coach against the real AI. Needs an API key and costs money |
+
+## More documentation
+
+- [CLAUDE.md](CLAUDE.md): architecture, conventions and design rules. The most detailed and current guide to the code.
+- [docs/README.md](docs/README.md): which documents are current and which are history.
+- [styles/components/README.md](styles/components/README.md): the shared interface pieces.
 
 ## License
 
 MIT License - feel free to use this project for personal or commercial purposes.
-
-## Contributing
-
-Contributions welcome! Please:
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
-
----
-
-**Version 1.0.0** - Initial public release

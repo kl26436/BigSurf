@@ -1,6 +1,6 @@
 {
   "name": "bigsurf-functions",
-  "description": "Cloud Functions for Big Surf Workout Tracker - Push notifications",
+  "description": "Cloud Functions for Big Surf: the AI coach, weekly jobs, notifications, place names, Withings sync and account deletion",
   "scripts": {
     "serve": "firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions"
