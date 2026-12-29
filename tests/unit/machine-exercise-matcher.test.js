@@ -1,6 +1,7 @@
 // Tests for the machine → exercise fuzzy matcher (Tier 0.2)
 import { describe, it, expect } from 'vitest';
-import { suggestExercisesForMachine } from '../../js/core/features/machine-exercise-matcher.js';
+import { suggestExercisesForMachine, exercisesForGear } from '../../js/core/features/machine-exercise-matcher.js';
+import library from '../../data/exercises.json';
 
 const LIBRARY = [
     'Bench Press',
@@ -72,5 +73,28 @@ describe('suggestExercisesForMachine', () => {
         expect(suggestExercisesForMachine('', LIBRARY)).toEqual([]);
         expect(suggestExercisesForMachine('Bench Press', [])).toEqual([]);
         expect(suggestExercisesForMachine('Bench Press', undefined)).toEqual([]);
+    });
+});
+
+describe('a machine is never linked to work done on other gear', () => {
+    const on = (name, type) => suggestExercisesForMachine(name, exercisesForGear(library, { name, type }));
+    it('pin and plate machines: no dumbbells, bars, floor work or rowing for cardio', () => {
+        expect(on('Biceps Curl', 'Selectorized')).toEqual([]);
+        expect(on('Abdominal Crunch', 'Selectorized')).toEqual([]); // not the floor crunch; the lift screen asks instead
+        expect(on('Leg Curl', 'Selectorized')).toEqual(['Leg Curl Machine']);
+        expect(on('Rowing Machine', 'Plate-Loaded')).toEqual([]);
+        expect(on('Bench Press', 'Plate-Loaded')).not.toContain('Dumbbell Bench Press');
+        expect(on('Chin-Up / Dip Assist', 'Selectorized')).not.toContain('Chin-Up');
+    });
+    it('a machine with exactly that name is for it, whatever the exercise is usually done on', () => {
+        expect(on('Sissy Squat', 'Plate-Loaded')).toEqual(['Sissy Squat']);
+        expect(on('Seal Row', 'Plate-Loaded')).toEqual(['Seal Row']);
+    });
+    it('cables, benches, bars and a rower stay as they were', () => {
+        expect(on('Cable Crossover', 'Cable')).toEqual(['Cable Crossover']);
+        expect(on('Cable Crossover', 'Selectorized')).toEqual(['Cable Crossover']);
+        expect(on('Rowing Machine', 'Cardio')).toEqual(['Rowing Machine']);
+        expect(exercisesForGear(library, { name: 'Flat Bench', type: 'Bench' })).toHaveLength(library.length);
+        expect(exercisesForGear(library, {})).toHaveLength(library.length);
     });
 });

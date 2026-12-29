@@ -25,7 +25,7 @@ import { isGymBeingDeleted } from '../features/location-ui.js';
 import { reverseGeocode } from '../features/geocoding.js';
 import { getExercisePRs, inLbs } from '../features/pr-tracker.js';
 import { findBestMatch } from '../features/fuzzy-match.js';
-import { suggestExercisesForMachine } from '../features/machine-exercise-matcher.js';
+import { suggestExercisesForMachine, exercisesForGear } from '../features/machine-exercise-matcher.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
@@ -1114,11 +1114,8 @@ function machineGroupsHTML(groups) {
  * Suggest exerciseTypes for a machine name from the in-memory exercise
  * library. Conservative by design — see machine-exercise-matcher.js.
  */
-function suggestMachineExercises(machineName) {
-    const names = (AppState.exerciseDatabase || [])
-        .map((ex) => ex.name || ex.machine)
-        .filter(Boolean);
-    return suggestExercisesForMachine(machineName, names);
+function suggestMachineExercises(machineName, type) {
+    return suggestExercisesForMachine(machineName, exercisesForGear(AppState.exerciseDatabase, { name: machineName, type }));
 }
 
 /**
@@ -1160,7 +1157,7 @@ async function promoteCatalogToEquipment(catalogRef, gymName = null, { refresh =
                 // machine name so the promoted doc shows up under "For <exercise>"
                 // in the workout picker and counts toward planner compatibility.
                 // Only applies on create; existing docs keep their exerciseTypes.
-                exerciseTypes: suggestMachineExercises(machine.name),
+                exerciseTypes: suggestMachineExercises(machine.name, type),
                 sameCatalogMachineAt: gymName,
             },
             null,
@@ -1831,7 +1828,7 @@ export async function commitQuickAddCustom() {
             baseWeightUnit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs',
             preferredUnit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs',
             locations: [gymName],
-            exerciseTypes: suggestMachineExercises(name),
+            exerciseTypes: suggestMachineExercises(name, type),
             createdVia: 'quick-add',
         });
         if (!created) throw new Error('equipment write failed');

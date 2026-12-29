@@ -1,6 +1,6 @@
 // Machine → Exercise Fuzzy Matcher - core/features/machine-exercise-matcher.js
 //
-// Pure module (no imports) that suggests which exercises a piece of equipment
+// Pure module that suggests which exercises a piece of equipment
 // supports, from its machine name alone. Used when a catalog machine is
 // promoted to an equipment doc (Tier 0.2 of the multi-gym assessment): catalog
 // entries carry only bodyPart, so without this a quick-added "Iso-Lateral
@@ -11,6 +11,8 @@
 // Matching is deliberately conservative: a wrong exercise link pollutes the
 // picker's "For <exercise>" section, while a missed link self-heals the first
 // time the user selects the equipment (awSelectEquipment auto-associates).
+
+import { kindOf } from './equipment-fit.js';
 
 /**
  * Light stemmer: strips a trailing plural "s" so "Curls" matches "Curl".
@@ -31,6 +33,29 @@ function tokenize(name) {
         .split(/\s+/)
         .filter(Boolean)
         .map(stem);
+}
+
+const OTHER_GEAR = ['Barbell', 'Dumbbell', 'Bodyweight', 'Kettlebell', 'Band'];
+
+/**
+ * The library's exercise names a machine could be for, going by its gear: a pin
+ * or plate machine isn't for dumbbells, floor work or rowing for cardio, unless
+ * the exercise has exactly the machine's name ("Sissy Squat"). Anything that
+ * isn't such a machine gets every name.
+ * @param {Array<object>} library
+ * @param {{name?: string, type?: string}} machine
+ * @returns {string[]}
+ */
+export function exercisesForGear(library, { name = '', type = null } = {}) {
+    const named = (library || []).filter((e) => e?.name || e?.machine);
+    const nameOf = (e) => e.name || e.machine;
+    if (kindOf({ name, equipmentType: type }) !== 'Machine') return named.map(nameOf);
+    const mine = tokenize(name).join(' ');
+    return named.filter((e) => {
+        const gear = [kindOf({ name: nameOf(e), equipmentType: e.equipmentType }), e.equipmentType];
+        if (gear.includes('Cardio')) return false;
+        return ![...OTHER_GEAR, 'Cable'].some((g) => gear.includes(g)) || tokenize(nameOf(e)).join(' ') === mine;
+    }).map(nameOf);
 }
 
 /** True when `needle` appears as a contiguous token run inside `haystack`. */
