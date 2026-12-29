@@ -39,6 +39,10 @@ import { getSessionGym, locateGym } from '../features/gym-session-context.js';
 import { machineVideos } from '../workout/form-video.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { guideThumbHtml } from './exercise-guide-ui.js';
+import { sharedMachinesAt, sendWaiting } from '../data/shared-gyms-data.js';
+import { machinesListed } from '../features/gym-list.js';
+import { askToShare, canOfferSharing, offerToTellOthers, openSharedMachine } from './shared-gym-ui.js';
+import { Config } from '../utils/config.js';
 
 let workoutManager = null;
 let allEquipment = [];
@@ -73,6 +77,7 @@ let currentTab = 'gyms';
 let currentGymDetail = null;
 let gymPick = { part: '', muscle: '' };
 let gymSearchTerm = '';
+let gymListings = []; // what others have added at this gym, when it's shared
 
 // Brand catalog drill-down — { slug, name } when active, null otherwise.
 // Renders inside the Catalog tab when set; back returns to the tab.
@@ -947,7 +952,7 @@ function restoreLibraryHeader() {
  */
 function renderGymDetail(container) {
     const { name, id } = currentGymDetail;
-    const items = machinesAtGym(allEquipment, { name, id });
+    const items = gymItems();
 
     // Page header mutation: back button returns to My gyms tab; Add button
     // will open the Quick-add sheet (Phase 2 step 7). Until then it's a stub.
@@ -955,12 +960,13 @@ function renderGymDetail(container) {
     const header = section?.querySelector('.page-header');
     if (header) {
         const machineCount = items.length;
+        const listed = gymListings.length > 0;
         const brandSet = new Set();
         items.forEach((it) => { if (it.brand && it.brand !== 'Unknown') brandSet.add(it.brand); });
         const lastVisit = currentGymDetail.lastVisit
             ? `· ${formatRelative(currentGymDetail.lastVisit, { dense: true })}`
             : '';
-        const subtitle = `${machineCount} machine${machineCount !== 1 ? 's' : ''} · ${brandSet.size} brand${brandSet.size !== 1 ? 's' : ''} ${lastVisit}`.trim();
+        const subtitle = `${machineCount} machine${machineCount !== 1 ? 's' : ''}${listed ? ' listed' : ''} · ${brandSet.size} brand${brandSet.size !== 1 ? 's' : ''} ${lastVisit}`.trim();
         header.innerHTML = `
             <div class="page-header__left">
                 <button class="page-header__back" onclick="closeGymDetail()" aria-label="Back to My gyms">
@@ -983,10 +989,19 @@ function renderGymDetail(container) {
             <div class="row-card__icon"><i class="fas fa-location-dot"></i></div>
             <div class="row-card__content">
                 <div class="row-card__title">Gym details</div>
-                <div class="row-card__subtitle">Name, map and size</div>
+                <div class="row-card__subtitle">Name, map, size and who sees it</div>
             </div>
             <i class="fas fa-chevron-right eq-discover__chev"></i>
-        </button>` : '';
+        </button>
+        ${canOfferSharing(savedGym()) ? `
+        <button type="button" class="row-card eq-gym-details" onclick="shareThisGym()">
+            <div class="row-card__icon"><i class="fas fa-users"></i></div>
+            <div class="row-card__content">
+                <div class="row-card__title">Share this gym's machines</div>
+                <div class="row-card__subtitle">See what others found here, and add yours</div>
+            </div>
+            <i class="fas fa-chevron-right eq-discover__chev"></i>
+        </button>` : ''}` : '';
 
     // The blank slate is the make-or-break moment for a new gym — give it real
     // starting points (catalog quick-add, clone another gym), not a bare hint.
@@ -1023,17 +1038,91 @@ function renderGymDetail(container) {
     renderGymMachines();
 }
 
+const savedGym = () => allLocations.find((l) => l.id === currentGymDetail?.id) || null;
+
+/** What a listed machine is used for: what the list says, or what its catalog entry does. */
+const exercisesOfListing = (l) => l.exercises
+    || suggestMachineExercises(l.name, resolveCatalogRef(l.catalogRef, getCatalogSync())?.machine || null);
+
+/** Your machines here, then the ones others have added. */
+function gymItems() {
+    const mine = machinesAtGym(allEquipment, currentGymDetail);
+    return gymListings.length
+        ? machinesListed(mine, gymListings, { hidden: savedGym()?.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
+}
+
+/** The shared list arrives after the page: your own machines never wait for it. */
+async function loadGymListings() {
+    const gym = savedGym();
+    if (!Config.SHARED_GYMS_ENABLED || !gym?.sharedGymId) return;
+    try {
+        const listings = await sharedMachinesAt(gym.sharedGymId);
+        if (currentGymDetail?.id !== gym.id) return;
+        gymListings = listings;
+        const content = document.getElementById('equipment-library-content');
+        if (content) renderGymDetail(content);
+    } catch (error) {
+        console.error('❌ Shared list failed to load:', error);
+    }
+}
+
+export function shareThisGym() {
+    const gym = savedGym();
+    return gym && askToShare(gym, {
+        onDone: () => {
+            const content = document.getElementById('equipment-library-content');
+            // The list may have been read again meanwhile: keep what was just chosen.
+            allLocations = allLocations.map((l) => (l.id === gym.id ? { ...l, ...gym } : l));
+            if (currentGymDetail?.id !== gym.id || !content) return;
+            renderGymDetail(content);
+            loadGymListings();
+        },
+    });
+}
+
+/** A machine others added: a tap says what it is, and nothing is saved until you use it. */
+export function openListedMachine(listingId) {
+    const l = gymListings.find((x) => x.id === listingId);
+    const gym = savedGym();
+    if (!l || !gym) return;
+    openSharedMachine(l, {
+        gym,
+        exercises: exercisesOfListing(l),
+        onUse: async () => {
+            const had = new Set(allEquipment.map((e) => e.id));
+            const machine = resolveCatalogRef(l.catalogRef, getCatalogSync())
+                ? await promoteCatalogToEquipment(l.catalogRef, gym.name)
+                : await addListedMachine(l, gym.name);
+            return machine && { ...machine, isNew: !had.has(machine.id) };
+        },
+        onChange: () => refreshEquipmentCaches().catch(() => {}).then(loadGymListings),
+    });
+}
+
+/** One that isn't in the catalog: made from what the list says. */
+async function addListedMachine(l, gymName) {
+    const type = l.loads || 'Other';
+    const made = await getManager().getOrCreateEquipment(composeEquipmentName({ brand: l.maker, line: l.line, function: l.name }), {
+        brand: l.maker, line: l.line || null, function: l.name, model: l.model || null, equipmentType: type,
+        baseWeight: suggestedBaseWeight(type, 'lbs'), baseWeightUnit: 'lbs',
+        exerciseTypes: exercisesOfListing(l), listedFor: exercisesOfListing(l), locations: [gymName],
+    });
+    if (made) await refreshEquipmentCaches();
+    return made;
+}
+
 /** The gym's pictures and list, without touching the search field. */
 function renderGymMachines() {
     const list = document.getElementById('gym-machine-list');
     if (!list) return;
-    const items = machinesAtGym(allEquipment, currentGymDetail);
+    const items = gymItems();
     const sortOf = exerciseSorter(AppState.exerciseDatabase || []);
     gymPick = drawMachineTools(items, sortOf, gymPick, 'setGymBpFilter', 'setGymMuscle');
     const found = searchMachines(items, gymSearchTerm);
     const { groups, count } = groupMachines(found, { sortOf, by: machineSort(), pick: gymPick, atGym: true });
     const top = gymPick.part || gymSearchTerm.trim() ? `<div class="machine-list__top">${machineCountText(count, gymPick)}</div>` : '';
-    list.innerHTML = count ? top + machineGroupsHTML(groups) : `
+    const foot = gymListings.length ? '<p class="machine-list__foot">Only the ones you use go in your own library.</p>' : '';
+    list.innerHTML = count ? top + machineGroupsHTML(groups) + foot : `
         <div class="empty-state-compact"><p>No machines match</p><p class="empty-state-hint">Try the maker, or part of the name.</p></div>`;
 }
 
@@ -1095,10 +1184,11 @@ function machineGroupsHTML(groups) {
         <details class="machine-group" open>
         <summary class="group-label"><span class="group-label__name">${escapeHtml(title)}</span><span class="group-label__count">${rows.length}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
         <div class="group">${rows.map((m) => `
-            <button type="button" class="row-card row-card--flat machine-line" onclick="openEquipmentDetail('${escapeJsArg(m.id)}')">
+            <button type="button" class="row-card row-card--flat machine-line" onclick="${m.shared ? 'openListedMachine' : 'openEquipmentDetail'}('${escapeJsArg(m.id)}')">
                 <span class="row-card__content">
                     <span class="row-card__title">${escapeHtml(m.name)}</span>
                     ${m.about ? `<span class="row-card__subtitle">${escapeHtml(m.about)}</span>` : ''}
+                    ${m.note ? `<span class="machine-line__note">${escapeHtml(m.note)}</span>` : ''}
                 </span>
                 <i class="fas fa-chevron-right" aria-hidden="true"></i>
             </button>`).join('')}
@@ -1318,7 +1408,10 @@ export function openGymDetail(locationIdOrNull, fallbackName) {
     };
     gymPick = { part: '', muscle: '' };
     gymSearchTerm = '';
+    gymListings = [];
     renderEquipmentLibrary();
+    loadGymListings();
+    sendWaiting();
     if (content) content.scrollTop = 0;
     animateGymDetailIn();
 }
@@ -1354,6 +1447,8 @@ export function setGymMuscle(muscle) {
 if (typeof window !== 'undefined') {
     window.setGymMuscle = setGymMuscle;
     window.searchGymMachines = searchGymMachines;
+    window.shareThisGym = shareThisGym;
+    window.openListedMachine = openListedMachine;
     window.sortMachines = sortMachines;
 }
 
@@ -4422,6 +4517,7 @@ export async function removeEquipmentLocation(equipmentId, locationName) {
         AppState._cachedEquipment = allEquipment;
         // Re-render detail page
         openEquipmentDetail(equipmentId);
+        offerToTellOthers(eq, allLocations.find(l => l.name === locationName));
     } catch (error) {
         console.error('Error removing location:', error);
     }

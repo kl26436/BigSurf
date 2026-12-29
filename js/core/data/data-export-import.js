@@ -17,6 +17,8 @@ import { getDateString } from '../utils/date-helpers.js';
 import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import { isOnline } from './offline.js';
+import { Config } from '../utils/config.js';
+import { mySharedAnswers } from './shared-gyms-data.js';
 import { once } from '../ui/busy.js';
 
 // ===================================================================
@@ -85,6 +87,7 @@ export const REDACTED_PLACEHOLDER = '[redacted]';
  */
 export const NOT_INCLUDED = [
     { name: 'coachTraces', reason: 'Per-turn AI coach diagnostics. Admin-only in Firestore rules; the app can\'t read them.' },
+    { name: 'machineLookups', reason: 'What the background lookups found and cost. Nothing in it is about you.' },
     { name: 'errorLogs', reason: 'App error reports and the problem reports you sent. Write-only from the app; admin-only reads.' },
     { name: 'scheduled_notifications', reason: 'Pending rest-timer pushes. Server-only, deleted once sent.' },
     { name: 'dexa report files', reason: 'Older DEXA scans may reference an uploaded PDF in Cloud Storage (reportUrl). The scan values are in "dexa"; the PDF file isn\'t.' },
@@ -209,6 +212,7 @@ export function serializeExportDoc(id, data, redactFields = []) {
  *        raw docs per collection name (Firestore values, not yet serialized)
  * @param {{uid: string, email?: string}} args.user
  * @param {string} args.exportedAt ISO timestamp
+ * @param {Object|null} [args.sharedGyms] what they said about machines at shared gyms, from the server
  * @param {Object|null} [args.rootDoc] users/{uid} itself, if it has data
  * @param {Array<{collection: string, error: string}>} [args.errors] collections that failed to read
  * @param {string[]} [args.collections] which collections to emit (default EXPORT_COLLECTIONS)
@@ -218,6 +222,7 @@ export function buildExportDocument({
     user = {},
     exportedAt,
     rootDoc = null,
+    sharedGyms = null,
     errors = [],
     collections = EXPORT_COLLECTIONS,
 } = {}) {
@@ -242,6 +247,7 @@ export function buildExportDocument({
         user: userOut,
         counts,
         collections: out,
+        ...(sharedGyms ? { sharedGyms } : {}),
         notIncluded: NOT_INCLUDED,
     };
     if (errors.length > 0) {
@@ -401,7 +407,13 @@ export async function exportAllUserData(state = AppState) {
         showNotification('Preparing export…', 'info', 2000);
 
         const { snapshotsByCollection, errors, rootDoc } = await readAllUserCollections(user.uid);
+        // Only the server can read these. A copy that can't says so in the file.
+        const sharedGyms = Config.SHARED_GYMS_ENABLED ? await mySharedAnswers().catch((error) => {
+            errors.push({ collection: 'sharedGyms', error: error?.code || error });
+            return null;
+        }) : null;
         const exportDoc = buildExportDocument({
+            sharedGyms,
             snapshotsByCollection,
             user: { uid: user.uid, email: user.email },
             exportedAt: new Date().toISOString(),

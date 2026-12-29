@@ -45,6 +45,21 @@ export function sharedMachine(machine) {
     return out;
 }
 
+const slug = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** One id per machine at every gym: its catalog entry's, or maker, name and how it loads. */
+export const catalogListingId = (ref) => String(ref).split('/').join('--');
+export const newListingId = (m) => ['new', slug(m.maker), slug(m.name), slug(m.loads) || 'any'].join('--');
+
+/** Letters or digits enough to make an id from? */
+export const canBeListed = (m) => !!slug(m?.maker) && !!slug(m?.name);
+
+/** A saved machine in the shared lists' words. */
+export const asListed = (eq) => sharedMachine({
+    maker: eq?.brand === 'Unknown' ? '' : eq?.brand,
+    line: eq?.line, name: eq?.function || eq?.name, model: eq?.model, loads: eq?.equipmentType, maxLoad: eq?.maxLoad,
+});
+
 /** Can this name be shown to strangers? Links, contact details and rude words can't. */
 export function nameIsFit(name) {
     const s = String(name || '').trim();

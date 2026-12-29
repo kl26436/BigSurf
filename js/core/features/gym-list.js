@@ -1,0 +1,66 @@
+// One gym's list: your machines there, then the ones others have added. Also
+// what the owner's list says. Pure: the pages pass in what they loaded.
+
+import { asListed, catalogListingId, newListingId } from './shared-gyms.js';
+
+/** The ids one of your machines could have on a shared list. */
+const idsOf = (m) => [...(m.catalogRef ? [catalogListingId(m.catalogRef)] : []), newListingId(asListed(m))];
+
+/** What a row says about how sure the list is. '' when there's nothing to say. */
+export function listingNote(l) {
+    if (l?.state === 'doubted' || l?.state === 'disputed') return "Someone couldn't find this";
+    return l && !l.checked ? 'Not checked yet' : '';
+}
+
+/**
+ * @param {object[]} mine - your machines at this gym
+ * @param {object[]} listings - the shared list
+ * @param {{hidden?: string[], exercisesOf: (listing: object) => string[]}} o
+ *   hidden: the ones you said aren't here
+ * @returns {object[]} machines the way machines-list.js reads them; `listing` marks one that isn't yours yet
+ */
+export function machinesListed(mine, listings, { hidden = [], exercisesOf }) {
+    const byId = new Map((listings || []).map((l) => [l.id, l]));
+    const own = mine.map((m) => {
+        const l = idsOf(m).map((id) => byId.get(id)).find(Boolean);
+        if (l) byId.delete(l.id);
+        const note = l && l.state !== 'listed' ? listingNote(l) : '';
+        return note ? { ...m, note } : m;
+    });
+    const others = [...byId.values()].filter((l) => !hidden.includes(l.id)).map((l) => ({
+        id: l.id, name: [l.maker, l.name].join(' '), brand: l.maker, line: l.line, function: l.name,
+        equipmentType: l.loads, exerciseTypes: exercisesOf(l), note: listingNote(l), listing: l,
+    }));
+    return [...own, ...others];
+}
+
+/** "Two people use it", and so on: why a machine has no mark. */
+export const whyChecked = (s) => ({
+    maker: `Found on ${s.facts?.maker || 'the maker'}'s page`,
+    people: 'Two people use it',
+}[s.checked] || '');
+
+/**
+ * The owner's list: what only they can settle, and what went in by itself lately.
+ * @param {object[]} suggestions - catalogSuggestions docs with their ids
+ * @param {string} since - YYYY-MM-DD
+ * @returns {{disputes, gyms, lately, takenOff}} takenOff: what they took off, to put back
+ */
+export function ownersList(suggestions, since) {
+    const gyms = suggestions.filter((s) => s.kind === 'gym');
+    const removed = new Set(suggestions.filter((s) => s.kind === 'removed-gym').map((s) => s.id.replace('removed__', '')));
+    return {
+        disputes: suggestions.filter((s) => s.kind === 'dispute'),
+        gyms: gyms.filter((s) => s.status === 'waiting'),
+        lately: [
+            ...suggestions.filter((s) => s.kind === 'machine' && s.status !== 'settled' && !s.hidden && ['maker', 'people'].includes(s.checked) && s.checkedOn >= since)
+                .map((s) => ({ kind: 'machine', id: s.machineId, name: `${s.facts.maker} ${s.facts.name}`, why: whyChecked(s), page: s.makerPage || null, on: s.checkedOn })),
+            ...gyms.filter((s) => s.status === 'public' && s.on >= since && !removed.has(s.gymId))
+                .map((s) => ({ kind: 'gym', id: s.gymId, name: s.name, why: 'Listed as a public gym', page: null, on: s.on })),
+        ].sort((a, b) => b.on.localeCompare(a.on) || a.name.localeCompare(b.name)),
+        takenOff: [
+            ...suggestions.filter((s) => s.kind === 'removed-gym').map((s) => ({ kind: 'gym', id: s.id.replace('removed__', ''), name: s.gym?.name || 'A gym' })),
+            ...suggestions.filter((s) => s.kind === 'machine' && s.hidden).map((s) => ({ kind: 'machine', id: s.machineId, name: `${s.facts.maker} ${s.facts.name}` })),
+        ],
+    };
+}

@@ -481,6 +481,14 @@ export function renderSettings() {
                     </div>
                     ${toggleBtn('autoDetectLocation', s.autoDetectLocation !== false, 'Auto-detect gym')}
                 </div>
+                ${Config.SHARED_GYMS_ENABLED ? `<div class="srow">
+                    <div class="srow-icon ic-purple"><i class="fas fa-users"></i></div>
+                    <div class="srow-info">
+                        <div class="srow-name">Help fill in gym lists</div>
+                        <div class="srow-desc">Only at gyms you share. Off: nothing new goes out. To take a gym off, open its details.</div>
+                    </div>
+                    ${toggleBtn('shareGymLists', s.shareGymLists !== false, 'Help fill in gym lists')}
+                </div>` : ''}
             </div>
 
             <!-- AI coach profile -->

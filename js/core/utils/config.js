@@ -57,6 +57,9 @@ export const Config = {
     // Report a problem (Dec 2026, for the first testers). false takes every
     // button for it off the screen; nothing else depends on it.
     PROBLEM_REPORTS_ENABLED: true,
+    // Sharing which machines a gym has. false hides every part of it; needs
+    // the shareGym functions and their rules deployed first.
+    SHARED_GYMS_ENABLED: true,
     // The account firestore.rules lets read reports (isAdmin there). This only
     // decides who sees the row; the rules decide who sees the data.
     ADMIN_UID: 'YpB4kgun28TD3eSBAR8QYfkK4a13',

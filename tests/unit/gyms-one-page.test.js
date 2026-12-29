@@ -4,12 +4,19 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-const { store } = vi.hoisted(() => ({ store: new Map() }));
+const { store, said } = vi.hoisted(() => ({ store: new Map(), said: { confirm: null, leave: null, left: [] } }));
 vi.mock('../../js/core/data/firebase-config.js', async () => {
     const { createFirestoreMock } = await import('../fixtures/firestore-mock.js');
-    return createFirestoreMock(store);
+    return {
+        ...createFirestoreMock(store), functions: {},
+        httpsCallable: (_, name) => async (ask) => {
+            if (name !== 'leaveGym') return { data: {} };
+            said.left.push([ask.locationId, store.has(`users/u1/locations/${ask.locationId}`)]);
+            return { data: await said.leave() };
+        },
+    };
 });
-vi.mock('../../js/core/ui/confirm-sheet.js', async (orig) => ({ ...(await orig()), confirmSheet: async () => true }));
+vi.mock('../../js/core/ui/confirm-sheet.js', async (orig) => ({ ...(await orig()), confirmSheet: async (o) => { said.confirm = o.message; return true; } }));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const nav = await import('../../js/core/ui/navigation.js');
@@ -135,6 +142,48 @@ describe('changes show on the page', () => {
         $('.app-toast__undo').click();
         await vi.waitFor(() => expect(list()).toContain('Gym B'));
         expect(store.has('users/u1/locations/b')).toBe(true);
+    });
+
+    describe('deleting one that is shared', () => {
+        const remove = async (id = 'b') => {
+            lib.openGymsAndMachines();
+            await vi.waitFor(() => expect(list()).toContain('Gym B'));
+            loc.openGymDetails(id);
+            await vi.waitFor(() => expect($('#location-management-list').textContent).toContain('Delete gym'));
+            await loc.deleteLocation(id);
+        };
+        beforeEach(() => {
+            answer = here;
+            said.left = [];
+            said.leave = () => ({ state: 'removed' });
+            store.set('users/u1/locations/b', { ...store.get('users/u1/locations/b'), shared: true, sharedGymId: 'S' });
+        });
+        it('says so first, and stops sharing before the gym goes', async () => {
+            await remove();
+            expect(said.confirm).toMatch(/also stops sharing it/);
+            expect(said.left).toEqual([]); // Undo is still up
+            await loc.finishGymDelete();
+            expect(said.left).toEqual([['b', true]]);
+            expect(store.has('users/u1/locations/b')).toBe(false);
+        });
+        it('brings the gym back, still shared, when sharing could not be stopped', async () => {
+            said.leave = () => { throw Object.assign(new Error('down'), { code: 'functions/unavailable' }); };
+            await remove();
+            vi.setSystemTime(Date.now() + 60000); // errors only show once in ten seconds
+            await loc.finishGymDelete();
+            vi.useRealTimers();
+            expect(store.get('users/u1/locations/b').shared).toBe(true);
+            await vi.waitFor(() => expect(list()).toContain('Gym B'));
+            expect($('.app-toast').textContent).toMatch(/Couldn't stop sharing the gym/);
+        });
+        it('a gym that isn’t shared is deleted as before', async () => {
+            store.set('users/u1/locations/b', { ...store.get('users/u1/locations/b'), shared: false });
+            await remove();
+            expect(said.confirm).not.toMatch(/sharing/);
+            await loc.finishGymDelete();
+            expect(said.left).toEqual([]);
+            expect(store.has('users/u1/locations/b')).toBe(false);
+        });
     });
 
     it('a new gym shows, and a name already used is caught', async () => {

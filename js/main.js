@@ -323,6 +323,8 @@ import {
 
 // Report a problem: the module wires its own handlers
 import './core/ui/problem-report-ui.js';
+// The owner's list of shared gyms and machines: the same
+import './core/ui/shared-lists-ui.js';
 import { startTapTrail } from './core/features/problem-reports.js';
 
 // Error handler — public capture APIs

@@ -48,6 +48,21 @@ function sharedMachine(machine) {
     return out;
 }
 
+const slug = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** One id per machine at every gym: its catalog entry's, or maker, name and how it loads. */
+const catalogListingId = (ref) => String(ref).split('/').join('--');
+const newListingId = (m) => ['new', slug(m.maker), slug(m.name), slug(m.loads) || 'any'].join('--');
+
+/** Letters or digits enough to make an id from? */
+const canBeListed = (m) => !!slug(m?.maker) && !!slug(m?.name);
+
+/** A saved machine in the shared lists' words. */
+const asListed = (eq) => sharedMachine({
+    maker: eq?.brand === 'Unknown' ? '' : eq?.brand,
+    line: eq?.line, name: eq?.function || eq?.name, model: eq?.model, loads: eq?.equipmentType, maxLoad: eq?.maxLoad,
+});
+
 /** Can this name be shown to strangers? Links, contact details and rude words can't. */
 function nameIsFit(name) {
     const s = String(name || '').trim();
@@ -184,4 +199,4 @@ function startingWeightOffer(readings, published = null) {
     return { state: 'differ', offers: offers.slice(0, 2), why: whyDiffer(first.lb, second.lb) };
 }
 
-module.exports = { isHomeGym, soundsPrivate, mayShareGym, SHARED_MACHINE_FIELDS, sharedMachine, nameIsFit, whichGym, machineAtGym, provenAtGym, checkedBy, startingWeightOffer };
+module.exports = { isHomeGym, soundsPrivate, mayShareGym, SHARED_MACHINE_FIELDS, sharedMachine, catalogListingId, newListingId, canBeListed, asListed, nameIsFit, whichGym, machineAtGym, provenAtGym, checkedBy, startingWeightOffer };

@@ -30,12 +30,14 @@ export const canReadReports = () => !!AppState.currentUser && AppState.currentUs
 // brings it back. Cleared only once it's on its way.
 let draft = { text: '', shots: [], moment: null };
 
-export function openProblemReport() {
+/** @param {string} [about] - starts the report off, unless one is already being written */
+export function openProblemReport(about = '') {
     if (!Config.PROBLEM_REPORTS_ENABLED) return;
     if (!AppState.currentUser) {
         showNotification('Sign in first', 'info');
         return;
     }
+    if (about && !draft.text) draft.text = about;
     draft.moment = captureMoment(getCurrentView());
     const sheet = openSheet({
         id: SHEET_ID,

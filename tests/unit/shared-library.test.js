@@ -253,3 +253,78 @@ describe('taking things back', () => {
         expect(t.under('sharedGyms/')).toEqual(before);
     });
 });
+
+describe('for the owner to look over', () => {
+    it('notes what took the mark off, and when', async () => {
+        const t = await shared({ ann: { gear: { b: belt() } } });
+        await say(t, OWNER, 'used', { equipmentId: 'b' });
+        const note = () => t.db._docs.get(`catalogSuggestions/machine__${NEW_ID}`);
+        expect(note().checked ?? null).toBeNull();
+        t.on('2027-01-09');
+        await say(t, 'ann', 'used', { equipmentId: 'b' });
+        expect(note()).toMatchObject({ checked: 'people', checkedOn: '2027-01-09' });
+        t.on('2027-01-10');
+        await say(t, 'ann', 'used', { equipmentId: 'b' });
+        expect(note().checkedOn).toBe('2027-01-09');
+    });
+    it('a machine people keep disagreeing about is theirs to settle, either way', async () => {
+        const t = await shared({ ann: { gear: { b: belt() } }, bob: {}, cat: {} });
+        const gone = async (day) => { t.on(day); await say(t, 'bob', 'gone', { machineId: NEW_ID }); await say(t, 'cat', 'gone', { machineId: NEW_ID }); };
+        const asks = () => t.under('catalogSuggestions/dispute__');
+        await gone('2027-01-06');
+        expect(t.line(NEW_ID)).toBeUndefined();
+        t.on('2027-01-07');
+        await say(t, 'ann', 'used', { equipmentId: 'b' });
+        expect(asks()).toEqual([]);
+        await gone('2027-01-08');
+        expect(asks()).toHaveLength(1);
+        expect(asks()[0][1]).toMatchObject({ kind: 'dispute', gym: 'Iron Hall', facts: { name: 'Belt Squat' } });
+        const { gymId } = asks()[0][1];
+        await expect(t.lib.decideShared('ann', { action: 'settleListing', id: gymId, machineId: NEW_ID, there: false })).rejects.toThrow('owner');
+        await t.lib.decideShared(OWNER, { action: 'settleListing', id: gymId, machineId: NEW_ID, there: false });
+        expect(t.line(NEW_ID)).toBeUndefined();
+        expect(asks()).toEqual([]);
+        await t.lib.decideShared(OWNER, { action: 'settleListing', id: gymId, machineId: NEW_ID, there: true });
+        expect(t.line(NEW_ID).state).toBe('listed');
+        expect(asks()).toEqual([]);
+    });
+    it('gives a person their own answers, and nobody else\'s', async () => {
+        const t = await shared({ ann: { gear: { b: belt() } } });
+        const { answers } = await t.lib.myAnswers('ann');
+        expect(answers).toHaveLength(1);
+        expect(answers[0].userId).toBe('ann');
+    });
+});
+
+describe('stopping', () => {
+    it('takes a gym nobody else added to off the lists, and it can be shared again', async () => {
+        const t = await shared();
+        expect(t.lists()).toHaveLength(2);
+        expect(await t.lib.leaveGym(OWNER, { locationId: 'g' })).toEqual({ state: 'removed' });
+        expect(t.under('sharedGyms/')).toEqual([]);
+        expect(t.under('gymReports/')).toEqual([]);
+        expect(await share(t, OWNER)).toMatchObject({ state: 'shared', added: 2 });
+        expect(t.lists()).toHaveLength(2);
+    });
+    it('works for one marked a home since', async () => {
+        const t = await shared();
+        t.db._docs.get(`users/${OWNER}/locations/g`).equipmentLevel = 'home';
+        expect(await t.lib.leaveGym(OWNER, { locationId: 'g' })).toEqual({ state: 'removed' });
+        expect(t.under('sharedGyms/')).toEqual([]);
+    });
+    it('leaves a list others use alone, and one that was never yours', async () => {
+        const t = await shared({ ann: { gear: { b: belt() } }, bob: {} });
+        expect(await t.lib.leaveGym('ann', { locationId: 'g' })).toEqual({ state: 'stays' });
+        expect(await t.lib.leaveGym('bob', { locationId: 'g' })).toEqual({ state: 'stays' });
+        expect(t.lists()).toHaveLength(2);
+        const who = [...t.db._docs].filter(([k]) => k.startsWith('gymReports/')).map(([, r]) => r.userId);
+        expect(who).toContain(OWNER);
+        expect(who).not.toContain('ann'); // what ann said is erased
+    });
+    it('takes back a gym still waiting for a check', async () => {
+        const t = setup({ ann: { gear: { b: belt() } } });
+        await share(t, 'ann');
+        await t.lib.leaveGym('ann', { locationId: 'g' });
+        expect(t.under('catalogSuggestions/gym__')).toEqual([]);
+    });
+});

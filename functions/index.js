@@ -2213,8 +2213,10 @@ const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 120, maxIn
     }
 });
 exports.shareGym = sharedCall('shareGym', sharedLibrary.shareGym);
+exports.leaveGym = sharedCall('leaveGym', sharedLibrary.leaveGym);
 exports.reportMachine = sharedCall('reportMachine', sharedLibrary.reportMachine);
 exports.decideShared = sharedCall('decideShared', sharedLibrary.decideShared);
+exports.mySharedAnswers = sharedCall('mySharedAnswers', sharedLibrary.myAnswers);
 
 /** New machines get looked up in the background. Costs nothing while none are waiting; the limits are in machine-lookup.js. */
 exports.lookUpMachines = functions.runWith({

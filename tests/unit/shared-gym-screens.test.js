@@ -1,0 +1,253 @@
+// @vitest-environment jsdom
+// The screens for shared gyms: what is asked, sent, kept and shown.
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+const { store, server } = vi.hoisted(() => ({ store: new Map(), server: {} }));
+vi.mock('../../js/core/data/firebase-config.js', async () => {
+    const { createFirestoreMock } = await import('../fixtures/firestore-mock.js');
+    return {
+        ...createFirestoreMock(store), functions: {},
+        httpsCallable: (_, name) => async (data) => ({ data: await server.call(name, data) }),
+    };
+});
+
+const { AppState } = await import('../../js/core/utils/app-state.js');
+const { Config } = await import('../../js/core/utils/config.js');
+const data = await import('../../js/core/data/shared-gyms-data.js');
+const ui = await import('../../js/core/ui/shared-gym-ui.js');
+const owners = await import('../../js/core/ui/shared-lists-ui.js');
+const { machinesListed, ownersList } = await import('../../js/core/features/gym-list.js');
+const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
+
+const AT = { latitude: 40, longitude: -80 };
+const text = () => [...document.querySelectorAll('.sheet:not(.sheet--closing)')].map((s) => s.textContent.replace(/\s+/g, ' ')).join(' | ');
+const tap = (label) => {
+    const el = [...document.querySelectorAll('.sheet:not(.sheet--closing) button')].find((b) => b.textContent.trim().startsWith(label));
+    if (!el) throw new Error(`No "${label}" in: ${text()}`);
+    el.click();
+};
+const gymDoc = (id = 'g') => store.get(`users/ann/locations/${id}`);
+let offline, calls;
+
+beforeEach(() => {
+    closeAllSheets();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    store.clear();
+    localStorage.clear();
+    document.body.innerHTML = '';
+    offline = false;
+    calls = [];
+    server.call = async (name, ask) => {
+        calls.push([name, ask]);
+        if (offline) throw Object.assign(new Error('down'), { code: 'functions/unavailable' });
+        return server.answers[name](ask);
+    };
+    server.answers = { shareGym: () => ({ state: 'shared', gymId: 'S', added: 2 }), reportMachine: () => ({ state: 'listed' }), leaveGym: () => ({ state: 'removed' }), decideShared: () => ({ state: 'ok' }) };
+    AppState.currentUser = { uid: 'ann' };
+    AppState.settings = {};
+    AppState._cachedLocations = null;
+    AppState._cachedEquipment = null;
+});
+const saved = (over = {}) => {
+    const gym = { id: 'g', name: 'Iron Hall', ...AT, ...over };
+    store.set('users/ann/locations/g', { ...gym });
+    return gym;
+};
+
+describe('sharing a gym', () => {
+    it('asks first, says what others see, and sends nothing until they choose', async () => {
+        const gym = saved();
+        await ui.askToShare(gym);
+        expect(text()).toMatch(/Nobody has added this gym yet.*Your name, your workouts, your weights, or when you were there/);
+        expect(calls).toEqual([]);
+        tap('Add it for everyone');
+        await vi.waitFor(() => expect(calls).toEqual([['shareGym', { locationId: 'g', isNew: true }]]));
+        expect(gymDoc().shared).toBe(true);
+    });
+    it('keeps it private when they say so, and never asks again', async () => {
+        const gym = saved();
+        expect(ui.canOfferSharing(gym)).toBe(true);
+        await ui.askToShare(gym);
+        tap('Keep it just for me');
+        await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
+        expect(calls).toEqual([]);
+        expect(ui.canOfferSharing(gym)).toBe(false);
+    });
+    it('never asks about a home, a gym with no place, or with sharing off', async () => {
+        for (const over of [{ equipmentLevel: 'home' }, { latitude: null }]) {
+            await ui.askToShare(saved(over));
+            expect(ui.canOfferSharing(saved(over))).toBe(false);
+        }
+        expect(ui.sharingStatus(saved({ equipmentLevel: 'home', shared: true }))).toBeNull();
+        expect(ui.sharingStatus(saved({ shared: false, sharedGymId: null })).text).toBe('Only you can see this gym.');
+        // Others use it too, so its list is still up.
+        expect(ui.sharingStatus(saved({ shared: false, sharedGymId: 'S' })).text).toMatch(/stays listed, without your name/);
+        AppState.settings.shareGymLists = false;
+        await ui.askToShare(saved());
+        expect(text()).toBe('');
+        expect(ui.canOfferSharing(saved())).toBe(false);
+    });
+    it('a name that sounds like a home: isn\'t offered, and starts on private if they go looking', async () => {
+        const gym = saved({ name: 'The Garage' });
+        expect(ui.canOfferSharing(gym)).toBe(false);
+        await ui.askToShare(gym);
+        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('Keep it just for me');
+        tap('Add it for everyone');
+        await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: true, publicPlace: true }));
+    });
+    it('offers the shared gym that\'s already there', async () => {
+        store.set('sharedGyms/S', { name: 'Iron Hall Fitness', town: 'Springfield, OH', ...AT });
+        store.set('sharedGyms/far', { name: 'Iron Hall', latitude: 41, longitude: -80 });
+        await ui.askToShare(saved());
+        expect(text()).toMatch(/Is this your gym\?.*Iron Hall Fitness.*Springfield, OH/);
+        tap('Iron Hall Fitness');
+        await vi.waitFor(() => expect(calls).toEqual([['shareGym', { locationId: 'g', gymId: 'S' }]]));
+    });
+    it('with no signal, stays chosen and goes up after the next workout there', async () => {
+        const gym = saved();
+        await ui.askToShare(gym);
+        offline = true;
+        tap('Add it for everyone');
+        await vi.waitFor(() => expect(document.querySelector('.app-toast')?.textContent).toMatch(/back online/));
+        AppState._cachedLocations = [gym];
+        AppState._cachedEquipment = [{ id: 'e', name: 'Row' }];
+        const workout = { location: 'Iron Hall', exercises: { exercise_0: { equipment: 'Row', equipmentId: 'e', sets: [{ reps: 8 }] } } };
+        await data.workoutLogged(workout);
+        offline = false;
+        calls = [];
+        await data.workoutLogged(workout);
+        expect(calls).toEqual([['shareGym', { locationId: 'g', isNew: true }], ['reportMachine', { locationId: 'g', equipmentId: 'e', said: 'used' }]]);
+        calls = [];
+        await data.sendWaiting();
+        expect(calls).toEqual([]);
+    });
+    it('a refusal puts it back to private', async () => {
+        server.answers.shareGym = () => { throw Object.assign(new Error('no'), { code: 'functions/internal' }); };
+        await ui.askToShare(saved());
+        tap('Add it for everyone');
+        await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
+    });
+});
+
+describe('stopping', () => {
+    it('goes back to private, and says when others keep the list', async () => {
+        const gym = saved({ shared: true, sharedGymId: 'S' });
+        await ui.stopSharing(gym);
+        expect(gymDoc().shared).toBe(false);
+        expect(gym.sharedGymId).toBeNull();
+        expect(document.querySelector('.app-toast').textContent).toBe('Only you can see Iron Hall now');
+        server.answers.leaveGym = () => ({ state: 'stays' });
+        await ui.stopSharing(saved({ shared: true, sharedGymId: 'S' }));
+        expect(document.querySelector('.app-toast').textContent).toMatch(/others use too stays/);
+    });
+    it('doesn\'t claim it stopped when the server couldn\'t be told', async () => {
+        offline = true;
+        vi.setSystemTime(Date.now() + 60000); // errors only show once in ten seconds
+        expect(await ui.stopSharing(saved({ shared: true, sharedGymId: 'S' }))).toBe(false);
+        vi.useRealTimers();
+        expect(gymDoc().shared).toBe(true);
+        expect(document.querySelector('.app-toast').textContent).toMatch(/Couldn't stop sharing/);
+    });
+});
+
+describe('what a finished workout says', () => {
+    const equipment = [{ id: 'e', name: 'Row' }, { id: 'f', name: 'Press' }];
+    const workout = { location: 'Iron Hall', exercises: { a: { equipmentId: 'e', sets: [{ reps: 8 }] }, b: { equipmentId: 'f', sets: [] }, c: { equipment: null, sets: [{ reps: 5 }] } } };
+    it('only machines with a logged set, only at a shared gym', () => {
+        const at = (over) => data.machinesUsed(workout, { equipment, locations: [{ id: 'g', name: 'Iron Hall', ...AT, ...over }] });
+        expect(at({ shared: true })).toEqual([{ locationId: 'g', equipmentId: 'e' }]);
+        for (const over of [{}, { shared: false }, { shared: true, equipmentLevel: 'home' }]) expect(at(over)).toEqual([]);
+    });
+});
+
+describe('the list at a gym', () => {
+    const listing = (over = {}) => ({ id: 'new--oakline--belt-squat--plate-loaded', maker: 'Oakline', name: 'Belt Squat', loads: 'Plate-Loaded', state: 'listed', checked: null, exercises: ['Belt Squat'], ...over });
+    const list = (mine, listings, hidden) => machinesListed(mine, listings, { hidden, exercisesOf: (l) => l.exercises });
+    it('has each machine once: yours stays yours', () => {
+        const mine = { id: 'e', brand: 'Oakline', function: 'Belt Squat', equipmentType: 'Plate-Loaded' };
+        expect(list([mine], [listing()])).toEqual([mine]);
+        expect(list([{ id: 'e', catalogRef: 'a/b/c' }], [listing({ id: 'a--b--c', state: 'doubted' })])).toMatchObject([{ id: 'e', note: "Someone couldn't find this" }]);
+        expect(list([], [listing()])).toMatchObject([{ note: 'Not checked yet', brand: 'Oakline', function: 'Belt Squat' }]);
+        expect(list([], [listing({ checked: 'maker' })])[0].note).toBe('');
+        expect(list([], [listing()], [listing().id])).toEqual([]);
+    });
+    const open = (l, over = {}) => {
+        const o = { gym: saved({ shared: true, sharedGymId: 'S' }), exercises: ['Belt Squat'], onUse: vi.fn(async () => ({ id: 'e', isNew: true, baseWeight: 0 })), onChange: vi.fn(), ...over };
+        ui.openSharedMachine(l, o);
+        return o;
+    };
+    it('"Not here" hides it for you right away, even if telling the others fails', async () => {
+        offline = true;
+        const o = open(listing());
+        expect(text()).toMatch(/Not checked yet.*It's here.*Not here/);
+        tap('Not here');
+        await vi.waitFor(() => expect(o.onChange).toHaveBeenCalled());
+        expect(gymDoc().hiddenMachines).toEqual([listing().id]);
+        expect(calls).toEqual([['reportMachine', { locationId: 'g', machineId: listing().id, said: 'gone' }]]);
+    });
+    it('without sharing you can use a machine but not answer about it', () => {
+        open(listing(), { gym: saved({ shared: false, sharedGymId: 'S' }) });
+        expect(text()).toContain('Use this machine');
+        expect(text()).not.toContain('Not here');
+    });
+    it('names from strangers are shown as words, never as markup', () => {
+        open(listing({ maker: '<img src=x>', name: '<b>x</b>' }));
+        expect(document.querySelector('.sheet img, .sheet b')).toBeNull();
+    });
+    it('two starting weights: shows both, and changes nothing until they pick', async () => {
+        store.set('users/ann/equipment/e', { name: 'Belt Squat', baseWeight: 0 });
+        const weight = { state: 'differ', why: 'arms', offers: [{ lb: 20, people: 0, url: 'https://oakline.example' }, { lb: 40, people: 1, url: null }] };
+        open(listing({ weight }));
+        tap('Use this machine');
+        await vi.waitFor(() => expect(text()).toMatch(/We have two different numbers.*From Oakline's page.*exactly double/));
+        expect(store.get('users/ann/equipment/e').baseWeight).toBe(0);
+        tap('Use 40 lb, both arms');
+        await vi.waitFor(() => expect(store.get('users/ann/equipment/e')).toMatchObject({ baseWeight: 40, baseWeightUnit: 'lbs' }));
+    });
+    it('a machine you already had keeps its own number', async () => {
+        const o = open(listing({ weight: { state: 'one', offers: [{ lb: 40, people: 1 }] } }), { onUse: vi.fn(async () => ({ id: 'e', isNew: false, baseWeight: 0 })) });
+        tap('Use this machine');
+        await vi.waitFor(() => expect(o.onChange).toHaveBeenCalled());
+        expect(text()).toBe('');
+    });
+});
+
+describe("the owner's list", () => {
+    const facts = { maker: 'Oakline', name: 'Belt Squat' };
+    const docs = [
+        { id: 'dispute__S__m', kind: 'dispute', gymId: 'S', gym: 'Iron Hall', machineId: 'm', facts },
+        { id: 'gym__q', kind: 'gym', status: 'waiting', name: 'Fourth Street', town: 'Riverton', on: '2027-01-01' },
+        { id: 'gym__p', kind: 'gym', status: 'public', gymId: 'p', name: 'Mill Club', on: '2027-01-04' },
+        { id: 'gym__r', kind: 'gym', status: 'public', gymId: 'r', name: 'Gone Club', on: '2027-01-04' },
+        { id: 'removed__r', kind: 'removed-gym' },
+        { id: 'machine__a', kind: 'machine', machineId: 'a', status: 'new', facts, checked: 'maker', checkedOn: '2027-01-05', makerPage: 'https://oakline.example/a' },
+        { id: 'machine__b', kind: 'machine', machineId: 'b', status: 'new', facts, checked: null },
+        { id: 'machine__c', kind: 'machine', machineId: 'c', status: 'new', facts, checked: 'people', checkedOn: '2026-12-01' },
+    ];
+    it('is what needs them, and what went in lately', () => {
+        const l = ownersList(docs, '2027-01-01');
+        expect(l.disputes).toHaveLength(1);
+        expect(l.gyms.map((g) => g.id)).toEqual(['gym__q']);
+        expect(l.takenOff.map((x) => x.id)).toEqual(['r']);
+        expect(l.lately.map((x) => [x.id, x.why])).toEqual([['a', "Found on Oakline's page"], ['p', 'Listed as a public gym']]);
+    });
+    it('opens for the owner only, and every choice can be undone', async () => {
+        for (const d of docs) store.set(`catalogSuggestions/${d.id}`, { ...d, ...(d.checkedOn === '2027-01-05' || d.status === 'public' ? { checkedOn: '2999-01-01', on: '2999-01-01' } : {}) });
+        await owners.openSharedLists();
+        expect(text()).toBe('');
+        AppState.currentUser = { uid: Config.ADMIN_UID };
+        await owners.openSharedLists();
+        expect(text()).toMatch(/Needs you 2.*People disagree.*Fourth Street, Riverton.*Went in by itself/);
+        tap('Take it off');
+        await vi.waitFor(() => expect(text()).toContain('Off the list'));
+        tap('Undo');
+        await vi.waitFor(() => expect(text()).toContain('Stays on the list'));
+        tap('Show it');
+        await vi.waitFor(() => expect(text()).toContain('Others can see it'));
+        expect(calls.map(([, d]) => d)).toEqual([
+            { action: 'settleListing', id: 'S', machineId: 'm', there: false },
+            { action: 'settleListing', id: 'S', machineId: 'm', there: true },
+            { action: 'approveGym', id: 'q' },
+        ]);
+    });
+});

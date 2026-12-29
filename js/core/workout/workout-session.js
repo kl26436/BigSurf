@@ -39,6 +39,7 @@ import { namesAsPlanned } from '../features/session-swap.js';
 import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
 import { copyOf, dropCopy } from '../data/workout-copies.js';
+import { workoutLogged } from '../data/shared-gyms-data.js';
 import { isOnline, serverLooksReachable, WRITE_ACK_WAIT_MS } from '../data/offline.js';
 
 // ===================================================================
@@ -735,6 +736,8 @@ async function completeWorkoutNow() {
 
     // Capture workout data for summary and template before reset clears it
     const savedDataSnapshot = JSON.parse(JSON.stringify(AppState.savedData));
+    // At a shared gym, using a machine says it's there.
+    if (!isEditingHistorical) workoutLogged(savedDataSnapshot).catch(() => {});
     const completedWorkoutData = savedDataSnapshot;
 
     // Process PRs in background — don't block completion flow

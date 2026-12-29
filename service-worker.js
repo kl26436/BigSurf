@@ -29,6 +29,7 @@ const STATIC_ASSETS = [
   '/styles/components/toast.css',
   '/styles/components/problem-report.css',
   '/styles/components/access.css',
+  '/styles/components/shared-gyms.css',
   '/styles/components/shell-hud.css',
   '/styles/components/sheet.css',
   '/styles/components/library-tabs.css',

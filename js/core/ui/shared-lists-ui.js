@@ -1,0 +1,116 @@
+// Shared lists: what only the app's owner sees. What needs a decision, and what
+// went in by itself in the last week, each with Undo. Opened from More.
+
+import { AppState } from '../utils/app-state.js';
+import { Config } from '../utils/config.js';
+import { formatRelative, getDateString } from '../utils/date-helpers.js';
+import { loadSuggestions, decideShared } from '../data/shared-gyms-data.js';
+import { isOfflineError } from '../data/offline.js';
+import { ownersList } from '../features/gym-list.js';
+import { escapeHtml, escapeAttr, showNotification } from './ui-helpers.js';
+import { openSheet, sheetById } from './sheet.js';
+import { once } from './busy.js';
+
+const LIST_ID = 'shared-lists';
+const DAYS = 7;
+
+/** The rules decide who can read the list; this only decides who sees the row. */
+export const seesSharedLists = () => Config.SHARED_GYMS_ENABLED && !!AppState.currentUser && AppState.currentUser.uid === Config.ADMIN_UID;
+
+let rows = [];          // what's drawn, in order
+const settled = new Map(); // row key → { text, undo } while the list is open
+
+export async function openSharedLists() {
+    if (!seesSharedLists()) return;
+    settled.clear();
+    const sheet = openSheet({ id: LIST_ID, title: 'Shared lists', size: 'full', bodyHTML: '<p class="share-gym__small">Loading…</p>' });
+    sheet.body.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-row]');
+        if (el) choose(rows[Number(el.dataset.row)], el.dataset.choice);
+    });
+    try {
+        const since = new Date();
+        since.setDate(since.getDate() - DAYS);
+        rows = toRows(ownersList(await loadSuggestions(), getDateString(since)));
+        paint();
+    } catch (error) {
+        console.error('❌ Loading the shared lists failed:', error);
+        sheetById(LIST_ID)?.setBody('<p class="share-gym__small">Couldn\'t load the lists. Close this and try again.</p>');
+    }
+}
+
+const offAndOn = ({ kind, id }, offLabel, onLabel) => ({
+    off: { label: offLabel, does: kind === 'gym' ? { action: 'removeGym', id } : { action: 'settleMachine', id, hidden: true }, done: 'Off the shared lists', back: 'on' },
+    on: { label: onLabel, does: kind === 'gym' ? { action: 'restoreGym', id } : { action: 'settleMachine', id, hidden: false }, done: 'Back on the shared lists', back: 'off' },
+});
+
+/** Each choice, what it says once done, and the choice that takes it back. */
+function toRows({ disputes, gyms, lately, takenOff }) {
+    const settle = (d, there) => ({ action: 'settleListing', id: d.gymId, machineId: d.machineId, there });
+    const line = (kind, id, choices, words) => ({ key: `${kind}:${id}`, choices, ...words });
+    return [
+        ...disputes.map((d) => line('dispute', d.id, {
+            yes: { label: 'Keep it', does: settle(d, true), done: 'Stays on the list', back: 'no' },
+            no: { label: 'Take it off', does: settle(d, false), done: 'Off the list', back: 'yes' },
+        }, { part: 'needs', why: 'People disagree', name: `${d.facts.maker} ${d.facts.name}, ${d.gym}`, more: "It left the list, came back when someone used it, and people still can't find it. It stays listed until you decide." })),
+        ...gyms.map((g) => {
+            const id = g.id.replace('gym__', '');
+            return line('gym', g.id, {
+                yes: { label: 'Show it', does: { action: 'approveGym', id }, done: 'Others can see it', back: 'remove' },
+                no: { label: 'Keep private', does: { action: 'declineGym', id }, done: 'Stays private', back: 'yes' },
+                remove: { does: { action: 'removeGym', id }, done: 'Off the shared lists', back: 'restore' },
+                restore: { does: { action: 'restoreGym', id }, done: 'Others can see it', back: 'remove' },
+            }, { part: 'needs', why: "Can't tell if it's a public gym", name: [g.name, g.town].filter(Boolean).join(', '), more: 'No listing found. Only the person who added it can see it.' });
+        }),
+        ...lately.map((l) => line(l.kind, l.id, offAndOn(l, 'Undo', null), { part: 'lately', name: l.name, page: l.page, more: `${l.why}, ${formatRelative(l.on)}` })),
+        ...takenOff.map((l) => line(l.kind, l.id, offAndOn(l, null, 'Put it back'), { part: 'off', name: l.name, more: 'Nobody else sees it' })),
+    ];
+}
+
+function rowHTML(row, i) {
+    const now = settled.get(row.key);
+    const tap = (choice, label) => `<button type="button" class="btn btn-secondary btn-small" data-row="${i}" data-choice="${choice}" aria-label="${escapeAttr(`${label}: ${row.name}`)}">${label}</button>`;
+    const buttons = now ? tap(row.choices[now].back, 'Undo')
+        : Object.entries(row.choices).filter(([, c]) => c.label).map(([k, c]) => tap(k, c.label)).join('');
+    const page = /^https:\/\//.test(row.page || '') ? `<a class="shared-lists__link" href="${escapeAttr(row.page)}" target="_blank" rel="noopener noreferrer">See the page</a>` : '';
+    return `
+        <div class="shared-lists__row">
+            <div class="shared-lists__words">
+                ${row.why ? `<div class="shared-lists__why">${escapeHtml(row.why)}</div>` : ''}
+                <div class="shared-lists__name">${escapeHtml(row.name)}</div>
+                <div class="shared-lists__why">${escapeHtml(now ? row.choices[now].done : row.more)} ${page}</div>
+            </div>
+            <div class="shared-lists__buttons">${buttons}</div>
+        </div>`;
+}
+
+function paint() {
+    const section = (title, part) => {
+        const html = rows.map((r, i) => (r.part === part ? rowHTML(r, i) : '')).join('');
+        const n = rows.filter((r) => r.part === part).length;
+        return n ? `<div class="sec-head"><h4>${title} <span class="count">${n}</span></h4></div>${html}` : '';
+    };
+    sheetById(LIST_ID)?.setBody(rows.length
+        ? section('Needs you', 'needs') + section('Went in by itself this week', 'lately') + section('Taken off', 'off')
+        : `<div class="empty-state-compact"><p>Nothing needs you</p><p class="empty-state-hint">New gyms and machines show up here when people share them.</p></div>`);
+}
+
+function choose(row, choice) {
+    const picked = row?.choices[choice];
+    if (!picked) return undefined;
+    return once(`shared-list-${row.key}`, async () => {
+        try {
+            await decideShared(picked.does);
+            settled.set(row.key, choice);
+            showNotification(picked.done, 'success');
+        } catch (error) {
+            if (!isOfflineError(error)) console.error('❌ Settling a shared list failed:', error);
+            // The server's own words say why, like a gym renamed since.
+            const said = /failed-precondition|not-found/.test(error?.code || '') ? error.message : null;
+            showNotification(said || "Couldn't save that — try again", 'error');
+        }
+        paint();
+    });
+}
+
+if (typeof window !== 'undefined') window.openSharedLists = openSharedLists;

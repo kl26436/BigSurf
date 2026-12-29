@@ -1,0 +1,78 @@
+/* ==========================================================================
+   SHARED GYMS — the words and buttons inside the sharing sheets
+   (ui/shared-gym-ui.js), and the owner's list (ui/shared-lists-ui.js).
+   The sheet itself is openSheet().
+   ========================================================================== */
+
+.share-gym {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding-bottom: var(--space-8);
+}
+.share-gym__label {
+    margin: var(--space-8) 0 0;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.share-gym__text {
+    margin: 0;
+    font-size: var(--font-sm);
+    line-height: 1.45;
+    color: var(--text-main);
+}
+.share-gym__small {
+    margin: var(--space-8) 0 0;
+    font-size: var(--font-xs);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+.share-gym__buttons {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+}
+/* A sheet is the card color, so a button on it needs the lighter one. */
+.share-gym__buttons .btn-secondary,
+.shared-lists__buttons .btn-secondary { background: var(--bg-card-hi); }
+.share-gym__pair {
+    display: flex;
+    gap: var(--space-8);
+}
+.share-gym__pair .btn { flex: 1; }
+
+.machine-line__note {
+    display: block;
+    margin-top: var(--space-2);
+    font-size: var(--font-xs);
+    color: var(--warning);
+}
+.machine-list__foot {
+    margin: var(--space-12) var(--space-4);
+    font-size: var(--font-xs);
+    color: var(--text-muted);
+}
+
+.shared-lists__row {
+    padding: var(--space-12) 0;
+    border-bottom: 1px solid var(--border-subtle);
+}
+.shared-lists__name {
+    font-size: var(--font-base);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.shared-lists__why {
+    margin: var(--space-2) 0;
+    font-size: var(--font-xs);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+.shared-lists__link { color: var(--primary); }
+.shared-lists__buttons {
+    display: flex;
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+}

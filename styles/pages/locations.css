@@ -68,6 +68,8 @@
     color: var(--text-muted);
 }
 
+.loc-share { margin-top: var(--space-8); }
+
 /* ── Equipment-here rows ── */
 .loc-equip-empty {
     font-size: var(--font-sm);

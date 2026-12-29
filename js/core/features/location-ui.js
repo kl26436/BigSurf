@@ -11,6 +11,7 @@ import { functions, httpsCallable } from '../data/firebase-config.js';
 import { once } from '../ui/busy.js';
 import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
+import { askToShare, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
 
 let workoutManager = null;
 let cachedLocations = [];
@@ -48,6 +49,8 @@ export async function showGymDetails() {
     document.getElementById('location-management-list').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
 
     await loadLocations();
+    // A machine saved a moment ago clears the list this page counts from.
+    if (!AppState._cachedEquipment) AppState._cachedEquipment = await getWorkoutManager().getUserEquipment();
     if (section.classList.contains('hidden')) return; // left while it loaded
     if (cachedLocations.some((l) => l.id === detailsId)) showLocationDetail(detailsId);
     else window.openGymsAndMachines({ replace: true });
@@ -403,7 +406,7 @@ async function saveNewLocationFromModalNow() {
     try {
         // Save location with or without GPS
         const manager = getWorkoutManager();
-        await manager.saveLocation({
+        const saved = await manager.saveLocation({
             name: locationName,
             latitude: coords?.latitude || null,
             longitude: coords?.longitude || null,
@@ -417,6 +420,8 @@ async function saveNewLocationFromModalNow() {
         gymsChanged({ look: true });
 
         showNotification(`Added ${locationName}`, 'success');
+        const gym = cachedLocations.find((l) => l.id === (saved?.id || saved));
+        if (gym) askToShare(gym, { onDone: gymsChanged });
     } catch (error) {
         console.error('Error adding location:', error);
         showNotification("Couldn't add the gym — try again", 'error');
@@ -479,6 +484,8 @@ export function showLocationDetail(locationId) {
             <div class="field-label">What's here (optional)</div>
             <input class="field-input" id="loc-detail-note" maxlength="200" placeholder="Two cable stacks, a full rack, no leg curl…" value="${escapeAttr(location.equipmentNote || '')}">
         </div>
+
+        ${sharingHTML(location)}
 
         <!-- Equipment at this location -->
         <div class="sec-head"><h4>Machines here <span class="count">${locationEquip.length}</span></h4></div>
@@ -602,14 +609,44 @@ function initLocationDetailMiniMap(lat, lon) {
     window.L.marker([lat, lon]).addTo(map);
 }
 
+/** Who can see this gym, and the way to change it. */
+function sharingHTML(gym) {
+    const status = sharingStatus(gym);
+    if (!status) return '';
+    const button = { share: 'Share its machines', stop: 'Stop sharing' }[status.action];
+    return `
+        <div class="field">
+            <div class="field-label">Who can see it</div>
+            <p class="loc-level-hint">${escapeHtml(status.text)}</p>
+            ${button ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="changeGymSharing('${escapeJsArg(gym.id)}')">${button}</button>` : ''}
+        </div>`;
+}
+
+export async function changeGymSharing(locationId) {
+    const gym = cachedLocations.find((l) => l.id === locationId);
+    if (!gym) return;
+    const repaint = () => showLocationDetail(locationId);
+    if (sharingStatus(gym)?.action === 'stop') {
+        await stopSharing(gym);
+        repaint();
+    } else {
+        await askToShare(gym, { onDone: repaint });
+    }
+}
+if (typeof window !== 'undefined') window.changeGymSharing = changeGymSharing;
+
 /** TP-7 b — set what kind of gym this is (big / regular / hotel / home). */
 export async function updateLocationLevel(locationId, level) {
     if (!EQUIPMENT_LEVELS.includes(level)) return;
     try {
-        await getWorkoutManager().updateLocation(locationId, { equipmentLevel: level });
+        // A gym that turns out to be a home comes off the shared lists.
+        const gym = cachedLocations.find((l) => l.id === locationId);
+        if (level === 'home' && gym?.shared === true && !(await stopSharing(gym))) return;
+        const changes = { equipmentLevel: level };
+        await getWorkoutManager().updateLocation(locationId, changes);
         for (const list of [cachedLocations, AppState._cachedLocations || []]) {
             const loc = list.find(l => l.id === locationId);
-            if (loc) loc.equipmentLevel = level;
+            if (loc) Object.assign(loc, changes);
         }
         showLocationDetail(locationId);
     } catch (error) {
@@ -633,7 +670,7 @@ export async function deleteLocation(locationId) {
 
     const confirmed = await confirmSheet({
         title: `Delete "${location.name}"?`,
-        message: "Equipment tagged here loses this gym. Workout history isn't affected.",
+        message: `${location.shared === true ? 'This also stops sharing it. It comes off the shared list, unless others have added to it. ' : ''}Equipment tagged here loses this gym. Workout history isn't affected.`,
         confirmLabel: 'Delete gym',
         cancelLabel: 'Keep gym',
         destructive: true,
@@ -685,8 +722,12 @@ function deleteWithUndo(location, originalIndex) {
         commit: async () => {
             if (pending.settled) return;
             pending.settled = true;
+            let sharedStill = location.shared === true;
             try {
                 const manager = getWorkoutManager();
+                // First: once the gym is gone there is nothing left to stop sharing with.
+                if (sharedStill) await takeOffLists(location);
+                sharedStill = false;
                 await manager.deleteLocation(location.id);
                 if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
                 gymsChanged();
@@ -700,7 +741,7 @@ function deleteWithUndo(location, originalIndex) {
                 cachedLocations.splice(insertAt, 0, restore);
                 if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
                 gymsChanged();
-                showNotification("Couldn't delete the gym — it's back", 'error');
+                showNotification(sharedStill ? "Couldn't stop sharing the gym, so it's back. Try again with a signal" : "Couldn't delete the gym — it's back", 'error');
             }
         },
         cancel: () => {
