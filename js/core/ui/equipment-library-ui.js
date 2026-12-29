@@ -29,7 +29,7 @@ import { suggestExercisesForMachine, exercisesForGear } from '../features/machin
 import { machineTypeLabel } from '../features/machine-display.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { catalogExercises } from '../data/equipment-catalog-helpers.js';
-import { suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
+import { catalogMachineFacts, suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
 import { resolveLocationId } from '../data/location-id-resolver.js';
 import { normalizeEquipName } from '../data/equipment-id-resolver.js';
 import { unmappedEquipment } from '../features/equipment-discovery.js';
@@ -2987,6 +2987,7 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
         // extension on a 45° bench is a hinge).
         labels: labelLine(name, { library: AppState.exerciseDatabase || [], equipment }),
     }));
+    const listed = listedExercisesFor(equipment);
     const locations = equipment.locations || [];
     const notes = equipment.notes || '';
 
@@ -3125,7 +3126,15 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                         </div>
                     </div>
                 `).join('')}
-                ${exercises.length === 0 ? '<div class="equip-locations-empty">No exercises yet — tap Assign to link one.</div>' : `
+                ${listed ? `
+                <button type="button" class="row-card eq-move" onclick="addListedExercises('${escapeJsArg(equipmentId)}')">
+                    <div class="row-card__icon"><i class="fas fa-plus" aria-hidden="true"></i></div>
+                    <div class="row-card__content">
+                        <div class="row-card__title">Add ${escapeHtml(listed.exerciseTypes.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</div>
+                        <div class="row-card__subtitle">What this machine is for, from the machine list</div>
+                    </div>
+                </button>` : ''}
+                ${exercises.length === 0 ? (listed ? '' : '<div class="equip-locations-empty">No exercises yet — tap Assign to link one.</div>') : `
                 <button type="button" class="row-card eq-move" onclick="moveMachineToExercise('${escapeJsArg(equipmentId)}')">
                     <div class="row-card__icon"><i class="fas fa-right-left" aria-hidden="true"></i></div>
                     <div class="row-card__content">
@@ -3531,6 +3540,44 @@ export async function confirmAssignExercise(exerciseName) {
         console.error('Error assigning exercise:', error);
         showNotification("Couldn't assign exercise", 'error');
     }
+}
+
+/**
+ * What the machine list says a machine with no exercises is for. Machines added
+ * before the list knew have none. Offered, never filled in: an exercise taken
+ * off on purpose leaves no trace.
+ */
+function listedExercisesFor(equipment) {
+    if (!equipment?.catalogRef || equipment.exerciseTypes?.length) return null;
+    const facts = catalogMachineFacts(resolveCatalogRef(equipment.catalogRef, getCatalogSync())?.machine, {
+        libraryNames: (AppState.exerciseDatabase || []).map(ex => ex.name || ex.machine).filter(Boolean),
+    });
+    return facts.exerciseTypes?.length ? facts : null;
+}
+
+/** Add what the machine list says, on a tap. The starting weight stays: sets may be logged on it. */
+export function addListedExercises(equipmentId) {
+    return once(`listed-${equipmentId}`, async () => {
+        const equipment = allEquipment.find(e => e.id === equipmentId);
+        const facts = listedExercisesFor(equipment);
+        if (!facts) return;
+        const extra = {
+            ...(facts.uses && !equipment.uses?.length ? { uses: facts.uses } : {}),
+            ...(facts.listedFor ? { listedFor: facts.listedFor } : {}),
+            exerciseVideos: { ...(facts.exerciseVideos || {}), ...(equipment.exerciseVideos || {}) },
+        };
+        try {
+            await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'equipment', equipmentId), {
+                exerciseTypes: arrayUnion(...facts.exerciseTypes), ...extra,
+            });
+            Object.assign(equipment, extra, { exerciseTypes: [...facts.exerciseTypes] });
+            showNotification(facts.exerciseTypes.length > 1 ? 'Exercises added' : 'Exercise added', 'success', 1500);
+            openEquipmentDetail(equipmentId);
+        } catch (error) {
+            console.error('Error adding listed exercises:', error);
+            showNotification("Couldn't add. Try again", 'error');
+        }
+    });
 }
 
 export async function unassignExercise(equipmentId, exerciseName) {

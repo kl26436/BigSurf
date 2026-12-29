@@ -17,7 +17,7 @@ import './core/ui/library-switcher.js';
 import {
     openEquipmentLibrary, openEquipmentDetail, backToEquipmentList,
     filterEquipmentByLocation, filterEquipmentBySearch,
-    assignExerciseToEquipment, filterAssignList, confirmAssignExercise, unassignExercise,
+    assignExerciseToEquipment, filterAssignList, confirmAssignExercise, unassignExercise, addListedExercises,
     saveEquipmentExerciseVideoFromLib, deleteEquipmentFromLibrary,
     saveEquipmentNotes, showAddEquipmentFlow, confirmAddEquipment,
     draftEquipmentBaseWeight, draftEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation, addEquipmentLocation,
@@ -879,6 +879,7 @@ window.assignExerciseToEquipment = assignExerciseToEquipment;
 window.filterAssignList = filterAssignList;
 window.confirmAssignExercise = confirmAssignExercise;
 window.unassignExercise = unassignExercise;
+window.addListedExercises = addListedExercises;
 window.saveEquipmentExerciseVideoFromLib = saveEquipmentExerciseVideoFromLib;
 window.deleteEquipmentFromLibrary = deleteEquipmentFromLibrary;
 window.saveEquipmentNotes = saveEquipmentNotes;
