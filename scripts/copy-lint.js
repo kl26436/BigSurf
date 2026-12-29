@@ -47,7 +47,6 @@ const SKIP_FILES = new Set([
     'js/core/utils/shell-hud.js',
     'js/core/data/equipment-catalog.js',
     'js/core/data/equipment-catalog-helpers.js',
-    'js/core/data/equipment-migration.js',
     'js/core/data/equipment-id-migration-runner.js',
     'js/core/features/gym-profile.js',
     'js/core/features/exercise-pool.js', // exercise names

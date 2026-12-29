@@ -39,7 +39,7 @@ export const EXPORT_VERSION = 2;
 export const EXPORT_COLLECTIONS = [
     'workouts',
     'workoutTemplates',
-    'templates',            // legacy pre-v3 templates (read by equipment-migration)
+    'templates',            // legacy pre-v3 templates (nothing reads them now)
     'programs',
     'equipment',
     'locations',

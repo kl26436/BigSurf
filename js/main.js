@@ -38,7 +38,7 @@ import {
 } from './core/ui/equipment-library-ui.js';
 
 // Authentication functions
-import { signIn, signOutUser, executeEquipmentMigration, dismissEquipmentMigration, downloadEquipmentMigrationBackup } from './core/app-initialization.js';
+import { signIn, signOutUser } from './core/app-initialization.js';
 
 // Workout core functionality
 import {
@@ -718,11 +718,6 @@ window.resetToDefault = resetToDefault;
 // Authentication Functions
 window.signIn = signIn;
 window.signOutUser = signOutUser;
-
-// Equipment migration v2 prompt callbacks (invoked from inline onclick in the modal)
-window.executeEquipmentMigration = executeEquipmentMigration;
-window.dismissEquipmentMigration = dismissEquipmentMigration;
-window.downloadEquipmentMigrationBackup = downloadEquipmentMigrationBackup;
 
 // Settings
 window.updateSetting = updateSetting;
