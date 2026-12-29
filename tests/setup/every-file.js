@@ -8,6 +8,14 @@ import { afterAll, vi } from 'vitest';
 
 afterAll(() => vi.dynamicImportSettled(), 60000);
 
+// vi.waitFor gives up after 1 second. The first tap in a file also loads the
+// code behind it, which takes most of that on a quiet PC and more on a busy one
+// (Dec 2026: "+ on a picture"). A wait that doesn't name its own limit gets 10
+// seconds; it still ends the moment the check passes.
+const waitFor = vi.waitFor;
+vi.waitFor = (check, options = {}) => waitFor(check,
+    typeof options === 'number' ? options : { timeout: 10000, ...options });
+
 // jsdom has no scrolling. The lift screen scrolls a frame after it's drawn,
 // which some files now live long enough to see.
 if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ||= () => {};
