@@ -36,7 +36,9 @@
 .page-header--workout {
     z-index: var(--z-sticky);
     padding: var(--space-8) 14px;
-    padding-top: calc(var(--space-8) + var(--safe-top));
+    /* --pad-page: the page's top padding, moved in here (app-shell.css). It also
+       keeps the name below the blur iOS draws under the status bar. */
+    padding-top: calc(var(--pad-page) + var(--space-8) + var(--safe-top));
     justify-content: flex-start;
     gap: var(--space-8);
     border-bottom: 0;

@@ -18,6 +18,14 @@
     padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px) + var(--kb-inset, 0px));
     transition: padding-bottom 0.15s ease;
 }
+/* A workout hides the bottom nav and brings its own bar, so no room is kept for
+   the nav: that room was an empty strip the workout's bar rode up over at the
+   end of the page. The page's top padding is in the workout's own header, so
+   the header doesn't slide up before it sticks. The keyboard keeps its room. */
+.app-container:has(#active-workout:not(.hidden)) {
+    padding-top: 0;
+    padding-bottom: var(--kb-inset, 0px);
+}
 
 /* Header — the logo header is `.header` (utilities.css). A stale `.main-header`
    block used to live here; it matched nothing (the element only carries

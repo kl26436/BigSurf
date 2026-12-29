@@ -6,7 +6,21 @@
    ============================================================================ */
 
 /* Wizard body is the positioning context for absolutely-positioned menus */
-.aw-body { position: relative; }
+.aw-body { position: relative; flex: 1 0 auto; }
+
+/* A short exercise still fills the screen, so the bar is at the bottom of it.
+   The Home Screen app's page is a status bar taller than the screen (reset.css). */
+#active-workout:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh; /* fallback */
+    min-height: 100dvh;
+}
+@media (display-mode: standalone) {
+    @supports (-webkit-touch-callout: none) {
+        #active-workout:not(.hidden) { min-height: calc(100vh + var(--safe-top)); }
+    }
+}
 
 /* === HEADER === */
 .aw-back, .aw-menu, .aw-coach, .aw-report {
