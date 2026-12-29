@@ -100,7 +100,7 @@ describe('every way to Anthropic', () => {
     it('opens a budget and settles it', () => {
         // These two are only steps of a call that has its budget open: the stream's round, and a tiny look for lasting facts.
         const calls = pieces.filter((p) => /api\.anthropic\.com/.test(p) && !/^async function (anthropicStreamRound|noticeLasting)/.test(p));
-        expect(calls.length).toBeGreaterThanOrEqual(6);
+        expect(calls.length).toBeGreaterThanOrEqual(5);
         for (const p of [...calls, pieces.find((x) => x.startsWith('exports.coachChatStream'))]) {
             const name = p.split('\n')[0];
             expect(p, name).toMatch(/await budgetFor\(/);

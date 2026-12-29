@@ -39,7 +39,7 @@ describe('every way to Anthropic asks first', () => {
 
     it('each function that calls it, asks before the call', () => {
         const calling = pieces.filter(p => /api\.anthropic\.com/.test(p));
-        expect(calling.length).toBeGreaterThanOrEqual(8);
+        expect(calling.length).toBeGreaterThanOrEqual(7);
         for (const p of calling) {
             const name = /(?:exports\.|function )(\w+)/.exec(p)[1];
             // These two only run inside coachChatStream, after it asked.

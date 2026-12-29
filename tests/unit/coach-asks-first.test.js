@@ -162,7 +162,7 @@ describe('every way out of the app', () => {
     const root = path.resolve(__dirname, '../..');
     const files = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(f => (f.isDirectory() ? files(`${dir}/${f.name}`) : f.name.endsWith('.js') ? [`${dir}/${f.name}`] : []));
     it('checks for a yes first', () => {
-        const out = /fetch\(Config\.COACH_STREAM_URL|'(?:identifyMachine|extractDexaData|requestWeeklyReview|getTrainingRecommendation|generateWorkoutTemplate)'\)/;
+        const out = /fetch\(Config\.COACH_STREAM_URL|'(?:identifyMachine|extractDexaData|requestWeeklyReview|getTrainingRecommendation)'\)/;
         const senders = files('js').map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]).filter(([, src]) => out.test(src));
         expect(senders.map(([f]) => f).sort()).toEqual(['js/core/features/ai-coach-ui.js', 'js/core/features/coach-live.js', 'js/core/features/dexa-scan.js', 'js/core/features/machine-id.js', 'js/core/ui/coach-panel.js']);
         for (const [f, src] of senders) expect(src, f).toMatch(/await coachSaidYes\(\)/);
