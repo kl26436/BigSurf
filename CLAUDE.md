@@ -294,6 +294,10 @@ Writes are local-first and can take up to 5 s to resolve on bad signal (`commitW
 
 A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but no `timestamp`, so the error log neither lists nor trims it. Anything that deletes from `errorLogs` must skip that kind. Reading them and switching the feature off: [docs/running-big-surf.md](docs/running-big-surf.md).
 
+### Shared gyms and machines
+
+The rules are `features/shared-gyms.js` (mirrored), and `functions/shared-library.js` is the only thing that writes `sharedGyms`, `gymReports` and `catalogSuggestions`. It reads the person's own saved gym and machines and never trusts what the phone sends. A shared doc never holds a uid, a date or a home gym.
+
 ### Backups
 
 Google backs up Firestore every day; `watchBackups` (functions/backup-watch.js) warns when that stops. Sign-in accounts and Storage are not in the backups. Nothing uploads to Storage today; if that changes, it needs its own backup. How to check and restore: [docs/running-big-surf.md](docs/running-big-surf.md).

@@ -32,6 +32,7 @@ const { withPromptCaching, runCoachToolLoop } = require('./coach-loop');
 const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
+const { makeSharedLibrary, ShareError } = require('./shared-library');
 const { checkBackups } = require('./backup-watch');
 const { clearOldLogs } = require('./old-logs');
 const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, MAX_PDF_TOKENS } = require('./ai-budget');
@@ -547,23 +548,8 @@ exports.geocodeAddress = functions.https.onCall(async (data, context) => {
     });
 });
 
-/**
- * Reverse geocode coordinates to get city and state
- * Uses OpenStreetMap Nominatim API (free, no API key required)
- * Called from client to bypass CORS restrictions
- */
-exports.reverseGeocode = functions.https.onCall(async (data, context) => {
-    if (!context.auth) {
-        throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-    }
-    await requireIn(context);
-    // Authentication optional for this read-only endpoint
-    const { latitude, longitude } = data;
-
-    if (!latitude || !longitude) {
-        throw new functions.https.HttpsError('invalid-argument', 'Missing latitude or longitude');
-    }
-
+/** City and state for a place, from OpenStreetMap. Nulls when it can't tell. */
+function townAt(latitude, longitude) {
     return new Promise((resolve, reject) => {
         const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${Number(latitude).toFixed(2)}&lon=${Number(longitude).toFixed(2)}&zoom=10`;
 
@@ -607,6 +593,26 @@ exports.reverseGeocode = functions.https.onCall(async (data, context) => {
             resolve({ city: null, state: null, formatted: null });
         });
     });
+}
+
+/**
+ * Reverse geocode coordinates to get city and state
+ * Uses OpenStreetMap Nominatim API (free, no API key required)
+ * Called from client to bypass CORS restrictions
+ */
+exports.reverseGeocode = functions.https.onCall(async (data, context) => {
+    if (!context.auth) {
+        throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+    }
+    await requireIn(context);
+    // Authentication optional for this read-only endpoint
+    const { latitude, longitude } = data;
+
+    if (!latitude || !longitude) {
+        throw new functions.https.HttpsError('invalid-argument', 'Missing latitude or longitude');
+    }
+
+    return townAt(latitude, longitude);
 });
 
 // ============================================================================
@@ -2170,6 +2176,30 @@ exports.deleteCoachTalk = functions.runWith({
     console.log(`🗑️ Coach talk deleted uid=${context.auth.uid} records=${records}`);
     return { success: true };
 });
+
+// ── Shared gyms and machines ─────────────────────────────────────────────
+// The only way anything reaches the shared lists. Home gyms and gyms nobody
+// chose to share are refused on the server, whatever the phone sends.
+const sharedLibrary = makeSharedLibrary({
+    db,
+    ownerUid: ADMIN_UID,
+    builtInExercises: require('./data/exercises.json').map(e => e.name),
+    findTown: async (latitude, longitude) => (await townAt(latitude, longitude)).formatted,
+});
+const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 120, maxInstances: 3 }).https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in first');
+    await requireIn(context);
+    try {
+        return await run(context.auth.uid, data || {});
+    } catch (error) {
+        if (error instanceof ShareError) throw new functions.https.HttpsError(error.code, error.message);
+        console.error(`❌ ${what} failed:`, error);
+        throw new functions.https.HttpsError('internal', 'That didn\'t save. Try again.');
+    }
+});
+exports.shareGym = sharedCall('shareGym', sharedLibrary.shareGym);
+exports.reportMachine = sharedCall('reportMachine', sharedLibrary.reportMachine);
+exports.decideShared = sharedCall('decideShared', sharedLibrary.decideShared);
 
 // ── Account deletion (launch blocker 11b — Apple requirement) ───────────
 // Deletes users/{uid} recursively, the user's docs in the top-level

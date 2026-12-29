@@ -172,4 +172,31 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
             expect(await set('errorLogs/e1', { userId: 'bob' }, as('ann'))).toBe(403);
         });
     });
+
+    it('shared lists: everyone signed in reads, nobody writes, and who said what stays with the owner', async () => {
+        const OWNER_UID = rules.match(/request\.auth\.uid == '(\w+)'/)[1];
+        const open = ['sharedGyms/g1', 'sharedGyms/g1/machines/m1'];
+        const closed = ['gymReports/g1__m1__ann', 'catalogSuggestions/gym__1', 'catalogSuggestions/machine__m1'];
+        for (const p of open) await set(p, { name: 'x' }, admin);
+        await set(closed[0], { userId: 'ann' }, admin);
+        await set(closed[1], { userId: 'ann', name: 'x' }, admin);
+        await set(closed[2], { name: 'x' }, admin);
+        for (const p of [...open, ...closed]) {
+            for (const who of [as('ann'), as('bob'), as(OWNER_UID), {}]) {
+                expect(await set(p, { name: 'y' }, who)).toBe(403);
+                expect(await del(p, who)).toBe(403);
+            }
+            expect(await get(p, as(OWNER_UID))).toBe(200);
+            expect(await get(p, {})).toBe(403);
+        }
+        for (const p of open) expect(await get(p, as('bob'))).toBe(200);
+        // Someone who hasn't been let in sees none of it.
+        await set('access/bob', { status: 'no' }, admin);
+        for (const p of open) expect(await get(p, as('bob'))).toBe(403);
+        await del('access/bob', admin);
+        for (const p of closed) expect(await get(p, as('bob'))).toBe(403);
+        expect(await get(closed[0], as('ann'))).toBe(403);
+        expect(await get(closed[1], as('ann'))).toBe(200);
+        expect(await get(closed[2], as('ann'))).toBe(403);
+    });
 });

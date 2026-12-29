@@ -90,6 +90,28 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Shared gyms and their machines (functions/shared-library.js). Everyone
+    // who was let in reads them, nobody writes them: every change goes through a
+    // server function that checks the person's own saved gym first. They hold
+    // no uid and no date.
+    match /sharedGyms/{gymId} {
+      allow read: if isIn();
+      match /machines/{machineId} {
+        allow read: if isIn();
+      }
+    }
+
+    // Who said what about a machine at a gym. Never readable by others.
+    match /gymReports/{reportId} {
+      allow read: if isAdmin();
+    }
+
+    // Gyms and machines the owner can settle. A person sees their own.
+    match /catalogSuggestions/{suggestionId} {
+      allow read: if isAdmin()
+                  || (isIn() && resource.data.get('userId', '') == request.auth.uid);
+    }
+
     // Error logs: authenticated users can create (capped size so a bad
     // client can't dump megabytes per doc); only admin reads/deletes.
     match /errorLogs/{docId} {

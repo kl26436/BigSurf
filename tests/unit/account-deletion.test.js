@@ -34,6 +34,8 @@ function seed() {
             [`users/${uid}/someFutureCollection/z1`]: { n: 1 },
             [`scheduled_notifications/n_${uid}`]: { userId: uid, sendAt: 1 },
             [`coachTraces/tr_${uid}`]: { userId: uid, messages: [] },
+            [`gymReports/g__m__${uid}`]: { userId: uid, said: 'here' },
+            [`catalogSuggestions/gym__${uid}`]: { userId: uid, kind: 'gym' },
             [`errorLogs/err_${uid}`]: { userId: uid, userEmail: `${uid}@example.com` },
         });
     }

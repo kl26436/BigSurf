@@ -22,11 +22,16 @@
 //                             model saw (index.js writeCoachTrace)
 //   errorLogs               — client error reports, incl. userEmail
 //                             (js/core/utils/error-handler.js)
+//   gymReports              - their answers about machines at shared gyms
+//   catalogSuggestions      - gyms they asked to share (shared-library.js). The
+//                             shared lists themselves name nobody, so they stay
 // A new top-level collection keyed by uid must be added here.
 const USER_KEYED_COLLECTIONS = [
     { name: 'scheduled_notifications', field: 'userId' },
     { name: 'coachTraces', field: 'userId' },
     { name: 'errorLogs', field: 'userId' },
+    { name: 'gymReports', field: 'userId' },
+    { name: 'catalogSuggestions', field: 'userId' },
 ];
 
 // Storage prefixes owned by the user (storage.rules: users/{uid}/dexa-reports).

@@ -1,0 +1,352 @@
+// Sharing gyms and machines: everything that writes to the shared lists - functions/shared-library.js
+//
+// Server-only (not mirrored). The rules are in shared-gyms.js; this reads the
+// person's OWN saved gym and machines, never what the phone claims about them,
+// and writes only what others may see. index.js wires it to `shareGym`,
+// `reportMachine` and `decideShared`, with the uid from context.auth.
+//
+//   sharedGyms/{id}                  name, place, town. Anyone signed in reads it. Never a uid or a date.
+//   sharedGyms/{id}/machines/{mid}   what the machine is, and how sure the list is
+//   gymReports/{gym}__{mid}__{uid}   one person's newest answer. Only the owner reads these.
+//   gymReports/{gym}__{mid}          that it left this list once (a uid-less note)
+//   catalogSuggestions/{id}          kind 'gym' | 'machine' | 'removed-gym': what the owner can settle
+const { createHash } = require('crypto');
+const {
+    mayShareGym, sharedMachine, nameIsFit, whichGym, machineAtGym, provenAtGym, checkedBy, startingWeightOffer,
+} = require('./shared-gyms');
+
+const MACHINES_A_DAY = 40; // that one person can add to shared lists
+const AT_ONCE = 10;
+const SAID = ['used', 'here', 'gone'];
+
+/** Something to tell the person, as opposed to a bug. */
+class ShareError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+}
+
+const slug = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const REF = /^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/;
+const isId = (v) => typeof v === 'string' && /^[\w-]{1,300}$/.test(v);
+const dayOf = (now) => now.toISOString().slice(0, 10);
+
+/** One id per machine at every gym: its catalog entry's, or maker, name and how it loads. */
+const catalogId = (ref) => ref.split('/').join('--');
+const newId = (m) => ['new', slug(m.maker), slug(m.name), slug(m.loads) || 'any'].join('--');
+
+function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, now = () => new Date() }) {
+    const builtIn = new Set(builtInExercises);
+    const reports = () => db.collection('gymReports');
+    const suggestions = () => db.collection('catalogSuggestions');
+    const gymRef = (id) => db.collection('sharedGyms').doc(id);
+    const listingRef = (gymId, machineId) => gymRef(gymId).collection('machines').doc(machineId);
+    const mine = (uid, name) => db.collection('users').doc(uid).collection(name);
+    const dataOf = async (ref, tx = null) => { const s = await (tx ? tx.get(ref) : ref.get()); return s.exists ? s.data() : null; };
+
+    // ── What a machine is ────────────────────────────────────────────
+
+    async function catalogFacts(ref, tx = null) {
+        if (!REF.test(ref || '')) return null;
+        const [brandSlug, lineSlug, machineSlug] = ref.split('/');
+        const brand = await dataOf(db.collection('equipmentCatalog').doc(brandSlug), tx);
+        for (const line of (brand?.lines || []).filter(l => l.slug === lineSlug)) {
+            const m = (line.machines || []).find(x => x.slug === machineSlug);
+            if (m) {
+                return {
+                    facts: { ...sharedMachine({ maker: brand.name, line: line.name, name: m.name, loads: m.type || line.type }), catalogRef: ref },
+                    checked: 'library',
+                    published: m.startingWeight?.lb > 0 ? { lb: m.startingWeight.lb, url: m.startingWeight.source || null } : null,
+                };
+            }
+        }
+        return null;
+    }
+
+    /** What the lists say a machine is, or null when nobody else may see it. */
+    async function factsOf(machineId, tx) {
+        if (!machineId.startsWith('new--')) return catalogFacts(machineId.split('--').join('/'), tx);
+        const s = await dataOf(suggestions().doc(`machine__${machineId}`), tx);
+        if (!s || s.hidden) return null;
+        return { facts: s.facts, checked: null, makerPage: s.makerPage || null, owner: s.owner === true, published: null };
+    }
+
+    /** One of the person's machines as others may see it, or null when it stays with them. */
+    async function machineToShare(eq) {
+        const known = await catalogFacts(eq.catalogRef);
+        if (known) return { id: catalogId(eq.catalogRef), facts: known.facts, isNew: false };
+        const maker = eq.brand === 'Unknown' ? '' : eq.brand;
+        const facts = sharedMachine({ maker, line: eq.line, name: eq.function || eq.name, model: eq.model, loads: eq.equipmentType, maxLoad: eq.maxLoad });
+        // Without a maker it could be anything, and others couldn't recognise it.
+        if (!facts.maker || !facts.name) return null;
+        if (![facts.maker, facts.name, facts.line, facts.model].every(t => !t || nameIsFit(t))) return null;
+        if (!slug(facts.maker) || !slug(facts.name)) return null;
+        const exercises = (eq.exerciseTypes || []).filter(n => builtIn.has(n)).slice(0, 12);
+        return { id: newId(facts), facts: { ...facts, ...(exercises.length ? { exercises } : {}) }, isNew: true };
+    }
+
+    // ── What the lists say ───────────────────────────────────────────
+
+    /**
+     * Work out a machine's line at every gym that has it, from everyone's
+     * answers. Always from scratch, so running it twice changes nothing.
+     * Reads all of a machine's reports: fine for hundreds, not for tens of thousands.
+     */
+    async function refresh(machineId) {
+        await db.runTransaction(async (tx) => {
+            const what = await factsOf(machineId, tx);
+            const all = (await tx.get(reports().where('machineId', '==', machineId))).docs.map(d => d.data());
+            const answers = all.filter(r => r.userId).map(r => ({ ...r, uid: r.userId }));
+            const checked = what && (what.checked || checkedBy({ makerPage: what.makerPage, owner: what.owner, usedBy: answers.filter(r => r.used).map(r => r.uid) }));
+            const weight = startingWeightOffer(answers.filter(r => r.lb > 0).map(r => ({ uid: r.uid, lb: r.lb, on: r.lbOn })), what?.published || null);
+            const gyms = [...new Set(answers.map(r => r.gymId))];
+            const there = await Promise.all(gyms.map(id => tx.get(gymRef(id))));
+            gyms.forEach((gymId, i) => {
+                const listing = listingRef(gymId, machineId);
+                if (!there[i].exists) return;
+                const here = answers.filter(r => r.gymId === gymId);
+                const addedBy = here.filter(r => r.addedOn).sort((a, b) => a.addedOn.localeCompare(b.addedOn))[0]?.uid || null;
+                const own = here.find(r => r.uid === ownerUid && r.said !== 'used');
+                const wasGone = all.some(r => r.wasGone && r.gymId === gymId);
+                const state = machineAtGym(here, { addedBy, wasGone, owner: own ? { said: own.said, on: own.on } : null });
+                if (!what || state === 'gone') {
+                    // The name goes too, not just the line: this may be here because the name was the problem.
+                    tx.delete(listing);
+                    if (state === 'gone' && !wasGone) tx.set(reports().doc(`${gymId}__${machineId}`), { gymId, machineId, wasGone: true });
+                    return;
+                }
+                tx.set(listing, { ...what.facts, state, proven: provenAtGym(here, addedBy), checked: checked || null, weight });
+            });
+        });
+    }
+
+    /** Save one person's answer. It replaces their last one about this machine at this gym. */
+    async function answer(uid, gymId, machineId, said, { lb = null, adding = false } = {}) {
+        const ref = reports().doc(`${gymId}__${machineId}__${uid}`);
+        const today = dayOf(now());
+        await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const had = snap.exists ? snap.data() : null;
+            if (adding && had) return; // sharing the gym again says nothing new
+            const keep = had?.said === 'used' && had.on === today; // using it beats an opinion the same day
+            tx.set(ref, {
+                userId: uid, gymId, machineId,
+                said: keep ? 'used' : said, on: today,
+                used: said === 'used' || had?.used === true,
+                addedOn: had?.addedOn || (adding ? today : null),
+                lb: lb ?? had?.lb ?? null, lbOn: lb !== null ? today : had?.lbOn ?? null,
+            });
+        });
+    }
+
+    async function addMachines(uid, location, gymId, only = null) {
+        const today = dayOf(now());
+        const snap = await mine(uid, 'equipment').get();
+        const here = snap.docs.map(d => ({ ...d.data(), id: d.id }))
+            .filter(eq => (only ? eq.id === only : (eq.locationIds || []).includes(location.id)));
+        const already = new Set((await reports().where('userId', '==', uid).where('gymId', '==', gymId).get()).docs.map(d => d.data().machineId));
+        const addedToday = uid === ownerUid ? 0 : (await reports().where('userId', '==', uid).where('addedOn', '==', today).get()).size;
+        const room = uid === ownerUid ? Infinity : Math.max(0, MACHINES_A_DAY - addedToday);
+
+        const found = new Map();
+        let kept = 0;
+        for (const eq of here) {
+            const m = await machineToShare(eq);
+            if (!m) { kept += 1; continue; }
+            if (!already.has(m.id)) found.set(m.id, m);
+        }
+        const adding = [...found.values()].slice(0, room);
+        for (let i = 0; i < adding.length; i += AT_ONCE) {
+            await Promise.all(adding.slice(i, i + AT_ONCE).map(async (m) => {
+                if (m.isNew) await noteNewMachine(m);
+                await answer(uid, gymId, m.id, 'here', { adding: true });
+                await refresh(m.id);
+            }));
+        }
+        return { added: adding.length, keptPrivate: kept, later: found.size - adding.length };
+    }
+
+    /** The first person's words for a new machine stand; nobody after them can reword it. */
+    async function noteNewMachine(m) {
+        const ref = suggestions().doc(`machine__${m.id}`);
+        await db.runTransaction(async (tx) => {
+            if ((await tx.get(ref)).exists) return;
+            tx.set(ref, { kind: 'machine', machineId: m.id, facts: m.facts, status: 'new', on: dayOf(now()) });
+        });
+    }
+
+    // ── Gyms ─────────────────────────────────────────────────────────
+
+    async function myGym(uid, locationId) {
+        if (!isId(locationId)) throw new ShareError('invalid-argument', 'Missing gym');
+        const location = await dataOf(mine(uid, 'locations').doc(locationId));
+        if (!location) throw new ShareError('not-found', 'That gym isn\'t saved');
+        const settings = await dataOf(mine(uid, 'preferences').doc('settings'));
+        if (settings?.shareGymLists === false) throw new ShareError('failed-precondition', 'Sharing is off');
+        const may = mayShareGym(location);
+        if (!may.ok) throw new ShareError('failed-precondition', `This gym stays private (${may.why})`);
+        return { ...location, id: locationId };
+    }
+
+    async function gymsNear(location) {
+        const span = 0.02; // degrees, a little over 2 km: more than whichGym ever looks
+        const snap = await db.collection('sharedGyms').where('latitude', '>=', location.latitude - span).where('latitude', '<=', location.latitude + span).get();
+        return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    }
+
+    /** The shared gym this saved gym is linked to, if it's really there. The link is in the person's own data, so check it. */
+    async function linkedGym(location) {
+        if (!isId(location.sharedGymId)) return null;
+        const gym = await dataOf(gymRef(location.sharedGymId));
+        if (!gym) return null;
+        const near = whichGym({ ...location, accuracy: 1000 }, [{ ...gym, id: location.sharedGymId }]);
+        return near.gyms.length ? location.sharedGymId : null;
+    }
+
+    // The same saved gym always gets the same id, so a second tap can't make a second gym.
+    const idFor = (uid, locationId) => createHash('sha256').update(`${uid}/${locationId}`).digest('hex').slice(0, 20);
+    const link = (uid, locationId, gymId) => mine(uid, 'locations').doc(locationId).set({ sharedGymId: gymId }, { merge: true });
+    const townOf = async (l) => ({ town: (await findTown(l.latitude, l.longitude).catch(() => null)) || null });
+
+    async function publish(uid, location) {
+        const id = idFor(uid, location.id);
+        await gymRef(id).set({ name: location.name.trim(), latitude: location.latitude, longitude: location.longitude, ...(await townOf(location)) });
+        await link(uid, location.id, id);
+        return { state: 'shared', gymId: id, ...(await addMachines(uid, location, id)) };
+    }
+
+    /**
+     * Share a saved gym, or add what's new at one that's shared already.
+     * @param {{locationId: string, gymId?: string, isNew?: boolean}} ask - gymId or isNew: the answer to "Are you at this gym?"
+     * @returns {Promise<{state: 'shared'|'ask'|'waiting'|'declined', gymId?: string, gyms?: Array, added?: number, keptPrivate?: number, later?: number}>}
+     */
+    async function shareGym(uid, { locationId, gymId = null, isNew = false } = {}) {
+        const location = await myGym(uid, locationId);
+        const linked = await linkedGym(location);
+        if (linked) return { state: 'shared', gymId: linked, ...(await addMachines(uid, location, linked)) };
+
+        const { answer: found, gyms } = whichGym(location, await gymsNear(location));
+        const picked = found === 'same' ? gyms[0] : gyms.find(g => g.id === gymId);
+        if (picked) {
+            await link(uid, locationId, picked.id);
+            return { state: 'shared', gymId: picked.id, ...(await addMachines(uid, location, picked.id)) };
+        }
+        if (found === 'ask' && !isNew) return { state: 'ask', gyms: gyms.map(({ id, name, town }) => ({ id, name, town: town || null })) };
+        if (!nameIsFit(location.name)) throw new ShareError('invalid-argument', 'That name can\'t be shown to others');
+
+        // A new gym waits: a home address shown to strangers can't be taken back.
+        const id = idFor(uid, locationId);
+        if (await dataOf(suggestions().doc(`removed__${id}`))) return { state: 'declined' };
+        if (uid === ownerUid) return publish(uid, location);
+        const ref = suggestions().doc(`gym__${id}`);
+        const had = await dataOf(ref);
+        if (had?.status === 'declined') return { state: 'declined' };
+        // Name and town only. The exact spot stays in the person's account until it's approved.
+        if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), ...(await townOf(location)), on: dayOf(now()) });
+        return { state: 'waiting' };
+    }
+
+    // ── Answers about one machine ────────────────────────────────────
+
+    /**
+     * "I used it", "It's here", "Not here", and what the label says it starts at.
+     * @param {{locationId: string, said: 'used'|'here'|'gone', machineId?: string, equipmentId?: string, lb?: number}} ask -
+     *   equipmentId: one of their own · machineId: a line on the gym's list
+     */
+    async function reportMachine(uid, { locationId, said, machineId = null, equipmentId = null, lb = null } = {}) {
+        if (!SAID.includes(said)) throw new ShareError('invalid-argument', 'Missing answer');
+        if (lb !== null && !(Number.isFinite(lb) && lb > 0 && lb <= 1000)) throw new ShareError('invalid-argument', 'That starting weight doesn\'t look right');
+        const location = await myGym(uid, locationId);
+        const gymId = await linkedGym(location);
+        if (!gymId) throw new ShareError('failed-precondition', 'This gym isn\'t shared');
+
+        let id = machineId;
+        if (equipmentId) {
+            const eq = isId(equipmentId) && await dataOf(mine(uid, 'equipment').doc(equipmentId));
+            const m = eq && await machineToShare(eq);
+            if (!m) return { state: 'private' };
+            id = m.id;
+            const known = await reports().where('machineId', '==', id).where('gymId', '==', gymId).limit(1).get();
+            if (known.empty) {
+                if (said === 'gone') return { state: 'private' };
+                const { added } = await addMachines(uid, location, gymId, equipmentId);
+                if (!added) return { state: 'later' };
+            }
+        } else if (!isId(id) || !(await listingRef(gymId, id).get()).exists) {
+            throw new ShareError('not-found', 'That machine isn\'t on this gym\'s list');
+        }
+        await answer(uid, gymId, id, said, { lb });
+        await refresh(id);
+        const line = await dataOf(listingRef(gymId, id));
+        return { state: line ? line.state : 'gone' };
+    }
+
+    // ── What the owner settles ───────────────────────────────────────
+
+    const machinesAt = async (gymId) => [...new Set((await reports().where('gymId', '==', gymId).get()).docs.map(d => d.data().machineId))];
+
+    /** Every choice here can be taken back with its opposite. */
+    const OWNER = {
+        approveGym: async ({ id }) => {
+            const ref = suggestions().doc(`gym__${id}`);
+            const s = await dataOf(ref);
+            if (!s) throw new ShareError('not-found', 'That gym isn\'t waiting any more');
+            // Read it again: they may have made it private, moved it or renamed it since.
+            const location = await myGym(s.userId, s.locationId);
+            if (location.name.trim() !== s.name) {
+                await ref.set({ name: location.name.trim() }, { merge: true });
+                throw new ShareError('failed-precondition', 'They renamed it. Look at the new name first.');
+            }
+            const { answer: found, gyms } = whichGym(location, await gymsNear(location));
+            const same = found === 'same' ? gyms[0].id : null;
+            if (same) await link(s.userId, s.locationId, same);
+            const result = same
+                ? { state: 'shared', gymId: same, ...(await addMachines(s.userId, location, same)) }
+                : await publish(s.userId, location);
+            await ref.set({ status: 'approved', gymId: result.gymId }, { merge: true });
+            return result;
+        },
+        declineGym: async ({ id }) => {
+            const ref = suggestions().doc(`gym__${id}`);
+            if (!(await dataOf(ref))) throw new ShareError('not-found', 'That gym isn\'t waiting any more');
+            await ref.set({ status: 'declined' }, { merge: true });
+            return { state: 'declined' };
+        },
+        removeGym: async ({ id }) => {
+            const gym = await dataOf(gymRef(id));
+            if (!gym) throw new ShareError('not-found', 'That gym isn\'t shared');
+            await suggestions().doc(`removed__${id}`).set({ kind: 'removed-gym', gym, on: dayOf(now()) });
+            await db.recursiveDelete(gymRef(id));
+            return { state: 'removed' };
+        },
+        restoreGym: async ({ id }) => {
+            const ref = suggestions().doc(`removed__${id}`);
+            const s = await dataOf(ref);
+            if (!s) throw new ShareError('not-found', 'That gym wasn\'t removed');
+            await gymRef(id).set(s.gym);
+            for (const machineId of await machinesAt(id)) await refresh(machineId);
+            await ref.delete();
+            return { state: 'shared', gymId: id };
+        },
+        // checked: "yes, it's real" · hidden: nobody else sees it, at any gym
+        settleMachine: async ({ id, checked = null, hidden = null }) => {
+            const ref = suggestions().doc(`machine__${id}`);
+            if (!(await dataOf(ref))) throw new ShareError('not-found', 'That isn\'t a new machine');
+            await ref.set({
+                status: 'settled',
+                ...(typeof checked === 'boolean' ? { owner: checked } : {}),
+                ...(typeof hidden === 'boolean' ? { hidden } : {}),
+            }, { merge: true });
+            await refresh(id);
+            return { state: 'settled' };
+        },
+    };
+
+    async function decideShared(uid, { action, ...rest } = {}) {
+        if (uid !== ownerUid) throw new ShareError('permission-denied', 'Only the owner can do that');
+        if (!Object.hasOwn(OWNER, action) || !isId(rest.id)) throw new ShareError('invalid-argument', 'Missing choice');
+        return OWNER[action](rest);
+    }
+
+    return { shareGym, reportMachine, decideShared, refresh };
+}
+
+module.exports = { makeSharedLibrary, ShareError, MACHINES_A_DAY };

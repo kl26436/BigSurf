@@ -103,18 +103,22 @@ export function fakeAdminDb(seed = {}) {
         };
     };
 
-    // One at a time, like the real one from the outside.
-    let queue = Promise.resolve();
+    // One at a time, reads before writes, writes at the end: as the real one insists.
+    let last = Promise.resolve();
     const runTransaction = (fn) => {
-        const run = queue.then(async () => {
+        const run = last.then(async () => {
             const ops = [];
-            const out = await fn({ get: (ref) => ref.get(), set: (ref, data, opts) => { ops.push(() => ref.set(data, opts)); } });
+            const out = await fn({
+                get: (ref) => { if (ops.length) throw new Error('fakeAdminDb: transaction read after a write'); return ref.get(); },
+                set: (ref, data, opts) => { ops.push(() => ref.set(data, opts)); },
+                delete: (ref) => { ops.push(() => ref.delete()); },
+            });
             for (const op of ops) await op();
             return out;
         });
-        queue = run.catch(() => {});
+        last = run.catch(() => {});
         return run;
     };
 
-    return { runTransaction, collection: (name) => collectionRef(name), doc: (path) => docRef(path), batch, recursiveDelete, _docs: docs, writes };
+    return { collection: (name) => collectionRef(name), doc: (path) => docRef(path), batch, runTransaction, recursiveDelete, _docs: docs, writes };
 }
