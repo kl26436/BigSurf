@@ -1,7 +1,7 @@
 // Withings Integration — OAuth + Weight Sync
 // Connects to Withings API via Cloud Functions for body weight data
 
-import { functions, httpsCallable } from '../data/firebase-config.js';
+import { collection, db, doc, functions, getDocs, httpsCallable, query, where, writeBatch } from '../data/firebase-config.js';
 import { testCopy } from '../data/firebase-projects.js';
 import { AppState } from '../utils/app-state.js';
 import { showNotification } from '../ui/ui-helpers.js';
@@ -196,19 +196,40 @@ export async function getWithingsStatus() {
     }
 }
 
+/** Every weigh-in Withings brought in: the ids. */
+export async function withingsWeighIns() {
+    const snap = await getDocs(query(collection(db, 'users', AppState.currentUser.uid, 'measurements'), where('source', '==', 'withings')));
+    return snap.docs.map(d => d.id);
+}
+
+/** A batch holds 500. */
+export async function deleteWithingsWeighIns(ids) {
+    for (let i = 0; i < ids.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const id of ids.slice(i, i + 400)) batch.delete(doc(db, 'users', AppState.currentUser.uid, 'measurements', id));
+        await batch.commit();
+    }
+    const { clearBodyWeightCache } = await import('./body-measurements.js');
+    clearBodyWeightCache();
+    window.dispatchEvent(new CustomEvent('bigsurf:data-changed', { detail: { what: 'measurements' } }));
+}
+
 /**
  * Disconnect Withings integration.
+ * @returns {Promise<boolean>} did it work
  */
 export async function disconnectWithings() {
-    if (!AppState.currentUser) return;
+    if (!AppState.currentUser) return false;
 
     try {
         const disconnect = httpsCallable(functions, 'withingsDisconnect');
         await disconnect();
         showNotification('Withings disconnected', 'success', 1500);
+        return true;
     } catch (error) {
         console.error('❌ Withings disconnect error:', error);
         showNotification("Couldn't disconnect", 'error');
+        return false;
     }
 }
 

@@ -159,6 +159,18 @@ body.coach-open .content-section:not(.hidden) { padding-bottom: calc(66vh + var(
 body.coach-open .app-toast { top: calc(var(--bs-space-layout-safeTop, 0px) + 72px); bottom: auto; }
 .coach-panel__asks .chip { min-height: var(--tap); white-space: normal; text-align: left; }
 .coach-panel__form { flex-shrink: 0; }
+.coach-panel__note { margin: 0; padding-top: var(--space-8); font-size: var(--font-xs); color: var(--text-secondary); text-align: center; }
+
+/* The question before anything goes to Anthropic: in the panel, and in a sheet before a photo or a scan */
+.coach-panel__turn-on { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.coach-ask { padding: var(--space-4) 0 var(--space-6); font-size: var(--font-base); line-height: 1.45; color: var(--text-main); }
+.coach-ask__title { margin: 0 0 var(--space-6); font-size: var(--font-lg); font-weight: 700; color: var(--text-strong); }
+.coach-ask p { margin: 0 0 var(--space-12); }
+.coach-ask b { color: var(--text-strong); }
+.coach-ask .btn { width: 100%; margin-bottom: var(--space-8); }
+/* As easy to see as the yes. */
+.coach-ask .btn-secondary { border: 1px solid var(--border-light); }
+.coach-ask .coach-ask__more { margin: 0; font-size: var(--font-sm); text-align: center; }
 .coach-panel__about {
     display: flex;
     align-items: center;

@@ -8,6 +8,7 @@
 // shows the notice, the waiting accessory swaps, and undo.
 
 import { AppState } from '../utils/app-state.js';
+import { coachAnswer } from '../data/agreements.js';
 import { escapeHtml, escapeAttr, showNotification, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
 import { navigateTo } from './navigation.js';
 import { debugLog } from '../utils/config.js';
@@ -642,7 +643,7 @@ export async function openRotateSheet(templateId, index) {
                     <div class="js-row__info"><div class="js-row__name">${escapeHtml(o.name)}</div><div class="js-row__meta">${escapeHtml(optionMeta(o))}</div></div>
                     <button class="btn btn-secondary btn-sm" onclick="rotateAlternate(${i})" aria-label="${escapeAttr(`Take turns with ${o.name}`)}">Take turns</button>
                     <button class="btn btn-primary btn-sm" onclick="rotateApply(${i})" aria-label="${escapeAttr(`Change ${name} to ${o.name}`)}">Change</button>
-                </div>`).join('') || '<div class="empty-state-compact"><p>Nothing else at your gym does this</p><p class="empty-state-hint">Tell your coach what you’d rather do.</p></div>'}`,
+                </div>`).join('') || `<div class="empty-state-compact"><p>Nothing else at your gym does this</p>${coachAnswer() === false ? '' : '<p class="empty-state-hint">Tell your coach what you’d rather do.</p>'}</div>`}`,
         actions: [
             { label: 'Close', onClick: 'closeRotateSheet()' },
         ],

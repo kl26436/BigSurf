@@ -34,6 +34,7 @@ const { buildReportCardRequest, reportCardDoc } = require('./report-card-request
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { checkBackups } = require('./backup-watch');
 const { saidYesToCoach } = require('./coach-yes');
+const { deleteTalk } = require('./delete-talk');
 const { rollPlanForUser, loadPlanData } = require('./plan-roll');
 const { planTalk, asItIs, TALK_ROUNDS } = require('./plan-talk');
 const { ownPlanTalk, asOffered } = require('./own-plan-talk');
@@ -2276,6 +2277,20 @@ exports.extractDexaData = functions.runWith({
         console.error('❌ DEXA extraction error:', error);
         throw new functions.https.HttpsError('internal', 'Failed to extract DEXA scan data');
     }
+});
+
+/** Delete one talk with the coach, and what the coach was shown for it (delete-talk.js). */
+exports.deleteCoachTalk = functions.runWith({
+    timeoutSeconds: 60,
+    maxInstances: 5,
+}).https.onCall(async (data, context) => {
+    if (!context.auth) {
+        throw new functions.https.HttpsError('unauthenticated', 'Sign in to delete a talk');
+    }
+    const records = await deleteTalk(db, context.auth.uid, data || {});
+    if (records === null) throw new functions.https.HttpsError('invalid-argument', 'Which talk?');
+    console.log(`🗑️ Coach talk deleted uid=${context.auth.uid} records=${records}`);
+    return { success: true };
 });
 
 // ── Account deletion (launch blocker 11b — Apple requirement) ───────────

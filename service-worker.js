@@ -84,6 +84,10 @@ const STATIC_ASSETS = [
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css'
 ];
 
+// Pages that aren't the app: each is its own file, <address>/index.html, which hosting
+// serves before it falls back to the app. A new one only needs its address here.
+const PLAIN_PAGES = ['/terms', '/privacy', '/health-data', '/support'];
+
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -332,6 +336,9 @@ self.addEventListener('fetch', (event) => {
     }
     return; // anything else cross-origin: browser default
   }
+
+  // Not the app: saving one as the shell would open the terms instead of the app.
+  if (PLAIN_PAGES.includes(url.pathname.replace(/\/$/, ''))) return;
 
   // The app shell: any navigation is the single-page app's index.html.
   if (request.mode === 'navigate') {

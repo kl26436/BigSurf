@@ -14,6 +14,8 @@ import { findBestMatch } from './fuzzy-match.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { getSessionGym } from './gym-session-context.js';
 import { openSheet, closeSheet, sheetById } from '../ui/sheet.js';
+import { openCoachAsk } from '../ui/coach-ask.js';
+import { coachAnswer, coachSaidYes } from '../data/agreements.js';
 
 let _lastIdentified = null; // {identified, displayName, photoDataUrl}
 
@@ -23,6 +25,12 @@ export function openMachineIdCamera() {
         showNotification('Sign in first', 'info');
         return;
     }
+    const answer = coachAnswer();
+    if (answer === false || answer === null) openCoachAsk('photo', { onYes: takePhoto });
+    else takePhoto(); // not known yet: identifyFromFile checks before it sends anything
+}
+
+function takePhoto() {
     // A fresh input each time — iOS Safari won't refire change on the same file.
     const input = document.createElement('input');
     input.type = 'file';
@@ -58,6 +66,7 @@ async function identifyFromFile(file) {
         </div>
     `);
     try {
+        if (!await coachSaidYes()) throw new Error('coach-off');
         const dataUrl = await downscaleImage(file);
         const imageBase64 = dataUrl.split(',')[1];
 
@@ -80,6 +89,7 @@ async function identifyFromFile(file) {
         console.error('❌ Machine ID failed:', e);
         const msg = (e?.message || '').includes('resource-exhausted')
             ? 'Daily photo-ID limit reached — try again tomorrow.'
+            : (e?.message || '') === 'coach-off' || e?.details?.reason === 'coach-off' ? 'Turn on AI coach in Settings to name a machine from a photo.'
             : "Couldn't identify the machine — try a clearer, wider shot.";
         setMachineIdBody(`
             <div class="machine-id__error">

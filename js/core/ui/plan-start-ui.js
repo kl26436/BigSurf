@@ -4,6 +4,7 @@
 // features/plan-start.js, which three to show in features/plan-shape.js;
 // features/plan-use.js saves the one they pick.
 
+import { coachAnswer } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import {
@@ -628,7 +629,7 @@ function previewScreen() {
     }).join('')}</div></div>` : ''}
             ${problems.length ? `<div class="plan-notes plan-notes--problem"><b>Worth fixing first</b><ul class="plan-list">${problems.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
             ${notes.length ? `<div class="plan-notes"><b>Good to know</b><ul class="plan-list">${notes.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
-            ${_s.saved?.usedAt ? '' : '<p class="plan-ask__hint">Tap an exercise to change it, or tell your coach below.</p>'}
+            ${_s.saved?.usedAt ? '' : `<p class="plan-ask__hint">Tap an exercise to change it<span id="plan-coach-hint"${coachAnswer() === false ? ' hidden' : ''}>, or tell your coach below</span>.</p>`}
             <div class="plan-days">${byDay(plan).filter(d => !d.again).map(d => dayHTML(d, d.key === open)).join('')}</div>
             ${_s.saved ? '' : `<div class="plan-notes"><b>Why it looks like this</b><ul class="plan-list">${whyThisPlan(plan, _s.rules).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`}
             ${isNew ? `<p class="plan-type__about">Same exercises for the first ${NEW_LIFTER_WEEKS === 8 ? 'two months' : `${NEW_LIFTER_WEEKS} weeks`}. That’s how you learn them.</p>` : ''}
@@ -677,7 +678,7 @@ export function planStartSwap(dayKey, index) {
             <button type="button" class="row-card row-card--flat order-day" onclick="planStartSwapTo(${i})">
                 <span class="row-card__content"><span class="row-card__title">${escapeHtml(o.name)}</span><span class="row-card__detail">${escapeHtml([o.equipment, last(o), unsureLine(o)].filter(Boolean).join(' · '))}</span></span>
             </button>`).join('')}</div>` : '<div class="empty-state-compact"><p>Nothing else here does this</p></div>'}`,
-        actions: [{ label: 'Ask your coach', onClick: 'planStartAskAbout()' }, { label: 'Keep it', onClick: 'closePlanStartSwap()' }],
+        actions: [...(coachAnswer() === false ? [] : [{ label: 'Ask your coach', onClick: 'planStartAskAbout()' }]), { label: 'Keep it', onClick: 'closePlanStartSwap()' }],
     });
 }
 
@@ -930,6 +931,7 @@ export async function planGoBack(beforeId) {
 if (typeof window !== 'undefined') {
     window.openPlanStart = openPlanStart;
     window.closePlanStart = closePlanStart;
+    document.addEventListener('bigsurf:coach-answer', () => { const hint = document.getElementById('plan-coach-hint'); if (hint) hint.hidden = coachAnswer() === false; });
     window.planStartPick = planStartPick;
     window.planStartToggle = planStartToggle;
     window.planStartChoices = planStartChoices;

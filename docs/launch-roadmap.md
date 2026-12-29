@@ -36,7 +36,7 @@ Don't over-build this before revenue. Sequence:
 - ✅ **Name check** (2026-07-02, informational — not legal advice):
   - **App stores: clear.** No "Big Surf" fitness/workout app on the App Store or Google Play; nearest neighbors are surf-training apps (Surf Athlete etc.), a different niche.
   - **USPTO: the software/fitness lane is open.** Two live "BIG SURF" registrations exist — Inland Oceans, Inc. (Class 41, *water amusement park rides*; the defunct Tempe waterpark, mark live through May 2028) and Dehner Distillery (Class 33, spirits). Neither covers software. The only ever Class 9 software "BIG SURF" (Everi Games, slot machines) was **cancelled in 2021**, and a 1990s Class 42 mark is long dead. Practical risk of using the name: low. When revenue justifies it, file your own mark (Class 9 + 41 fitness-training + 42); the waterpark's Class 41 registration could get cited by an examiner despite the very different goods, so budget for an attorney response at that point.
-  - **Domains:** nothing meaningful is hosted at bigsurf.app or bigsurf.com; functions code already uses support@bigsurf.app — confirm at your registrar whether you hold bigsurf.app; if not, register it (~$15/yr) before any public posting.
+  - **Domains:** nothing meaningful is hosted at bigsurf.app or bigsurf.com; the support address is support@bigsurf.fit (Dec 2026), and nothing uses bigsurf.app.
   - **SEO note:** Google results for "big surf" are waterpark nostalgia + surfing. Use the full name "Big Surf Workout Tracker" as the store listing title and in content so search intent disambiguates.
 - GDPR/CCPA reality check: at solo scale, the practical requirements are the deletion flow (§2), the export, and an honest privacy policy. Full compliance programs come much later, if ever needed.
 
@@ -118,7 +118,7 @@ Budget most ongoing time here post-launch. No paid ads — organic only at this 
 
 ## 8. Operations & support
 
-- ☐ support@bigsurf.app (or alias) + a feedback button in-app (mailto is fine at first) **[You + CC]**
+- ☐ support@bigsurf.fit + a feedback button in-app (mailto is fine at first) **[You + CC]**
 - ☐ Crash/error visibility: errorLogs collection already exists; add a weekly review habit **[CW — schedulable task]**
 - ☐ Privacy-respecting analytics (e.g., simple event counts — signups, workouts logged, subscription events). Decide tool when wrapping with Capacitor **[CC]**
 - ☐ Status habit: monthly "business health" review — spend, users, revenue, next bets **[CW — schedulable]**

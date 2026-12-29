@@ -10,6 +10,10 @@
 // not sent yet stay. In a full sheet, which covers the bar, it's docked under
 // the sheet's body and folds down to one line.
 //
+// Until they say yes nothing is sent (data/agreements.js), and the question is
+// here in place of the box to write in. After a no it only comes back when they
+// open the coach themselves.
+//
 // A page:
 //   via, on            'own' | 'plan' | 'live' | 'chat' · where that is, "on Home"
 //   about              { label } what it's about unless they say otherwise
@@ -23,12 +27,15 @@
 //   whole              the page that answers what this one can't
 
 import { AppState } from '../utils/app-state.js';
+import { answerCoach, coachAnswer, coachIsOff, coachSaidYes, loadAgreements } from '../data/agreements.js';
 import { Config, debugLog } from '../utils/config.js';
 import { checkSignal, isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 import { formatCoachResponse } from '../features/coach-markdown.js';
 import { micButtonHtml, stopSpeaking, ttsToggleHtml } from '../features/coach-voice.js';
 import { needsWholeCoach } from '../features/coach-pick.js';
-import { clockOf, dayOf, earlierRow, fromSaved, linesFor, linesOf, lookingBack, talkDoc, talkId } from '../features/coach-day.js';
+import { askHTML, turnOnCoach } from './coach-ask.js';
+import { confirmSheet } from './confirm-sheet.js';
+import { clockOf, dayOf, dayOfTalk, earlierRow, fromSaved, linesFor, linesOf, lookingBack, talkDoc, talkId } from '../features/coach-day.js';
 import { escapeAttr, escapeHtml, showNotification } from './ui-helpers.js';
 
 /** The server says what it's doing as it goes; this long without a word means it's gone. */
@@ -50,6 +57,7 @@ let _view = null;     // { rows } the list of earlier talks, or { doc, msgs, tit
 let _dock = null;     // { was: page, open } while it's in a sheet
 let _dockOpen = true; // how they left it under a plan
 let _shown = 20;      // earlier talks in the list
+let _fromList = false; // today's talk, opened from that list, so it can be deleted too
 
 // ── Today's conversation ─────────────────────────────────────────────
 
@@ -150,14 +158,19 @@ export async function openCoach() {
     }
     Object.assign(t, { news: '' });
     _view = null;
+    _fromList = false;
     const again = _open;
     _open = true;
     if (!again) _asked = false;
     draw({ latest: true });
     announce();
     load(t).then((ok) => { if (ok && _talk === t) draw({ latest: !_asked }); });
+    if (coachAnswer() === undefined) loadAgreements().then(() => { if (_talk === t) draw(); });
     if (!_dock) await readScreen();
 }
+
+/** They haven't said yes. Unknown (no signal yet) isn't a no: the question waits until it's known, and send() checks. */
+const isOff = () => coachAnswer() === false || coachAnswer() === null;
 
 /** What the coach can do where they are now. */
 async function readScreen() {
@@ -194,7 +207,7 @@ export function dockCoach(sheet, page) {
     _page = page;
     _view = null;
     if (!again) _asked = false;
-    _open = page.quiet ? false : _dockOpen;
+    _open = page.quiet || (isOff() && !again) ? false : _dockOpen; // the question isn't pushed at anyone
     _box.classList.add('coach-panel--docked');
     sheet.el.insertBefore(_box, sheet.el.querySelector('.sheet__footer'));
     sheet.el.addEventListener('click', planTapped, true); // the same listener is only ever added once
@@ -240,7 +253,7 @@ function planTapped(e) {
 
 /** While it's open, a tap on a day or an exercise says what it's about instead of opening it. */
 function pageTapped(e) {
-    if (!_open || _dock || !_page?.pick || _box.contains(e.target)) return;
+    if (!_open || _dock || !_page?.pick || isOff() || _box.contains(e.target)) return;
     const picked = _page.pick(e.target);
     if (!picked) return;
     e.preventDefault();
@@ -283,6 +296,7 @@ function makeBox() {
         <div class="coach-panel__head">
             <button type="button" class="coach-panel__bar" data-do="fold"><i class="fas fa-comment-dots" aria-hidden="true"></i><span></span></button>
             <span class="coach-panel__voice"></span>
+            <button type="button" class="btn-icon" data-do="delete" aria-label="Delete this talk"><i class="fas fa-trash" aria-hidden="true"></i></button>
             <button type="button" class="btn-icon" data-do="earlier" aria-label="Earlier talks"><i class="fas fa-history" aria-hidden="true"></i></button>
             <button type="button" class="btn-icon coach-panel__fold" data-do="fold" aria-label="Fold away"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
         </div>
@@ -290,6 +304,7 @@ function makeBox() {
         <div class="coach-panel__offer" aria-live="polite"></div>
         <div class="coach-panel__extra"></div>
         <div class="coach-panel__asks"></div>
+        <div class="coach-panel__turn-on"></div>
         <form class="coach-panel__form">
             <div class="coach-panel__about" hidden></div>
             <div class="coach-panel__line">
@@ -297,6 +312,7 @@ function makeBox() {
                 ${micButtonHtml('coach-panel-input')}
                 <button type="submit" class="coach-panel__send" aria-label="Send"><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
             </div>
+            <p class="coach-panel__note">Your coach is AI and can be wrong. Not medical advice.</p>
         </form>`;
     const form = _box.querySelector('form');
     const input = _box.querySelector('textarea');
@@ -321,11 +337,18 @@ function makeBox() {
         if (does === 'ask') send(b.textContent.trim(), { typed: false });
         if (does === 'not-about') notAbout();
         if (does === 'undo') undo();
+        if (does === 'coach-yes') { b.disabled = true; turnOnCoach().then((on) => { if (!on) b.disabled = false; }); }
+        if (does === 'coach-no') {
+            answerCoach(false).catch((err) => console.error('❌ Saving a no to the coach failed:', err));
+            foldCoach();
+        }
+        if (does === 'delete') deleteTalk();
         if (does.startsWith('offer-')) answerOffer(does.slice(6));
     });
     if (!document.documentElement.dataset.coachTaps) {
         document.documentElement.dataset.coachTaps = '1';
         document.addEventListener('click', pageTapped, true);
+        document.addEventListener('bigsurf:coach-answer', () => draw());
     }
     const log = _box.querySelector('.coach-panel__log');
     for (const by of ['touchmove', 'wheel']) log.addEventListener(by, () => { _follow = false; }, { passive: true });
@@ -611,7 +634,11 @@ function draw({ latest = false } = {}) {
     const { msgs, picked } = _talk;
     const page = _page;
     _box.classList.toggle('coach-panel--folded', !_open);
-    _box.hidden = !_open && !_dock;
+    const off = isOff();
+    const tapped = msgs.some(m => m.tap); // what the app did without the coach is still there, with its Undo
+    // They said no: a plan's own screen doesn't bring it up again.
+    const asking = off && !_view && !(_dock && coachAnswer() === false);
+    _box.hidden = _dock ? off && !asking && !tapped : !_open;
     _box.classList.toggle('coach-panel--reading', Boolean(_view));
     const bar = _box.querySelector('.coach-panel__bar');
     bar.setAttribute('aria-expanded', String(_open));
@@ -619,7 +646,9 @@ function draw({ latest = false } = {}) {
     bar.setAttribute('aria-label', _view ? `Back from ${barText()}` : barText());
     bar.querySelector('i').className = `fas ${_view ? 'fa-chevron-left' : 'fa-comment-dots'}`;
     bar.querySelector('span').textContent = barText();
-    _box.querySelector('[data-do="earlier"]').hidden = Boolean(_view?.rows) || !_open;
+    // Turned off, what was said before is still theirs to read and delete.
+    _box.querySelector('[data-do="earlier"]').hidden = Boolean(_view?.rows) || !_open || coachAnswer() === null;
+    _box.querySelector('[data-do="delete"]').hidden = !_open || !(_view?.doc || (_fromList && !_view && msgs.length));
     _box.querySelector('.coach-panel__fold i').className = `fas fa-chevron-${_open ? 'down' : 'up'}`;
     const voice = _box.querySelector('.coach-panel__voice');
     const wantsVoice = page?.via === 'live' && !_view && _open;
@@ -640,18 +669,18 @@ function draw({ latest = false } = {}) {
             log.prepend(hello);
         }
     }
-    log.hidden = !log.childElementCount;
+    log.hidden = !log.childElementCount || (off && !_view && !tapped);
     // What they can tap stays in sight, however long the answer is.
     offer.innerHTML = _view ? '' : offerHTML(newest, newest === last);
     offer.hidden = !offer.childElementCount;
     const extra = _box.querySelector('.coach-panel__extra');
     if (extra.dataset.via !== (page?.via || '')) extra.innerHTML = '';
     extra.dataset.via = page?.via || '';
-    extra.hidden = Boolean(_view) || _asked;
-    if (_open && !_asked) page?.extra?.(extra);
+    extra.hidden = Boolean(_view) || _asked || off;
+    if (_open && !_asked && !off) page?.extra?.(extra);
 
     const asks = _box.querySelector('.coach-panel__asks');
-    const suggested = _view || _asked || picked || _talk.stop || (openOffer() && !_dock) ? [] : (_off && page?.whole ? page.whole : page)?.asks?.() || [];
+    const suggested = off || _view || _asked || picked || _talk.stop || (openOffer() && !_dock) ? [] : (_off && page?.whole ? page.whole : page)?.asks?.() || [];
     asks.hidden = !suggested.length;
     asks.classList.toggle('coach-panel__asks--row', msgs.length > 0);
     asks.innerHTML = suggested.map(s => `<button type="button" class="chip" data-do="ask">${escapeHtml(s)}</button>`).join('');
@@ -659,7 +688,10 @@ function draw({ latest = false } = {}) {
     const label = _view?.doc ? _view.title : picked?.name || (_off ? '' : page?.about?.label || '');
     about.hidden = !label || Boolean(_view?.rows);
     about.innerHTML = about.hidden ? '' : `<span>About ${escapeHtml(label)}</span><button type="button" class="btn-icon" data-do="not-about" aria-label="${escapeAttr(`Not about ${label}`)}"><i class="fas fa-times" aria-hidden="true"></i></button>`;
-    _box.querySelector('form').hidden = Boolean(_view?.rows);
+    _box.querySelector('form').hidden = Boolean(_view?.rows) || off;
+    const turnOn = _box.querySelector('.coach-panel__turn-on');
+    turnOn.hidden = !asking;
+    if (asking !== Boolean(turnOn.childElementCount)) turnOn.innerHTML = asking ? askHTML('coach', { title: true }) : '';
     _box.querySelector('textarea').placeholder = picked ? 'What about it?' : openOffer() && !_dock ? 'Or something else…' : 'Tell your coach…';
     _box.querySelector('[type="submit"]').disabled = Boolean(_talk.stop || _talk.saving);
     page?.picked?.(picked);
@@ -685,6 +717,7 @@ function goToLatest() {
 
 async function showEarlier() {
     const t = _talk;
+    _fromList = false;
     _view = { rows: [], loading: true };
     draw();
     try {
@@ -721,7 +754,7 @@ function openEarlier(id) {
 export function showTalk(doc, list = null) {
     const t = talk();
     makeBox();
-    if (doc.id === talkId(t.day)) { _view = null; draw({ latest: true }); return; }
+    if (doc.id === talkId(t.day)) { _view = null; _fromList = true; draw({ latest: true }); return; }
     const row = earlierRow(doc, t.day);
     const view = { doc, msgs: linesOf(doc), title: row.title, when: row.when, list };
     _view = view;
@@ -733,6 +766,41 @@ export function showTalk(doc, list = null) {
         view.msgs.push({ who: 'it', text: '', via: 'chat', node });
         draw();
     }).catch((e) => debugLog('coach: plan card not brought back', e));
+}
+
+async function deleteTalk() {
+    const t = _talk;
+    if (t.stop || t.saving) return;
+    const id = _view?.doc?.id || talkId(t.day);
+    const sure = await confirmSheet({
+        title: 'Delete this talk?',
+        message: 'It’s gone for good, with what your coach was shown for it. Changes to your plan stay, and so does what your coach remembers. You can delete that in Settings.',
+        confirmLabel: 'Delete talk',
+        cancelLabel: 'Keep it',
+        destructive: true,
+    });
+    if (!sure || _talk !== t) return;
+    try {
+        if (!isOnline()) throw Object.assign(new Error('offline'), { said: NEEDS_CONNECTION_COPY });
+        await t.saved; // a save still on its way would bring it back
+        const day = dayOfTalk(id);
+        const from = day && new Date(`${day}T00:00:00`);
+        const to = day && new Date(`${day}T00:00:00`);
+        to?.setDate(to.getDate() + 1);
+        const { functions, httpsCallable } = await store();
+        await httpsCallable(functions, 'deleteCoachTalk')({ id, ...(day ? { from: from.toISOString(), to: to.toISOString() } : {}) });
+        if (id === talkId(t.day)) {
+            (await import('../features/ai-coach-ui.js')).forgetThread();
+            Object.assign(t, { msgs: [], loaded: null, news: '', picked: null });
+            _asked = false;
+        }
+        showNotification('Talk deleted', 'success');
+    } catch (e) {
+        console.error('❌ Deleting a talk failed:', e);
+        showNotification(e.said || 'Couldn’t delete it. Try again', 'error');
+        return;
+    }
+    if (_talk === t && _open) await showEarlier();
 }
 
 function backFrom() {
@@ -748,11 +816,16 @@ export async function send(raw, { typed = true } = {}) {
     const t = _talk;
     if (!t || t.stop || t.saving || !said || _view?.rows) return;
     const input = _box.querySelector('textarea');
+    if (coachAnswer() !== true && !await coachSaidYes()) {
+        if (coachAnswer() === undefined) showNotification(NEEDS_CONNECTION_COPY, 'info'); else draw();
+        return;
+    }
     if (!_page) await readScreen();
     const page = _page;
     if (!page || t.stop) return;
     const back = _view?.doc ? lookingBack(_view.title, _view.when, _view.msgs) : '';
     _view = null;
+    _fromList = false;
     _asked = true;
     if (typed) { input.value = ''; fit(input); input.blur(); } // the keyboard goes, so the page is in view when it changes
     const picked = t.picked;
@@ -859,6 +932,7 @@ async function ask(body, quit, onEvent) {
         });
         heard = true;
         if (resp.status === 429) throw Object.assign(new Error('daily limit'), { said: TOO_MANY });
+        if (resp.status === 403) { coachIsOff(); throw Object.assign(new Error('coach off'), { said: 'Your coach is off.' }); }
         if (!resp.ok || !resp.body) throw new Error(`coach stream: ${resp.status}`);
         const reader = resp.body.getReader();
         const decoder = new TextDecoder();

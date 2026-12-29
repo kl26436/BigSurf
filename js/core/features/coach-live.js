@@ -10,6 +10,7 @@
 // exported mutation paths the wizard uses (awInsertExercise/swapForToday/
 // savedData writes + debouncedSaveWorkoutData) — never a parallel write path.
 
+import { coachAnswer, coachIsOff, coachSaidYes } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { Config, debugLog } from '../utils/config.js';
 import { showNotification, escapeHtml } from '../ui/ui-helpers.js';
@@ -141,6 +142,7 @@ export async function liveCoachSend(text, on, note = '') {
         showNotification('That workout is finished', 'info');
         return false;
     }
+    if (coachAnswer() !== true && !await coachSaidYes()) return false;
     const at = { via: 'live', on };
     const before = [...todaysLines()];
     bubble('user', escapeHtml(text), { text, ...at });
@@ -194,6 +196,7 @@ export async function liveCoachSend(text, on, note = '') {
             settle(line, { failed: true });
             return false;
         }
+        if (resp.status === 403) coachIsOff();
         if (!resp.ok || !resp.body) throw new Error(`stream ${resp.status}`);
 
         const reader = resp.body.getReader();

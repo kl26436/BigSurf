@@ -68,6 +68,7 @@ export function showSignInPrompt() {
     if (loadingMessage) loadingMessage.style.display = 'none';
 
     // Show sign-in prompt
+    import('./ui/legal-links.js').then((m) => m.showSignInLinks()).catch(() => {});
     if (signInPrompt) {
         signInPrompt.classList.remove('hidden');
         signInPrompt.style.display = 'block';
@@ -715,7 +716,13 @@ export function setupAuthenticationListener() {
                         console.error('❌ Withings post-auth processing failed:', e);
                     }
 
-                    // Show onboarding if first login
+                    // The terms first, then onboarding if it's their first login
+                    import('./data/agreements.js').then((m) => m.loadAgreements()).catch(() => {});
+                    try {
+                        await (await import('./ui/agree-ui.js')).askForTerms();
+                    } catch (e) {
+                        console.error('❌ Asking for the terms failed:', e);
+                    }
                     checkOnboarding();
 
                     // Notification deep link (cold start): the weekly-review

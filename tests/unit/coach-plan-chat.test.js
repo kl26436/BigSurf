@@ -3,6 +3,7 @@
 // going back, and what the coach is told next. Real coach page, real plan
 // rules, in-memory Firestore; only the model's stream is scripted.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { sayYesToCoach } from '../fixtures/coach-yes.js';
 import { readFileSync } from 'node:fs';
 
 const h = vi.hoisted(() => ({ store: new Map(), toasts: [], sent: [], stream: [] }));
@@ -67,6 +68,7 @@ beforeEach(async () => {
     h.store.set('users/u1/plan/current', { name: 'Mine', answers: { date: '2026-01-01' } });
     globalThis.fetch = async (_url, req) => { h.sent.push(JSON.parse(req.body)); return sse(h.stream.shift() || answer('OK')); };
     document.body.innerHTML = '';
+    await sayYesToCoach(h.store);
     await panel.openCoach();
 });
 

@@ -40,6 +40,7 @@ export function fakeAdminDb(seed = {}) {
             },
             orderBy: (field, dir = 'asc') => collectionRef(path, { order: { field, dir }, max, filters }),
             limit: (n) => collectionRef(path, { order, max: n, filters }),
+            select: () => collectionRef(path, { order, max, filters }),
             add: async (data) => {
                 const id = `auto_${++autoId}`;
                 docs.set(`${path}/${id}`, structuredClone(data));

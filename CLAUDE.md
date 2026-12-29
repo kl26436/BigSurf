@@ -303,6 +303,12 @@ Google backs up the whole Firestore database daily and keeps each backup 14 week
 
 Every function that calls Anthropic asks `requireCoachYes` / `saidYesToCoach` (functions/coach-yes.js) before the daily limit and the call; the Monday review and the report card do too. No answer means no. `coach-yes.test.js` fails for a new call that doesn't ask. Never log what someone wrote or scanned, or an answer's text: its length is enough.
 
+On the phone: `coachAnswer()` (data/agreements.js) is true, false, null (never asked) or undefined (not known yet), and only `true` may send. Ask with `openCoachAsk('coach' | 'photo' | 'scan')` (ui/coach-ask.js). After a no, hide the coach's buttons and hints; everything else still works. The coach panel shows the question in place of the box to type in.
+
+### Terms, privacy and support (Dec 2026)
+
+`features/legal.js` is the one place for who runs Big Surf, the support address, the start date and the page addresses. `START_DATE` null: the live app asks nothing and shows no links, the dev site and localhost show them to try out. A new date asks everyone to agree again (`ui/agree-ui.js`, before setup), so change it when the owner's name or the terms change. The four addresses skip the service worker (`PLAIN_PAGES`), or the app would open instead.
+
 ### Server writes the phone must see (TP-6 j)
 
 The coach's tools and the Sunday roll write through the Admin SDK, so the phone's cached workouts / week plan / program don't know. Any new server-side write path the user should see must stamp `users/{uid}/meta/sync` (`serverWriteAt`, `serverWriteBy`); the client's `server-sync.js` re-reads. A client re-read after a server write uses `refreshAfterServerWrite()` — never a bare `getUserWorkoutTemplates()` (a cache fallback there is the stale copy; `lastTemplatesFromServer` / `AppState._templatesStale` track it).

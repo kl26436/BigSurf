@@ -5,6 +5,7 @@
 // Real panel, in-memory Firestore.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { sayYesToCoach } from '../fixtures/coach-yes.js';
 
 const { store } = vi.hoisted(() => ({ store: new Map() }));
 vi.mock('../../js/core/data/firebase-config.js', async () => {
@@ -41,7 +42,7 @@ describe('when the coach asks how long they have been lifting', () => {
 });
 
 describe('the line above the suggestions', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         panel.forgetTalk();
         store.clear();
         clearAllWorkoutsCache();
@@ -49,6 +50,7 @@ describe('the line above the suggestions', () => {
         AppState.settings = { profileExperience: null };
         AppState.workouts = [];
         document.body.innerHTML = '';
+        await sayYesToCoach(store);
     });
     const seed = (n) => done(n).forEach((w, i) => store.set(`users/u1/workouts/w${i}`, { ...w, exercises: {} }));
     const line = () => document.getElementById('coach-experience-ask');

@@ -3,6 +3,7 @@
 // The words, the change on the screen, Undo, folding, and what happens when an
 // answer doesn't come.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { sayYesToCoach } from '../fixtures/coach-yes.js';
 import { readFileSync } from 'node:fs';
 
 const h = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ beforeEach(async () => {
         _cachedEquipment: [], _cachedLocations: [{ id: 'l1', name: 'Downtown Gym', isDefault: true, visitCount: 3 }], currentWorkout: null, templates: null,
     });
     clearPlanCache();
+    await sayYesToCoach(h.store);
     ui.forgetShownPlans();
     h.reply = () => stream([{ type: 'done', fullText: 'Sure.' }]);
     vi.stubGlobal('fetch', async (url, opts) => { const body = JSON.parse(opts.body); h.sent.push(body); return h.reply(body, opts); });

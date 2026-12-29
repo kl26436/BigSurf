@@ -1,6 +1,8 @@
 // DEXA Scan UI — Phase 18
 // Upload modal, AI review form, dashboard card, history, detail views
 
+import { coachAnswer } from '../data/agreements.js';
+import { openCoachAsk } from '../ui/coach-ask.js';
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
@@ -307,7 +309,9 @@ export function clearDexaFile() {
  */
 export async function handleDexaContinue() {
     if (_selectedFile) {
-        await handleDexaUpload();
+        const answer = coachAnswer();
+        if (answer === false || answer === null) openCoachAsk('scan', { onYes: handleDexaUpload, onNo: showDexaManualEntry });
+        else await handleDexaUpload();
     } else {
         // Manual entry — go directly to review form
         showDexaManualEntry();

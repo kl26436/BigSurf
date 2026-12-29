@@ -2,6 +2,7 @@
 // whole log. Asks, shows the answer as it comes, and the cards for what the
 // server did. The panel it talks in is ui/coach-panel.js.
 
+import { coachAnswer, coachIsOff, coachSaidYes } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { showNotification, escapeHtml, convertWeight, escapeJsArg } from '../ui/ui-helpers.js';
 import { answering, bubble as addChatBubble, coachDay, foldCoach, keepLast, openCoach, settle, showTalk, todaysLines, wholeOn } from '../ui/coach-panel.js';
@@ -138,6 +139,12 @@ function tellReview(text) {
     _coachConversation.push({ role: 'user', content: 'Give me my weekly training review.' }, { role: 'assistant', content: text });
 }
 
+/** They deleted today's talk: the next question starts a new one. */
+export function forgetThread() {
+    _coachThreadId = null;
+    _coachConversation = [];
+}
+
 /** Another day, or another person. */
 function freshThread() {
     const id = talkId(coachDay());
@@ -233,6 +240,7 @@ function offlineBubbleHtml() {
  */
 export async function askCoach(question, { note = '', about = null } = {}) {
     if (!question || !question.trim() || _coachAnswering) return false;
+    if (coachAnswer() !== true && !await coachSaidYes()) return false;
     freshThread();
     const extras = [saidElsewhere(todaysLines(), 'chat'), note, about?.tell ? `(${about.tell})` : ''].filter(Boolean);
     const at = wholeOn();
@@ -565,6 +573,7 @@ async function streamCoachResponse(question, bubble, stats = {}) {
             }),
         });
         if (resp.status === 429) throw new Error('resource-exhausted');
+        if (resp.status === 403) coachIsOff();
         if (!resp.ok || !resp.body) return null;
 
         const reader = resp.body.getReader();
@@ -1367,7 +1376,7 @@ export async function planCardFrom(talk) {
  * chat and seeds a thread so follow-ups work like any conversation.
  */
 export async function requestWeeklyReviewNow() {
-    if (!AppState.currentUser || _coachAnswering) return false;
+    if (!AppState.currentUser || _coachAnswering || (coachAnswer() !== true && !await coachSaidYes())) return false;
     freshThread();
     const at = wholeOn();
     addChatBubble('user', 'How did my week go?', { text: 'How did my week go?', ...at });
@@ -1392,7 +1401,10 @@ export async function requestWeeklyReviewNow() {
             say(data.review);
         } else if (data.status === 'no_workouts') say('There are no finished workouts in the last 7 days. Finish one and ask me again.');
         else if (data.status === 'rate_limited') say('You already had a review today. Ask me anything about it.');
-        else throw new Error(`review: ${data.status}`);
+        else {
+            if (data.status === 'coach_off') coachIsOff();
+            throw new Error(`review: ${data.status}`);
+        }
         return true;
     } catch (error) {
         console.error('❌ Weekly review request failed:', error);

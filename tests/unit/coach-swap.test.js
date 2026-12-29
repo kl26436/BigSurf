@@ -3,6 +3,7 @@
 // screen, not just what's saved. Runs the real panel, answer stream and lift
 // screen against an in-memory Firestore.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { sayYesToCoach } from '../fixtures/coach-yes.js';
 
 const h = vi.hoisted(() => ({ store: new Map(), toasts: [] }));
 vi.mock('../../js/core/data/firebase-config.js', async () => (await import('../fixtures/firestore-mock.js')).createFirestoreMock(h.store));
@@ -52,6 +53,7 @@ beforeEach(async () => {
         savedData: { workoutType: 'Legs', templateId: 'legs', date: '2027-01-13', startedAt: `s${Math.random()}`, location: 'Main Gym', readiness: { score: 3 }, exercises: { exercise_0: { sets: [], equipment: 'Leg Press' }, exercise_1: { sets: [] } } },
     });
     aw.renderAll(); aw.awJumpTo(0);
+    await sayYesToCoach(h.store);
 });
 
 describe('a swap the coach suggests', () => {

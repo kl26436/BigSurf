@@ -67,6 +67,46 @@
 .onb-start .onb-option__info > span { display: block; }
 .onb-footer--quiet { justify-content: center; }
 
+/* The terms, once (agree-ui.js). Under the sheet that "I don't agree" opens. */
+.agree-overlay { z-index: calc(var(--z-modal) - 10); }
+.agree-list { display: grid; gap: var(--space-12); margin: var(--space-16) 0; padding: 0; list-style: none; }
+.agree-list li { display: flex; gap: var(--space-12); font-size: var(--font-md); line-height: 1.45; color: var(--text-main); }
+.agree-list i { flex: none; width: 20px; margin-top: 4px; text-align: center; color: var(--primary); }
+.agree-release {
+    margin-bottom: var(--space-16);
+    padding: var(--space-12);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-size: var(--font-sm);
+    font-weight: 600;
+    line-height: 1.5;
+    text-transform: uppercase; /* the law wants a release to stand out */
+}
+.agree-release b { display: block; margin-bottom: var(--space-6); font-size: var(--font-base); color: var(--text-strong); }
+.agree-foot {
+    display: grid;
+    gap: var(--space-10);
+    padding: var(--space-12) var(--space-20) calc(var(--space-20) + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border-subtle);
+}
+.agree-foot p { margin: 0; font-size: var(--font-md); line-height: 1.45; color: var(--text-strong); }
+.agree-leave { display: grid; gap: var(--space-8); }
+.agree-leave__line { margin: 0 0 var(--space-16); line-height: 1.45; }
+.legal-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+.signin-legal { display: flex; justify-content: center; gap: var(--space-16); margin-top: var(--space-20); }
+.signin-legal:empty { display: none; }
+
 /* Title & description */
 .onb-title {
     font-family: var(--font-face-display);

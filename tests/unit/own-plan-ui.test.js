@@ -3,6 +3,7 @@
 // change is marked in the page first, and nothing is saved until they say for
 // how long. Real panel, real plan; Home is only its list and the plan's days.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { sayYesToCoach } from '../fixtures/coach-yes.js';
 import { readFileSync } from 'node:fs';
 
 const h = vi.hoisted(() => ({
@@ -99,6 +100,7 @@ beforeEach(async () => {
     clearPlanCache();
     h.reply = () => stream([{ type: 'done', fullText: 'Sure.' }]);
     vi.stubGlobal('fetch', async (url, opts) => { const body = JSON.parse(opts.body); h.sent.push(body); return h.reply(body, opts); });
+    await sayYesToCoach(h.store);
     await open();
 });
 afterEach(async () => { await panel.talkSaved(); vi.useRealTimers(); vi.unstubAllGlobals(); });

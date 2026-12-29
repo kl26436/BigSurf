@@ -3,6 +3,9 @@
 
 import { isAppleMobile, isInstalled } from './home-screen.js';
 import { AppState } from '../utils/app-state.js';
+import { answerCoach, coachAnswer, loadAgreements, termsAnswer } from '../data/agreements.js';
+import { legalIsOn } from '../features/legal.js';
+import { openCoachAsk } from './coach-ask.js';
 import { Config, APP_VERSION } from '../utils/config.js';
 import { buildLabel } from '../utils/app-update.js';
 import { showNotification, escapeHtml, escapeAttr, formatHeight, parseHeightToCm, escapeJsArg } from './ui-helpers.js';
@@ -80,7 +83,6 @@ export const DEFAULT_SETTINGS = {
     // Profile (user can override Firebase auth displayName; other fields are opt-in)
     profileName: null,       // override display name; null = use Firebase auth
     profileHeightCm: null,   // number (cm); convert display per unit pref
-    profileBirthday: null,   // YYYY-MM-DD
     profileExperience: null, // 'beginner' | 'intermediate' | 'advanced'
 
     // Dashboard / drill-down time range (W/M/3M/6M/Y/All). One canonical range
@@ -143,6 +145,10 @@ export async function loadUserSettings() {
         const early = Object.fromEntries([..._dirtyKeys].map(k => [k, AppState.settings?.[k]]));
         AppState.settings = { ...DEFAULT_SETTINGS, ...userSettings, ...early };
         _settingsLoaded = true;
+        // The app doesn't ask for a birthday any more, and doesn't keep one.
+        const hadBirthday = Boolean(userSettings.profileBirthday);
+        delete AppState.settings.profileBirthday;
+        if (hadBirthday) debouncedSaveSettings();
 
         // Apply to runtime config
         applySettingsToConfig();
@@ -295,9 +301,64 @@ function toggleBtn(settingKey, isOn, label) {
 function programTrustDesc() {
     const p = AppState._activeProgram;
     if (p === undefined) return 'Checking…';
-    if (!p) return 'No plan yet — ask the coach to build one';
+    if (!p) return coachAnswer() === true ? 'No plan yet — ask the coach to build one' : 'No plan yet';
     const auto = (p.trustLevel || 'propose') === 'auto_confirm';
     return `${p.name || 'Your plan'} — ${auto ? 'auto mode on, Start confirms each session' : 'propose-only, the coach suggests and you tap'}`;
+}
+
+/** The one switch for everything that goes to Anthropic. */
+function coachRowHTML() {
+    const on = coachAnswer() === true;
+    return `
+                <div class="srow">
+                    <div class="srow-icon ic-primary"><i class="fas fa-comment-dots"></i></div>
+                    <div class="srow-info">
+                        <div class="srow-name">AI coach</div>
+                        <div class="srow-desc">Sends your training to Anthropic to answer you. Off: nothing is sent</div>
+                    </div>
+                    <button class="toggle ${on ? 'on' : ''}" id="ai-coach-toggle" aria-label="AI coach" aria-pressed="${on}" onclick="toggleAiCoach()"></button>
+                </div>`;
+}
+
+export function toggleAiCoach() {
+    if (coachAnswer() !== true) { openCoachAsk('coach'); return; }
+    answerCoach(false).catch((e) => {
+        console.error('❌ Turning off the coach failed:', e);
+        showNotification('Couldn’t save that. Try again', 'error');
+    });
+}
+
+/** It was turned on or off, here or in the coach. */
+function drawCoachRow() {
+    const on = coachAnswer() === true;
+    const toggle = document.getElementById('ai-coach-toggle');
+    toggle?.classList.toggle('on', on);
+    toggle?.setAttribute('aria-pressed', String(on));
+    document.getElementById('weekly-review-row')?.classList.toggle('hidden', !on);
+}
+
+function aboutHTML() {
+    if (!legalIsOn()) return '';
+    const agreed = termsAnswer()?.at;
+    const day = agreed ? (agreed.toDate?.() || new Date(agreed)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+    const row = (page, icon, name, desc = '') => `
+                <div class="srow srow--clickable" onclick="openLegalPage('${page}')">
+                    <div class="srow-icon ic-muted"><i class="fas ${icon}"></i></div>
+                    <div class="srow-info">
+                        <div class="srow-name">${name}</div>
+                        ${desc ? `<div class="srow-desc">${desc}</div>` : ''}
+                    </div>
+                    <i class="fas fa-chevron-right srow-chev"></i>
+                </div>`;
+    return `
+            <!-- About -->
+            <div class="group-label">About</div>
+            <div class="group">
+                ${row('support', 'fa-life-ring', 'Support')}
+                ${row('privacy', 'fa-lock', 'Privacy policy')}
+                ${row('terms', 'fa-file-lines', 'Terms', day && `You agreed on ${escapeHtml(day)}`)}
+                ${row('health', 'fa-heart-pulse', 'Health data notice')}
+            </div>`;
 }
 
 export function renderSettings() {
@@ -423,8 +484,9 @@ export function renderSettings() {
             </div>
 
             <!-- AI coach profile -->
-            <div class="group-label">Coach profile</div>
+            <div class="group-label">Coach</div>
             <div class="group">
+                ${coachRowHTML()}
                 <div class="srow srow--clickable" onclick="editCoachInjuries()">
                     <div class="srow-icon ic-warning"><i class="fas fa-band-aid"></i></div>
                     <div class="srow-info">
@@ -449,7 +511,7 @@ export function renderSettings() {
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
-                <div class="srow">
+                <div class="srow${coachAnswer() === true ? '' : ' hidden'}" id="weekly-review-row">
                     <div class="srow-icon ic-primary"><i class="fas fa-calendar-week"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Weekly coach review</div>
@@ -573,6 +635,8 @@ export function renderSettings() {
                 </div>
             </div>
 
+            ${aboutHTML()}
+
             <!-- Danger zone. Delete account sits here, not a tap deeper, because
                  Apple requires it to be easy to find (and the privacy policy
                  says "Settings → Delete account"); the confirm sheet + typed
@@ -607,6 +671,8 @@ export function renderSettings() {
             if (el) el.textContent = programTrustDesc();
         }).catch(() => {});
     }
+
+    if (coachAnswer() === undefined) loadAgreements().then(drawCoachRow);
 
     // Update Withings connection status after DOM is ready
     if (window._withingsConnected !== undefined && window.updateWithingsUI) {
@@ -781,7 +847,6 @@ export function renderProfileDetail() {
     const heightDisplay = s.profileHeightCm != null
         ? formatHeight(s.profileHeightCm, s.weightUnit)
         : 'Not set';
-    const birthdayDisplay = formatBirthday(s.profileBirthday);
     // Fall back to the legacy `experienceLevel` key so answers entered during
     // earlier onboarding builds still display here. Writes always go to
     // profileExperience going forward.
@@ -826,16 +891,6 @@ export function renderProfileDetail() {
                         <i class="fas fa-chevron-right srow-chev"></i>
                     </div>
                 </div>
-                <div class="srow srow--clickable" onclick="editProfileBirthday()">
-                    <div class="srow-icon ic-warm"><i class="fas fa-birthday-cake"></i></div>
-                    <div class="srow-info">
-                        <div class="srow-name">Birthday</div>
-                    </div>
-                    <div class="srow-right">
-                        <span class="srow-value">${escapeHtml(birthdayDisplay)}</span>
-                        <i class="fas fa-chevron-right srow-chev"></i>
-                    </div>
-                </div>
                 <div class="srow srow--clickable" onclick="editProfileExperience()">
                     <div class="srow-icon ic-purple"><i class="fas fa-medal"></i></div>
                     <div class="srow-info">
@@ -849,16 +904,6 @@ export function renderProfileDetail() {
             </div>
         </div>
     `;
-}
-
-/** Render a stored YYYY-MM-DD birthday as "MMM yyyy" (e.g. "Mar 1988"). */
-function formatBirthday(iso) {
-    if (!iso) return 'Not set';
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-    if (!m) return iso;
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    if (isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
 }
 
 /** Prompt-based editors for each profile field. */
@@ -1290,26 +1335,6 @@ export async function editProfileHeight() {
     updateSetting('profileHeightCm', cm);
     renderProfileDetail();
 }
-export async function editProfileBirthday() {
-    const s = AppState.settings || DEFAULT_SETTINGS;
-    const current = s.profileBirthday || '';
-    const next = await promptSheet({
-        title: 'Birthday',
-        message: 'Use YYYY-MM-DD format.',
-        placeholder: 'YYYY-MM-DD',
-        initialValue: current,
-        confirmLabel: 'Save',
-    });
-    if (next != null) {
-        const cleaned = next.trim();
-        if (cleaned === '' || /^\d{4}-\d{2}-\d{2}$/.test(cleaned)) {
-            updateSetting('profileBirthday', cleaned || null);
-            renderProfileDetail();
-        } else {
-            showNotification('Use YYYY-MM-DD format', 'warn');
-        }
-    }
-}
 /**
  * Open the Experience level picker — same three chip options the user saw
  * in onboarding step 2. Replaces the earlier prompt()-based editor because
@@ -1547,3 +1572,6 @@ window.openPrimaryLiftsSheet = openPrimaryLiftsSheet;
 window.togglePrimaryLift = togglePrimaryLift;
 window.savePrimaryLifts = savePrimaryLifts;
 window.closePrimaryLiftsSheet = closePrimaryLiftsSheet;
+
+if (typeof document !== 'undefined') document.addEventListener('bigsurf:coach-answer', drawCoachRow);
+if (typeof window !== 'undefined') window.toggleAiCoach = toggleAiCoach;

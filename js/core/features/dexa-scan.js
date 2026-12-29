@@ -16,6 +16,7 @@ import {
     httpsCallable,
 } from '../data/firebase-config.js';
 import { AppState } from '../utils/app-state.js';
+import { coachSaidYes } from '../data/agreements.js';
 import { makeSessionCache } from '../data/session-cache.js';
 
 // PF-2 — scans change only when this app writes one; cached per size, cleared on save / delete / reconnect.
@@ -161,6 +162,7 @@ export async function uploadDexaPdf(file) {
  * @returns {Promise<Object>} Extracted DEXA data with confidence scores
  */
 export async function extractDexaFromPdf(base64, fileName) {
+    if (!await coachSaidYes()) throw new Error('coach-off');
     const extractFn = httpsCallable(functions, 'extractDexaData');
 
     const result = await extractFn({

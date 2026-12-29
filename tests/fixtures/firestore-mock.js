@@ -110,6 +110,7 @@ export function createFirestoreMock(store, control = {}) {
         updateDoc: async (ref, data) => {
             store.set(ref.__path, { ...(store.get(ref.__path) || {}), ...clone(data) });
         },
+        serverTimestamp: () => new Date().toISOString(),
         deleteDoc: async (ref) => { store.delete(ref.__path); },
         writeBatch: () => {
             const ops = [];

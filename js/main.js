@@ -9,7 +9,7 @@ import { AppState } from './core/utils/app-state.js';
 import { startApplication } from './core/app-initialization.js';
 import { confirmSheet } from './core/ui/confirm-sheet.js';
 import { loadExerciseHistory } from './core/data/data-manager.js';
-import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileBirthday, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
+import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
 import { exportWorkoutData, exportDataForAI } from './core/data/data-manager.js';
 import { dismissFirstUseTip } from './core/features/first-use-tips.js';
 import { openMachineIdCamera } from './core/features/machine-id.js';
@@ -341,7 +341,7 @@ import { startTapTrail } from './core/features/problem-reports.js';
 import { captureError, captureWarning, getErrorLog, loadPersistedErrors } from './core/utils/error-handler.js';
 
 // UI helpers
-import { setHeaderMode, openModal, closeModal } from './core/ui/ui-helpers.js';
+import { setHeaderMode, openModal, closeModal, showNotification } from './core/ui/ui-helpers.js';
 
 // Navigation functionality
 import {
@@ -719,7 +719,6 @@ window.editProfileName = editProfileName;
 window.editCoachInjuries = editCoachInjuries;
 window.editCoachNotes = editCoachNotes;
 window.editProfileHeight = editProfileHeight;
-window.editProfileBirthday = editProfileBirthday;
 window.editProfileExperience = editProfileExperience;
 window.selectProfileExperience = selectProfileExperience;
 window.closeProfileExperiencePicker = closeProfileExperiencePicker;
@@ -812,18 +811,44 @@ window.withingsSyncFromSheet = async function () {
 window.withingsDisconnectFromSheet = async function () {
     const { closeSheet } = await import('./core/ui/sheet.js');
     closeSheet('withings-actions');
-    const disconnect = await confirmSheet({
+    const { openSheet } = await import('./core/ui/sheet.js');
+    openSheet({
+        id: 'withings-disconnect',
         title: 'Disconnect Withings?',
-        message: 'You can reconnect anytime.',
-        confirmLabel: 'Disconnect',
-        cancelLabel: 'Stay connected',
-        destructive: true,
+        bodyHTML: '<p class="agree-leave__line">Weigh-ins already brought in stay until you delete them. You can connect again anytime.</p>',
+        actions: [
+            { label: 'Delete weigh-ins too', onClick: 'withingsDisconnectNow(true)', danger: true },
+            { label: 'Disconnect', onClick: 'withingsDisconnectNow()', danger: true },
+        ],
     });
-    if (disconnect) {
-        await disconnectWithings();
-        _withingsConnected = false;
-        updateWithingsUI(false);
-    }
+};
+
+window.withingsDisconnectNow = async function (andDelete = false) {
+    const { closeSheet } = await import('./core/ui/sheet.js');
+    closeSheet('withings-disconnect');
+    if (andDelete) {
+        const { deleteWithingsWeighIns, withingsWeighIns } = await import('./core/features/withings-integration.js');
+        try {
+            const found = await withingsWeighIns();
+            const sure = !found.length || await confirmSheet({
+                title: `Delete ${found.length} weigh-in${found.length === 1 ? '' : 's'} from Withings?`,
+                message: 'They’re gone from Big Surf for good. The ones you typed in stay, and so does what’s in Withings.',
+                confirmLabel: 'Disconnect and delete',
+                cancelLabel: 'Keep them',
+                destructive: true,
+            });
+            if (!sure) return;
+            // First, so a sync can't bring them back.
+            if (!await disconnectWithings()) return;
+            await deleteWithingsWeighIns(found);
+        } catch (e) {
+            console.error('❌ Deleting the weigh-ins from Withings failed:', e);
+            showNotification('Couldn’t delete the weigh-ins. Try again', 'error');
+            return;
+        }
+    } else if (!await disconnectWithings()) return;
+    _withingsConnected = false;
+    updateWithingsUI(false);
 };
 
 function updateWithingsUI(connected, lastSync) {
