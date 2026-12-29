@@ -38,6 +38,13 @@ The coach is software, not a person. It runs on Claude, made by Anthropic.
 
 Your workouts, measurements, notes and photos are yours. You give us permission to store, copy and process them only to run Big Surf for you, as our [privacy policy](https://bigsurf.fit/privacy) explains. That permission ends when you delete them, apart from the copies in backups the policy describes.
 
+**Shared gyms and machines are different.** If you share a gym:
+
+- You let us show its details and its machines’ details to everyone using Big Surf, and copy, correct and combine them with what others add. You also let us keep them after you stop sharing or leave.
+- Share only places open to the public, and only facts you believe are true. Never share a private home, or details about a person.
+- Shared details come from other people and from automatic look-ups, and they can be wrong. “Not checked yet” means exactly that. Check the machine itself before you lift.
+- If something is wrong or offensive, tell us with Report a problem in the app, or by email. We can change or remove anything on the shared lists.
+
 Only add things you have the right to add. If you send us an idea or a problem report, we may use it to improve Big Surf without owing you anything.
 
 ## 5. What’s ours
@@ -68,7 +75,7 @@ Big Surf doesn’t charge you today. If we add paid features, we’ll show the p
 - We may add, change or remove features. If we close Big Surf, we’ll give you at least 30 days’ notice where we can, so you can export your data.
 - You can stop at any time and delete your account in Settings.
 - We may suspend or close an account that breaks these terms, puts others at risk, or where the law requires it. Unless there’s an urgent reason or the law prevents it, we’ll tell you why and give you a chance to export your data.
-- Sections 1, 5, 10, 11 and 12 still apply after your account closes.
+- Sections 1, 5, 10, 11 and 12, and what section 4 says about shared gyms and machines, still apply after your account closes.
 
 ## 10. No guarantees
 
@@ -106,7 +113,7 @@ This section applies to the iPhone and iPad app.
 
 ## 14. The rest
 
-- **Changes to these terms.** We’ll change the date at the top. If a change matters, we’ll tell you in the app at least 14 days before it applies. If you don’t agree, you can delete your account before then.
+- **Changes to these terms.** We’ll change the date at the top. If a change matters, we’ll tell you in the app at least 14 days before it applies, unless you agree to it sooner. If you don’t agree, you can delete your account before then.
 - **Copyright complaints.** If something in Big Surf uses your work without permission, email us with what it is, where it is and how to reach you.
 - **If part of this doesn’t hold up.** The rest still applies.
 - **Not enforcing something once** doesn’t mean we’ve given it up.

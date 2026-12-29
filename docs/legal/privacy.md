@@ -7,7 +7,8 @@ Big Surf is a workout tracker, run by the creator of Big Surf (“we”, “us�
 The short version:
 
 - We use your data to run the app for you. We don’t sell it, show ads, or track you across other apps and websites.
-- The AI coach runs on Anthropic’s Claude. We ask your permission before anything is sent to it.
+- The AI coach runs on Anthropic’s Claude. We ask your permission before anything about you is sent to it.
+- Other people see a gym and its machines only if you choose to share that gym. They never see your name or your workouts.
 - You can download your data or delete your account in Settings at any time.
 
 ## What we collect
@@ -23,6 +24,7 @@ Most of it is what you type or choose to connect. You can use the app without an
 | Body numbers (optional) | Body weight, measurements, body fat, and the numbers from a body scan (DEXA) | To show how your body changes |
 | Withings (optional) | Weight, body fat, fat, muscle, water and bone mass, and height. Your recent weigh-ins are fetched each time you open the app. | To save you typing them in |
 | Gyms and machines | The gyms you save, with their address and position on the map, and the machines there | To show the right machines and weights |
+| Shared gyms (optional) | If you share a gym: that you asked, its name and town, which machines you add or use there and on which day, machines you say are there or gone, and starting weights you read off a label | To build a list of that gym’s machines for everyone, and keep it right |
 | Location (optional) | Your phone’s position when you start a workout or add a gym. If you close the “Which gym is this?” question, we save that spot so we don’t ask there again. | To work out which gym you’re at |
 | Coach conversations (optional) | What you write, the answers, and short notes the coach keeps, such as “trains mornings” | To answer you and remember what matters |
 | Notifications (optional) | An address for your phone or browser, and the exercise you’re resting before | To tell you when rest is over or a review is ready |
@@ -48,7 +50,19 @@ These features send data to Anthropic, the company that makes Claude, which retu
 
 Anthropic doesn’t train its models on this data. For the main coach, it keeps each request and answer for at least 30 days and then deletes them. For the other AI features, it deletes them within 30 days. It can keep them longer if the law requires it, or for up to two years if its safety systems flag them. [Anthropic’s own explanation](https://privacy.claude.com/en/articles/7996866) has the details.
 
-We ask once, the first time you use the coach, a machine photo or a body scan. One yes covers all of them and the weekly review. Until you say yes, nothing goes to Anthropic. If you say no, the rest of the app still works. You can change your answer at any time in Settings, under Coach.
+We ask once, the first time you use the coach, a machine photo or a body scan. One yes covers all of them and the weekly review. Until you say yes, nothing about you goes to Anthropic. Machine names from shared gyms can, as the next section explains. If you say no, the rest of the app still works. You can change your answer at any time in Settings, under Coach.
+
+## If you share a gym
+
+You choose, gym by gym. Nothing is shared until you say so, and gyms you mark as home are never shared.
+
+If you share one, other people using Big Surf can see its name, town and position on the map, and its machines with their details, such as a machine’s starting weight and how many people gave it. They can’t see who added them, your workouts, the weights you lift or when you were there. After each workout at that gym, the machines you used are added or confirmed.
+
+Before a new gym is listed, we look its name up on OpenStreetMap, in an area of a mile or two around it, to see if it’s a public gym. If that doesn’t settle it, the maker of Big Surf checks it.
+
+To fill in a new machine’s details, our server may send its maker, line and name to Anthropic, whose AI looks them up on the web. Nothing about you is sent with it, so this doesn’t depend on your answer about the coach.
+
+To stop, open the gym’s details and tap Stop sharing, or delete the gym from your list. Either way, your answers about it are erased, and machines only you added come off the list. If nobody else has added to or confirmed anything at that gym, the gym comes off too. If others have, the gym and their machines stay, without your name. Turning off “Help fill in gym lists” in Settings stops anything new from being shared. What’s already listed stays until you stop sharing that gym.
 
 ## Who else handles your data
 
@@ -57,8 +71,8 @@ We use other companies to run the app. This is all of them:
 | Company | What it does | What it receives |
 | --- | --- | --- |
 | Google (Firebase) | Sign-in, database, servers and website | Everything stored in the app |
-| Anthropic | The AI features above | What the table above lists |
-| OpenStreetMap | Address search, town names and maps | Addresses you search for, the position of gyms you save, rounded to about 1 km, and your IP address when a map loads |
+| Anthropic | The AI features above, and machine look-ups | What the table above lists, and the maker, line and name of machines at shared gyms |
+| OpenStreetMap | Address search, town names, maps, and checking that a shared gym is public | Addresses you search for, the position of gyms you save, rounded to about 1 km, the name of a gym you ask to share, and your IP address when a map loads |
 | Withings | Your scale, if you connect it | Your permission to read your measurements |
 | Apple, Google or your browser’s maker | Delivers notifications | An encrypted message and your notification address |
 | Cloudflare (cdnjs) and unpkg | Deliver icons and the map tool | Your IP address |
@@ -74,7 +88,7 @@ We share data in two other cases only:
 
 ## Who can see it
 
-Other people using Big Surf can’t see your data. The maker of Big Surf can read error logs, problem reports and records of coach conversations, and can open other account data when needed to fix a fault or answer your request.
+Other people using Big Surf can’t see your data, except the gym and machine details you choose to share. The maker of Big Surf can read error logs, problem reports, records of coach conversations, and your requests and answers about shared gyms, and can open other account data when needed to fix a fault or answer your request.
 
 Data is encrypted on its way to our servers and while stored there. No service is perfectly secure. If your data is ever exposed, we’ll tell you as the law requires.
 
@@ -85,6 +99,8 @@ Data is encrypted on its way to our servers and while stored there. No service i
 | Your account, training, body numbers and coach conversations | Until you delete them or your account |
 | Error logs and records of what the coach was shown | 90 days, or until you delete your account |
 | Problem reports | Until we clear them, or you delete your account |
+| Your requests and answers about shared gyms | Until you delete your account, or sooner as “If you share a gym” explains |
+| Shared lists of gyms and machines | Until we remove them. They don’t say who added what. |
 | Rest alerts | About an hour after they’re due |
 | Server logs | About 30 days |
 | Backups | Daily copies are kept for 14 weeks, then erased |
@@ -95,7 +111,7 @@ Data is encrypted on its way to our servers and while stored there. No service i
 - **Get a copy.** Settings, then Export all data, or Export workouts for a spreadsheet. For your error logs, problem reports and coach records, email us.
 - **Correct it.** Edit it in the app, or email us.
 - **Delete some of it.** Delete workouts, measurements, scans, gyms, the coach’s notes and single coach conversations in the app. Deleting a conversation also deletes our records of what the coach was shown for it. Email us for anything you can’t delete there.
-- **Delete everything.** Settings, then Delete account. This erases your account and the data tied to it, and it can’t be undone. If we end your access, your data stays until you ask us to delete it. Email us for that, or for a copy. Copies stay in our backups for up to 14 weeks. Google removes sign-in records from its own backups within 180 days.
+- **Delete everything.** Settings, then Delete account. This erases your account and the data tied to it, and it can’t be undone. Shared lists of gyms and machines stay, without your name. If we end your access, your data stays until you ask us to delete it. Email us for that, or for a copy. Copies stay in our backups for up to 14 weeks. Google removes sign-in records from its own backups within 180 days.
 - **Change your mind.** Turn off location or notifications on your phone, disconnect Withings, or switch off the coach or just the weekly review in Settings. When you disconnect Withings, you can also delete the measurements it brought in. Otherwise they stay until you delete them.
 
 The app keeps a copy of your data on your phone so it works without signal. Deleting your account clears that copy on the phone you use to do it. On other phones and computers, clear the browser’s data for bigsurf.fit.

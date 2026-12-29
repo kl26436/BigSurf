@@ -12,6 +12,7 @@ This policy is for residents of Washington and Nevada, and for people whose heal
 | Injuries or limits, and notes you give the coach | To plan around them |
 | Height, body weight, measurements, body fat and body scan numbers | To show changes and fit goals to you |
 | Weight and body composition from Withings, if you connect it | To save you typing them in |
+| If you share a gym: which machines you used there, and on which day | To keep that gym’s list of machines right for everyone. Others see the machines, not who used them. |
 | What you tell the coach about your body or health, and the notes it keeps | To answer you and remember what matters |
 | Health details in a problem report or error log | To fix faults |
 
