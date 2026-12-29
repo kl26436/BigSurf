@@ -21,9 +21,9 @@ export const PAGES = { terms: '/terms', privacy: '/privacy', health: '/health-da
 
 export const termsVersion = (start = START_DATE) => (start ? `terms-${start}` : 'draft');
 
-/** The dev site and a local server show the terms before they're final, to try them. Preview links (`site--name-hash`) count. */
+/** The test copy's address and a local server show the terms before they're final, to try them. */
 export function isTryOut({ protocol = '', hostname = '' } = globalThis.location || {}) {
-    return protocol === 'http:' || /^bigsurf-dev(--[\w-]+)?\.web\.app$/.test(hostname);
+    return protocol === 'http:' || hostname === 'dev.bigsurf.fit';
 }
 
 /** Are people asked to agree, and shown the links? */

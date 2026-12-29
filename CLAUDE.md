@@ -577,13 +577,13 @@ Two Firebase projects, so a try-out can't touch real data:
 - **Test copy** (the `test` project in `.firebaserc`, also the default): its own database, sign-in, functions, storage and notification key. `dev` hosting goes here, with no-cache headers. The app shows TEST COPY at the top.
 - **Live** (`workout-tracker-b94b6`): bigsurf.fit. Changed only through `scripts/deploy-live.mjs`; `scripts/deploy-guard.mjs` runs before every deploy and stops the rest.
 
-Two names one dash apart: `bigsurfdev` is the test copy's project and site; `bigsurf-dev` is the old dev site, which belongs to the live project and shows live data.
+Two names one dash apart: `bigsurfdev` is the test copy's project and site; `bigsurf-dev` is the old dev site in the live project, switched off on Dec 29, 2026. The test copy's own address is `dev.bigsurf.fit`.
 
 If `js/core/data/test-copy.js` says `null`, the test copy isn't connected yet: dev and live still share one database and one set of functions, and the guard is off.
 
-The page picks its project by its address (`js/core/data/firebase-projects.js`): the test site and anything over plain http (a local server) use the test copy, everything else is live. Never put a project id, bucket name or server address anywhere else in `js/` or `functions/`.
+The page picks its project by its address (`js/core/data/firebase-projects.js`): bigsurf.fit, live's web.app address and the phone app are live; everything else is the test copy, so an address the app wasn't told about never touches real data. A new address for live goes in `LIVE_HOSTS` there first. Never put a project id, bucket name or server address anywhere else in `js/` or `functions/`.
 
-**Google sign-in stays on the app's own address** in a browser tab (`SIGN_IN_ADDRESSES` in the same file), in the same tab on an iPhone. A new address needs `https://<address>/__/auth/handler` on the Google web client first (Google Cloud, Clients, Authorized redirect URIs), or nobody can sign in there. The test copy's own site counts as one too; `node scripts/check-sign-in.mjs` asks Google whether it's allowed. Opened from its Home Screen icon, sign-in still goes through firebaseapp.com. The service worker must leave `/__/` alone.
+**Google sign-in stays on the app's own address** in a browser tab (`SIGN_IN_ADDRESSES` in the same file), in the same tab on an iPhone. A new address needs `https://<address>/__/auth/handler` on the Google web client first (Google Cloud, Clients, Authorized redirect URIs), or nobody can sign in there. The test copy's two (`site` and `domain` in `test-copy.js`) count too; `node scripts/check-sign-in.mjs` asks Google whether they're allowed. Opened from its Home Screen icon, sign-in still goes through firebaseapp.com. The service worker must leave `/__/` alone.
 
 Hosting serves JS, CSS and `index.html` with `no-cache` (check with the server before use). There are no hashed file names, so a longer cache would leave people on old files after a deploy.
 

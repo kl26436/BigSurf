@@ -86,8 +86,8 @@ describe('the terms', () => {
         const live = { protocol: 'https:', hostname: 'bigsurf.fit' };
         expect(legalIsOn(live, null)).toBe(false);
         expect(legalIsOn(live, '2027-02-01')).toBe(true);
-        expect(legalIsOn({ protocol: 'https:', hostname: 'bigsurf-dev.web.app' }, null)).toBe(true);
-        expect(isTryOut({ protocol: 'https:', hostname: 'bigsurf-dev.web.app.evil.com' })).toBe(false);
+        expect(legalIsOn({ protocol: 'https:', hostname: 'dev.bigsurf.fit' }, null)).toBe(true);
+        expect(isTryOut({ protocol: 'https:', hostname: 'dev.bigsurf.fit.evil.com' })).toBe(false);
         expect(termsVersion(null)).toBe('draft');
         expect(termsVersion('2027-02-01')).toBe('terms-2027-02-01');
     });

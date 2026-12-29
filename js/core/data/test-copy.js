@@ -3,6 +3,7 @@
 // yet, and every address uses the live project, as it always did.
 export const TEST_COPY = {
     site: 'bigsurfdev',
+    domain: 'dev.bigsurf.fit',
     vapidPublicKey: 'BCtBatM4-fL1b4K5HEh3fAPiedjZPzDtX4hRQR5jlIsc-vzADFvwItOuYYyhf94zqnqB9MpPXz3whLJ_-CN4ubE',
     config: {
         apiKey: 'AIzaSyDukBbXw5iRsPLfiX7yG5wbnLIOwwzpIVI',

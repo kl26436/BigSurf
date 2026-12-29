@@ -1,7 +1,7 @@
 // Which Firebase project this page talks to. No build step, so it's decided by
 // the address the page came from:
-//   the test copy's own site, or anything over plain http (a local server) → test
-//   everything else (bigsurf.fit, the phone app)                           → live
+//   bigsurf.fit, live's own web.app address, the phone app               → live
+//   everything else (dev.bigsurf.fit, a local server, an unknown address) → test
 // A Firebase web config isn't a secret; the database rules do the protecting.
 
 import { TEST_COPY } from './test-copy.js';
@@ -15,13 +15,18 @@ export const LIVE_CONFIG = {
     appId: '1:111958991290:web:23e1014ab2ba27df6ebd83',
 };
 
-/** Does this address belong to the test copy? Preview links (`site--name-hash`) count. */
+// Where live runs. The phone app is https://localhost or a protocol of its own.
+const LIVE_HOSTS = ['bigsurf.fit', 'www.bigsurf.fit', 'workout-tracker-b94b6.web.app', 'workout-tracker-b94b6.firebaseapp.com', 'localhost'];
+
+/**
+ * Is this page the test copy? Live has to be on the list; any other web address is
+ * the test copy, so one the app wasn't told about can never show or change real
+ * data. (dev.bigsurf.fit was added before the app knew it, Dec 29, 2026.)
+ */
 export function isTestAddress({ protocol = '', hostname = '' } = {}, copy = TEST_COPY) {
     if (!copy) return false;
     if (protocol === 'http:') return true;
-    const [site, ...rest] = hostname.split('.');
-    return ['web.app', 'firebaseapp.com'].includes(rest.join('.'))
-        && (site === copy.site || site.startsWith(`${copy.site}--`));
+    return protocol === 'https:' && !LIVE_HOSTS.includes(hostname) && !/^workout-tracker-b94b6--[\w-]+\.web\.app$/.test(hostname);
 }
 
 /** The test copy's details when this page is it, else null (live). */
@@ -32,8 +37,8 @@ export function testCopy(where = globalThis.location, copy = TEST_COPY) {
 // Our own addresses that can carry a Google sign-in from start to finish. Each needs
 // https://<address>/__/auth/handler under "Authorized redirect URIs" on the Google web
 // client BEFORE it's listed here, or nobody can sign in there (redirect_uri_mismatch).
-// The test copy's own site counts too (scripts/check-sign-in.mjs asks Google about it).
-export const SIGN_IN_ADDRESSES = ['bigsurf.fit', 'bigsurf-dev.web.app', 'workout-tracker-b94b6.web.app'];
+// The test copy's own two count too (scripts/check-sign-in.mjs asks Google about them).
+export const SIGN_IN_ADDRESSES = ['bigsurf.fit', 'workout-tracker-b94b6.web.app'];
 
 const isIcon = (win) => Boolean(win?.matchMedia?.('(display-mode: standalone)').matches) || win?.navigator?.standalone === true;
 
@@ -44,7 +49,7 @@ const isIcon = (win) => Boolean(win?.matchMedia?.('(display-mode: standalone)').
  * way, which works there.
  */
 export const signsInHere = (where = globalThis.location, win = globalThis, copy = TEST_COPY) =>
-    (SIGN_IN_ADDRESSES.includes(where?.hostname) || (Boolean(copy) && where?.hostname === `${copy.site}.web.app`)) && !isIcon(win);
+    (SIGN_IN_ADDRESSES.includes(where?.hostname) || (Boolean(copy) && [`${copy.site}.web.app`, copy.domain].includes(where?.hostname || ''))) && !isIcon(win);
 
 /** The browser inside another app (Instagram, Facebook...). Google refuses to sign people in there. */
 export function insideAnotherApp({ userAgent = '' } = globalThis.navigator || {}) {

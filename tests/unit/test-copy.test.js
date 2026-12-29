@@ -16,13 +16,17 @@ import { Config } from '../../js/core/utils/config.js';
 
 const TEST = 'bigsurf-test';
 const config = { apiKey: 'k', authDomain: `${TEST}.firebaseapp.com`, projectId: TEST, storageBucket: `${TEST}.firebasestorage.app`, messagingSenderId: '1', appId: '1:1:web:1' };
-const COPY = { site: TEST, vapidPublicKey: 'PUB', config };
+const COPY = { site: TEST, domain: 'dev.bigsurf.fit', vapidPublicKey: 'PUB', config };
 const at = (url) => new URL(url);
 
 describe('which project a page uses', () => {
     it.each([
         'https://bigsurf-test.web.app/', 'https://bigsurf-test.firebaseapp.com/',
         'https://bigsurf-test--try-abc123.web.app/', 'http://localhost:5000/', 'http://192.168.1.20:8080/',
+        'https://dev.bigsurf.fit/',
+        // Not on live's list, so never live data: the old dev site, someone else's copy, a new address nobody told the app about.
+        'https://bigsurf-dev.web.app/', 'https://bigsurf-tester.web.app/', 'https://kl26436.github.io/BigSurf/',
+        'https://bigsurf.fit.evil.com/', 'https://new.bigsurf.fit/', 'https://notbigsurf.fit/',
     ])('%s is the test copy', (url) => {
         expect(firebaseConfigFor(at(url), COPY).projectId).toBe(TEST);
     });
@@ -30,7 +34,7 @@ describe('which project a page uses', () => {
     it.each([
         'https://bigsurf.fit/', 'https://www.bigsurf.fit/', 'https://workout-tracker-b94b6.web.app/',
         'capacitor://localhost/', 'https://localhost/', // the phone app
-        'https://bigsurf-tester.web.app/', 'https://bigsurf-test.web.app.evil.com/', 'https://bigsurf-dev.web.app/',
+        'https://workout-tracker-b94b6.firebaseapp.com/', 'https://workout-tracker-b94b6--try-abc.web.app/',
     ])('%s is live', (url) => {
         expect(firebaseConfigFor(at(url), COPY)).toEqual({ ...LIVE_CONFIG, authDomain: expect.any(String) });
         expect(testCopy(at(url), COPY)).toBe(null);
@@ -39,6 +43,7 @@ describe('which project a page uses', () => {
     it('is live everywhere until a test copy is connected', () => {
         expect(isTestAddress(at('http://localhost:5000/'), null)).toBe(false);
         expect(firebaseConfigFor(at('https://bigsurf-test.web.app/'), null)).toBe(LIVE_CONFIG);
+        expect(firebaseConfigFor(at('https://dev.bigsurf.fit/'), null)).toBe(LIVE_CONFIG);
         expect(firebaseConfigFor(undefined, COPY)).toBe(LIVE_CONFIG); // no page at all (tests, node)
     });
 
@@ -58,7 +63,7 @@ describe('the coach\'s own server', () => {
     // Dec 29, 2026: the test site sent every question to live's address, which refused it.
     const copy = { ...COPY, config: { ...config, messagingSenderId: '515342912779' } };
     it('is the test project\'s on the test site, a preview link and a local run', () => {
-        for (const url of ['https://bigsurf-test.web.app/', 'https://bigsurf-test--try-abc123.web.app/', 'http://localhost:5000/']) {
+        for (const url of ['https://bigsurf-test.web.app/', 'https://dev.bigsurf.fit/', 'https://bigsurf-test--try-abc123.web.app/', 'http://localhost:5000/']) {
             expect(coachStreamUrl(at(url), copy)).toBe('https://coachchatstream-515342912779.us-central1.run.app');
         }
     });
@@ -88,6 +93,10 @@ describe('signing in on the test site', () => {
     it('stays on its own address in a tab, in the test project', () => {
         expect(firebaseConfigFor(site, COPY, browser())).toEqual({ ...config, authDomain: 'bigsurf-test.web.app' });
         expect(signsInBySameTab(site, browser(), COPY)).toBe(true);
+        const dev = at('https://dev.bigsurf.fit/');
+        expect(firebaseConfigFor(dev, COPY, browser())).toEqual({ ...config, authDomain: 'dev.bigsurf.fit' });
+        expect(signsInBySameTab(dev, browser(), COPY)).toBe(true);
+        expect(firebaseConfigFor(dev, COPY, browser(true))).toBe(config); // from its icon, the old way
     });
     it('goes the old way from its icon, and from an address Google was not told about', () => {
         expect(firebaseConfigFor(site, COPY, browser(true))).toBe(config);
@@ -112,10 +121,10 @@ describe('two names one dash apart', () => {
         expect(whyNotConnect(LIVE, LIVE)).toMatch(/live project/);
         for (const id of ['', '<project-id>', 'BigSurfDev', 'a b & del']) expect(whyNotConnect(id, LIVE)).toMatch(/Usage/);
     });
-    it('keeps their addresses apart', () => {
+    it('are never both the test copy\'s own', () => {
         const copy = { ...COPY, site: 'bigsurfdev' };
         for (const url of ['https://bigsurfdev.web.app/', 'https://bigsurfdev--x-1.web.app/']) expect(isTestAddress(at(url), copy)).toBe(true);
-        for (const url of ['https://bigsurf-dev.web.app/', 'https://bigsurf-dev--x-1.web.app/', 'https://bigsurfdev-1a2b3.web.app/']) expect(isTestAddress(at(url), copy)).toBe(false);
+        for (const url of ['https://bigsurf-dev.web.app/', 'https://bigsurf-dev--x-1.web.app/', 'https://bigsurfdev-1a2b3.web.app/']) expect(signsInHere(at(url), {}, copy)).toBe(false);
     });
 });
 
@@ -169,10 +178,11 @@ describe('connecting', () => {
     it('writes a config the app can read', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copy-'));
         const file = path.join(dir, 'c.mjs');
-        fs.writeFileSync(file, testCopyFile({ site: TEST, config: { ...config, measurementId: 'G-1' }, vapidPublicKey: 'PUB' }));
+        fs.writeFileSync(file, testCopyFile({ site: TEST, domain: 'dev.bigsurf.fit', config: { ...config, measurementId: 'G-1' }, vapidPublicKey: 'PUB' }));
         const out = spawnSync(process.execPath, ['-e', 'import(require("url").pathToFileURL(process.argv[1])).then(m=>console.log(JSON.stringify(m.TEST_COPY)))', file], { encoding: 'utf8' });
         expect(JSON.parse(out.stdout)).toEqual(COPY);
         expect(await readTestCopy(file)).toEqual(COPY); // how a script reads it
+        expect(testCopyFile({ site: TEST, config, vapidPublicKey: 'PUB' })).not.toMatch(/^ {4}domain:/m);
     });
 });
 

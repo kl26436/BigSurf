@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Points this repo at the test copy: a second Firebase project.
 //
-//   node scripts/connect-test-copy.mjs <project-id>
+//   node scripts/connect-test-copy.mjs <project-id> [its own address, like dev.example.com]
 //
 // Asks the Firebase CLI for the project's web config, makes it a notification key
 // pair of its own, and writes three files to commit, none of them secret:
@@ -13,7 +13,7 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { LIVE, ROOT } from './lib/projects.mjs';
+import { LIVE, ROOT, readTestCopy } from './lib/projects.mjs';
 import { connectedRc, testCopyFile, whyNotConnect } from './lib/connect-files.mjs';
 
 const stop = (msg) => { console.error(`\n✘ ${msg}\n`); process.exit(1); };
@@ -51,8 +51,12 @@ if (!publicKey) {
     publicKey = pair.publicKey;
 }
 
+// Its own address stays when this is run again without one.
+const now = await readTestCopy();
+const domain = process.argv[3] || (now?.site === id ? now.domain : null);
+if (domain && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) stop(`"${domain}" isn't an address like dev.example.com.`);
 const rcFile = join(ROOT, '.firebaserc');
-writeFileSync(copyFile, testCopyFile({ site: id, config, vapidPublicKey: publicKey }));
+writeFileSync(copyFile, testCopyFile({ site: id, domain, config, vapidPublicKey: publicKey }));
 writeFileSync(envFile, `# The test copy's public notification key. Not a secret.\nTEST_COPY_PUSH_KEY=${publicKey}\n`);
 writeFileSync(rcFile, `${JSON.stringify(connectedRc(JSON.parse(readFileSync(rcFile, 'utf8')), id, LIVE), null, 2)}\n`);
 console.log(`\n✔ Connected to ${id}. Commit .firebaserc, js/core/data/test-copy.js and functions/.env.${id}.`);
