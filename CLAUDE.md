@@ -582,6 +582,8 @@ If `js/core/data/test-copy.js` says `null`, the test copy isn't connected yet: d
 
 The page picks its project by its address (`js/core/data/firebase-projects.js`): the test site and anything over plain http (a local server) use the test copy, everything else is live. Never put a project id or bucket name anywhere else in `js/` or `functions/`.
 
+**Google sign-in stays on the app's own address** in a browser tab (`SIGN_IN_ADDRESSES` in the same file), in the same tab on an iPhone. A new address needs `https://<address>/__/auth/handler` on the Google web client first (Google Cloud, Clients, Authorized redirect URIs), or nobody can sign in there. Opened from its Home Screen icon, sign-in still goes through firebaseapp.com. The service worker must leave `/__/` alone.
+
 - `prod` → `workout-tracker-b94b6` — **`no-cache` on JS/CSS + `index.html`** (changed 2026-07 from 1-year `max-age`). With no build step / content-hashed filenames, the old 1-year cache pinned stale modules on users' devices after every deploy (each module caches independently; only `index.html` was fresh), so a shipped fix could silently not reach users until a hard-refresh. `no-cache` means "revalidate before use" — the browser sends a conditional request and gets a cheap `304` when unchanged, so deploys propagate immediately at the cost of a small revalidation round-trip per file per cold load.
 
 **Always deploy to `dev` first, never directly to `prod`.** Note: switching to `no-cache` only affects *future* fetches — files a user already has under the old 1-year `max-age` stay pinned until that entry expires or they hard-refresh once.

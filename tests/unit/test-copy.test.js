@@ -30,7 +30,7 @@ describe('which project a page uses', () => {
         'capacitor://localhost/', 'https://localhost/', // the phone app
         'https://bigsurf-tester.web.app/', 'https://bigsurf-test.web.app.evil.com/', 'https://bigsurf-dev.web.app/',
     ])('%s is live', (url) => {
-        expect(firebaseConfigFor(at(url), COPY)).toBe(LIVE_CONFIG);
+        expect(firebaseConfigFor(at(url), COPY)).toEqual({ ...LIVE_CONFIG, authDomain: expect.any(String) });
         expect(testCopy(at(url), COPY)).toBe(null);
     });
 

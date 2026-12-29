@@ -29,8 +29,44 @@ export function testCopy(where = globalThis.location, copy = TEST_COPY) {
     return isTestAddress(where, copy) ? copy : null;
 }
 
-export function firebaseConfigFor(where = globalThis.location, copy = TEST_COPY) {
-    return testCopy(where, copy)?.config || LIVE_CONFIG;
+// Our own addresses that can carry a Google sign-in from start to finish. Each needs
+// https://<address>/__/auth/handler under "Authorized redirect URIs" on the Google web
+// client BEFORE it's listed here, or nobody can sign in there (redirect_uri_mismatch).
+export const SIGN_IN_ADDRESSES = ['bigsurf.fit', 'bigsurf-dev.web.app', 'workout-tracker-b94b6.web.app'];
+
+const isIcon = (win) => Boolean(win?.matchMedia?.('(display-mode: standalone)').matches) || win?.navigator?.standalone === true;
+
+/**
+ * Does sign-in stay on this page's own address? In a browser tab, yes: going through
+ * firebaseapp.com, another site, made an iPhone lose the sign-in halfway ("missing
+ * initial state", Kevin, Dec 29, 2026). Opened from its icon it still goes the old
+ * way, which works there.
+ */
+export const signsInHere = (where = globalThis.location, win = globalThis) =>
+    SIGN_IN_ADDRESSES.includes(where?.hostname) && !isIcon(win);
+
+/** The browser inside another app (Instagram, Facebook...). Google refuses to sign people in there. */
+export function insideAnotherApp({ userAgent = '' } = globalThis.navigator || {}) {
+    if (/FBAN|FBAV|Instagram|Messenger|Snapchat|Line\/|MicroMessenger|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Pinterest|; wv\)/i.test(userAgent)) return true;
+    // An iPhone app's own web view leaves "Safari" out; Safari, Chrome and links from Messages have it.
+    return /iPhone|iPad|iPod/.test(userAgent) && !/Safari\//.test(userAgent);
+}
+
+/**
+ * Leave the page for Google and come back, in the same tab? On an iPhone the other way
+ * opens a second tab, which has to find its way back to this one. Only where sign-in
+ * stays on our own address: from any other, the way back is what breaks.
+ */
+export function signsInBySameTab(where = globalThis.location, win = globalThis) {
+    const nav = win?.navigator || {};
+    const apple = /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+    return signsInHere(where, win) && (apple || insideAnotherApp(nav));
+}
+
+export function firebaseConfigFor(where = globalThis.location, copy = TEST_COPY, win = globalThis) {
+    const copied = testCopy(where, copy)?.config;
+    if (copied) return copied;
+    return signsInHere(where, win) ? { ...LIVE_CONFIG, authDomain: where.hostname } : LIVE_CONFIG;
 }
 
 /** Say so on every screen and under the home-screen icon, so the two never get mixed up. */

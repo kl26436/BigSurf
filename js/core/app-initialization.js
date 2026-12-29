@@ -6,12 +6,14 @@ import {
     auth,
     onAuthStateChanged,
     signInWithPopup,
+    signInWithRedirect,
     getRedirectResult,
     signOut,
     db,
     firestoreCacheMode,
 } from './data/firebase-config.js';
 import { GoogleAuthProvider } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+import { signsInBySameTab, signsInHere, insideAnotherApp } from './data/firebase-projects.js';
 import { AppState } from './utils/app-state.js';
 import { debugLog, perfMark } from './utils/config.js';
 import { showNotification, setTodayDisplay, initModalScrollLock, closeModal } from './ui/ui-helpers.js';
@@ -89,6 +91,7 @@ export function showSignInPrompt() {
             signIn();
         };
     }
+    explainSignIn();
 }
 
 export function hideLoadingScreen() {
@@ -401,6 +404,67 @@ let signalAtLaunch = Promise.resolve(true); // offline.js#checkSignal
 let signingIn = false; // Prevent multiple simultaneous sign-in attempts
 let manualSignOut = false; // Track manual sign-out to prevent auth listener interference
 
+const LEFT_FOR_GOOGLE = 'bigsurf-left-for-google'; // this tab went to Google and hasn't come back signed in
+
+/** Go to Google in this same tab. The page is gone after this, so nothing below it runs. */
+async function leaveForGoogle(signInProvider) {
+    try { sessionStorage.setItem(LEFT_FOR_GOOGLE, '1'); } catch { /* storage is off: only the note is lost */ }
+    await signInWithRedirect(auth, signInProvider);
+}
+
+/** Back in this tab: did they leave for Google? Asks once. */
+function cameBackFromGoogle() {
+    try {
+        const left = sessionStorage.getItem(LEFT_FOR_GOOGLE) === '1';
+        sessionStorage.removeItem(LEFT_FOR_GOOGLE);
+        return left;
+    } catch {
+        return false;
+    }
+}
+
+export function whySignInFailed(code) {
+    if (code === 'auth/network-request-failed') return 'No connection, so you’re not signed in yet. Check your signal and try again.';
+    if (code === 'auth/popup-blocked') return 'Your browser stopped the Google window from opening. Allow pop-ups for this site and try again.';
+    if (code === 'auth/user-disabled') return 'This account is turned off. Try another Google account.';
+    return 'Sign-in didn’t finish. Nothing is lost.';
+}
+
+/** Say what happened right above the button, and keep it there: a message that fades is gone when they're back from Google. */
+function signInNote(text, tried = Boolean(text)) {
+    const prompt = document.getElementById('loading-signin-prompt');
+    const button = document.getElementById('loading-signin-btn');
+    if (!prompt || !button) {
+        if (text) showNotification(text, 'warning');
+        return;
+    }
+    let note = document.getElementById('signin-note');
+    if (!note) {
+        note = document.createElement('p');
+        note.id = 'signin-note';
+        note.setAttribute('role', 'status');
+        button.before(note);
+    }
+    note.textContent = text;
+    note.hidden = !text;
+    button.lastChild.textContent = tried ? ' Try again' : ' Sign in with Google';
+}
+
+/** The sign-in screen is up. Say why, if they just tried, or that this browser can't. */
+function explainSignIn() {
+    const left = cameBackFromGoogle();
+    if (document.getElementById('signin-note')?.textContent) return; // Firebase already said why
+    if (left) signInNote(whySignInFailed());
+    else if (insideAnotherApp()) signInNote('Google sign-in doesn’t work inside other apps. Open this page in Safari or Chrome instead.', false);
+}
+
+// Back button from Google: the phone can show the page exactly as it was left, still waiting.
+window.addEventListener('pageshow', (event) => {
+    if (!event.persisted || !signingIn) return;
+    signingIn = false;
+    explainSignIn();
+});
+
 export async function signIn() {
     // Prevent multiple popups from opening
     if (signingIn) {
@@ -416,7 +480,18 @@ export async function signIn() {
             prompt: 'select_account',
         });
 
-        await signInWithPopup(auth, signInProvider);
+        signInNote('');
+        if (signsInBySameTab()) {
+            await leaveForGoogle(signInProvider);
+            return;
+        }
+        try {
+            await signInWithPopup(auth, signInProvider);
+        } catch (error) {
+            if (error.code !== 'auth/popup-blocked' || !signsInHere()) throw error;
+            await leaveForGoogle(signInProvider);
+            return;
+        }
 
         // Show loading screen with initialization message
         const loadingScreen = document.getElementById('loading-screen');
@@ -441,13 +516,7 @@ export async function signIn() {
     } catch (error) {
         console.error('Sign-in error:', error.code, error.message);
 
-        if (error.code === 'auth/popup-closed-by-user') {
-            showNotification('Sign-in cancelled', 'info');
-        } else if (error.code === 'auth/popup-blocked') {
-            showNotification('Popup blocked — allow popups and try again', 'warning');
-        } else if (error.code !== 'auth/cancelled-popup-request') {
-            showNotification('Sign-in failed — try again', 'error');
-        }
+        if (error.code !== 'auth/cancelled-popup-request') signInNote(whySignInFailed(error.code));
     } finally {
         signingIn = false;
     }
@@ -625,13 +694,14 @@ export function setupAuthenticationListener() {
                 error.code !== 'auth/cancelled-popup-request'
             ) {
                 console.error('Redirect sign-in error:', error);
-                showNotification('Sign-in failed — try again', 'error');
+                signInNote(whySignInFailed(error.code));
             }
         });
 
     onAuthStateChanged(auth, async (user) => {
         if (startOverFor(user)) return;
         if (user) {
+            cameBackFromGoogle();
             pageBelongsTo = user.uid;
             AppState.currentUser = user;
 
