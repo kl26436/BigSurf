@@ -22,10 +22,16 @@ service cloud.firestore {
           && (request.resource == null || !(request.resource.data.get('mode', '') in ['order', 'week']));
     }
 
+    // How much AI a person used today, counted by Cloud Functions. They can
+    // see it, but a person who could write it could reset their own limit.
+    function serverOnly(document) {
+      return document == path('preferences/aiRateLimits');
+    }
+
     // Per-user data: workouts, templates, exercises, equipment, locations (incl. locations.equipment[]), preferences
     match /users/{userId}/{document=**} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && !losesOrder(document);
+      allow write: if isOwner(userId) && !serverOnly(document) && !losesOrder(document);
     }
 
     // Global default exercises (read-only for authenticated users)

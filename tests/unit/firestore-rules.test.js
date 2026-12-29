@@ -4,15 +4,22 @@
 //   firebase emulators:start --only firestore --project demo-bigsurf
 //   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx vitest run tests/unit/firestore-rules.test.js
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 
 describe('firestore.rules', () => {
     it('people read and write only their own data, and a write can’t lose an order', () => {
-        expect(rules).toMatch(/match \/users\/\{userId\}\/\{document=\*\*\} \{\s*allow read: if isOwner\(userId\);\s*allow write: if isOwner\(userId\) && !losesOrder\(document\);\s*\}/);
+        expect(rules).toMatch(/match \/users\/\{userId\}\/\{document=\*\*\} \{\s*allow read: if isOwner\(userId\);\s*allow write: if isOwner\(userId\) && !serverOnly\(document\) && !losesOrder\(document\);\s*\}/);
         expect(rules).toMatch(/document == path\('preferences\/weekPlan'\)/);
+        expect(rules).toMatch(/document == path\('preferences\/aiRateLimits'\)/);
+    });
+    it('the app never names the AI count in a write: only the server keeps it', () => {
+        const files = readdirSync('js', { recursive: true }).filter((f) => f.endsWith('.js'));
+        expect(files.length).toBeGreaterThan(100);
+        expect(files.filter((f) => /['"`/]aiRateLimits['"`]/.test(readFileSync(join('js', f), 'utf8')))).toEqual([]);
     });
 });
 
@@ -52,6 +59,26 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
         // From there, both old and new copies carry on as before.
         expect(await set(PLAN, OLD_WEEK, as('ann'))).toBe(200);
         expect(await del(PLAN, as('ann'))).toBe(200);
+    });
+    it('only the server writes how much AI a person used today; they can see it', async () => {
+        const COUNT = 'users/ann/preferences/aiRateLimits';
+        const used = { coach: { dayKey: '2027-01-06', count: '10' } };
+        await del(COUNT, admin);
+        expect(await set(COUNT, used, as('ann'))).toBe(403); // not even the first one
+        expect(await set(COUNT, used, admin)).toBe(200);
+        for (const who of [as('ann'), as('bob'), {}]) {
+            expect(await set(COUNT, {}, who)).toBe(403);
+            expect(await set(COUNT, { coach: { count: '0' } }, who, ['coach'])).toBe(403);
+            expect(await del(COUNT, who)).toBe(403);
+        }
+        expect(await get(COUNT, as('ann'))).toBe(200);
+        expect(await get(COUNT, as('bob'))).toBe(403);
+        // The records beside it are still theirs.
+        for (const p of ['settings', 'favorites', 'coachMemory']) {
+            expect(await set(`users/ann/preferences/${p}`, { a: 'b' }, as('ann'))).toBe(200);
+            expect(await del(`users/ann/preferences/${p}`, as('ann'))).toBe(200);
+        }
+        expect(await del(COUNT, admin)).toBe(200); // deleting the account goes through the server
     });
     it('everything else is as it was: a first plan, a weekday plan, other records, other people', async () => {
         expect(await set(PLAN, OLD_WEEK, as('ann'))).toBe(200);
