@@ -159,6 +159,19 @@ describe('the page', () => {
         expect(await ui.unfinishedLine()).toBe('4 workout days so far');
     });
 
+    it('saved for later, the old plan keeps running and the new one can be carried on (Kevin, Dec 29: "hit save and that became my new plan")', async () => {
+        const before = running();
+        await ui.openHandPlan();
+        await window.handPlanStart('copy');
+        await soon(() => expect(names()[0]).toBe('Push'));
+        expect($('.hand-plan__use').textContent).toBe('Switch to this plan now');
+        window.handPlanSet(1, 'w2');
+        await window.handPlanLater();
+        expect(went.at(-1)).toBe('plan');
+        expect(running()).toBe(before);
+        expect(await ui.unfinishedLine()).toBe('4 workout days so far');
+    });
+
     it('a plan in order stays in order, at any length', async () => {
         setUp(order);
         await ui.openHandPlan();

@@ -242,6 +242,7 @@
 .own-day .workout-pic { width: 48px; height: 48px; }
 .hand-plan__add { margin-top: var(--space-12); }
 .hand-plan__use { margin-top: var(--space-16); }
+.hand-plan__later { margin-top: var(--space-8); }
 .hand-plan__after { margin-top: var(--space-8); }
 .hand-plan__days { flex-wrap: wrap; }
 .own-day {

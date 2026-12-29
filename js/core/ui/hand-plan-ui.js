@@ -170,8 +170,9 @@ function draw() {
         </div>` : ''}
         <div class="group">${plan.days.map((_, i) => dayRow(plan, i)).join('')}</div>
         ${canAddDay(plan) ? '<button type="button" class="btn btn-secondary btn-block hand-plan__add" onclick="handPlanAddDay()">Add a day</button>' : ''}
-        <button type="button" class="btn btn-primary btn-block hand-plan__use" onclick="handPlanUse(this)" ${countDays(plan) ? '' : 'disabled'}>Use this plan</button>
-        <p class="own-week__line hand-plan__after">Your plan now is kept for 30 days, so you can go back.</p>
+        <button type="button" class="btn btn-primary btn-block hand-plan__use" onclick="handPlanUse(this)" ${countDays(plan) ? '' : 'disabled'}>Switch to this plan now</button>
+        <button type="button" class="btn btn-secondary btn-block hand-plan__later" onclick="handPlanLater()" ${countDays(plan) ? '' : 'disabled'}>Save for later</button>
+        <p class="own-week__line hand-plan__after">“Save for later” keeps the plan you’re on. If you switch, you can go back for 30 days.</p>
         <button type="button" class="btn-text-small" onclick="handPlanAgain()">Start over</button>`;
 }
 
@@ -310,6 +311,13 @@ function handPlanToggle(key, i) {
     });
 }
 
+/** Nothing left to save, it's saved as they go: this is the way out that doesn't switch plans. */
+async function handPlanLater() {
+    if (!(await _saving)) return;
+    showNotification('Saved. You’re still on your plan. Carry on with this one any time from Plan.', 'success');
+    window.navigateTo('plan', { replace: true });
+}
+
 // ── Using it ─────────────────────────────────────────────────────────
 
 function handPlanUse(button) {
@@ -352,4 +360,5 @@ if (typeof window !== 'undefined') {
     window.handPlanOpen = handPlanOpen;
     window.handPlanToggle = handPlanToggle;
     window.handPlanUse = handPlanUse;
+    window.handPlanLater = handPlanLater;
 }
