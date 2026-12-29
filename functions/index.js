@@ -88,7 +88,7 @@ async function enforceAiDailyLimit(userId, kind, maxPerDay) {
 // Public key is also in push-notification-manager.js on the client. The
 // PRIVATE key lives in Secret Manager as VAPID_PRIVATE_KEY. Replace the two
 // together, only with scripts/new-push-key.mjs.
-const VAPID_PUBLIC_KEY = 'BCCpd5gMslosl6OBbQe5mSwa6YWG2AK8q7pNKAm2MdSIUR41iWFKsUarOxbb4NathzspJ9XdbvYtPTexZxNdrxs';
+const VAPID_PUBLIC_KEY = 'BLUjGlf4QsWEQw2wGe9pYNt0O2LbM0Uux0NgrwhuEecBLJcjWPVbZEho0klQzRbQT06g7g9U3ICNQtDjyGO5UGk';
 const vapidPrivateKey = defineSecret('VAPID_PRIVATE_KEY');
 
 // web-push is configured LAZILY: secret values are only readable at runtime

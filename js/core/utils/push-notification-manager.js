@@ -19,7 +19,7 @@ let swRegistration = null;
  * VAPID public key for Web Push
  * Generated using web-push library
  */
-const VAPID_PUBLIC_KEY = 'BCCpd5gMslosl6OBbQe5mSwa6YWG2AK8q7pNKAm2MdSIUR41iWFKsUarOxbb4NathzspJ9XdbvYtPTexZxNdrxs';
+const VAPID_PUBLIC_KEY = 'BLUjGlf4QsWEQw2wGe9pYNt0O2LbM0Uux0NgrwhuEecBLJcjWPVbZEho0klQzRbQT06g7g9U3ICNQtDjyGO5UGk';
 
 /**
  * Convert VAPID key from base64 to Uint8Array (required for Web Push API)
