@@ -4,6 +4,12 @@
 /** Goes in the release of claims and on the pages. Changing it changes who people agreed with: give START_DATE a new date too, so everyone is asked again. */
 export const OWNER = 'the creator of Big Surf';
 export const SUPPORT_EMAIL = 'support@bigsurf.fit';
+/** For letters, on the pages. null until there's a PO box. */
+export const ADDRESS = null;
+/** Apple wants one beside the name, address and email. null until the App Store: the web version doesn't need it. */
+export const PHONE = null;
+/** Is the iPhone app out? Then the policy says what Apple tells it about someone's age. */
+export const IPHONE_APP = false;
 
 /** 'YYYY-MM-DD', the day the pages went live, or null while the text isn't final. A new date asks everyone to agree again. */
 export const START_DATE = null;
