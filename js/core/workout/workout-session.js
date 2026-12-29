@@ -937,17 +937,29 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
     // PR section — this is the earned-hype moment, so it leads the recap (above
     // the stats grid) with gold emphasis. Kept as "New PRs" per copy rules
     // (no exclamation; the PR itself is the celebration).
-    let prsHtml = '';
-    if (newPRs && newPRs.length > 0) {
-        prsHtml = `
-            <div class="completion-prs completion-prs--hero">
-                <h3><i class="fas fa-trophy completion-prs__trophy"></i> ${newPRs.length === 1 ? 'New PR' : `${newPRs.length} new PRs`}</h3>
-                ${newPRs.map(pr => `
+    // An exercise's first numbers aren't a record yet: they're what to beat.
+    const firstNames = new Set(newPRs?.filter(pr => pr.type === 'first').map(pr => pr.exercise));
+    const records = newPRs?.filter(pr => !firstNames.has(pr.exercise)) || [];
+    const firsts = [...firstNames].map(name => newPRs.filter(pr => pr.exercise === name).at(-1));
+    const prRow = (pr) => `
                     <div class="completion-pr-item">
                         <strong>${escapeHtml(pr.exercise)}</strong>
                         <span class="completion-pr-item__value">${formatSet({ reps: pr.reps, weight: pr.weight, originalUnit: pr.unit }, volumeUnit, { effort: false })}</span>
-                    </div>
-                `).join('')}
+                    </div>`;
+    let prsHtml = '';
+    if (records.length > 0) {
+        prsHtml = `
+            <div class="completion-prs completion-prs--hero">
+                <h3><i class="fas fa-trophy completion-prs__trophy"></i> ${records.length === 1 ? 'New PR' : `${records.length} new PRs`}</h3>
+                ${records.map(prRow).join('')}
+            </div>
+        `;
+    }
+    if (firsts.length > 0) {
+        prsHtml += `
+            <div class="completion-prs completion-prs--first">
+                <h3>To beat next time</h3>
+                ${firsts.map(prRow).join('')}
             </div>
         `;
     }
@@ -2150,7 +2162,7 @@ export async function changeWorkoutLocation() {
         // Populate location list — nearest first when GPS is available, so
         // overlapping gyms (two casinos on the same block) are easy to tell apart.
         if (savedLocations.length === 0) {
-            listContainer.innerHTML = '<div class="location-list-empty">No gyms saved yet</div>';
+            listContainer.innerHTML = '';
         } else {
             const coords = getCurrentCoords();
             const sorted = savedLocations
@@ -2193,6 +2205,15 @@ export async function changeWorkoutLocation() {
             });
         }
 
+        // The first gym: a name is all there is to give, nothing to change or keep.
+        const first = savedLocations.length === 0;
+        const title = modal.querySelector('.modal-header h3');
+        if (title) title.innerHTML = `<i class="fas fa-map-marker-alt"></i> ${first ? 'Which gym is this?' : 'Change gym'}`;
+        modal.querySelector('.form-section-divider')?.classList.toggle('hidden', first);
+        const close = modal.querySelector('.modal-actions .btn-secondary');
+        if (close) close.textContent = first ? 'Not now' : 'Keep current';
+        if (newNameInput) newNameInput.placeholder = first ? 'Your gym’s name' : 'New gym name';
+
         // Clear new name input
         if (newNameInput) newNameInput.value = '';
 
@@ -2223,7 +2244,7 @@ async function findGymInSelector(data) {
     const coords = await getCurrentPosition();
     if (window._locationSelectorData !== data) return; // closed, or opened again
     if (!coords) {
-        status.textContent = `${geoErrorText(getLastGeoError()?.label)} Pick your gym below.`;
+        status.textContent = `${geoErrorText(getLastGeoError()?.label)} ${data.savedLocations.length ? 'Pick your gym below.' : 'Type its name below.'}`;
         return;
     }
     data.here = coords;
@@ -2237,7 +2258,7 @@ async function findGymInSelector(data) {
     }
 
     const near = findNearbyLocation(data.savedLocations, coords, matchRadius(coords));
-    status.textContent = near ? `You're near ${near.name}.` : 'No saved gym near you. Pick one, or add this one.';
+    status.textContent = near ? `You're near ${near.name}.` : data.savedLocations.length ? 'No saved gym near you. Pick one, or add this one.' : 'Name it once. Next time it’s found on its own.';
     const typed = document.getElementById('workout-location-new-name')?.value.trim();
     if (near && !typed && !rows.some((r) => r.classList.contains('selected'))) {
         rows.find((r) => r.dataset.locationId === near.id)?.classList.add('selected');

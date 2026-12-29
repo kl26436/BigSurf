@@ -1,6 +1,7 @@
 // Firebase Workout Manager — js/core/data/firebase-workout-manager.js
 // Templates, exercises, equipment, and locations CRUD against Firestore.
 
+import { exerciseNameMatches } from '../utils/workout-helpers.js';
 import {
     db,
     doc,
@@ -1112,7 +1113,7 @@ export class FirebaseWorkoutManager {
             filtered = filtered.filter((ex) => {
                 const bodyPart = (ex.bodyPart || '').toLowerCase();
                 const equipment = (ex.equipmentType || '').toLowerCase();
-                return nameMatches(ex, query) || bodyPart.includes(query) || equipment.includes(query);
+                return nameMatches(ex, query) || exerciseNameMatches(ex, query) || bodyPart.includes(query) || equipment.includes(query);
             });
         }
 

@@ -187,12 +187,14 @@ const LIKES = {
 };
 
 /** How well a type suits their answers. Higher is better, and only the order matters. */
-function suits(id, { goal, experience, bringUp = [], bored = false }, sore) {
+function suits(id, { goal, experience, days, bringUp = [], bored = false }, sore) {
     const p = PROGRAMS[id];
     const names = Object.values(p.days).map(d => d.name);
     let n = goal === 'muscle' ? { size: 3, strength: p.style === 'strength' ? -2 : 1 }[p.builds] ?? 1 : LIKES[goal]?.[p.style] ?? (goal === 'both' ? 1 : 0);
     n += 2 * Math.min(2, bringUp.filter(m => names.some(name => DAY_FOR[m]?.test(name))).length);
     if (['parts', 'pairs'].includes(p.style)) n += (experience === 'years' ? 1 : 0) + (bored ? 2 : 0);
+    // Someone new with three days or fewer trains everything each time, as in choosePrograms().
+    if (id === 'full-body' && experience === 'new' && days <= 3) n += 10;
     // Something hurts: the heaviest kinds are the last ones to offer.
     return sore && p.style === 'strength' ? n - 10 : n;
 }

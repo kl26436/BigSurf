@@ -12,7 +12,7 @@ import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from '
 import { addButtonHtml, doneAdding } from './add-to-workout.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { confirmNewExercise } from './same-exercise-ui.js';
-import { getExerciseName } from '../utils/workout-helpers.js';
+import { exerciseNameMatches, getExerciseName } from '../utils/workout-helpers.js';
 import {
     BODY_PARTS as TAXONOMY_BODY_PARTS, BODY_PART_FOCUS, FOCUS_TAGS,
     canonicalBodyPart, findInLibrary, focusTagForBodyPart, labelsFor, movementChoices, movementLabel, normalizeBodyPart, nameMatches, namesDone, usualExercises, isLessCommon,
@@ -229,6 +229,7 @@ export function filterLibraryExercises(list, { search = '', bodyPart = '', muscl
         const view = exercise._view || {};
         const matchesSearch = !term
             || nameMatches(exercise, term)
+            || exerciseNameMatches(exercise, term) // "pull ups"
             || guideNameMatches(exercise, term)
             || String(view.bodyPart || exercise.bodyPart || '').toLowerCase().includes(term)
             || String(view.movement || '').toLowerCase().includes(term)

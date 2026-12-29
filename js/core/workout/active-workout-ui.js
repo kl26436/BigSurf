@@ -6,6 +6,7 @@ import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, for
 import { formatRelative } from '../utils/date-helpers.js';
 import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.js';
 import { BODY_PARTS, canonicalBodyPart, findInLibrary, isLessCommon, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
+import { isPlainAnswer, sameName } from '../features/short-names.js';
 import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
 import { Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWaitingWorkout, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
@@ -241,12 +242,14 @@ export function renderAll() {
     }
 
     prepareTodaysGuides(exercises);
+    // One question at a time. The first rest is the only good moment for its own, the gym can wait.
+    const restAsk = renderRestAlertAsk();
     keepClips(container, () => { container.innerHTML = `
         ${renderWorkoutHeader()}
         ${renderProgressPills()}
-        ${renderGymAskBar()}
+        ${restAsk ? '' : renderGymAskBar()}
         ${renderRestTimerBanner()}
-        ${renderRestAlertAsk()}
+        ${restAsk}
         <div class="aw-body">
             ${bodyContent}
             ${renderSomethingExtra()}
@@ -294,7 +297,7 @@ function renderGymAskBar() {
 
 /** First rest of a new user: a buzz when it's over, asked where it makes sense. Once. */
 function renderRestAlertAsk() {
-    if (!restTimerActive || AppState.savedData?.gymAsk || AppState.settings?.restAlertAsked) return '';
+    if (!restTimerActive || AppState.settings?.restAlertAsked) return '';
     if (!('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'default') return '';
     return `
         <div class="aw-gym-ask" id="aw-rest-ask" role="group" aria-label="Rest alert">
@@ -2645,16 +2648,19 @@ async function finishWorkoutNow() {
     // Check for incomplete sets
     const exercises = AppState.currentWorkout.exercises;
     let incompleteSets = 0;
+    let doneSets = 0;
     exercises.forEach((ex, i) => {
         const saved = AppState.savedData?.exercises?.[`exercise_${i}`] || {};
         const targetSets = ex.sets || 3;
         const completedSets = (saved.sets || []).filter(s => s.completed).length;
         incompleteSets += Math.max(0, targetSets - completedSets);
+        doneSets += completedSets;
     });
 
     if (incompleteSets > 0) {
         const ok = await confirmSheet({
             title: `Finish workout with ${incompleteSets} incomplete set${incompleteSets > 1 ? 's' : ''}?`,
+            message: doneSets ? `${doneSets === 1 ? 'The set you ticked is' : `The ${doneSets} sets you ticked are`} saved.` : '',
             confirmLabel: 'Finish workout',
             cancelLabel: 'Keep lifting',
         });
@@ -4090,7 +4096,7 @@ function withWorkoutOnlyExercises(library) {
 }
 
 /** Is this exactly the exercise's name, or one of its other names? */
-const isCalled = (ex, text) => [ex.name || ex.machine, ...(ex.aka || [])].some(n => String(n || '').toLowerCase() === text.toLowerCase());
+const isCalled = sameName;
 
 /**
  * The add-exercise list for a picked muscle + search text (Dec 2026, taps
@@ -4109,6 +4115,7 @@ export function filterAddExerciseList(library, filter = 'All', search = '') {
     }
     const rank = (ex) => {
         if (isCalled(ex, q)) return 0;
+        if (isPlainAnswer(ex, q)) return 0.5;
         return (filter !== 'All' && inAddFilter(ex, filter) ? 1 : 2) + (isLessCommon(ex, done) ? 2 : 0);
     };
     return library
@@ -5648,7 +5655,9 @@ export function setCurrentExerciseIdx(idx) { setExerciseIdx(idx); }
  * what comes after this rest, and the rest itself when there is one.
  */
 export function whereInWorkout(exercises, saved) {
-    const idx = resumeExerciseIdx(AppState.savedData || { exercises: saved }, exercises);
+    // Before it's opened again after a restart, the workout is only in inProgressWorkout.
+    const data = AppState.savedData?.exercises ? AppState.savedData : { ...window.inProgressWorkout, exercises: saved };
+    const idx = resumeExerciseIdx(data, exercises);
     const exercise = exercises[idx];
     const setsOf = (i) => (saved[`exercise_${i}`]?.sets || []).filter(s => s?.completed).length;
     const wanted = (i) => Math.max(saved[`exercise_${i}`]?.sets?.length || 0, Number(exercises[i]?.sets) || 3);

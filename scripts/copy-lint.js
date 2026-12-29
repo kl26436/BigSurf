@@ -50,6 +50,7 @@ const SKIP_FILES = new Set([
     'js/core/data/equipment-id-migration-runner.js',
     'js/core/features/gym-profile.js',
     'js/core/features/exercise-pool.js', // exercise names
+    'js/core/features/short-names.js', // exercise names
     'js/core/features/coach-guards.js',
     'js/core/features/coach-context.js',
     'js/core/features/coach-context-builder.js',

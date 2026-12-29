@@ -91,6 +91,12 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
+/* First numbers on an exercise: to beat, not a record, so no gold. */
+.completion-prs--first {
+    background: var(--bg-card);
+    border-color: var(--border-light);
+}
+.completion-prs--first .completion-pr-item__value { color: var(--text-strong); }
 /* "vs. last {type}" volume delta under the stats grid */
 .completion-compare {
     font-size: var(--font-sm);

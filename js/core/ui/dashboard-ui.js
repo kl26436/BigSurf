@@ -237,7 +237,9 @@ function readDay(workouts) {
     const done = days.filter(d => d.state === 'done').length;
     // Their own week is its own goal, however few days that is.
     const set = weekPlan?.byHand ? countSet(weekNow()) : 0;
-    const count = inOrder ? `Day ${inOrder.here + 1} of ${inOrder.count}` : done > (set || goal) ? `${done} this week` : `${done} of ${set || goal} this week`;
+    // On a day off `here` is the workout after it.
+    const at = inOrder?.kind === 'rest' && inOrder.strip[inOrder.here - 1]?.rest ? inOrder.here : (inOrder?.here ?? 0) + 1;
+    const count = inOrder ? `Day ${at} of ${inOrder.count}` : done > (set || goal) ? `${done} this week` : `${done} of ${set || goal} this week`;
     return { today, workouts, weekPlan, inOrder, week: { days, count }, day: dayAhead({ workouts, templates, weekPlan, inOrder, today }) };
 }
 

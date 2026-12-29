@@ -374,7 +374,7 @@ function choiceCard(c) {
         pick: c.pick ? 'Our pick' : '', note: c.isNew || !c.changed ? '' : `You’ve seen this kind. ${count(c.changed, 'exercise')} ${c.changed === 1 ? 'is' : 'are'} different this time.`,
         facts: [
             ['What you want more of', c.wanted.length ? `${cap(listed(c.wanted.map((w, i) => `${w.muscle} ${w.sets}${i ? '' : ' sets a week'}`)))}.` : ''],
-            ['Each workout', `${c.least === c.most ? c.most : `${c.least} to ${c.most}`} exercises, up to ${longest} minutes.${others ? ` ${c.own} of its ${c.exercises} exercises aren’t in the other ${others === 1 ? 'one' : 'two'}.` : ''}`],
+            ['Each workout', `${c.least === c.most ? c.most : `${c.least} to ${c.most}`} exercises, up to ${longest} minutes.${others && c.own ? ` ${c.own} of its ${c.exercises} exercises ${c.own === 1 ? 'isn’t' : 'aren’t'} in the other ${others === 1 ? 'one' : 'two'}.` : ''}`],
             ['How it runs', runsLine(c.plan)],
         ],
         onClick: `planStartSee('${c.id}')`,

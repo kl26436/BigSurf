@@ -80,8 +80,9 @@ export function resultRows(workout, { workouts = [], unit = 'lbs', records = new
         const top = topOf(ex, unit);
         if (!name || !top) return null;
         const said = top.load ? `${top.load} ${word}` : plural(top.reps, 'rep');
-        if (records.has(keyOf(name))) return { name, line: `${said}, new best`, tone: 'best' };
         const { ex: old, seen } = lastTime(workout, name, ex, workouts);
+        // The first time ever is a record too, but there was nothing to beat.
+        if (seen && records.has(keyOf(name))) return { name, line: `${said}, new best`, tone: 'best' };
         if (!old) return { name, line: seen ? said : `${said}, first time`, tone: '' };
         const before = topOf(old, unit);
         const more = Math.round((top.load - before.load) * 10) / 10;

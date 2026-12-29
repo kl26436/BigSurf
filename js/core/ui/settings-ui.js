@@ -745,6 +745,7 @@ export async function completeOnboarding(how) {
     if (how === 'own') await window.startFreestyleWorkout();
     else if (how === 'ready') navigateTo('ready-workouts');
     else if (how === 'plan') await window.openPlanStart('setup');
+    else import('../features/first-use-tips.js').then((m) => m.showFirstUseTip('more-menu')).catch(() => {});
 }
 
 /** Run setup again from Settings. Keeps every other setting as it is. */

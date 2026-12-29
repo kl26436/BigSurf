@@ -126,7 +126,7 @@ export function exerciseNameMatches(nameOrExercise, query) {
         ? nameOrExercise
         : (nameOrExercise?.name || nameOrExercise?.machine || '');
     const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    const singular = (w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+    const singular = (w) => ((w.length > 3 && w.endsWith('s')) || w === 'ups' ? w.slice(0, -1) : w); // "pull ups"
     const q = norm(query);
     if (!q) return true;
     const hay = norm(name);

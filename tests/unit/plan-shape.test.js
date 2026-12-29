@@ -321,3 +321,10 @@ describe('why a plan looks like it does', () => {
         expect(whyThisPlan(shapedDraft('upper-lower', lifter, rules), rules)).toHaveLength(2);
     });
 });
+
+it('someone new with three days or fewer is offered everything each time first', () => {
+    for (const goal of ['both', 'muscle', 'strength', 'health']) {
+        const a = { ...lifter, days: 3, minutes: 60, goal, experience: 'new', gymLevel: 'standard' };
+        expect(ids(dealThree(a, rulesOf(a, [])))[0], goal).toBe('full-body');
+    }
+});
