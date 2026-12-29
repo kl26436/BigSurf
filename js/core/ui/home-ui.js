@@ -53,6 +53,12 @@ export function pictureHtml(name) {
     return `<button type="button" class="home-pic dash-rise" data-home-pic="${escapeAttr(name)}" onclick="showExerciseDetail('${escapeJsArg(name)}')" aria-label="${escapeAttr(name)}">${src ? `<img src="${escapeAttr(src)}" alt="" width="400" height="400">` : ''}</button>`;
 }
 
+// A picture that doesn't load, like without a signal, takes its place away with it
+// instead of leaving a big box with a question mark. The next time Home is drawn, it tries again.
+if (typeof document !== 'undefined') document.addEventListener('error', (e) => {
+    if (e.target?.matches?.('.home-pic > img')) e.target.parentElement.remove();
+}, true); // errors don't bubble
+
 /** Pictures not read yet on the first screen of a launch: fill the place once they are. */
 export async function fillPicture(root) {
     const place = root.querySelector('[data-home-pic]:empty, [data-home-clip]');

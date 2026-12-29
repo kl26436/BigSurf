@@ -115,7 +115,7 @@ self.addEventListener('activate', (event) => {
       .then((cacheNames) => {
         return Promise.all(
           cacheNames
-            .filter((name) => name !== CACHE_NAME && !name.startsWith(SAVED) && name !== OPEN_NOW && name !== PICTURES)
+            .filter((name) => name !== CACHE_NAME && !name.startsWith(SAVED) && name !== OPEN_NOW)
             .map((name) => caches.delete(name))
         );
       })
@@ -143,8 +143,7 @@ self.addEventListener('activate', (event) => {
 //   • Our CSS → network first too. It used to be cache first, so the first
 //     launch after a deploy ran new JS against old CSS: a class renamed in
 //     both (DS-4's .vol-chip → .vol-badge) rendered unstyled (10/26 log).
-//   • Images → cache first, refreshed in the background. The exercises' pictures
-//     → cache first, never asked for again (exercisePicture).
+//   • Images → cache first, refreshed in the background.
 const PASSTHROUGH_HOSTS = [
   'firestore.googleapis.com',
   'firebaseinstallations.googleapis.com',
@@ -167,27 +166,6 @@ const IMMUTABLE_CDN_HOSTS = [
 
 function hostMatches(hostname, list) {
   return list.some((h) => hostname === h || hostname.endsWith('.' + h));
-}
-
-const PICTURES = 'big-surf-exercise-pictures'; // stays when the app is updated
-const MOST_PICTURES = 700; // about 250 exercises, two pictures each, and room for new ones
-
-const isExercisePicture = (request, url) => request.destination === 'image'
-  && url.hostname === 'firebasestorage.googleapis.com' && url.pathname.includes('/exercise-media%2F');
-
-async function exercisePicture(url) {
-  const cache = await caches.open(PICTURES).catch(() => null);
-  const kept = await cache?.match(url);
-  if (kept) return kept;
-  const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
-  if (cache && response.ok) {
-    const copy = response.clone();
-    cache.put(url, copy).then(async () => {
-      const all = await cache.keys(); // oldest first
-      await Promise.all(all.slice(0, Math.max(0, all.length - MOST_PICTURES)).map((old) => cache.delete(old)));
-    }).catch(() => {}); // the phone is full: the picture still shows
-  }
-  return response;
 }
 
 function putInCache(request, response) {
@@ -348,14 +326,6 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   const sameOrigin = url.origin === self.location.origin;
-
-  // The exercises' pictures live in Firebase Storage, each file under a name that
-  // never gets other content. Kept here, they show without a signal (Kevin, Dec
-  // 29, 2026). Pictures only: a phone asks for a clip in pieces.
-  if (isExercisePicture(request, url)) {
-    event.respondWith(exercisePicture(request.url));
-    return;
-  }
 
   // APIs and the Firebase auth helper go straight to the network.
   if (hostMatches(url.hostname, PASSTHROUGH_HOSTS)) return;
