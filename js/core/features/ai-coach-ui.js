@@ -26,6 +26,7 @@ import { weightIncrement, scaleLoadableWeight } from './progression.js';
 import { buildOutcomesContext, buildFeedbackContext, computeAdviceOutcome } from './coach-outcomes.js';
 import { loadPainNotes } from './pain-notes.js';
 import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
+import { limitFrom, limitWords } from './coach-limits.js';
 
 
 // Conversation history for the current chat session. Each entry is
@@ -503,7 +504,7 @@ export async function askCoach(question, { note = '', about = null } = {}) {
         } else if (!isOnline() || isOfflineError(error)) {
             errorHtml = offlineBubbleHtml();
         } else if (errorMessage.includes('resource-exhausted') || errorMessage.includes('limit') || errorMessage.includes('rate')) {
-            errorHtml = `<i class="fas fa-clock text-warning coach-msg-icon"></i> That’s all your coach can answer today. You can talk again tomorrow.`;
+            errorHtml = `<i class="fas fa-clock text-warning coach-msg-icon"></i> ${limitWords(error.until)}`;
         } else if (errorMessage.includes('not-found') || errorMessage.includes('internal')) {
             errorHtml = `<i class="fas fa-cloud text-muted coach-msg-icon"></i> Your coach isn’t available right now. Try again later.`;
         } else {
@@ -572,7 +573,7 @@ async function streamCoachResponse(question, bubble, stats = {}) {
                 unit: AppState.globalUnit || 'lbs', today: AppState.getTodayDateString(),
             }),
         });
-        if (resp.status === 429) throw new Error('resource-exhausted');
+        if (resp.status === 429) throw Object.assign(new Error('resource-exhausted'), { until: await limitFrom(resp) });
         if (resp.status === 403) coachIsOff();
         if (!resp.ok || !resp.body) return null;
 
@@ -633,6 +634,7 @@ async function streamCoachResponse(question, bubble, stats = {}) {
                     done = true;
                 } else if (ev.type === 'error') {
                     debugLog('coach stream error event:', ev.message);
+                    if (ev.until && !stats.sideEffects) throw Object.assign(new Error('resource-exhausted'), { until: ev.until });
                     return fail();
                 }
             }
@@ -1401,6 +1403,7 @@ export async function requestWeeklyReviewNow() {
             say(data.review);
         } else if (data.status === 'no_workouts') say('There are no finished workouts in the last 7 days. Finish one and ask me again.');
         else if (data.status === 'rate_limited') say('You already had a review today. Ask me anything about it.');
+        else if (data.status === 'over_budget') say(limitWords(data.until));
         else {
             if (data.status === 'coach_off') coachIsOff();
             throw new Error(`review: ${data.status}`);

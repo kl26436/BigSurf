@@ -30,6 +30,7 @@ import { answering, bubble, coachIsOpen, dropLine, foldCoach, keepLast, settle, 
 import { asTurns } from './coach-day.js';
 import { painNotesNow } from './pain-notes.js';
 import { isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
+import { limitFrom, limitWords } from './coach-limits.js';
 
 function leftOutLine() {
     const names = painNotesNow().avoid.names;
@@ -192,7 +193,8 @@ export async function liveCoachSend(text, on, note = '') {
             signal: quit.signal,
         });
         if (resp.status === 429) {
-            line.innerHTML = '<i class="fas fa-clock text-warning coach-msg-icon"></i> That’s all your coach can answer during workouts today. You can still ask from Home.';
+            const until = await limitFrom(resp);
+            line.innerHTML = `<i class="fas fa-clock text-warning coach-msg-icon"></i> ${limitWords(until, 'That’s all your coach can answer during workouts today. You can still ask from Home.')}`;
             settle(line, { failed: true });
             return false;
         }
@@ -231,7 +233,7 @@ export async function liveCoachSend(text, on, note = '') {
                     line.innerHTML = formatCoachResponse(acc || '…');
                     finished = true;
                 } else if (ev.type === 'error') {
-                    throw new Error(ev.message || 'stream error');
+                    throw Object.assign(new Error(ev.message || 'stream error'), { until: ev.until });
                 }
             }
         }
@@ -243,6 +245,7 @@ export async function liveCoachSend(text, on, note = '') {
         debugLog('live coach failed:', e);
         line.innerHTML = !isOnline() || isOfflineError(e)
             ? `<i class="fas fa-wifi text-muted coach-msg-icon"></i> ${escapeHtml(NEEDS_CONNECTION_COPY)}`
+            : e?.until ? `<i class="fas fa-clock text-warning coach-msg-icon"></i> ${limitWords(e.until)}`
             : '<i class="fas fa-exclamation-circle text-muted coach-msg-icon"></i> I couldn’t answer. Try again.';
         settle(line, { failed: true });
         return false;

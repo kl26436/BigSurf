@@ -103,5 +103,18 @@ export function fakeAdminDb(seed = {}) {
         };
     };
 
-    return { collection: (name) => collectionRef(name), doc: (path) => docRef(path), batch, recursiveDelete, _docs: docs, writes };
+    // One at a time, like the real one from the outside.
+    let queue = Promise.resolve();
+    const runTransaction = (fn) => {
+        const run = queue.then(async () => {
+            const ops = [];
+            const out = await fn({ get: (ref) => ref.get(), set: (ref, data, opts) => { ops.push(() => ref.set(data, opts)); } });
+            for (const op of ops) await op();
+            return out;
+        });
+        queue = run.catch(() => {});
+        return run;
+    };
+
+    return { runTransaction, collection: (name) => collectionRef(name), doc: (path) => docRef(path), batch, recursiveDelete, _docs: docs, writes };
 }

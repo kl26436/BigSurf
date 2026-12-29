@@ -309,6 +309,14 @@ On the phone: `coachAnswer()` (data/agreements.js) is true, false, null (never a
 
 `features/legal.js` is the one place for who runs Big Surf, the support address, the start date and the page addresses. `START_DATE` null: the live app asks nothing and shows no links, the dev site and localhost show them to try out. A new date asks everyone to agree again (`ui/agree-ui.js`, before setup), so change it when the owner's name or the terms change. The four addresses skip the service worker (`PLAIN_PAGES`), or the app would open instead.
 
+The text is in docs/legal/*.md. `node scripts/build-legal-pages.mjs` writes `terms/index.html` and the other three, and refuses while a [bracket] is open; `--start YYYY-MM-DD` saves the day they go live and writes them, `--draft <folder>` to look at them first. When the owner, date or text changes, run it again: `legal-pages.test.js` fails if the pages and the text differ.
+
+### Asking to join, and what the coach may cost (Dec 2026)
+
+While Big Surf is being tested, new people ask and Kevin answers in More, Requests to join. `appSettings/access.askFirst` is the switch, `access/{uid}` the answer; functions/access.js has the story. The database rules (`isIn()`) and every callable (`requireIn`) enforce it, so a new callable needs `await requireIn(context)` right after the sign-in check (`access.test.js` fails otherwise). A new collection rule uses `isIn()` or `isOwner()`, never just `request.auth != null`.
+
+Every call to Anthropic opens a budget (`budgetFor`), adds what it used (`budget.add`) and settles it in a `finally` (functions/ai-budget.js holds the limits in dollars). `ai-budget.test.js` fails otherwise. A refusal says `until: 'day' | 'month'`; `limitWords()` has the words.
+
 ### Server writes the phone must see (TP-6 j)
 
 The coach's tools and the Sunday roll write through the Admin SDK, so the phone's cached workouts / week plan / program don't know. Any new server-side write path the user should see must stamp `users/{uid}/meta/sync` (`serverWriteAt`, `serverWriteBy`); the client's `server-sync.js` re-reads. A client re-read after a server write uses `refreshAfterServerWrite()` — never a bare `getUserWorkoutTemplates()` (a cache fallback there is the stale copy; `lastTemplatesFromServer` / `AppState._templatesStale` track it).

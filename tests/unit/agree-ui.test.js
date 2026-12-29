@@ -9,7 +9,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
     return { ...mock, getDocs: async (q) => ({ ...(await mock.getDocs(q)), metadata: { fromCache: h.cached } }) };
 });
 const { askForTerms, openDontAgree } = await import('../../js/core/ui/agree-ui.js');
-const { OWNER } = await import('../../js/core/features/legal.js');
+const { OWNER, termsVersion } = await import('../../js/core/features/legal.js');
 
 const page = () => document.getElementById('agree-overlay');
 const tap = (label) => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === label);
@@ -29,7 +29,7 @@ describe('the terms', () => {
         expect(tap('I agree').getAttribute('onclick')).toBe('agreeToTheTerms()');
         window.agreeToTheTerms();
         await done;
-        await vi.waitFor(() => expect([...h.store.values()]).toEqual([{ kind: 'terms', yes: true, version: 'draft', at: expect.any(String) }]));
+        await vi.waitFor(() => expect([...h.store.values()]).toEqual([{ kind: 'terms', yes: true, version: termsVersion(), at: expect.any(String) }]));
         await askForTerms();
         expect(page()).toBe(null);
     });

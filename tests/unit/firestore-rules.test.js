@@ -115,4 +115,61 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
             expect(await del(PLAN, who)).toBe(403);
         }
     });
+
+    describe('asking to join', () => {
+        const KEVIN = 'YpB4kgun28TD3eSBAR8QYfkK4a13';
+        const OWN = 'users/ann/workouts/w1';
+        const ask = (on) => fetch(`${docs}/appSettings/access`, { method: 'PATCH', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { askFirst: { booleanValue: on } } }) });
+        const person = (status) => set('access/ann', { status, name: 'Ann', email: 'ann@example.test', askedAt: 'x' }, admin);
+        const mayUse = async () => [await set(OWN, { a: '1' }, as('ann')), await get(OWN, as('ann')), await get('exercises/x', as('ann')), await set(`errorLogs/${Math.random()}`, { userId: 'ann' }, as('ann'))];
+        beforeEach(async () => { await del('access/ann', admin); await del('appSettings/access', admin); await set('exercises/x', { a: '1' }, admin); await set(OWN, { a: '1' }, admin); });
+
+        it('with no setting, and with asking off, everyone is in as before', async () => {
+            expect(await mayUse()).toEqual([200, 200, 200, 200]);
+            await ask(false);
+            expect(await mayUse()).toEqual([200, 200, 200, 200]);
+            await person('waiting');
+            expect(await mayUse()).toEqual([200, 200, 200, 200]);
+        });
+        it('with asking on, only someone who was let in', async () => {
+            await ask(true);
+            expect(await mayUse()).toEqual([403, 403, 403, 403]);
+            await person('waiting');
+            expect(await mayUse()).toEqual([403, 403, 403, 403]);
+            await person('in');
+            expect(await mayUse()).toEqual([200, 200, 200, 200]);
+            expect(await get(OWN, as('bob'))).toBe(403);
+        });
+        it('a no holds, also with asking off', async () => {
+            await person('no');
+            expect(await mayUse()).toEqual([403, 403, 403, 403]);
+        });
+        it('Kevin is never locked out', async () => {
+            await ask(true);
+            expect(await set(`users/${KEVIN}/workouts/w`, { a: '1' }, as(KEVIN))).toBe(200);
+            expect(await get('exercises/x', as(KEVIN))).toBe(200);
+        });
+        it('nobody lets themselves in, asks in someone’s name, or opens the door', async () => {
+            await ask(true);
+            expect(await set('access/ann', { status: 'in' }, as('ann'))).toBe(403);
+            await person('waiting');
+            expect(await set('access/ann', { status: 'in' }, as('ann'), ['status'])).toBe(403);
+            expect(await del('access/ann', as('ann'))).toBe(403);
+            expect(await set('appSettings/access', { askFirst: 'x' }, as('ann'))).toBe(403);
+        });
+        it('they see their own request, and only Kevin sees the list and answers', async () => {
+            await person('waiting');
+            expect(await get('access/ann', as('ann'))).toBe(200);
+            expect(await get('access/ann', as('bob'))).toBe(403);
+            expect(await get('access', as('ann'))).toBe(403);
+            expect(await get('access', as(KEVIN))).toBe(200);
+            expect(await set('access/ann', { status: 'in', answeredAt: 'x', letInAt: 'x' }, as(KEVIN), ['status', 'answeredAt', 'letInAt'])).toBe(200);
+            expect(await set('access/ann', { status: 'admin' }, as(KEVIN), ['status'])).toBe(403);
+            expect(await set('access/ann', { email: 'x' }, as(KEVIN), ['email'])).toBe(403);
+        });
+        it('nobody reads what the coach cost, and an error log is in your own name', async () => {
+            expect(await get('aiSpend/2027-01-01', as('ann'))).toBe(403);
+            expect(await set('errorLogs/e1', { userId: 'bob' }, as('ann'))).toBe(403);
+        });
+    });
 });

@@ -30,6 +30,7 @@ import { AppState } from '../utils/app-state.js';
 import { answerCoach, coachAnswer, coachIsOff, coachSaidYes, loadAgreements } from '../data/agreements.js';
 import { Config, debugLog } from '../utils/config.js';
 import { checkSignal, isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
+import { limitFrom, limitWords } from '../features/coach-limits.js';
 import { formatCoachResponse } from '../features/coach-markdown.js';
 import { micButtonHtml, stopSpeaking, ttsToggleHtml } from '../features/coach-voice.js';
 import { needsWholeCoach } from '../features/coach-pick.js';
@@ -931,7 +932,7 @@ async function ask(body, quit, onEvent) {
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         });
         heard = true;
-        if (resp.status === 429) throw Object.assign(new Error('daily limit'), { said: TOO_MANY });
+        if (resp.status === 429) throw Object.assign(new Error('daily limit'), { said: limitWords(await limitFrom(resp), TOO_MANY) });
         if (resp.status === 403) { coachIsOff(); throw Object.assign(new Error('coach off'), { said: 'Your coach is off.' }); }
         if (!resp.ok || !resp.body) throw new Error(`coach stream: ${resp.status}`);
         const reader = resp.body.getReader();
@@ -948,7 +949,7 @@ async function ask(body, quit, onEvent) {
                 const line = part.split('\n').find(l => l.startsWith('data:'));
                 if (!line) continue;
                 const ev = JSON.parse(line.slice(5));
-                if (ev.type === 'error') throw Object.assign(new Error(ev.message || 'coach error'), { said: ev.message });
+                if (ev.type === 'error') throw Object.assign(new Error(ev.message || 'coach error'), { said: ev.until ? limitWords(ev.until) : ev.message });
                 onEvent(ev);
                 if (ev.type === 'done') return;
             }

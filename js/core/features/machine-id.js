@@ -87,7 +87,7 @@ async function identifyFromFile(file) {
         // Raw backend text never reaches the screen (copy rule) — log it,
         // show plain English.
         console.error('❌ Machine ID failed:', e);
-        const msg = (e?.message || '').includes('resource-exhausted')
+        const msg = `${e?.code} ${e?.message}`.includes('resource-exhausted')
             ? 'Daily photo-ID limit reached — try again tomorrow.'
             : (e?.message || '') === 'coach-off' || e?.details?.reason === 'coach-off' ? 'Turn on AI coach in Settings to name a machine from a photo.'
             : "Couldn't identify the machine — try a clearer, wider shot.";

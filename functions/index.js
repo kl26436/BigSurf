@@ -34,6 +34,8 @@ const { buildReportCardRequest, reportCardDoc } = require('./report-card-request
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { checkBackups } = require('./backup-watch');
 const { clearOldLogs } = require('./old-logs');
+const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, MAX_PDF_TOKENS } = require('./ai-budget');
+const { okSubscription, okRestId, okDelay } = require('./rest-alert-check');
 const { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
 const { deleteTalk } = require('./delete-talk');
@@ -104,6 +106,17 @@ async function requireIn(context) {
     throw new functions.https.HttpsError('permission-denied', 'Ask to join Big Surf first', { reason: 'not-in' });
 }
 
+/** Money set aside for one call (ai-budget.js), or the refusal the app knows how to show. */
+async function budgetFor(userId) {
+    try {
+        return await openBudget(db, userId, { free: userId === ADMIN_UID });
+    } catch (e) {
+        if (e instanceof OverBudget) throw new functions.https.HttpsError('resource-exhausted', 'Daily limit reached — try again tomorrow', { until: e.until });
+        throw e;
+    }
+}
+const tooLong = () => new functions.https.HttpsError('invalid-argument', 'That’s too long for the coach. Start a new talk.');
+
 // VAPID keys for Web Push (generated using web-push library).
 // Public key is also in push-notification-manager.js on the client. The
 // PRIVATE key lives in Secret Manager as VAPID_PRIVATE_KEY. Replace the two
@@ -151,7 +164,7 @@ exports.scheduleRestNotification = functions.https.onCall(async (data, context) 
     const { subscription, delaySeconds, exerciseName, notificationId } = data;
     const userId = context.auth.uid;
 
-    if (!subscription || !delaySeconds || !notificationId) {
+    if (!okSubscription(subscription) || !okDelay(delaySeconds) || !okRestId(notificationId, userId)) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing required fields');
     }
 
@@ -163,7 +176,7 @@ exports.scheduleRestNotification = functions.https.onCall(async (data, context) 
         userId: userId,
         subscription: subscription,
         sendAt: sendAt,
-        exerciseName: exerciseName || 'your next set',
+        exerciseName: String(exerciseName || 'your next set').slice(0, 100),
         status: 'pending',
         createdAt: admin.firestore.FieldValue.serverTimestamp()
     });
@@ -185,7 +198,7 @@ exports.cancelRestNotification = functions.https.onCall(async (data, context) =>
 
     const { notificationId } = data;
 
-    if (!notificationId) {
+    if (!okRestId(notificationId, context.auth.uid)) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing notificationId');
     }
 
@@ -288,13 +301,13 @@ exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKe
 
     const { subscription, title, body } = data;
 
-    if (!subscription) {
+    if (!okSubscription(subscription)) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing subscription');
     }
 
     const payload = JSON.stringify({
-        title: title || 'Big Surf Fit',
-        body: body || 'Notification',
+        title: String(title || 'Big Surf Fit').slice(0, 100),
+        body: String(body || 'Notification').slice(0, 300),
         icon: '/assets/brand/web-192.png',
         badge: '/assets/brand/badge-96.png',
         tag: 'bigsurf'
@@ -323,7 +336,7 @@ exports.savePushSubscription = functions.https.onCall(async (data, context) => {
     const { subscription } = data;
     const userId = context.auth.uid;
 
-    if (!subscription) {
+    if (!okSubscription(subscription)) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing subscription');
     }
 
@@ -385,7 +398,7 @@ exports.scheduleNativeNotification = functions.https.onCall(async (data, context
     const { delaySeconds, exerciseName, notificationId, platform } = data;
     const userId = context.auth.uid;
 
-    if (!delaySeconds || !notificationId) {
+    if (!okDelay(delaySeconds) || !okRestId(notificationId, userId)) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing required fields');
     }
 
@@ -408,7 +421,7 @@ exports.scheduleNativeNotification = functions.https.onCall(async (data, context
         deviceToken: token,
         platform: platform || 'ios',
         sendAt: sendAt,
-        exerciseName: exerciseName || 'your next set',
+        exerciseName: String(exerciseName || 'your next set').slice(0, 100),
         status: 'pending',
         type: 'native',
         createdAt: admin.firestore.FieldValue.serverTimestamp()
@@ -1076,6 +1089,7 @@ async function anthropicStreamRound(apiKey, requestBody, send, emittedTextBefore
     const blocks = []; // finalized, in index order
     let stopReason = null;
     const usage = { inputTokens: 0, outputTokens: 0 };
+    let billed = {}; // the whole count, cache included, for what it cost
     let emittedText = false;
     let buffer = '';
     const decoder = new TextDecoder();
@@ -1093,6 +1107,7 @@ async function anthropicStreamRound(apiKey, requestBody, send, emittedTextBefore
 
             if (ev.type === 'message_start') {
                 usage.inputTokens = ev.message?.usage?.input_tokens || 0;
+                billed = { ...ev.message?.usage };
             } else if (ev.type === 'content_block_start') {
                 const cb = ev.content_block || {};
                 if (cb.type === 'text') open[ev.index] = { ...cb, text: '' };
@@ -1128,14 +1143,17 @@ async function anthropicStreamRound(apiKey, requestBody, send, emittedTextBefore
                 delete open[ev.index];
             } else if (ev.type === 'message_delta') {
                 stopReason = ev.delta?.stop_reason || stopReason;
-                if (ev.usage?.output_tokens) usage.outputTokens = ev.usage.output_tokens;
+                if (ev.usage?.output_tokens) {
+                    usage.outputTokens = ev.usage.output_tokens;
+                    billed.output_tokens = ev.usage.output_tokens;
+                }
             } else if (ev.type === 'error') {
                 throw new Error(`Claude stream error: ${JSON.stringify(ev).slice(0, 300)}`);
             }
         }
     }
 
-    return { blocks: blocks.filter(Boolean), stopReason, usage, emittedText };
+    return { blocks: blocks.filter(Boolean), stopReason, usage, billed, emittedText };
 }
 
 
@@ -1165,10 +1183,12 @@ exports.getTrainingRecommendation = functions.runWith({
     if (!hasThread && !question) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing question or messages');
     }
+    if (tooBig(data)) throw tooLong();
 
     // Spend protection: 10 coach questions per user per day (admin exempt)
     await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'coach', 10);
+    const budget = await budgetFor(userId);
 
     try {
         const apiKey = anthropicApiKey.value();
@@ -1185,9 +1205,7 @@ exports.getTrainingRecommendation = functions.runWith({
         // turns so it doesn't switch topics between sends. Otherwise we
         // fall back to the legacy single-turn shape.
         const apiMessages = hasThread
-            ? clientMessages
-                .filter(m => m && m.role && m.content)
-                .map(m => ({ role: m.role, content: String(m.content) }))
+            ? cleanMessages(clientMessages)
             : [{
                 role: 'user',
                 content: `Here is my training data:\n\n${trainingContext || 'No data provided.'}\n\nUser question: ${question}\n\nGround your answer in the specific numbers and exercises above. If the data doesn't support a recommendation, say so.`,
@@ -1241,6 +1259,8 @@ exports.getTrainingRecommendation = functions.runWith({
             req.end();
         });
 
+        budget.add(response.model, response.usage);
+
         // Find the text block. With adaptive thinking, content[0] may be a
         // thinking block — we want the user-visible text, not the reasoning.
         const recommendation = response.content?.find(b => b.type === 'text')?.text
@@ -1268,6 +1288,8 @@ exports.getTrainingRecommendation = functions.runWith({
         if (error instanceof functions.https.HttpsError) throw error;
         console.error('❌ AI Coach error:', error);
         throw new functions.https.HttpsError('internal', 'Failed to get training recommendation');
+    } finally {
+        await budget.settle();
     }
 });
 
@@ -1322,6 +1344,11 @@ exports.coachChatStream = onRequest({
         return;
     }
 
+    if (tooBig(req.body)) {
+        res.status(400).json({ error: 'invalid-argument', message: 'Too long' });
+        return;
+    }
+
     const isLive = req.body?.mode === 'live';
     // Talking about a plan on the screen (plan-talk.js): its own instructions and one tool.
     // With `running` it's the plan they're already on, and the trainer only offers (own-plan-talk.js).
@@ -1339,9 +1366,7 @@ exports.coachChatStream = onRequest({
     }
 
     const { messages, question, threadId: rawThreadId, unit: rawUnit, today: rawToday } = req.body || {};
-    const apiMessages = (Array.isArray(messages) ? messages : [])
-        .filter(m => m && m.role && m.content)
-        .map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : m.content }));
+    const apiMessages = cleanMessages(messages);
     if (apiMessages.length === 0) {
         res.status(400).json({ error: 'invalid-argument', message: 'Missing messages' });
         return;
@@ -1350,6 +1375,14 @@ exports.coachChatStream = onRequest({
     // updated as it grows, so past sessions can be reopened AND continued.
     const threadId = typeof rawThreadId === 'string' && /^[\w-]{6,64}$/.test(rawThreadId)
         ? rawThreadId : null;
+
+    let budget;
+    try {
+        budget = await budgetFor(userId);
+    } catch (e) {
+        res.status(429).json({ error: 'resource-exhausted', until: e.details?.until || 'day', message: 'Coach limit reached.' });
+        return;
+    }
 
     // SSE from here on out.
     res.writeHead(200, {
@@ -1425,7 +1458,12 @@ exports.coachChatStream = onRequest({
         // The stream says what the saved answer says: plain words (coach-words.js).
         const say = plainStream(send, { said: question });
         const { fullText, usage, actionCards } = await runCoachToolLoop({
-            callRound: (body, emittedBefore) => anthropicStreamRound(apiKey, { ...body, stream: true }, say, emittedBefore),
+            callRound: async (body, emittedBefore) => {
+                budget.check();
+                const round = await anthropicStreamRound(apiKey, { ...body, stream: true }, say, emittedBefore);
+                budget.add(body.model, round.billed);
+                return round;
+            },
             modeRequest,
             messages: turnMessages,
             executors,
@@ -1501,8 +1539,11 @@ exports.coachChatStream = onRequest({
     } catch (error) {
         console.error('❌ coachChatStream error:', error);
         await writeCoachTrace({ ...traceState, error: error?.message || String(error) });
-        send({ type: 'error', message: 'Coach is unavailable right now — try again.' });
+        // Kevin's own limit at Anthropic ran out: "try again" won't help until the 1st.
+        send({ type: 'error', message: 'Coach is unavailable right now — try again.', ...(isConsoleLimit(error?.message) ? { until: 'month' } : {}) });
         res.end();
+    } finally {
+        await budget.settle();
     }
 });
 
@@ -1602,6 +1643,7 @@ exports.identifyMachine = functions.runWith({
 
     await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'vision', 10);
+    const budget = await budgetFor(userId);
 
     try {
         const apiKey = anthropicApiKey.value();
@@ -1640,6 +1682,7 @@ exports.identifyMachine = functions.runWith({
             throw new functions.https.HttpsError('internal', "Couldn't analyze the photo — try again.");
         }
         const response = await upstream.json();
+        budget.add(VISION_MODEL, response.usage);
         const rawText = response.content?.find(b => b.type === 'text')?.text || '';
         let identified;
         try {
@@ -1664,6 +1707,8 @@ exports.identifyMachine = functions.runWith({
         if (error instanceof functions.https.HttpsError) throw error;
         console.error('❌ Machine ID error:', error);
         throw new functions.https.HttpsError('internal', "Couldn't identify the machine");
+    } finally {
+        await budget.settle();
     }
 });
 
@@ -1715,6 +1760,13 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
     // Request building lives in weekly-review.js (AP-20 — the eval grades it).
     const built = await buildWeeklyReviewRequest(userRef, { db, force });
     if (built.status) return { status: built.status };
+    let budget;
+    try {
+        budget = await budgetFor(userRef.id);
+    } catch (e) {
+        console.log(`weeklyCoachReview skipped for ${userRef.id}: ${e.message}`);
+        return { status: 'over_budget', until: e.details?.until || 'day' };
+    }
 
     const upstream = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -1727,9 +1779,12 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
     });
     if (!upstream.ok) {
         console.error(`❌ weeklyCoachReview API error for ${userRef.id}:`, upstream.status);
+        await budget.settle();
         return { status: 'api_error' };
     }
     const resp = await upstream.json();
+    budget.add(built.request.model, resp.usage);
+    await budget.settle();
     const review = resp.content?.find(b => b.type === 'text')?.text;
     if (!review) return { status: 'api_error' };
 
@@ -1864,7 +1919,9 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
     let usage = null;
     // The numbers are worked out here. Only the two sentences come from the AI.
     const withWords = await saidYesToCoach(userRef);
-    if (withWords) try {
+    // Over the limit, the card keeps its numbers and does without the words.
+    const budget = withWords ? await budgetFor(userRef.id).catch((e) => { console.log(`reportCard words skipped for ${userRef.id}: ${e.message}`); return null; }) : null;
+    if (budget) try {
         const upstream = await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
@@ -1874,15 +1931,18 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
             const resp = await upstream.json();
             text = resp.content?.find(b => b.type === 'text')?.text || '';
             usage = resp.usage || null;
+            budget.add(built.request.model, usage);
         } else {
             console.error(`❌ reportCard API error for ${userRef.id}:`, upstream.status);
         }
     } catch (apiErr) {
         console.error(`❌ reportCard API call failed for ${userRef.id}:`, apiErr.message);
+    } finally {
+        await budget.settle();
     }
     // The card stands on its own: a failed model turn saves it with the
     // computed headline and "Keep going as planned".
-    const docData = reportCardDoc(built.card, text, { model: withWords ? built.request.model : null, usage });
+    const docData = reportCardDoc(built.card, text, { model: budget ? built.request.model : null, usage });
     await userRef.collection('reportCards').doc(built.week.weekKey).set(docData);
 
     if (sendPush) {
@@ -2004,10 +2064,12 @@ exports.generateWorkoutTemplate = functions.runWith({
     if (!focus) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing workout focus');
     }
+    if (tooBig(data)) throw tooLong();
 
     // Spend protection: 5 generated workouts per user per day (admin exempt)
     await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'template', 5);
+    const budget = await budgetFor(userId);
 
     try {
         const apiKey = anthropicApiKey.value();
@@ -2077,6 +2139,7 @@ Build the workout now. Return ONLY the JSON object.`;
             req.write(requestBody);
             req.end();
         });
+        budget.add(ONE_SHOT_MODEL, response.usage);
 
         // With extended thinking enabled, content[0] is a thinking block —
         // we want the visible text. Pull whichever block holds the JSON.
@@ -2120,6 +2183,8 @@ Build the workout now. Return ONLY the JSON object.`;
         if (error instanceof functions.https.HttpsError) throw error;
         console.error('❌ Template generation error:', error);
         throw new functions.https.HttpsError('internal', 'Failed to generate workout template');
+    } finally {
+        await budget.settle();
     }
 });
 
@@ -2219,6 +2284,7 @@ exports.extractDexaData = functions.runWith({
     // Spend protection: 5 DEXA extractions per user per day (admin exempt)
     await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'dexa', 5);
+    const budget = await budgetFor(userId);
 
     try {
         const apiKey = anthropicApiKey.value();
@@ -2253,6 +2319,12 @@ exports.extractDexaData = functions.runWith({
             }],
         });
 
+        // A PDF costs by the page, and a small file can have hundreds. Counting is free.
+        const tokens = await countTokens({ 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, JSON.parse(requestBody));
+        if (tokens > MAX_PDF_TOKENS) {
+            throw new functions.https.HttpsError('invalid-argument', 'That PDF has too many pages. Send only the scan report.');
+        }
+
         const response = await new Promise((resolve, reject) => {
             const req = https.request({
                 hostname: 'api.anthropic.com',
@@ -2286,6 +2358,7 @@ exports.extractDexaData = functions.runWith({
             req.write(requestBody);
             req.end();
         });
+        budget.add(ONE_SHOT_MODEL, response.usage);
 
         const rawText = response.content?.[0]?.text || '';
 
@@ -2318,6 +2391,8 @@ exports.extractDexaData = functions.runWith({
         if (error instanceof functions.https.HttpsError) throw error;
         console.error('❌ DEXA extraction error:', error);
         throw new functions.https.HttpsError('internal', 'Failed to extract DEXA scan data');
+    } finally {
+        await budget.settle();
     }
 });
 
