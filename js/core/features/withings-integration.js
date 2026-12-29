@@ -10,6 +10,10 @@ import { showNotification } from '../ui/ui-helpers.js';
 // Withings OAuth client ID (public — safe to include client-side)
 const WITHINGS_CLIENT_ID = '332086edb8febf30285cb268783ae86686a2253dd2c2883f685963b607c21756';
 
+// What we sent along when leaving for Withings. Kept on this phone, and only an answer
+// that brings it back counts.
+const ASKED_KEY = 'withings_state';
+
 // ===================================================================
 // OAUTH FLOW
 // ===================================================================
@@ -32,7 +36,7 @@ export async function connectWithings() {
     // Use current origin as callback URL (must match Withings dashboard)
     // The iPhone app comes back through the website, whose first script sends it on (index.html).
     const callbackUrl = phoneApp() ? WEBSITE : window.location.origin;
-    const state = phoneApp() ? `phone.${crypto.randomUUID()}` : AppState.currentUser.uid;
+    const state = `${phoneApp() ? 'phone' : 'web'}.${crypto.randomUUID()}`;
 
     const params = new URLSearchParams({
         response_type: 'code',
@@ -44,6 +48,7 @@ export async function connectWithings() {
 
     const page = `https://account.withings.com/oauth2_user/authorize2?${params.toString()}`;
     if (!phoneApp()) {
+        localStorage.setItem(ASKED_KEY, state);
         window.location.href = page;
         return;
     }
@@ -76,6 +81,13 @@ export async function handleWithingsCallback() {
     url.searchParams.delete('code');
     url.searchParams.delete('state');
     window.history.replaceState({}, '', url.pathname + url.search);
+
+    const asked = localStorage.getItem(ASKED_KEY);
+    localStorage.removeItem(ASKED_KEY);
+    if (state !== asked) {
+        showNotification('Withings wasn’t connected. Try again from Settings', 'warning', 5000);
+        return false;
+    }
 
     // Store callback data — will be processed after auth is ready
     sessionStorage.setItem('withings_pending_code', code);

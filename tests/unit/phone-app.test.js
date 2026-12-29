@@ -195,6 +195,23 @@ describe('pages on the website', () => {
     });
 });
 
+describe('Withings coming back', () => {
+    const back = async (search, asked) => {
+        sessionStorage.clear();
+        if (asked) localStorage.setItem('withings_state', asked);
+        window.history.replaceState({}, '', `/${search}`);
+        const { handleWithingsCallback } = await import('../../js/core/features/withings-integration.js');
+        return [await handleWithingsCallback(), sessionStorage.getItem('withings_pending_code'), window.location.search];
+    };
+
+    it('counts only when this phone asked for it', async () => {
+        delete window.phoneApp;
+        expect(await back('?code=c&state=web.1', 'web.1')).toEqual([true, 'c', '']);
+        expect(await back('?code=c&state=web.1', 'web.2')).toEqual([false, null, '']);
+        expect(await back('?code=c&state=web.1')).toEqual([false, null, '']); // the same address a second time
+    });
+});
+
 describe('what the server sends', () => {
     const user = (web, token) => {
         const gone = vi.fn(async () => {});
