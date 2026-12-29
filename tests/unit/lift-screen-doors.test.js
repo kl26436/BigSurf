@@ -213,7 +213,7 @@ describe('UD-2 — one sentence for cancelling a workout', () => {
             if (e.isDirectory()) walk(f); else if (f.endsWith('.js')) files.push(f);
         });
         walk(root);
-        const hits = files.filter((f) => /cancelled session|unsaved progress|incomplete entry/.test(
+        const hits = files.filter((f) => /won't be in your history|unsaved progress|incomplete entry/.test(
             fs.readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n')));
         expect(hits.map((f) => path.relative(root, f).replace(/\\/g, '/'))).toEqual(['core/workout/workout-session.js']);
     });

@@ -458,7 +458,8 @@ export function dashEnablePlan() {
 
 /** A workout from an earlier day that was never finished: save it or let it go. */
 function unfinishedHtml() {
-    const w = unfinishedWorkout(AppState.unfinishedWorkouts, AppState.getTodayDateString());
+    const live = window.inProgressWorkout?.workoutId || (AppState.currentWorkout && AppState.savedData?.workoutId) || null;
+    const w = unfinishedWorkout(AppState.unfinishedWorkouts, AppState.getTodayDateString(), { live });
     if (!w) return '';
     const sets = loggedSets(w);
     const day = getDayName(new Date(`${w.date}T12:00:00`));
@@ -480,8 +481,8 @@ export function settleUnfinished(id, keep) {
         if (!w) return;
         const change = keep ? finishedVersion(w) : { cancelledAt: new Date().toISOString() };
         const write = async (fields) => {
-            const { doc, db, updateDoc } = await import('../data/firebase-config.js');
-            await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'workouts', id), { ...fields, lastUpdated: new Date().toISOString() });
+            const { patchWorkout } = await import('../data/data-manager.js');
+            await patchWorkout(AppState, id, fields);
         };
         const redraw = async () => {
             const { historyChanged } = await import('../data/data-manager.js');

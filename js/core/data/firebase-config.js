@@ -41,7 +41,7 @@ import {
 // Firebase Messaging SDK removed - using Web Push API directly instead
 // See push-notification-manager.js for Web Push implementation
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js';
-import { commitWrite, failSlowRequests } from './offline.js';
+import { attempt, commitWrite, failSlowRequests } from './offline.js';
 import { firebaseConfigFor, markTestCopy } from './firebase-projects.js';
 
 // Live or the test copy, by the page's address
@@ -87,6 +87,15 @@ function initDb(firebaseApp) {
 
 const firestoreInit = initDb(app);
 export const db = firestoreInit.db;
+
+/**
+ * Firestore without the phone's storage in between, for when that storage
+ * fails (workout-sync.js#sendStraight). Loaded only then. Same app, same sign-in.
+ */
+export async function openStraightToServer() {
+    const lite = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-lite.js');
+    return { lite, db: lite.getFirestore(app) };
+}
 /** 'persistent' | 'memory' | 'default' — what was requested at startup (debug aid). */
 export const firestoreCacheMode = firestoreInit.cacheMode;
 // Signed in before: don't wait a minute for a server that isn't answering.
@@ -120,14 +129,14 @@ export const provider = new GoogleAuthProvider();
 // offline.js#commitWrite. Same call signatures as the SDK.
 // ===================================================================
 
-const setDoc = (...args) => commitWrite(sdkSetDoc(...args));
-const updateDoc = (...args) => commitWrite(sdkUpdateDoc(...args));
-const deleteDoc = (...args) => commitWrite(sdkDeleteDoc(...args));
+const setDoc = (...args) => commitWrite(attempt(() => sdkSetDoc(...args)));
+const updateDoc = (...args) => commitWrite(attempt(() => sdkUpdateDoc(...args)));
+const deleteDoc = (...args) => commitWrite(attempt(() => sdkDeleteDoc(...args)));
 
 function writeBatch(firestore) {
     const batch = sdkWriteBatch(firestore);
     const commit = batch.commit.bind(batch);
-    batch.commit = () => commitWrite(commit());
+    batch.commit = () => commitWrite(attempt(commit));
     return batch;
 }
 

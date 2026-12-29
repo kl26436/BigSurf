@@ -147,6 +147,37 @@ export function failSlowRequests(address, timeoutMs = QUICK_READ_MS, scope = glo
     return () => { if (scope.fetch === quick) scope.fetch = real; };
 }
 
+// ---- The phone can't store anything ----------------------------------------
+// Firestore puts a write in its cache on the phone before it sends it. When
+// that fails (storage full, or iOS drops the app's database) the write is
+// refused and never leaves the phone, signal or not. A whole workout was lost
+// that way while the finish screen said it was saved (Dec 2026). Or Firestore
+// stops altogether ("internal assertion failed"), and every later call throws.
+const STORAGE_MESSAGE = /failed to persist write|quota ?exceeded|indexeddb(transaction)?error|indexed ?db(transaction)?error|indexed database server lost|full disk|internal assertion failed/i;
+
+/** True when the phone wouldn't store something (not a refusal by the server). */
+export function isStorageError(err) {
+    if (!err) return false;
+    return STORAGE_MESSAGE.test(typeof err === 'string' ? err : `${err.name || ''} ${err.message || ''}`);
+}
+
+const storageHandlers = new Set();
+/** Who hears that a write failed on the phone itself. */
+export function onStorageFailure(handler) {
+    storageHandlers.add(handler);
+    return () => storageHandlers.delete(handler);
+}
+
+/** Run a Firestore call; one that throws on the spot becomes a rejected promise like the others. */
+export async function attempt(call) {
+    return call();
+}
+
+/** For a failure that didn't come from a write, such as opening the database. */
+export function reportStorageFailure(err) {
+    storageHandlers.forEach((tell) => tell(err));
+}
+
 let lateWriteHandler = (err) => console.error('❌ Queued write was rejected by the server:', err);
 
 /**
@@ -194,8 +225,10 @@ export function commitWrite(write, { timeoutMs = WRITE_ACK_WAIT_MS, online = sho
             },
             (err) => {
                 // A refusal is an answer too (permission-denied, bad data).
-                if (!isOfflineError(err)) markServerReachable();
-                if (answered) lateWriteHandler(err);
+                const onPhone = isStorageError(err);
+                if (onPhone) reportStorageFailure(err);
+                else if (!isOfflineError(err)) markServerReachable();
+                if (answered) { if (!onPhone) lateWriteHandler(err); }
                 else answer(reject, err);
             },
         );

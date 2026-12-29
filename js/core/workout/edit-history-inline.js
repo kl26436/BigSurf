@@ -219,14 +219,18 @@ function buildEditStateFromWorkout(docId, workoutData) {
     });
 
     const exercises = {};
+    // The plan's row for a key is the one with its NUMBER: a skipped exercise
+    // has a row there but nothing logged, so counting along gave the ones
+    // after it the wrong row.
+    const rowFor = (key) => rawOriginal?.[parseInt(key.split('_')[1], 10)] || null;
     orderedKeys.forEach((key, i) => {
         const e = rawExercises[key] || {};
         const newKey = `exercise_${i}`;
         const sets = Array.isArray(e.sets) ? e.sets.map(normalizeSet) : [];
         const name = workoutData.exerciseNames?.[key]
             || e.name
-            || rawOriginal?.[i]?.name
-            || rawOriginal?.[i]?.machine
+            || rowFor(key)?.name
+            || rowFor(key)?.machine
             || 'Exercise';
         // Equipment fallback: only trust the originalWorkout slot when its
         // name still matches the authoritative name we just resolved. If
@@ -236,7 +240,7 @@ function buildEditStateFromWorkout(docId, workoutData) {
         // (because the rebuild below writes exercises[key].equipment back
         // into the originalWorkout array). Same defensive pattern lives in
         // getLastSessionDefaults; both must enforce it to keep history clean.
-        const originalAtIdx = rawOriginal?.[i] || null;
+        const originalAtIdx = rowFor(key);
         const originalName = originalAtIdx
             ? (originalAtIdx.machine || originalAtIdx.name || null)
             : null;
@@ -245,6 +249,8 @@ function buildEditStateFromWorkout(docId, workoutData) {
         // the whole exercises map, so an id not loaded here was dropped (PR 3).
         const equipFromSlot = !e.equipment && originalSlotNameMatches && originalAtIdx?.equipment;
         exercises[newKey] = {
+            _kept: otherFields(e),
+            _unit: workoutData.exerciseUnits?.[key.split('_')[1]] || null,
             name,
             equipment: e.equipment
                 || (originalSlotNameMatches ? originalAtIdx?.equipment : null)
@@ -267,8 +273,9 @@ function buildEditStateFromWorkout(docId, workoutData) {
         ? {
             ...workoutData.originalWorkout,
             exercises: orderedKeys.map((key, i) => {
-                const src = rawOriginal[i] || {};
+                const src = rowFor(key) || {};
                 return {
+                    ...src,
                     machine: src.machine || src.name || exercises[`exercise_${i}`].name,
                     name: src.name || src.machine || exercises[`exercise_${i}`].name,
                     sets: src.sets ?? exercises[`exercise_${i}`].sets.length,
@@ -305,17 +312,25 @@ const recordsPlates = (s) => typeof s?._plateWeight === 'number' && s._equipBase
 const round1 = (n) => Math.round(n * 10) / 10;
 
 function normalizeSet(s) {
+    // Everything else a set carries stays with it. Only these fields used to
+    // be saved, so one changed number wiped the effort rating and the body
+    // weight of every set in the workout (Dec 2026).
     const out = {
+        ...s,
         reps: s.reps ?? null,
         weight: s.weight ?? null,
         originalUnit: s.originalUnit || 'lbs',
         type: s.type || 'working',
         completed: s.completed !== false,
     };
-    if (typeof s._plateWeight === 'number') out._plateWeight = s._plateWeight;
-    if (typeof s._equipBaseWeight === 'number') out._equipBaseWeight = s._equipBaseWeight;
-    if (s.weightOk) out.weightOk = true;
+    if (!s.weightOk) delete out.weightOk;
     return out;
+}
+
+/** What an exercise carries that this editor doesn't show (its pairing, a "no machine" choice…). */
+function otherFields(e) {
+    const { name, equipment, equipmentId, bar, equipmentLocation, sets, notes, completed, ...rest } = e; // eslint-disable-line no-unused-vars
+    return rest;
 }
 
 /**
@@ -326,6 +341,7 @@ function normalizeSet(s) {
  * @param {Object} before - { weight, originalUnit, _plateWeight, _equipBaseWeight } before the edit
  */
 export function rebaseEditedSet(set, before) {
+    if (before.isBodyweight) return rebaseBodyweight(set, before);
     if (set.weight == null) {
         delete set._plateWeight;
         delete set._equipBaseWeight;
@@ -338,6 +354,17 @@ export function rebaseEditedSet(set, before) {
     const base = fromUnit === toUnit ? before._equipBaseWeight : convertWeight(before._equipBaseWeight, fromUnit, toUnit);
     set._equipBaseWeight = base;
     set._plateWeight = Math.max(0, round1(set.weight - base));
+    return set;
+}
+
+/** Your own weight stays what it was; the rest of the new total is what you added. */
+function rebaseBodyweight(set, before) {
+    const toUnit = set.originalUnit || 'lbs';
+    if (set.weight === before.weight && toUnit === (before.originalUnit || 'lbs')) return set;
+    const own = convertWeight(before.bodyWeight || 0, before.bodyWeightUnit || 'lbs', toUnit);
+    // Less than your own weight can only mean what you added.
+    const added = set.weight == null ? 0 : set.weight < own ? set.weight : round1(set.weight - own);
+    Object.assign(set, { bodyWeight: own, bodyWeightUnit: toUnit, addedWeight: added, weight: round1(own + added) || null });
     return set;
 }
 
@@ -390,6 +417,7 @@ function deriveSavePayload(state) {
     sortedKeys.forEach((key) => {
         const e = state.exercises[key];
         exercises[key] = {
+            ...(e._kept || {}),
             name: e.name,
             equipment: e.equipment || null,
             ...(e.equipment && e.equipmentId ? { equipmentId: e.equipmentId } : {}),
@@ -407,6 +435,9 @@ function deriveSavePayload(state) {
         exerciseNames,
         lastUpdated: new Date().toISOString(),
     };
+    // Kept by position, so they follow the exercises too.
+    const units = sortedKeys.map((key) => state.exercises[key]._unit);
+    if (units.some(Boolean)) patch.exerciseUnits = Object.fromEntries(units.map((u, i) => [i, u]).filter(([, u]) => u));
     if (state.originalWorkout) {
         // Rebuild originalWorkout.exercises from state.exercises so the slot
         // names + equipment ALWAYS match the authoritative edit state. Without
@@ -423,17 +454,13 @@ function deriveSavePayload(state) {
             : [];
         const rebuiltOriginal = sortedKeys.map((key, i) => {
             const e = state.exercises[key];
-            // Match the original slot to this exercise by _originalKey when
-            // possible — if the user reordered, originalKey lookup keeps us
-            // pulling default sets/reps from the right historical slot.
-            const origIdx = (() => {
-                const k = e._originalKey;
-                if (!k) return -1;
-                const parsed = parseInt(k.split('_')[1], 10);
-                return Number.isFinite(parsed) ? parsed : -1;
-            })();
-            const src = (origIdx >= 0 && rawOriginal[origIdx]) || rawOriginal[i] || {};
+            // The rows are kept in step with the exercises (rekeyExercisesContiguous).
+            // One for another exercise only lends its numbers.
+            const at = rawOriginal[i] || {};
+            const src = (at.name || at.machine) === e.name ? at
+                : rawOriginal.find((r) => (r?.name || r?.machine) === e.name) || { sets: at.sets, reps: at.reps, weight: at.weight };
             return {
+                ...src,
                 machine: e.name,
                 name: e.name,
                 sets: src.sets ?? (e.sets || []).length,
@@ -593,7 +620,7 @@ export function wehCommitSet(exKey, setIdx) {
     }
 
     const set = ex.sets[setIdx];
-    const before = { weight: set.weight, originalUnit: set.originalUnit, _plateWeight: set._plateWeight, _equipBaseWeight: set._equipBaseWeight };
+    const before = { ...set };
     const reps = parseInt(editingSet.draftReps, 10);
     const weightDisplay = parseFloat(editingSet.draftWeight);
 

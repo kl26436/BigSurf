@@ -3,7 +3,7 @@
 
 import { showNotification } from '../ui/ui-helpers.js';
 import { AppState } from './app-state.js';
-import { isOfflineError, isOnline as deviceOnline, onQueuedWriteRejected, markServerReachable, onServerUnreachable } from '../data/offline.js';
+import { isOfflineError, isStorageError, reportStorageFailure, isOnline as deviceOnline, onQueuedWriteRejected, onStorageFailure, markServerReachable, onServerUnreachable } from '../data/offline.js';
 
 // ===================================================================
 // IN-MEMORY ERROR LOG (ring buffer)
@@ -337,7 +337,8 @@ export function initializeErrorHandler() {
     // Handle unhandled promise rejections
     window.addEventListener('unhandledrejection', (event) => {
         console.error('❌ Unhandled promise rejection:', event.reason);
-        handleError(event.reason, 'Operation failed', 'unhandledrejection');
+        if (isStorageError(event.reason)) reportStorageFailure(event.reason);
+        else handleError(event.reason, 'Operation failed', 'unhandledrejection');
         event.preventDefault();
     });
 
@@ -390,6 +391,16 @@ function initializeConnectivityNotices() {
     if (!deviceOnline()) {
         setTimeout(showOfflineNotice, 1500);
     }
+
+    // Full, or the phone dropped the app's database. Said once: every later
+    // write fails the same way. Not logged: the log is a write too.
+    let saidStorage = false;
+    onStorageFailure((err) => {
+        console.error('❌ This phone could not store a change:', err);
+        if (saidStorage) return;
+        saidStorage = true;
+        showNotification("This phone couldn't store your last change. Keep Big Surf open while it uploads, and free up some space.", 'error', 10000);
+    });
 
     // A write that counted as saved locally and was later refused by the
     // server (rare: a rules violation once the device reconnects). The data

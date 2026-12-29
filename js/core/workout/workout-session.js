@@ -38,7 +38,7 @@ import { dayNames, daysOf, listed, nameFor } from '../features/own-week.js';
 import { namesAsPlanned } from '../features/session-swap.js';
 import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
-import { copyOf, dropCopy } from '../data/workout-copies.js';
+import { copyOf, dropCopy, onlyOnThisPage, setsDone } from '../data/workout-copies.js';
 import { workoutLogged } from '../data/shared-gyms-data.js';
 import { isOnline, serverLooksReachable, WRITE_ACK_WAIT_MS } from '../data/offline.js';
 
@@ -559,9 +559,9 @@ function pruneUnloggedSets(savedData) {
 async function nameSessionAfterSave(workoutData, name, templateId) {
     if (!workoutData.workoutId) return;
     try {
-        const { doc, db, updateDoc } = await import('../data/firebase-config.js');
-        const change = { workoutType: name, templateId, isFreestyle: false, lastUpdated: new Date().toISOString() };
-        await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'workouts', workoutData.workoutId), change);
+        const { patchWorkout } = await import('../data/data-manager.js');
+        const change = { workoutType: name, templateId, isFreestyle: false };
+        await patchWorkout(AppState, workoutData.workoutId, change);
         Object.assign(workoutData, change);
         await historyChanged(AppState);
     } catch (err) {
@@ -1063,16 +1063,43 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
     // is stale/empty (7/8 report: "finished workout, clicked down, stayed
     // on active workout screen"). Done button navigates itself; this catches
     // every other exit.
+    // "How did it feel?" is saved on every one of them, and when the phone is
+    // locked with the words still in the box.
+    const uid = AppState.currentUser?.uid;
+    let savedNotes = '';
+    const saveNotes = async () => {
+        const words = document.getElementById('workout-notes')?.value || '';
+        if (words === savedNotes || !workoutData.workoutId || AppState.currentUser?.uid !== uid) return;
+        savedNotes = words;
+        try {
+            const { patchWorkout } = await import('../data/data-manager.js');
+            await patchWorkout(AppState, workoutData.workoutId, { workoutNotes: words });
+        } catch (err) {
+            savedNotes = '';
+            console.error('Error saving workout notes:', err);
+            showNotification("Couldn't save your notes. Try again.", 'error');
+        }
+    };
+    const onHide = () => { if (document.hidden) saveNotes(); };
+    document.addEventListener('visibilitychange', onHide);
     modal.addEventListener('close', () => {
+        document.removeEventListener('visibilitychange', onHide);
+        saveNotes();
         navigateTo('dashboard');
     }, { once: true });
 
     // Async-hydrate a "vs. last {type}" volume delta once prior history loads.
     // Still not on the server: say where it is. At once when we know there's no signal.
-    const sayWhereItIs = () => document.getElementById('completion-on-phone')?.classList
-        .toggle('hidden', copyOf(AppState.currentUser?.uid, workoutData.workoutId)?.sent !== false);
+    const sayWhereItIs = () => {
+        const line = document.getElementById('completion-on-phone');
+        line?.classList.toggle('hidden', copyOf(AppState.currentUser?.uid, workoutData.workoutId)?.sent !== false);
+        if (line && onlyOnThisPage(AppState.currentUser?.uid)) line.textContent = "This phone couldn't store it. Keep Big Surf open until it has uploaded.";
+    };
     if (isOnline() && serverLooksReachable()) setTimeout(sayWhereItIs, WRITE_ACK_WAIT_MS);
-    else sayWhereItIs();
+    else {
+        sayWhereItIs();
+        setTimeout(sayWhereItIs, WRITE_ACK_WAIT_MS); // a full phone says so a moment later
+    }
 
     // Best-effort progressive enhancement — the modal is already usable without it.
     hydratePriorComparison(workoutData, totalVolume);
@@ -1090,18 +1117,7 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
     }
 
     // Done button handler
-    document.getElementById('completion-done-btn')?.addEventListener('click', async () => {
-        // Save notes if provided
-        const notesField = document.getElementById('workout-notes');
-        if (notesField?.value && workoutData.workoutId) {
-            try {
-                const { doc, db, updateDoc } = await import('../data/firebase-config.js');
-                const workoutRef = doc(db, 'users', AppState.currentUser?.uid, 'workouts', workoutData.workoutId);
-                await updateDoc(workoutRef, { workoutNotes: notesField.value });
-            } catch (err) {
-                console.error('Error saving workout notes:', err);
-            }
-        }
+    document.getElementById('completion-done-btn')?.addEventListener('click', () => {
         closeModal('workout-completion-modal');
         navigateTo('dashboard');
     });
@@ -1519,9 +1535,9 @@ export async function saveActiveWorkoutAsTemplate() {
 }
 
 // UD-2 — one sentence for what cancelling does, wherever it's asked (the ⋮
-// menu, the Home hero, starting another workout). It's true: cancelWorkout
-// stamps cancelledAt and saves; nothing logged is thrown away.
-export const CANCEL_WORKOUT_MESSAGE = "Sets you've logged are kept as a cancelled session.";
+// menu, the Home hero, starting another workout). It's true: history,
+// records and streaks all leave a cancelled workout out.
+export const CANCEL_WORKOUT_MESSAGE = "Sets you've logged won't be in your history. To keep them, finish the workout instead.";
 
 /**
  * Cancel the running workout — THE confirm for it (callers don't show their
@@ -1550,6 +1566,7 @@ export async function cancelWorkout(skipConfirmation = false) {
         if (!confirmed) return false;
     }
 
+    const before = JSON.parse(JSON.stringify({ ...AppState.savedData, originalWorkout: AppState.currentWorkout || AppState.savedData.originalWorkout }));
     AppState.savedData.cancelledAt = new Date().toISOString();
 
     // Fire-and-forget save — don't block UI on Firebase write
@@ -1576,7 +1593,28 @@ export async function cancelWorkout(skipConfirmation = false) {
     updateWorkoutButtonsForEditMode(false);
 
     navigateTo('dashboard');
+    if (setsDone(before)) {
+        showNotification('Workout cancelled', 'info', 8000, { label: 'Undo', onClick: () => bringBackCancelled(before) });
+    }
     return true;
+}
+
+/** Undo for a cancel: the same workout goes on. */
+async function bringBackCancelled(before) {
+    if (AppState.currentWorkout || window.inProgressWorkout) {
+        showNotification('Finish the workout you started first', 'info');
+        return;
+    }
+    try {
+        const { patchWorkout } = await import('../data/data-manager.js');
+        await patchWorkout(AppState, before.workoutId, { cancelledAt: null });
+        const saved = copyOf(AppState.currentUser.uid, before.workoutId)?.doc;
+        window.inProgressWorkout = { ...before, cancelledAt: null, ...(saved ? { savesBy: saved.savesBy } : {}) };
+        continueInProgressWorkout();
+    } catch (err) {
+        console.error('❌ Bringing back a cancelled workout failed:', err);
+        showNotification("Couldn't bring it back — try again", 'error');
+    }
 }
 
 /** Finished or cancelled on another device; its sets and this one's are together already. */

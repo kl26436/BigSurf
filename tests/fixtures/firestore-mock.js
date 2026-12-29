@@ -18,6 +18,17 @@
 
 import { written } from './merge-like-firestore.js';
 
+/** updateDoc: 'a.b' changes one entry of the map a. Longer paths stay as they are (starting-weight.test.js). */
+function updated(old, data) {
+    const out = { ...(old || {}) };
+    for (const [path, value] of Object.entries(data)) {
+        const [field, ...rest] = path.split('.');
+        if (rest.length === 1) out[field] = { ...(out[field] || {}), [rest[0]]: value };
+        else out[path] = value;
+    }
+    return out;
+}
+
 export function createFirestoreMock(store, control = {}) {
     const pathOf = (segments) => segments.join('/');
 
@@ -108,7 +119,7 @@ export function createFirestoreMock(store, control = {}) {
         },
         setDoc: async (ref, data, opts) => { store.set(ref.__path, written(store.get(ref.__path), clone(data), opts)); },
         updateDoc: async (ref, data) => {
-            store.set(ref.__path, { ...(store.get(ref.__path) || {}), ...clone(data) });
+            store.set(ref.__path, updated(store.get(ref.__path), clone(data)));
         },
         serverTimestamp: () => new Date().toISOString(),
         deleteDoc: async (ref) => { store.delete(ref.__path); },
@@ -117,7 +128,7 @@ export function createFirestoreMock(store, control = {}) {
             return {
                 set: (ref, data, opts) => ops.push(() => store.set(ref.__path, written(store.get(ref.__path), clone(data), opts))),
                 update: (ref, data) => ops.push(() => {
-                    store.set(ref.__path, { ...(store.get(ref.__path) || {}), ...clone(data) });
+                    store.set(ref.__path, updated(store.get(ref.__path), clone(data)));
                 }),
                 delete: (ref) => ops.push(() => store.delete(ref.__path)),
                 commit: async () => ops.forEach((op) => op()),

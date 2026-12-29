@@ -1,8 +1,11 @@
 // Date helpers - core/utils/date-helpers.js
 // Unified date string extraction to prevent timezone bugs
 
+/** The day on the person's own clock. The UTC one is tomorrow on an evening in America, and yesterday on a morning in Australia. */
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /**
- * Extract a YYYY-MM-DD date string from any date-like value.
+ * Extract a YYYY-MM-DD date string from any date-like value, on the person's own clock.
  * Handles ISO strings, Date objects, and plain YYYY-MM-DD strings.
  */
 export function getDateString(value) {
@@ -23,7 +26,7 @@ export function getDateString(value) {
     // "no value" branch above and keeps failures local.
     if (value instanceof Date) {
         if (!Number.isFinite(value.getTime())) return '';
-        return value.toISOString().split('T')[0];
+        return localDay(value);
     }
 
     // Firestore Timestamp
@@ -31,7 +34,7 @@ export function getDateString(value) {
         try {
             const d = value.toDate();
             if (!Number.isFinite(d.getTime())) return '';
-            return d.toISOString().split('T')[0];
+            return localDay(d);
         } catch { return ''; }
     }
 

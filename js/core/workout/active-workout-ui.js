@@ -93,7 +93,12 @@ let restOfferSeconds = 0;
 // time instead of waiting.
 if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) return;
+        if (document.hidden) {
+            // Locked with a number still in the box: it counts as entered.
+            const box = document.activeElement;
+            if (box?.matches?.('#active-workout input, #active-workout textarea')) box.dispatchEvent(new Event('change', { bubbles: true }));
+            return;
+        }
 
         // Workout duration (aw-title)
         if (durationInterval && AppState.workoutStartTime) {
@@ -1973,11 +1978,14 @@ export function awUseWeight(exerciseIdx, setIdx, weight) {
     const set = AppState.savedData?.exercises?.[`exercise_${exerciseIdx}`]?.sets?.[setIdx];
     if (!set?.completed) return;
     const unit = set.originalUnit || AppState.globalUnit || 'lbs';
-    const typed = (s) => s._plateWeight ?? s.weight;
+    const typed = (s) => s._plateWeight ?? (s.isBodyweight && s.completed ? s.addedWeight : s.weight);
     const had = typed(set);
     if (set._plateWeight != null) {
         set._plateWeight = weight;
         set.weight = weight + (set._equipBaseWeight || 0);
+    } else if (set.isBodyweight) {
+        set.addedWeight = weight;
+        set.weight = Math.round(((set.bodyWeight || 0) + weight) * 10) / 10;
     } else set.weight = weight;
     set.originalUnit = unit;
     // Rows below that copied the slip follow the fix.
@@ -2097,10 +2105,11 @@ export function awToggleSet(exerciseIdx, setIdx) {
         // Bodyweight: total = BW + entered (added) weight
         if (isBW) {
             set.isBodyweight = true;
-            set.bodyWeight = AppState.currentSessionBodyWeightLbs || 0;
-            set.bodyWeightUnit = 'lbs';
+            // In the set's unit: 80 kg + 10 kg was saved as 186 kg (Dec 2026).
+            set.bodyWeight = convertWeight(AppState.currentSessionBodyWeightLbs || 0, 'lbs', set.originalUnit);
+            set.bodyWeightUnit = set.originalUnit;
             set.addedWeight = enteredWeight;
-            set.weight = set.bodyWeight + enteredWeight; // store the TOTAL
+            set.weight = Math.round((set.bodyWeight + enteredWeight) * 10) / 10; // store the TOTAL
         }
 
         // Equipment with base weight: total = base + entered (plate) weight.
@@ -4806,6 +4815,11 @@ function convertSetsUnit(sets, fallbackFrom, toUnit) {
         if (typeof set._plateWeight === 'number' && set._plateWeight > 0) {
             set._plateWeight = convertWeight(set._plateWeight, from, toUnit);
         }
+        if (set.isBodyweight) {
+            set.addedWeight = convertWeight(set.addedWeight || 0, from, toUnit);
+            set.bodyWeight = convertWeight(set.bodyWeight || 0, set.bodyWeightUnit || 'lbs', toUnit);
+            set.bodyWeightUnit = toUnit;
+        }
         set.originalUnit = toUnit;
     }
 }
@@ -5485,7 +5499,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             ? seedSetsFromLastSession(
                 lastSession.sets, exercise._progression, intent, progUnit,
                 exercise._progressionInc || (progUnit === 'kg' ? 2.5 : 5),
-                { alreadyLight: !!lastSession.recovery, fallbackUnit: AppState.globalUnit || 'lbs', fromTarget: seedFromTarget(exercise, lastSession), targetSets: plannedSetCount(exercise) })
+                { alreadyLight: !!lastSession.recovery, fallbackUnit: AppState.globalUnit || 'lbs', fromTarget: !isBodyweightExercise(exercise) && seedFromTarget(exercise, lastSession), targetSets: plannedSetCount(exercise) })
             // No history on this machine — template defaults. The template's
             // weight only when there's no history anywhere (a NEW machine
             // starts fresh) and the gear has no base weight (a template

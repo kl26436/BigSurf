@@ -7,6 +7,7 @@
 // Reload button, so a workout or a half-typed edit is never interrupted.
 
 import { AppState } from './app-state.js';
+import { onlyOnThisPage } from '../data/workout-copies.js';
 
 const CHECK_EVERY_MS = 60 * 1000;            // coming back twice in a minute asks once
 const WHILE_OPEN_MS = 15 * 60 * 1000;        // a desktop tab that never leaves the screen
@@ -36,6 +37,7 @@ export function buildLabel() {
 /** Nothing on screen or in progress that a reload could lose. */
 export function safeToReload() {
     if (AppState.currentWorkout || window.inProgressWorkout) return false;
+    if (onlyOnThisPage(AppState.currentUser?.uid)) return false;
     if (document.querySelector('dialog[open], .sheet.visible')) return false;
     if (document.activeElement?.matches?.('input, textarea, select')) return false;
     const home = document.getElementById('dashboard');

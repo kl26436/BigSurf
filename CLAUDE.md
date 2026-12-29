@@ -613,7 +613,7 @@ Data scripts work on the project their key belongs to and print which one. Try o
 
 Each hosting deploy runs `scripts/stamp-version.mjs` first (firebase.json `predeploy`), which writes `version.json` (git commit + time, not committed). The build shows at the bottom of Settings, and a page left open compares it to the server's when you come back (`js/core/utils/app-update.js`). The same script writes `app-files.json`, every file of the build: the service worker puts all of them in one cache per build, and a launch opens that when it's the live build or nothing answers within 3 seconds. One launch runs on one build, never a mix; don't add per-file timeouts.
 
-**Workout saves:** change `AppState.savedData`, then call `debouncedSaveWorkoutData` or `saveWorkoutData`. Both put the workout on the phone before returning (`workout-copies.js`). Deleting a workout must also call `dropCopy`, or it comes back.
+**Workout saves:** change `AppState.savedData`, then call `debouncedSaveWorkoutData` or `saveWorkoutData`. Both put the workout on the phone before returning (`workout-copies.js`). Deleting a workout must also call `dropCopy`, or it comes back. Change a workout that isn't the running one with `patchWorkout` (data-manager.js): it counts as a save, so no older copy can undo it. When the phone can't store anything, `workout-sync.js#sendStraight` sends workouts past Firestore's cache. The ways a set gets lost are played out in `tests/unit/keep-every-set.test.js`: add new ones there.
 
 **After changing a completed workout, call `historyChanged(AppState)`** (data-manager.js): it drops every cached copy and refills `AppState.workouts`, which the exercise, muscle and machine pages read.
 

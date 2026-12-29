@@ -22,6 +22,10 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const storage = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 const keyFor = (uid, id) => `${PREFIX}${uid}:${id}`;
 
+/** Where one save of this page is counted, for an update that leaves the other counts alone. */
+export const saveCountField = `savesBy.${PAGE_ID}`;
+export const saveCountOf = (doc) => doc?.savesBy?.[PAGE_ID] || 0;
+
 /** One more save from this page. */
 export function countSave(savesBy, page = PAGE_ID) {
     return { ...(savesBy || {}), [page]: ((savesBy || {})[page] || 0) + 1 };
@@ -147,7 +151,11 @@ export function mergeWorkouts(a, b) {
 
 // ---- On the phone ---------------------------------------------------------
 
+// What the phone wouldn't store, for as long as the page is open.
+const unstored = new Map();
+
 function read(key) {
+    if (unstored.has(key)) return clone(unstored.get(key));
     try {
         const copy = JSON.parse(storage()?.getItem(key) || 'null');
         return copy?.doc?.workoutId ? copy : null;
@@ -163,12 +171,22 @@ function keysFor(uid) {
             if (k?.startsWith(`${PREFIX}${uid}:`)) out.push(k);
         }
     } catch { /* storage blocked */ }
+    for (const k of unstored.keys()) if (k.startsWith(`${PREFIX}${uid}:`) && !out.includes(k)) out.push(k);
     return out;
 }
 
 /** This phone's copies for one person, oldest first: { doc, sent, at }. */
 export function copiesFor(uid) {
     return keysFor(uid).map(read).filter(Boolean).sort((a, b) => a.at - b.at);
+}
+
+let phoneIsFull = false;
+/** Firestore couldn't store something on this phone (offline.js#onStorageFailure). */
+export function setPhoneIsFull(full = true) { phoneIsFull = full; }
+
+/** Workouts that exist only on this open page: closing the app would lose them. */
+export function onlyOnThisPage(uid) {
+    return Boolean(uid) && phoneIsFull && copiesFor(uid).some((c) => !c.sent);
 }
 
 export function copyOf(uid, id) {
@@ -186,27 +204,32 @@ function tidy(uid, keep, { now = Date.now(), most = KEEP_SENT } = {}) {
 /**
  * Put a workout on the phone, now. Another tab's copy with sets this one
  * lacks is merged in, not replaced.
- * @returns {boolean} false when the phone wouldn't take it
+ * @returns {boolean} false when the phone wouldn't take it; then it's kept
+ *   while the page is open, so it can still be sent
  */
 export function keepCopy(uid, doc, { sent = false, now = Date.now() } = {}) {
     const s = storage();
-    if (!s || !uid || !doc?.workoutId) return false;
+    if (!uid || !doc?.workoutId) return false;
     const key = keyFor(uid, doc.workoutId);
     const old = read(key);
     const how = old ? compareSaves(old.doc, doc) : 'older';
     if (how === 'newer') return true;
     const both = how === 'both';
     const value = JSON.stringify({ doc: both ? mergeWorkouts(doc, old.doc) : doc, sent: sent && !both, at: now });
+    const hold = () => { unstored.set(key, JSON.parse(value)); return false; };
+    if (!s) return hold();
     try {
         s.setItem(key, value);
+        unstored.delete(key);
         if (!old) tidy(uid, doc.workoutId, { now });
         return true;
     } catch {
         try {
             tidy(uid, doc.workoutId, { now, most: 0 }); // full: make room
             s.setItem(key, value);
+            unstored.delete(key);
             return true;
-        } catch { return false; }
+        } catch { return hold(); }
     }
 }
 
@@ -216,15 +239,18 @@ export function markSent(uid, doc) {
     if (!copy || copy.sent) return;
     const how = compareSaves(copy.doc, doc);
     if (how !== 'same' && how !== 'older') return;
-    try { storage().setItem(keyFor(uid, doc.workoutId), JSON.stringify({ ...copy, sent: true })); } catch { /* it's sent anyway */ }
+    const key = keyFor(uid, doc.workoutId);
+    if (unstored.has(key)) unstored.set(key, { ...copy, sent: true });
+    else try { storage().setItem(key, JSON.stringify({ ...copy, sent: true })); } catch { /* it's sent anyway */ }
     globalThis.window?.dispatchEvent?.(new CustomEvent('bigsurf:workout-sent', { detail: { id: doc.workoutId } }));
 }
 
 /** Deleted on purpose: don't bring it back. */
 export function dropCopy(uid, id) {
+    unstored.delete(keyFor(uid, id));
     try { storage()?.removeItem(keyFor(uid, id)); } catch { /* storage blocked */ }
 }
 
 export function dropAllCopies(uid) {
-    keysFor(uid).forEach((k) => { try { storage().removeItem(k); } catch { /* storage blocked */ } });
+    keysFor(uid).forEach((k) => { unstored.delete(k); try { storage().removeItem(k); } catch { /* storage blocked */ } });
 }

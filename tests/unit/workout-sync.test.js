@@ -143,11 +143,29 @@ describe('ticking a set', () => {
     });
 });
 
+describe('an older copy, sent late, replaced ours', () => {
+    it('ours goes out again, though the server had it once', async () => {
+        keepCopy('me', doc({ a: 3 }, [true, true]), { sent: true });
+        followWorkout('me', 'w1');
+        await serverSays(doc({ a: 2 }, [true]));
+        expect(setsDone(h.writes.at(-1))).toBe(2);
+        expect(h.writes.at(-1).savesBy.a).toBe(3);
+    });
+    it('but not while ours is still on its way, or when it has no set to add', async () => {
+        keepCopy('me', doc({ a: 3 }, [true, true]));
+        followWorkout('me', 'w1');
+        await serverSays(doc({ a: 2 }, [true]));
+        keepCopy('me', doc({ a: 4 }, [true]), { sent: true });
+        await serverSays(doc({ a: 2 }, [true]));
+        expect(h.writes).toEqual([]);
+    });
+});
+
 describe('signal is back but Firestore is still waiting', () => {
     const sdk = () => { const s = { disableNetwork: vi.fn(async () => {}), enableNetwork: vi.fn(async () => {}) }; return [s, async () => s]; };
     it('starts the connection over only when something waits and the server answers', async () => {
         const [s, loadSdk] = sdk();
-        const now = Date.now() + 60000;
+        const now = Date.now() + 20000;
         expect(await hurryUp('me', { now, ask: async () => true, loadSdk })).toBe(false);
         keepCopy('me', doc({ a: 1 }, [true]));
         expect(await hurryUp('me', { now, ask: async () => false, loadSdk })).toBe(false);

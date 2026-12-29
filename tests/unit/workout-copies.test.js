@@ -143,6 +143,9 @@ describe('on the phone', () => {
         expect(copyOf('me', 'new')).toBeTruthy();
         vi.stubGlobal('localStorage', undefined);
         expect(keepCopy('me', doc('x'))).toBe(false);
+        // Not stored, but still there to send while the page is open.
+        expect(copiesFor('me').map((c) => c.doc.workoutId).sort()).toEqual(['more', 'x']);
+        dropAllCopies('me');
         expect(copiesFor('me')).toEqual([]);
     });
 });

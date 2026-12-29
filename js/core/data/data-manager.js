@@ -19,8 +19,8 @@ import {
     getDocsFromCache,
     getDocFromCache,
 } from './firebase-config.js';
-import { readWithCacheFallback, QUICK_READ_MS } from './offline.js';
-import { countSave, dropCopy, keepCopy, markSent } from './workout-copies.js';
+import { isOnline, isStorageError, readWithCacheFallback, QUICK_READ_MS } from './offline.js';
+import { compareSaves, copyOf, countSave, dropCopy, keepCopy, markSent, mergeWorkouts, saveCountField, saveCountOf } from './workout-copies.js';
 import { showNotification, convertWeight, escapeHtml, formatSet } from '../ui/ui-helpers.js';
 import { validateWorkoutData } from '../utils/validation.js';
 import { plateRelativeWeight } from '../utils/weight-calculations.js';
@@ -278,6 +278,7 @@ async function writeWorkoutData(state) {
         // Tells us when the server has it, and brings in another device's sets.
         import('./workout-sync.js').then((m) => m.followWorkout(uid, savedDoc.workoutId)).catch(() => {});
         if (await saving === 'synced') markSent(uid, savedDoc);
+        else if (savedDoc.completedAt && isOnline()) import('./workout-sync.js').then((m) => m.sendFinished(uid)).catch(() => {});
 
         // A completed session (a finish, or an edit to history) changes what
         // every cached reader — dashboard, last-session prefill — should see.
@@ -297,6 +298,7 @@ async function writeWorkoutData(state) {
         return true;
     } catch (error) {
         console.error('Error saving workout data:', error);
+        if (isStorageError(error)) return false; // workout-sync.js sends it another way, and says so
         showNotification("Couldn't save workout", 'error');
         return false;
     }
@@ -466,15 +468,23 @@ export async function getLastSessionDefaults(exerciseName, equipment = null, loc
     }
 }
 
+function dayFrom(date, days) {
+    const d = new Date(`${date}T12:00:00`);
+    d.setDate(d.getDate() + days);
+    return getDateString(d);
+}
+const stillAtIt = (w) => Math.abs(Date.now() - Date.parse(w.lastUpdated)) < Config.ABANDONED_WORKOUT_TIMEOUT_HOURS * 60 * 60 * 1000;
+
+/** The workout to go on with: today's, or one started just before midnight. */
 export async function loadTodaysWorkout(state) {
     if (!state.currentUser) return null;
 
     const today = state.getTodayDateString();
     try {
-        // Schema v3.0: Query by date field instead of document ID
-        // This finds incomplete workouts for today
+        // A workout keeps the day it started on. Past midnight, or after a
+        // flight, that isn't the phone's day any more: look a day either way.
         const workoutsRef = collection(db, 'users', state.currentUser.uid, 'workouts');
-        const q = query(workoutsRef, where('date', '==', today));
+        const q = query(workoutsRef, where('date', '>=', dayFrom(today, -1)), where('date', '<=', dayFrom(today, 1)));
         // Someone is standing there having tapped Start: not 10 seconds.
         const snapshot = await readDocs(q, { timeoutMs: QUICK_READ_MS });
 
@@ -482,11 +492,13 @@ export async function loadTodaysWorkout(state) {
 
         snapshot.forEach((docSnap) => {
             const data = docSnap.data();
-            // Find an incomplete workout for today
-            if (data.workoutType && data.workoutType !== 'none' && !data.completedAt && !data.cancelledAt) {
-                // Add document ID for reference
-                incompleteWorkout = { ...data, docId: docSnap.id };
-            }
+            if (!data.workoutType || data.workoutType === 'none' || data.completedAt || data.cancelledAt) return;
+            // Another day's only while they're still at it; an older one is "wasn't finished" on Home.
+            if (data.date !== today && !stillAtIt(data)) return;
+            const better = !incompleteWorkout || (data.date === today) > (incompleteWorkout.date === today)
+                || ((data.date === today) === (incompleteWorkout.date === today)
+                    && String(data.lastUpdated || '') >= String(incompleteWorkout.lastUpdated || ''));
+            if (better) incompleteWorkout = { ...data, docId: docSnap.id };
         });
 
         return incompleteWorkout;
@@ -538,10 +550,46 @@ export async function updateHistoricalWorkout(state, workoutId, patch) {
     if (!state.currentUser || !workoutId) {
         throw new Error('updateHistoricalWorkout: missing user or workoutId');
     }
-    const docRef = doc(db, 'users', state.currentUser.uid, 'workouts', workoutId);
-    // Local-first (see saveWorkoutData) — resolves once the edit is on the device.
-    await updateDoc(docRef, patch);
+    await patchWorkout(state, workoutId, patch);
     await pastWorkoutsChanged(state);
+}
+
+/**
+ * Change fields of a saved workout that isn't the running one. Every change
+ * to a workout outside saveWorkoutData goes through here: it counts as a save
+ * and is on the phone's own copy too. Without that, a copy on this or another
+ * phone looked just as new and could undo it (workout-copies.js).
+ */
+export async function patchWorkout(state, workoutId, patch) {
+    const uid = state.currentUser?.uid;
+    if (!uid || !workoutId) throw new Error('patchWorkout: missing user or workoutId');
+    const docRef = doc(db, 'users', uid, 'workouts', workoutId);
+    const { doc: mine = null, sent: wasSent = false } = copyOf(uid, workoutId) || {};
+    let saved = null;
+    try {
+        const snap = await getDocFromCache(docRef);
+        saved = snap.exists() ? snap.data() : null;
+    } catch { /* not on the device: the update below still goes out */ }
+    const how = mine && saved ? compareSaves(mine, saved) : null;
+    const base = how === 'both' ? mergeWorkouts(mine, saved) : how === 'newer' ? mine : saved || mine;
+    const lastUpdated = new Date().toISOString();
+    // Very old workouts don't carry their own id.
+    if (base && !base.workoutId) patch = { ...patch, workoutId };
+    const next = base ? { ...base, workoutId, ...patch, lastUpdated, savesBy: countSave(base.savesBy) } : null;
+    if (next) keepCopy(uid, next);
+    // The phone had sets Firestore's cache lacks: send the whole workout.
+    const saving = next && (how === 'both' || how === 'newer')
+        ? setDoc(docRef, JSON.parse(JSON.stringify(next)))
+        : updateDoc(docRef, { ...patch, lastUpdated, [saveCountField]: next ? saveCountOf(next) : 1 });
+    try {
+        if (await saving === 'synced' && next) markSent(uid, next);
+        else if (next) import('./workout-sync.js').then((m) => m.followWorkout(uid, workoutId)).catch(() => {});
+    } catch (e) {
+        if (isStorageError(e)) return; // workout-sync.js sends it another way
+        dropCopy(uid, workoutId); // refused: the copy goes back to what it was
+        if (mine) keepCopy(uid, mine, { sent: wasSent });
+        throw e;
+    }
 }
 
 /**

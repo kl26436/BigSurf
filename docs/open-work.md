@@ -4,7 +4,7 @@ What's still open, in one list. It was gathered on December 29, 2026 from the ol
 
 ## Missing in the app
 
-- **A workout left open is never closed.** Home offers to resume an unfinished workout from today. One from an earlier day stays unfinished. `ABANDONED_WORKOUT_TIMEOUT_HOURS` in config.js is not used by anything.
+- **A workout left open for two weeks is only in History.** Home resumes today's, or a neighbouring day's saved in the last three hours, and offers to save an older one for 14 days. After that it shows in History as "Not finished".
 - **No baseline for the coach's test talks.** `tests/coach-eval/baseline.json` doesn't exist, so a run can't be compared with an earlier one.
 - **The lift screen doesn't say when a filled-in machine comes from another gym.**
 - **No "use the other version today"** for a workout with an alternate exercise.

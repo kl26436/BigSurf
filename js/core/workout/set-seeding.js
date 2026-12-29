@@ -165,6 +165,8 @@ export function seedSetsFromTemplate(exercise, intent, { useTemplateWeight = fal
  */
 export function plateRelativeDisplay(set, baseWeight) {
     const w = set?.weight;
+    // Your own weight: the box says "Added".
+    if (set?.isBodyweight && set.completed && set.addedWeight != null) return set.addedWeight || null;
     if (!(baseWeight > 0) || w == null) return w;
     if (typeof set._plateWeight === 'number') return set._plateWeight;
     if (set._userEdited && !set.completed) return w;
@@ -277,7 +279,9 @@ export function isBlankSet(set) {
  * so comparing one with a ticked set (a total) counted the machine's own
  * weight as progress.
  */
-export const loggedTotal = (s) => (typeof s?._plateWeight === 'number' && s._equipBaseWeight > 0
+export const loggedTotal = (s) => (s?.isBodyweight && s.addedWeight != null
+    ? convertWeight(s.bodyWeight || 0, s.bodyWeightUnit || 'lbs', s.originalUnit || 'lbs') + s.addedWeight
+    : typeof s?._plateWeight === 'number' && s._equipBaseWeight > 0
     ? s._plateWeight + s._equipBaseWeight : s?.weight);
 
 /**

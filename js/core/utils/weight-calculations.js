@@ -33,6 +33,8 @@ export function plateRelativeWeight(set) {
     if (typeof set._plateWeight === 'number' && set._equipBaseWeight > 0) {
         return set._plateWeight;
     }
+    // Your own weight plus what you added: `weight` is both together.
+    if (set.isBodyweight && typeof set.addedWeight === 'number') return set.addedWeight;
     return set.weight || 0;
 }
 
@@ -60,7 +62,8 @@ export function getSetTotalWeight(set, equipment = null) {
 
     // Bodyweight exercise
     if (set.isBodyweight) {
-        return (Number(set.bodyWeight) || 0) + (Number(set.addedWeight) || 0);
+        const own = convertWeight(Number(set.bodyWeight) || 0, set.bodyWeightUnit || 'lbs', set.originalUnit || 'lbs');
+        return own + (Number(set.addedWeight) || 0);
     }
 
     // Standard plated/machine exercise

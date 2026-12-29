@@ -15,6 +15,14 @@ const sameTarget = (a, b) => !!a && !!b
 
 const logFailure = (e) => console.error('❌ Saving an edit failed:', e);
 
+const all = new Set();
+// Leaving the app: the phone may close it before the delay is over.
+if (typeof document !== 'undefined') {
+    const saveAll = () => all.forEach((flush) => { flush().catch(logFailure); });
+    document.addEventListener?.('visibilitychange', () => { if (document.hidden) saveAll(); });
+    globalThis.window?.addEventListener?.('pagehide', saveAll);
+}
+
 export function createPendingEdit(run, delayMs) {
     let waiting = null;
     let timer = null;
@@ -33,6 +41,7 @@ export function createPendingEdit(run, delayMs) {
         if (edit) await run(edit);
     };
 
+    all.add(flush);
     return {
         /** Debounce `edit`; a different target that was waiting saves first. */
         schedule(edit) {
