@@ -72,7 +72,7 @@ export function searchMachines(equipment, term) {
         .filter(Boolean).join(' | '));
 }
 
-// A face pull is under Back and, as rear shoulders, under Shoulders: the same as in the exercise library.
+// A face pull is under Back and, as rear delts, under Shoulders: the same as in the exercise library.
 export const isFor = ({ part, muscle }, pick) => (pick.muscle ? muscle === pick.muscle
     : !pick.part || part === pick.part || groupOfMuscle(muscle) === pick.part);
 

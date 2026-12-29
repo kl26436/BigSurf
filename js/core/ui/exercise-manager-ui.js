@@ -19,7 +19,7 @@ import {
 } from '../features/exercise-taxonomy.js';
 import { inferPattern, PATTERNS } from '../features/movement-patterns.js';
 import { guideNameMatches, loadGuideIndex } from '../features/exercise-guides.js';
-import { groupOfMuscle, muscleKey } from '../features/muscle-map.js';
+import { groupOfMuscle, muscleKey, shoulderPartMatches } from '../features/muscle-map.js';
 import { drawMuscleStrip, opensUp, pickMuscle, pickPart } from './muscle-pictures.js';
 import { usedOutsideLibrary, loggedExercises } from '../features/used-exercises.js';
 
@@ -231,11 +231,12 @@ export function filterLibraryExercises(list, { search = '', bodyPart = '', muscl
             || nameMatches(exercise, term)
             || exerciseNameMatches(exercise, term) // "pull ups"
             || guideNameMatches(exercise, term)
+            || shoulderPartMatches(exercise, term) // "side delts"
             || String(view.bodyPart || exercise.bodyPart || '').toLowerCase().includes(term)
             || String(view.movement || '').toLowerCase().includes(term)
             || String(exercise.equipmentType || '').toLowerCase().includes(term)
             || (exercise.tags || []).some((t) => String(t).toLowerCase() === term);
-        // A face pull is filed under Back and trains the rear shoulders: it's in both.
+        // A face pull is filed under Back and trains the rear delts: it's in both.
         const matchesBodyPart = muscle ? view.muscle === muscle
             : !bodyPart || view.bodyPart === bodyPart || groupOfMuscle(view.muscle) === bodyPart;
         const matchesEquipment = !equipmentType || exercise.equipmentType === equipmentType;
@@ -1929,7 +1930,7 @@ export async function showReassignEquipment({ equipment = editingEquipmentData, 
             content.querySelectorAll('.reassign-exercise-option').forEach(el => {
                 const named = nameMatches({ name: el.dataset.exercise, aka: el.dataset.aka.split('|').filter(Boolean) }, term);
                 const meta = el.querySelector('.reassign-exercise-meta')?.textContent.toLowerCase() || '';
-                el.style.display = (named || meta.includes(term)) ? '' : 'none';
+                el.style.display = (named || meta.includes(term) || shoulderPartMatches({ name: el.dataset.exercise, bodyPart: meta }, term)) ? '' : 'none';
             });
         };
     }

@@ -17,7 +17,7 @@ import { resolveFormVideo, videoPlayerHtml } from '../workout/form-video.js';
 
 const SHEET_ID = 'exercise-guide-sheet';
 
-/** What the exercise trains, for the line under its name: "Rear shoulders", else its body part. */
+/** What the exercise trains, for the line under its name: "Rear delts", else its body part. */
 export function muscleLabel(exerciseName, bodyPart = '') {
     return muscleFor(exerciseName, bodyPart)?.label || bodyPart || '';
 }

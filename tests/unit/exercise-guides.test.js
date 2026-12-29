@@ -166,7 +166,7 @@ describe('the picture beside an exercise', () => {
     });
 
     it('names the muscle, else the body part', () => {
-        expect(muscleLabel('Cable Rear Delt Fly', 'Shoulders')).toBe('Rear shoulders');
+        expect(muscleLabel('Cable Rear Delt Fly', 'Shoulders')).toBe('Rear delts');
         expect(muscleLabel('Treadmill', 'Cardio')).toBe('Cardio');
         expect(muscleLabel('Something odd')).toBe('');
     });

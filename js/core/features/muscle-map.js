@@ -8,9 +8,9 @@
 /** key → label */
 const MUSCLES = {
     chest: 'Chest',
-    shoulders: 'Shoulders',
-    'side-shoulders': 'Side shoulders',
-    'rear-shoulders': 'Rear shoulders',
+    shoulders: 'Front delts',
+    'side-shoulders': 'Side delts',
+    'rear-shoulders': 'Rear delts',
     'upper-back': 'Upper back',
     lats: 'Lats',
     back: 'Back',
@@ -45,8 +45,8 @@ const RULES = [
     [/leg press|leg extension|squat|lunge|step up|wall sit|quad/, 'quads'],
     [/lower back|back extension|superman|hyperextension/, 'lower-back'],
     [/wrist|forearm|farmer|reverse curl|trap bar carry/, 'forearms'],
-    [/rear delt|reverse (pec|fly)|face pull|external rotation/, 'rear-shoulders'],
-    [/lateral raise|side raise|upright row/, 'side-shoulders'],
+    [/rear delt|(rear|bent over) (lateral|side) raise|reverse (pec|fly)|face pull|external rotation/, 'rear-shoulders'],
+    [/lateral raise|side raise|upright row|(side|lateral|middle|medial) delt/, 'side-shoulders'],
     [/shrug|\by raise|\btraps?\b(?! bar)/, 'traps'],
     [/shoulder|overhead press|military|arnold|front raise|landmine press|pike push|cuban|\bdelts?\b/, 'shoulders'],
     [/oblique|twist|wood ?chop|chopper|side plank|side bend|rotation|pallof|suitcase/, 'obliques'],
@@ -69,8 +69,7 @@ export const MUSCLE_GROUPS = {
     Cardio: [],
 };
 
-// Beside Side and Rear, plain "Shoulders" would read as all three.
-export const muscleName = (key) => (key === 'shoulders' ? 'Front shoulders' : MUSCLES[key] || '');
+export const muscleName = (key) => MUSCLES[key] || '';
 
 /** The body part a muscle sits under. */
 export const groupOfMuscle = (key) => (key === 'back' ? 'Back' : Object.keys(MUSCLE_GROUPS).find(g => MUSCLE_GROUPS[g].includes(key)) || null);
@@ -98,5 +97,31 @@ export function muscleFor(name, bodyPart = '') {
         ? [null, part === 'arms' || /tricep/.test(text) ? 'triceps' : 'glutes']
         : RULES.find(([re]) => re.test(text));
     const key = rule ? rule[1] : BY_BODY_PART[part];
-    return key ? { key, label: MUSCLES[key] } : null;
+    if (!key) return null;
+    // The rotator cuff has no figure of its own: it's filed with the delts, under its own name.
+    if (/external rotation|cuban/.test(text)) return { key, label: 'Rotator cuff' };
+    // Counted with the front, but only a press or a front raise says so.
+    if (key === 'shoulders' && !/press|front|military|pike/.test(text)) return { key, label: 'Shoulders' };
+    return { key, label: MUSCLES[key] };
+}
+
+const PART_OF_SHOULDER = /^(?:(front|anterior)|(side|lateral|middle|medial)|(rear|posterior))? ?(del(?:t|ts|toid|toids)?|shoulders?)$/;
+
+/**
+ * "Front delts", "delts" and "rotator cuff" name muscles, and most exercises for
+ * them don't have the word in their name: Arnold Press is a front delt exercise.
+ * Plain "shoulders" is a body part, which each search already handles.
+ * @param {object|string} exercise - a library exercise, or a name
+ * @param {string} search
+ */
+export function shoulderPartMatches(exercise, search) {
+    const text = String(search || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+    const cuff = /^rotator( cuffs?)?$/.test(text);
+    const [, front, side, rear, word] = PART_OF_SHOULDER.exec(text) || [];
+    const one = front ? 'shoulders' : side ? 'side-shoulders' : rear ? 'rear-shoulders' : null;
+    if (!cuff && !one && !/^del/.test(word || '')) return false;
+    const ex = typeof exercise === 'string' ? { name: exercise } : exercise || {};
+    const muscle = muscleFor(ex.name || ex.machine, ex._view?.bodyPart || ex.bodyPart || ex.category);
+    if (cuff) return muscle?.label === 'Rotator cuff';
+    return / delts$/.test(muscle?.label || '') && (!one || muscle.key === one);
 }
