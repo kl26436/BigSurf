@@ -144,4 +144,4 @@ npx serve -l 8080
 
 ## License
 
-MIT License - feel free to use this project for personal or commercial purposes.
+All rights reserved. The code is here to read, not to reuse: see [LICENSE](LICENSE).
