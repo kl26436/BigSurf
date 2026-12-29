@@ -118,7 +118,7 @@ npm test
 
 The tests don't need a Firebase account.
 
-**The checked-in settings point at the live app.** To open the app locally with your own data, first connect your own Firebase project by following [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Then serve the folder and open http://localhost:8080:
+**The checked-in settings point at this project's own Firebase projects:** a local copy opens the test copy, and bigsurf.fit is live. To use your own data, first connect your own Firebase project by following [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Then serve the folder and open http://localhost:8080:
 
 ```bash
 npx serve -l 8080

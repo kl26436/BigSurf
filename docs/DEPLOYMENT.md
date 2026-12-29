@@ -2,7 +2,7 @@
 
 This is for running your own copy of the app. Releases of bigsurf.fit follow the Deployment section of [CLAUDE.md](../CLAUDE.md).
 
-As checked in, the code points at the live app's project. Do steps 1 to 3 before opening a local copy.
+As checked in, the code points at this app's two projects, the test copy and live. Do steps 1 to 3 before opening a local copy.
 
 ## 1. Create the project
 
@@ -17,7 +17,8 @@ In the [Firebase console](https://console.firebase.google.com):
 ## 2. Point the code at it
 
 - `js/core/data/firebase-projects.js`: put your web app's settings in `LIVE_CONFIG`. A Firebase web config isn't a secret. The database rules protect the data.
-- `.firebaserc`: replace the project ID, and the hosting site names under `prod` and `dev`.
+- `js/core/data/test-copy.js`: set `TEST_COPY` to `null`, so every address uses your project.
+- `.firebaserc`: remove `test` and `live`, make your project ID the `default`, and list your hosting sites under `prod` and `dev` for it. Without a `test` project, the guard that protects the live app from deploys is off.
 - Admin account: after signing in once, put your user ID in `firestore.rules`, `functions/index.js` and `js/core/utils/config.js`.
 
 Some files in `scripts/` name the live project too. Check a script before running it.
