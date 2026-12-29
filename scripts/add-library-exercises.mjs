@@ -7,6 +7,7 @@
 //   node scripts/add-library-exercises.mjs           # dry run
 //   node scripts/add-library-exercises.mjs --apply   # write
 //   node scripts/add-library-exercises.mjs --remove-extras [--apply]   # take the less common ones out again
+//        ... --remove-extras --only "Machine Squat, Hip Press"            # just these
 //
 // Needs the same key as backup-user-data.mjs ($env:GOOGLE_APPLICATION_CREDENTIALS).
 import admin from 'firebase-admin';
@@ -20,7 +21,9 @@ admin.initializeApp({ projectId: projectFromKey() });
 const db = admin.firestore();
 const live = (await db.collection('exercises').get()).docs.filter(d => d.id !== 'default').map(d => ({ id: d.id, ...d.data() }));
 if (process.argv.includes('--remove-extras')) {
-    const gone = planExtrasRemoval({ clientLib: read('data/exercises.json'), live });
+    const at = process.argv.indexOf('--only');
+    const only = at < 0 ? null : (process.argv[at + 1] || '').split(',').map(n => n.trim()).filter(Boolean);
+    const gone = planExtrasRemoval({ clientLib: read('data/exercises.json'), live, only });
     console.log(`Live now: ${live.length}. To take out: ${gone.length}.`);
     for (const e of gone) console.log(`  - ${e.name}`);
     if (!process.argv.includes('--apply')) { console.log('\nDry run, nothing written. Re-run with --apply to write.'); process.exit(0); }

@@ -64,7 +64,7 @@ const RULES = [
     [/tate press/, 'elbow-ext'],
     [/side bend/, 'anti-rotation'],
     [/reverse nordic|wall sit/, 'knee-dominant'],
-    [/frog pump/, 'hip-dominant'],
+    [/frog pump|\bhip press\b/, 'hip-dominant'],
     [/copenhagen/, 'adduction'],
     [/\by[- ]raise/, 'rear-delt'],
     [/leg curl|glute[- ]ham|hamstring curl|nordic/, 'knee-flexion'],

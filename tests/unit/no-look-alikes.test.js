@@ -1,7 +1,7 @@
 // A workout never gets two exercises that feel the same while something else
 // fits: in a new plan, when one is swapped, and in the weekly changes.
 import { describe, it, expect } from 'vitest';
-import library from '../../data/exercises.json';
+import builtIn from '../../data/exercises.json';
 import { PROGRAMS, programsFor } from '../../js/core/features/program-catalog.js';
 import { rulesFrom, gymQuestion, draftOf, swapOptions } from '../../js/core/features/plan-start.js';
 import { dealThree, screenRules } from '../../js/core/features/plan-shape.js';
@@ -10,6 +10,8 @@ import { planChanges } from '../../js/core/features/exercise-clock.js';
 import { somethingElse } from '../../js/core/features/session-swap.js';
 import { kindOf, moveOf, tooAlike, feelsTheSame, likelyJoints } from '../../js/core/features/look-alikes.js';
 
+// These two were added by hand once, with nothing said about them. Someone's own still are.
+const library = builtIn.filter(e => !['Machine Squat', 'Hip Press'].includes(e.name));
 const TODAY = '2027-01-13';
 const GYM = 'Made Up Gym';
 const ask = { days: 5, minutes: 45, goal: 'both', experience: 'some', bringUp: [], disliked: [], gear: [], gymLevel: 'full' };
@@ -27,8 +29,8 @@ const MACHINES = [
     ['Red Chest', 'Seated Chest Press'], ['Red Incline', 'Incline Chest Press (Machine)'], ['Red Deck', 'Pec Deck'], ['Red Pulldown', 'Lat Pulldown'], ['Red Row', 'Seated Row Machine'],
     ['Red Shoulder', 'Shoulder Press Machine'], ['Red Raise', 'Lateral Raise Machine'], ['Red Rear', 'Reverse Pec Deck'], ['Red Crunch', 'Machine Crunch'],
 ].map(([name, exercise]) => machine(name, exercise));
-const rulesAt = (answers, { equipment = [], locations = [] } = {}) => {
-    const data = { workouts: [], equipment, locations, library, plan: null };
+const rulesAt = (answers, { equipment = [], locations = [], lib = library } = {}) => {
+    const data = { workouts: [], equipment, locations, library: lib, plan: null };
     return { ...rulesFrom(data, answers, gymQuestion(data, { today: TODAY }), { today: TODAY }), mains: [], stale: [] };
 };
 const mapped = { equipment: MACHINES, locations: [{ id: 'g', name: GYM, equipmentLevel: 'full' }] };
@@ -40,6 +42,7 @@ describe('a new plan', () => {
         expect(twins(before).some(t => t.startsWith('Legs'))).toBe(true); // what was wrong
         expect(twins(after)).toEqual([]);
         expect(after.check.ok).toBe(true);
+        expect(twins(draftOf('one-area', ask, screenRules(rulesAt(ask, { ...mapped, lib: builtIn }))))).toEqual([]);
     });
     it('no type has a pair at a big or regular gym, for any number of days', () => {
         const bad = [];

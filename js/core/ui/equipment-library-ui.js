@@ -1163,7 +1163,7 @@ async function promoteCatalogToEquipment(catalogRef, gymName = null, { refresh =
                 // <exercise>" in the workout picker and count toward planner
                 // compatibility. The starting weight and video come along in
                 // getOrCreateEquipment.
-                exerciseTypes: suggestMachineExercises(machine.name, type, machine),
+                suggestedExercises: suggestMachineExercises(machine.name, type, machine),
                 sameCatalogMachineAt: gymName,
             },
             null,
@@ -1834,7 +1834,7 @@ export async function commitQuickAddCustom() {
             baseWeightUnit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs',
             preferredUnit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs',
             locations: [gymName],
-            exerciseTypes: suggestMachineExercises(name, type),
+            suggestedExercises: suggestMachineExercises(name, type),
             createdVia: 'quick-add',
         });
         if (!created) throw new Error('equipment write failed');

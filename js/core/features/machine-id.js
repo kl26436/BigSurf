@@ -164,7 +164,7 @@ export async function addIdentifiedMachine(useAlt = false) {
             brand: pick.brand || null,
             function: data.identified.machineFunction || null,
             equipmentType: data.identified.equipmentType || 'Machine',
-            exerciseTypes: (data.identified.exercises || []).slice(0, 6),
+            suggestedExercises: (data.identified.exercises || []).slice(0, 6),
             locations: gym ? [gym] : [],
             baseWeightUnit: unit,
             preferredUnit: unit,

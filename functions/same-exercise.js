@@ -20,6 +20,9 @@ const wordsOf = (name) => plain(name).split(' ')
     .filter((w) => w && w !== 'machine')
     .sort();
 
+/** On their own these mean a bar or dumbbells, so only "machine" makes them the machine one. */
+const FREE_WEIGHT = new Set(['squat', 'shrug']);
+
 /** One letter wrong, missing, extra or swapped with its neighbour. */
 function oneSlip(a, b) {
     if (a === b || Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
@@ -65,6 +68,7 @@ function exerciseTwin(name, entries = []) {
     const real = new Set(library.flatMap((ex) => wordsOf(nameOf(ex))));
     const alike = library.filter((ex) => sameWords(words, wordsOf(nameOf(ex)), real));
     const onMachine = (n) => /\bmachine\b/.test(plain(n));
+    if (FREE_WEIGHT.has(words.join(' ')) && !onMachine(typed)) return null;
     return alike.find((ex) => onMachine(nameOf(ex)) === onMachine(typed)) || alike[0] || null;
 }
 

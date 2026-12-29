@@ -96,6 +96,7 @@ export function fitProblem({ exercise, doc, library = [] }) {
     const ex = norm(exercise);
     if ((doc.confirmedFor || []).some((n) => norm(n) === ex)) return null;
     if ((doc.uses || []).some((u) => norm(u?.exercise) === ex)) return null;
+    if ((doc.listedFor || []).some((n) => norm(n) === ex)) return null; // the machine list linked it
 
     // An exercise named after the machine ("Standing Multi Flight") belongs on it.
     if (norm(doc.name).endsWith(ex)) return null;

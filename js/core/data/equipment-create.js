@@ -48,6 +48,9 @@ export function catalogMachineFacts(machine, { libraryNames = [], linked = [], u
     return {
         ...(lb > 0 ? { baseWeight: unit === 'kg' ? convertToUnit(lb, 'lbs', 'kg') : Math.round(lb), startingWeight: machine.startingWeight } : {}),
         ...(known ? { uses: machine.uses } : {}),
+        // Not a fact about the machine, only what the list said it's for: the
+        // app must not question its own link (equipment-fit.js#fitProblem).
+        ...(!known && listed.length ? { listedFor: listed } : {}),
         ...(exerciseTypes.length ? { exerciseTypes } : {}),
         ...(video && exerciseTypes.length ? { exerciseVideos: Object.fromEntries(exerciseTypes.map(name => [name, video])) } : {}),
     };

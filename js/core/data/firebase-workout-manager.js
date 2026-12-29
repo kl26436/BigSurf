@@ -348,10 +348,12 @@ export class FirebaseWorkoutManager {
         // Someone's own exercise with a built-in's name answers to that
         // built-in's other names too (they may have hidden the built-in).
         const akaByName = new Map(defaultExercises.map((e) => [e.name?.toLowerCase(), e.aka]));
-        const customs = customExercises.map((e) => withOtherNames(e, akaByName.get(e.name?.toLowerCase())));
+        const customs = customExercises.map((e) => withOtherNames(e, akaByName.get(e.name?.trim().toLowerCase())));
 
-        // Combine all exercises
-        return [...mergedDefaults, ...customs];
+        // Their own takes the built-in's place, so a name is listed once. Sets
+        // are saved by name: nothing logged changes, whichever is shown.
+        const own = new Set(customs.map((e) => e.name?.trim().toLowerCase()).filter(Boolean));
+        return [...mergedDefaults.filter((e) => !own.has(e.name?.trim().toLowerCase())), ...customs];
     }
 
     /**
@@ -1203,6 +1205,7 @@ export class FirebaseWorkoutManager {
                 // copied from its catalog entry (catalogMachineFacts).
                 ...(equipmentData.startingWeight ? { startingWeight: equipmentData.startingWeight } : {}),
                 ...(equipmentData.uses?.length ? { uses: equipmentData.uses } : {}),
+                ...(equipmentData.listedFor?.length ? { listedFor: equipmentData.listedFor } : {}),
                 exerciseTypes: equipmentData.exerciseTypes || [],
                 exerciseVideos,
                 // Per-exercise machine settings (Tier 3 3.2 / traveler D4):
@@ -1473,6 +1476,9 @@ export class FirebaseWorkoutManager {
      *
      * Options form: `{...docFields, knownEquipment?}` — pass the warm
      * equipment cache as knownEquipment to skip the full pre-read (AP-12).
+     * `exerciseTypes` are exercises a person picked. Ones the app worked out
+     * go in `suggestedExercises`: they fill in a machine that has none, and
+     * are never added next to links it already has.
      */
     async getOrCreateEquipment(equipmentName, locationOrOptions = null, exerciseName = null, videoUrl = null) {
         if (!this.appState.currentUser || !equipmentName) {
@@ -1482,11 +1488,13 @@ export class FirebaseWorkoutManager {
         // Support both old signature (location string) and new (options object)
         let location = null;
         let extraFields = {};
+        let suggested = [];
         if (typeof locationOrOptions === 'string') {
             location = locationOrOptions;
         } else if (locationOrOptions && typeof locationOrOptions === 'object') {
-            const { knownEquipment: _known, sameCatalogMachineAt: _at, ...rest } = locationOrOptions;
+            const { knownEquipment: _known, sameCatalogMachineAt: _at, suggestedExercises, ...rest } = locationOrOptions;
             extraFields = rest;
+            suggested = (suggestedExercises || []).filter(Boolean);
         }
         const known = locationOrOptions && typeof locationOrOptions === 'object'
             && Array.isArray(locationOrOptions.knownEquipment) && locationOrOptions.knownEquipment.length
@@ -1517,17 +1525,22 @@ export class FirebaseWorkoutManager {
                 // onto the machine it turned out to be.
                 const has = (list, v) => (list || []).some(x => String(x).toLowerCase() === String(v).toLowerCase());
                 const addLocs = (extraFields.locations || []).filter(l => l && !has(existing.locations, l));
-                const addEx = (extraFields.exerciseTypes || []).filter(n => n && !has(existing.exerciseTypes, n));
+                const hasLinks = [existing.exerciseTypes, existing.uses, existing.confirmedFor].some((l) => l?.length);
+                const picked = extraFields.exerciseTypes || [];
+                const addEx = (picked.length || hasLinks || exerciseName ? picked : suggested).filter(n => n && !has(existing.exerciseTypes, n));
                 // LB-5 — the catalog machine you already own (same name, same
                 // or no ref) gets the catalog's pattern if it has none yet.
                 const catalogRef = extraFields.catalogRef;
                 const addPattern = catalogRef && !existing.pattern && (!existing.catalogRef || existing.catalogRef === catalogRef)
                     ? await catalogPatternForRef(catalogRef, this.appState.equipmentCatalog) : null;
+                const listedFor = addEx.length && !picked.length
+                    ? this._catalogFacts(catalogRef).listedFor : null;
                 if (addLocs.length || addEx.length || addPattern) {
                     const updates = {};
                     if (addLocs.length) updates.locations = [...(existing.locations || []), ...addLocs];
                     if (addEx.length) updates.exerciseTypes = [...(existing.exerciseTypes || []), ...addEx];
                     if (addPattern) updates.pattern = addPattern;
+                    if (listedFor) updates.listedFor = listedFor;
                     await this.updateEquipment(existing.id, updates);
                     Object.assign(existing, updates);
                 }
@@ -1557,11 +1570,10 @@ export class FirebaseWorkoutManager {
                 exerciseTypes: exerciseName ? [exerciseName] : [],
                 ...extraFields,
             };
+            if (!newEquipment.exerciseTypes?.length && suggested.length) newEquipment.exerciseTypes = suggested;
             // What the catalog knows about the machine comes along here, once,
             // for every way of adding one.
-            const inCatalog = resolveCatalogRef(extraFields.catalogRef, this.appState.equipmentCatalog)?.machine;
-            Object.assign(newEquipment, catalogMachineFacts(inCatalog, {
-                libraryNames: (this.appState.exerciseDatabase || []).map(ex => ex.name || ex.machine).filter(Boolean),
+            Object.assign(newEquipment, this._catalogFacts(extraFields.catalogRef, {
                 linked: newEquipment.exerciseTypes || [],
                 unit: newEquipment.baseWeightUnit,
             }));
@@ -1589,6 +1601,14 @@ export class FirebaseWorkoutManager {
             console.error('❌ Error getting or creating equipment:', error);
             return null;
         }
+    }
+
+    /** What the catalog knows about one of its machines, for this person's exercises. */
+    _catalogFacts(catalogRef, opts = {}) {
+        return catalogMachineFacts(resolveCatalogRef(catalogRef, this.appState.equipmentCatalog)?.machine, {
+            libraryNames: (this.appState.exerciseDatabase || []).map(ex => ex.name || ex.machine).filter(Boolean),
+            ...opts,
+        });
     }
 
     /**

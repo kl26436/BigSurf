@@ -33,12 +33,26 @@ describe('the labels', () => {
             expect(like.extra, e.like).toBeUndefined();
             expect([like.pattern, isCompound(like), shapeOf(like.name)], `${e.name} / ${e.like}`).toEqual([e.pattern, isCompound(e), shapeOf(e.name)]);
         }
-        expect(extras.filter(e => !e.like).map(e => e.name)).toEqual(['Tibialis Raise']);
+        expect(extras.filter(e => !e.like).map(e => e.name)).toEqual(['Tibialis Raise', 'Hip Press']);
     });
     it('one nobody has labelled can be searched for, but no rule picks it', () => {
         const lib = [...seed, { name: 'Odd Curl', equipmentType: 'Dumbbell', pattern: 'elbow-flex', extra: true }];
         expect(buildPool({ library: lib, level: 'full' }).some(o => o.name === 'Odd Curl')).toBe(false);
         expect(buildPool({ library: lib, level: 'full', workouts: [did('Odd Curl', 5)] }).some(o => o.name === 'Odd Curl')).toBe(true);
+    });
+});
+
+describe("machines' own exercises", () => {
+    const NEW = { 'Machine Squat': 'knee-dominant', 'Shrug Machine': 'shrug', 'Hip Press': 'hip-dominant', 'Chest-Supported Row Machine': 'horizontal-pull', 'Wrist Curl Machine': 'elbow-flex' };
+    it('are in the list once, less common, for the movement their name says', () => {
+        for (const [name, pattern] of Object.entries(NEW)) {
+            expect(seed.filter(e => [e.name, ...(e.aka || [])].some(n => n.toLowerCase() === name.toLowerCase())), name).toHaveLength(1);
+            expect(seed.find(e => e.name === name)).toMatchObject({ pattern, equipmentType: 'Machine', extra: true, setup: 'special machine' });
+            expect(inferPattern({ name }), name).toBe(pattern);
+        }
+        // Machines' names, not movements.
+        for (const name of ['45 Degree Linear Row', 'Incline Row', 'Forearm Machine']) expect(seed.some(e => e.name === name), name).toBe(false);
+        expect(seed.find(e => e.name === 'Hip Press').tags).toEqual(['glutes', 'quads', 'compound']);
     });
 });
 

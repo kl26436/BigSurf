@@ -33,6 +33,11 @@ const THINGS = {
     'pendulum squat': { an: 'a pendulum squat machine', look: 'A big squat machine with shoulder pads that swings in an arc.', does: ['Pendulum Squat Machine'], called: /\bpendulum squat\b/i, at: BIG }, // copy-ok: exercise names
     'underhand row': { an: 'an underhand row machine', look: 'A row machine with low handles that you hold with your palms up.', does: ['Underhand Row Machine'], called: /\bunderhand row machine\b/i, at: BIG }, // copy-ok: exercise names
     'horizontal leg press': { an: 'a horizontal leg press', look: 'You sit upright and push yourself, or the plate, straight away from you.', does: ['Horizontal Leg Press'], called: /\bhorizontal leg press\b/i, at: BIG }, // copy-ok: exercise names
+    'machine squat': { an: 'a squat machine', look: 'You stand with pads on your shoulders and squat. The weight sits on the machine, not on a bar.', does: ['Machine Squat'], called: /^machine squat$|\b(power|v)[- ]squat\b/i, at: BIG }, // copy-ok: exercise names
+    'shrug machine': { an: 'a shrug machine', look: 'You hold a handle on each side and lift them by raising your shoulders.', does: ['Shrug Machine'], called: /\bshrug machine\b/i, at: BIG }, // copy-ok: exercise names
+    'hip press': { an: 'a hip press', look: 'A leg press that works your glutes the most.', does: ['Hip Press'], called: /\bhip press\b/i, at: BIG }, // copy-ok: exercise names
+    'chest-supported row machine': { an: 'a chest-supported row machine', look: 'A row machine where you lean your chest on a sloped pad.', does: ['Chest-Supported Row Machine'], called: /\bchest[- ]supported row machine\b|\b45\D{0,9}linear (iso )?row\b|(^|— )incline row\b/i, at: BIG }, // copy-ok: exercise names
+    'wrist curl machine': { an: 'a wrist curl machine', look: 'You rest your forearms on it and move the weight with your wrists.', does: ['Wrist Curl Machine'], called: /\bwrist curl machine\b|\bforearms? machine\b/i, at: BIG }, // copy-ok: exercise names
     'torso rotation': { an: 'a torso rotation machine', look: 'You sit or kneel and turn your waist against the weight.', does: ['Torso Rotation Machine'], called: /\btorso rotation\b/i, at: BIG }, // copy-ok: exercise names
 };
 

@@ -66,6 +66,14 @@ describe('mergeExercisesWithOverrides', () => {
         const [m] = mgr.mergeExercisesWithOverrides(defaults, [], [{ originalName: 'hip thrust machine', tags: ['glutes'] }]);
         expect(m.tags).toEqual(['glutes']);
     });
+
+    it("someone's own exercise takes the place of a built-in with the same name", () => {
+        const mine = { id: 'c1', name: ' hip thrust machine', bodyPart: 'Legs', isCustom: true };
+        const list = mgr.mergeExercisesWithOverrides([...defaults, { id: 'leg', name: 'Leg Press' }], [mine], []);
+        expect(list.map(e => e.id)).toEqual(['leg', 'c1']);
+        expect(list[1]).toMatchObject({ name: ' hip thrust machine', bodyPart: 'Legs', isCustom: true });
+        expect(mgr.mergeExercisesWithOverrides(defaults, [], []).map(e => e.id)).toEqual(['hip']);
+    });
 });
 
 describe('saves carry pattern through', () => {

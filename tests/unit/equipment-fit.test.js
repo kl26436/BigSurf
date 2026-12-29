@@ -41,6 +41,13 @@ describe('fitProblem', () => {
         expect(fit('Leg Extension', legPress)?.why).toBe('movement');
         expect(fit('Seated Chest Press', doc('Test — Row', 'Selectorized', uses(['Seated Row Machine', 'horizontal-pull'])))?.why).toBe('movement');
     });
+    it('never questions what the machine list itself says the machine is for, by exact name', () => {
+        const twoInOne = doc('Test — Chest Press / Seated Row', 'Plate-Loaded', { pattern: 'horizontal-pull' });
+        expect(fit('Seated Chest Press', twoInOne)?.why).toBe('movement');
+        const listed = { ...twoInOne, listedFor: ['Seated Chest Press'] };
+        expect(fit('seated chest press', listed)).toBeNull();
+        expect(fit('Leg Extension', listed)?.why).toBe('movement');
+    });
     it('stays quiet when it fits', () => {
         expect(fit('Leg Press Calf Raise', legPress)).toBeNull();
         const plain = doc('Test — Linear Leg Press', 'Plate-Loaded', uses(['Leg Press', 'knee-dominant']));

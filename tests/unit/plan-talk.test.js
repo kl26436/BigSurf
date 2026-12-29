@@ -204,9 +204,15 @@ describe('gear nobody was sure about', () => {
     });
     it('any exercise this gym turns out not to have is remembered by its name', async () => {
         const { change, plan } = await talkTo();
+        const out = await change({ gym: [{ thing: 'Leg Extension', has: false }], days: [swapped(plan, 'legs', 'Machine Squat', 'Hip Thrust Machine')] });
+        expect(out.actionCard.finds).toEqual({ 'leg extension': 'no' });
+        expect(out.result.changed[0]).toBe(`Remembered: no Leg Extension at ${GYM}.`);
+    });
+    it('a machine with its own description is kept under the same name as before', async () => {
+        const { change, plan } = await talkTo();
         const out = await change({ gym: [{ thing: 'Machine Squat', has: false }], days: [swapped(plan, 'legs', 'Machine Squat', 'Hip Thrust Machine')] });
         expect(out.actionCard.finds).toEqual({ 'machine squat': 'no' });
-        expect(out.result.changed[0]).toBe(`Remembered: no Machine Squat at ${GYM}.`);
+        expect(out.result.changed[0]).toBe(`Remembered: ${GYM} doesn’t have a squat machine.`);
     });
     it('a guess may go in as a small extra, and comes back with what to look for', async () => {
         const { change, plan } = await talkTo();

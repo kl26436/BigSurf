@@ -5320,5 +5320,112 @@
     ],
     "extra": true,
     "like": "Bent-Over Dumbbell Row"
+  },
+  {
+    "name": "Machine Squat",
+    "machine": "Machine Squat",
+    "bodyPart": "Legs",
+    "equipmentType": "Machine",
+    "tags": [
+      "legs",
+      "quads",
+      "compound"
+    ],
+    "pattern": "knee-dominant",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "knee"
+    ],
+    "setup": "special machine",
+    "extra": true,
+    "like": "Hack Squat Machine",
+    "aka": [
+      "V-Squat",
+      "Power Squat"
+    ]
+  },
+  {
+    "name": "Shrug Machine",
+    "machine": "Shrug Machine",
+    "bodyPart": "Back",
+    "equipmentType": "Machine",
+    "tags": [
+      "back",
+      "traps",
+      "isolation"
+    ],
+    "pattern": "shrug",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "special machine",
+    "extra": true,
+    "like": "Dumbbell Shrug"
+  },
+  {
+    "name": "Hip Press",
+    "machine": "Hip Press",
+    "bodyPart": "Glutes",
+    "equipmentType": "Machine",
+    "tags": [
+      "glutes",
+      "quads",
+      "compound"
+    ],
+    "pattern": "hip-dominant",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "special machine",
+    "extra": true
+  },
+  {
+    "name": "Chest-Supported Row Machine",
+    "machine": "Chest-Supported Row Machine",
+    "bodyPart": "Back",
+    "equipmentType": "Machine",
+    "tags": [
+      "back",
+      "rows",
+      "compound"
+    ],
+    "pattern": "horizontal-pull",
+    "sets": 3,
+    "reps": 10,
+    "weight": 0,
+    "learn": 1,
+    "joints": [],
+    "setup": "special machine",
+    "extra": true,
+    "like": "Chest-Supported T-Bar Row"
+  },
+  {
+    "name": "Wrist Curl Machine",
+    "machine": "Wrist Curl Machine",
+    "bodyPart": "Arms",
+    "equipmentType": "Machine",
+    "tags": [
+      "arms",
+      "forearms",
+      "isolation"
+    ],
+    "pattern": "elbow-flex",
+    "sets": 3,
+    "reps": 12,
+    "weight": 0,
+    "learn": 1,
+    "joints": [
+      "wrist"
+    ],
+    "setup": "special machine",
+    "extra": true,
+    "like": "Barbell Reverse Curl"
   }
 ]

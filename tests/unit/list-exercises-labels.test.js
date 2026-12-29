@@ -28,6 +28,13 @@ describe('list_exercises', () => {
         expect(find('Glutes', 'Reverse Hip Station')).toMatchObject({ pattern: 'hip-dominant' });
     });
 
+    it("lists someone's own exercise once when a built-in has the same name", async () => {
+        const mine = fakeAdminDb({ [`${U}/customExercises/c1`]: { name: 'hack squat machine', bodyPart: 'Glutes', tags: [] } });
+        const out = await makeToolExecutors({ db: mine, userId: 'u1' }).list_exercises({});
+        const found = Object.entries(out.byBodyPart).flatMap(([part, list]) => list.filter(e => e.name.toLowerCase() === 'hack squat machine').map(e => [part, e.custom]));
+        expect(found).toEqual([['Glutes', true]]);
+    });
+
     it('a "calves" filter still finds calf raises (now Legs + tag)', async () => {
         const out = await makeToolExecutors({ db: db(), userId: 'u1' }).list_exercises({ bodyPart: 'calves' });
         expect(out.byBodyPart.Legs.map(e => e.name)).toContain('Calf Raise Machine');

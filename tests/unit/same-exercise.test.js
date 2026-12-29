@@ -16,6 +16,13 @@ describe('a second name for an exercise', () => {
     it.each(['Decline Dumbbell Press', 'Hip Abduction Machine', 'Front Squat', 'Cable row wide', 'Hip Press'])('%s is its own exercise', (name) => {
         expect(twin(name)).toBeNull();
     });
+    it('a bare squat or shrug isn’t the machine one: most people mean a bar or dumbbells', () => {
+        for (const name of ['Squat', 'squats', 'Shrug', 'Shrugs']) expect(twin(name), name).toBeNull();
+        expect(twin('Squat Machine')).toBe('Machine Squat');
+        expect(twin('Machine Shrugs')).toBe('Shrug Machine');
+        expect(twin('Hip Press Machine')).toBe('Hip Press');
+        for (const name of ['V-Squat', 'V Squat', 'Power Squat']) expect(twin(name), name).toBe('Machine Squat');
+    });
     it('no built-in exercise is taken for another', () => {
         expect(builtIn.filter((ex) => exerciseTwin(ex.name, builtIn))).toEqual([]);
     });

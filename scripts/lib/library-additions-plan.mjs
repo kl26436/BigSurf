@@ -38,9 +38,11 @@ export function planLibraryAdditions({ clientLib, serverLib, live }) {
  * Taking the less common ones out of the LIVE library again: only documents the
  * script itself added (its id, still marked `extra`). Nothing in anyone's
  * workouts points at these documents, so logged sets keep their names.
+ * `only`: just the ones with these names.
  */
-export function planExtrasRemoval({ clientLib, live }) {
-    const ours = new Set(clientLib.filter(e => e.extra).map(e => libraryId(e.name)));
+export function planExtrasRemoval({ clientLib, live, only = null }) {
+    const some = only && new Set(only.map(lc));
+    const ours = new Set(clientLib.filter(e => e.extra && (!some || some.has(lc(e.name)))).map(e => libraryId(e.name)));
     return live.filter(d => ours.has(d.id) && d.extra === true && d.isDefault === true).map(d => ({ id: d.id, name: d.name || d.machine }));
 }
 

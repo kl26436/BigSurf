@@ -1536,9 +1536,13 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     if (n && !lastUsed.has(n)) lastUsed.set(n, w.date);
                 }
             }
+            // Someone's own exercise takes the place of a built-in with its name,
+            // as in the app (mergeExercisesWithOverrides).
+            const own = new Set(customSnap.docs.map(d => String(d.data().name || '').trim().toLowerCase()));
             const merged = [
                 // LB-2 — an override with empty tags keeps the built-in's tags/pattern.
-                ...builtIn.map(e => mergeExerciseOverride(e, overrides.get((e.name || '').toLowerCase()))),
+                ...builtIn.map(e => mergeExerciseOverride(e, overrides.get((e.name || '').toLowerCase())))
+                    .filter(e => !own.has(String(e.name || '').trim().toLowerCase())),
                 ...customSnap.docs.map(d => ({ ...d.data(), isCustom: true })),
             ].filter(e => e.name && !hidden.has(e.name.toLowerCase()));
 
