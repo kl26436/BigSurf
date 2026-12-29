@@ -262,7 +262,7 @@ The rules and exercise lists are in [ready-workouts.js](js/core/features/ready-w
 
 ### Adding a bottom sheet
 
-**Every sheet uses the primitive:** `openSheet({ id, title | titleHTML, titleColor, subtitle, bodyHTML, footerHTML | actions, search, size, dismissible, onClose, className, bodyId, bodyClass, keepFooter })` from [sheet.js](js/core/ui/sheet.js) → `{ el, body, search, close, setBody, setFooter }`; also `closeSheet(id)`, `sheetById(id)`. It owns keyboard inset, safe areas, the pinned search field, page lock, `inert` behind, focus, Escape, swipe-down, stacking, the open-time backdrop guard (iOS phantom click) and the system-back step — don't re-implement any of those.
+**Every sheet uses the primitive:** `openSheet({ id, title | titleHTML, titleColor, subtitle, bodyHTML, footerHTML | actions, search, size, dismissible, onClose, className, bodyId, bodyClass, keepFooter, closeButton })` from [sheet.js](js/core/ui/sheet.js) → `{ el, body, search, close, setBody, setFooter }`; also `closeSheet(id)`, `sheetById(id)`. It owns keyboard inset, safe areas, the pinned search field, page lock, `inert` behind, focus, Escape, swipe-down, stacking, the open-time backdrop guard (iOS phantom click) and the system-back step — don't re-implement any of those. A `size: 'full'` sheet gets a close button by itself; pass `closeButton: false` only when its own buttons close it.
 
 ```js
 openSheet({

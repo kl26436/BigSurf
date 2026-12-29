@@ -64,6 +64,9 @@ export function openSheet({
     id, title = '', titleHTML = '', titleColor = null, subtitle = '', bodyHTML = '', footerHTML = '', actions = null,
     search = null, size = 'auto', dismissible = true, onClose = null,
     className = '', bodyId = '', bodyClass = '', keepFooter = false,
+    // A full sheet covers the backdrop, and the iPhone's top edge can hide the
+    // handle, so it has a close button. False only when its own buttons close it.
+    closeButton = size === 'full' && dismissible,
 } = {}) {
     // Re-opening an id that's already up (a sheet re-rendering itself, as
     // the aw-sheets do) replaces it in place: no second stack entry, no
@@ -94,6 +97,7 @@ export function openSheet({
             ${title || titleHTML ? `<div class="sheet__title" id="${titleId}">${titleHTML || esc(title)}</div>` : ''}
             ${subtitle ? `<div class="sheet__subtitle">${esc(subtitle)}</div>` : ''}
         </div>` : ''}
+        ${closeButton ? '<button type="button" class="sheet__close" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>' : ''}
         ${search ? `<div class="sheet__search field-search">
             <i class="fas fa-search" aria-hidden="true"></i>
             <input type="search" class="field-search__input" placeholder="${esc(search.placeholder || 'Search…')}"
@@ -130,6 +134,7 @@ export function openSheet({
     if (input && typeof search.onInput === 'function') {
         input.addEventListener('input', () => search.onInput(input.value, handle));
     }
+    el.querySelector('.sheet__close')?.addEventListener('click', () => closeEntry(entry));
     el.addEventListener('keydown', (e) => onKeydown(e, entry));
     if (dismissible) wireSwipe(el, entry);
 

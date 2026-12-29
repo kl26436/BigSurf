@@ -52,7 +52,7 @@ export function openPlanStart(from = 'plan') {
     return once('plan-start', async () => {
         if (!AppState.currentUser) return;
         openSheet({
-            id: SHEET, size: 'full', className: 'plan-start', title: 'How do you train?', subtitle: 'Skip any you like. You can change them later.',
+            id: SHEET, size: 'full', closeButton: false, className: 'plan-start', title: 'How do you train?', subtitle: 'Skip any you like. You can change them later.',
             bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div><div class="skeleton skeleton-card dash-skel--hero"></div>',
             actions: [{ label: from === 'plan' ? 'Close' : 'Skip, I just want to log', onClick: 'closePlanStart()' }],
         });
@@ -77,7 +77,7 @@ export function openSuggestedPlan(s, { other = false } = {}) {
     return once('plan-start', async () => {
         if (!AppState.currentUser) return;
         openSheet({
-            id: SHEET, size: 'full', className: 'plan-start', title: other ? 'Something else' : s.name || 'Your plan', bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div>',
+            id: SHEET, size: 'full', closeButton: false, className: 'plan-start', title: other ? 'Something else' : s.name || 'Your plan', bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div>',
             actions: [{ label: 'Close', onClick: 'closePlanStart()' }],
         });
         try {
@@ -102,7 +102,7 @@ export function openPlanDraft(draftId) {
     return once('plan-start', async () => {
         if (!AppState.currentUser) return;
         const actions = [{ label: 'Close', onClick: 'closePlanStart()' }];
-        openSheet({ id: SHEET, size: 'full', className: 'plan-start', title: 'Your plan from the coach', bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div>', actions });
+        openSheet({ id: SHEET, size: 'full', closeButton: false, className: 'plan-start', title: 'Your plan from the coach', bodyHTML: '<div class="skeleton skeleton-card dash-skel--hero"></div>', actions });
         const say = (title, hint) => sheetById(SHEET)?.setBody(`<div class="empty-state-compact"><p>${title}</p><p class="empty-state-hint">${hint}</p></div>`);
         try {
             const { readDraft } = await import('../features/plan-use.js');
@@ -153,7 +153,7 @@ const SCREENS = { questions: questionsScreen, choices: choicesScreen, types: typ
 
 function show(step) {
     _s.step = step;
-    const handle = openSheet({ id: SHEET, size: 'full', className: 'plan-start', onClose: undockCoach, ...SCREENS[step]() });
+    const handle = openSheet({ id: SHEET, size: 'full', closeButton: false, className: 'plan-start', onClose: undockCoach, ...SCREENS[step]() });
     // The coach stays within reach: open under a plan, folded under the questions and the cards.
     dockCoach(handle, step === 'preview' && !_s.saved?.usedAt ? talkingAbout(_s) : { ...chatPage({ view: 'plan-start', on: placeWords('plan-start') }), quiet: true });
 }

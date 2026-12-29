@@ -46,6 +46,18 @@ describe('openSheet', () => {
         expect(onInput).toHaveBeenCalledWith('leg', s);
     });
 
+    it('a full sheet has a close button, unless its own buttons close it', () => {
+        const onClose = vi.fn();
+        openSheet({ id: 'reports', title: 'Reports', size: 'full', onClose });
+        const x = document.querySelector('#reports button[aria-label="Close"]');
+        x.click();
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(sheetDepth()).toBe(0);
+        const without = [{ title: 'Small' }, { title: 'Must answer', size: 'full', dismissible: false }, { title: 'Has one', size: 'full', closeButton: false }];
+        for (const o of without) expect(openSheet(o).el.querySelector('.sheet__close')).toBeNull();
+        closeAllSheets();
+    });
+
     it('setBody replaces only the body; an empty footer stays hidden', () => {
         const s = openSheet({ title: 'T', bodyHTML: '<p>one</p>' });
         const header = s.el.querySelector('.sheet__header');

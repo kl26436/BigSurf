@@ -119,7 +119,7 @@ export async function openLogCheck() {
     skipped.clear();
     problems = [];
     const sheet = openSheet({
-        id: SHEET_ID, title: 'Check your log', size: 'full', bodyClass: 'log-check',
+        id: SHEET_ID, title: 'Check your log', size: 'full', closeButton: false, bodyClass: 'log-check',
         bodyHTML: '<p class="log-check__intro">Looking through your workouts…</p>',
         actions: [{ label: 'Close', onClick: 'closeLogCheck()' }],
         onClose: () => window.workoutHistory?.checkLog?.(),
