@@ -12,7 +12,7 @@ export const PHONE = null;
 export const IPHONE_APP = false;
 
 /** 'YYYY-MM-DD', the day the pages went live, or null while the text isn't final. A new date asks everyone to agree again. */
-export const START_DATE = '2026-12-29';
+export const START_DATE = '2026-12-30';
 
 /** Which wording of the coach question they answered. Only a record: the newest answer counts, whatever its version. */
 export const COACH_VERSION = 'coach-2026-12-29';
