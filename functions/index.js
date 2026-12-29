@@ -26,7 +26,7 @@ const { routeCoachTurn, buildTraceDoc } = require('./coach-routing');
 const { plainStream } = require('./coach-words');
 const { mightBeLasting, buildMemoryRequest, readMemoryReply, nextFacts } = require('./coach-memory');
 const {
-    TRAINING_SCIENCE_PROMPT, NO_ACTIONS_NOTE, memoryBlockFor, buildModeRequest, coachSettings, ONE_SHOT_MODEL, requestHeaders,
+    TRAINING_SCIENCE_PROMPT, NO_ACTIONS_NOTE, memoryBlockFor, buildModeRequest, coachSettings, COACH_MODEL, ONE_SHOT_MODEL, requestHeaders,
 } = require('./coach-prompts');
 const { withPromptCaching, runCoachToolLoop } = require('./coach-loop');
 const { buildWeeklyReviewRequest } = require('./weekly-review');
@@ -36,8 +36,9 @@ const { makeSharedLibrary, ShareError } = require('./shared-library');
 const { lookUpWaiting } = require('./machine-lookup');
 const { checkBackups } = require('./backup-watch');
 const { clearOldLogs } = require('./old-logs');
-const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
-const { okSubscription, okRestId, okDelay } = require('./rest-alert-check');
+const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, costOf, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
+const { okSubscription, okRestId, okDelay, okDeviceToken } = require('./rest-alert-check');
+const { pushSender } = require('./send-push');
 const { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
 const { deleteTalk } = require('./delete-talk');
@@ -70,6 +71,10 @@ const db = admin.firestore();
 // The admin UID is exempt so day-to-day testing isn't throttled — this
 // replaces the old pattern of commenting limits out "for testing".
 const ADMIN_UID = 'YpB4kgun28TD3eSBAR8QYfkK4a13';
+
+// Small calls the app makes all day. Enough for thousands of people, and a
+// script that calls them in a loop waits in line instead of starting servers.
+const QUICK = { maxInstances: 10 };
 
 async function enforceAiDailyLimit(userId, kind, maxPerDay) {
     if (userId === ADMIN_UID) return;
@@ -109,14 +114,17 @@ async function requireIn(context) {
 }
 
 /** Money set aside for one call (ai-budget.js), or the refusal the app knows how to show. */
-async function budgetFor(userId) {
+async function budgetFor(userId, hold) {
     try {
-        return await openBudget(db, userId, { free: userId === ADMIN_UID });
-    } catch (e) {
-        if (e instanceof OverBudget) throw new functions.https.HttpsError('resource-exhausted', 'Daily limit reached — try again tomorrow', { until: e.until });
-        throw e;
-    }
+        return await openBudget(db, userId, { free: userId === ADMIN_UID, hold });
+    } catch (e) { throw asRefusal(e); }
 }
+const asRefusal = (e) => (e instanceof OverBudget
+    ? new functions.https.HttpsError('resource-exhausted', 'Daily limit reached — try again tomorrow', { until: e.until }) : e);
+/** What to set aside for a talk. A long one is counted first, which is free. */
+const holdForTalk = (messages) => holdFor(COACH_MODEL, messages, () => countTokens(
+    { 'Content-Type': 'application/json', 'x-api-key': anthropicApiKey.value(), 'anthropic-version': '2023-06-01' },
+    { model: COACH_MODEL, messages }));
 const tooLong = () => new functions.https.HttpsError('invalid-argument', 'That’s too long for the coach. Start a new talk.');
 
 // VAPID keys for Web Push (generated using web-push library).
@@ -130,8 +138,9 @@ const vapidPrivateKey = defineSecret('VAPID_PRIVATE_KEY');
 
 // web-push is configured LAZILY: secret values are only readable at runtime
 // inside functions that declare the secret, never at module load. Every
-// webpush.sendNotification caller must run this first (and bind the secret
+// sendWebPush caller must run this first (and bind the secret
 // via runWith/secrets).
+const sendWebPush = pushSender(webpush);
 let _vapidConfigured = false;
 function ensureVapidConfigured() {
     if (_vapidConfigured) return;
@@ -156,7 +165,7 @@ function ensureVapidConfigured() {
  * - exerciseName: string - Name of the exercise for the notification
  * - notificationId: string - Unique ID for this notification (for cancellation)
  */
-exports.scheduleRestNotification = functions.https.onCall(async (data, context) => {
+exports.scheduleRestNotification = functions.runWith(QUICK).https.onCall(async (data, context) => {
     // Verify authentication
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
@@ -192,7 +201,7 @@ exports.scheduleRestNotification = functions.https.onCall(async (data, context) 
  * Cancel a scheduled notification
  * Called when user skips the rest timer or navigates away
  */
-exports.cancelRestNotification = functions.https.onCall(async (data, context) => {
+exports.cancelRestNotification = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -238,6 +247,7 @@ exports.sendDueNotifications = functions.runWith({ secrets: [vapidPrivateKey] })
 
         dueNotifications.forEach((doc) => {
             const notification = doc.data();
+            if (notification.type === 'native') return; // sendDueNativeNotifications has these
 
             // Prepare the push message payload
             const payload = JSON.stringify({
@@ -254,7 +264,7 @@ exports.sendDueNotifications = functions.runWith({ secrets: [vapidPrivateKey] })
 
             // Send the notification using web-push
             sendPromises.push(
-                webpush.sendNotification(notification.subscription, payload)
+                sendWebPush(notification.subscription, payload)
                     .then(() => {
                         console.log(`✅ Sent notification: ${doc.id}`);
                     })
@@ -269,7 +279,8 @@ exports.sendDueNotifications = functions.runWith({ secrets: [vapidPrivateKey] })
 
             // Mark as sent
             updatePromises.push(
-                doc.ref.update({ status: 'sent', sentAt: admin.firestore.FieldValue.serverTimestamp() })
+                // Cancelled while it was going out: the record is gone, and that's fine.
+                doc.ref.update({ status: 'sent', sentAt: admin.firestore.FieldValue.serverTimestamp() }).catch(() => {})
             );
         });
 
@@ -294,7 +305,7 @@ exports.sendDueNotifications = functions.runWith({ secrets: [vapidPrivateKey] })
  * HTTP endpoint for immediate notification (alternative to scheduled)
  * Can be used for testing or immediate notifications
  */
-exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKey] }).https.onCall(async (data, context) => {
+exports.sendImmediateNotification = functions.runWith({ ...QUICK, secrets: [vapidPrivateKey] }).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -316,7 +327,7 @@ exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKe
     });
 
     try {
-        await webpush.sendNotification(subscription, payload);
+        await sendWebPush(subscription, payload);
         console.log('✅ Sent immediate notification');
         return { success: true };
     } catch (error) {
@@ -329,7 +340,7 @@ exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKe
  * Store push subscription for a user
  * Called when user grants notification permission
  */
-exports.savePushSubscription = functions.https.onCall(async (data, context) => {
+exports.savePushSubscription = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -362,7 +373,7 @@ exports.savePushSubscription = functions.https.onCall(async (data, context) => {
  * Save device token for native iOS push (APNs)
  * Called from Capacitor app when registering for push
  */
-exports.saveDeviceToken = functions.https.onCall(async (data, context) => {
+exports.saveDeviceToken = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -371,18 +382,18 @@ exports.saveDeviceToken = functions.https.onCall(async (data, context) => {
     const { token, platform } = data;
     const userId = context.auth.uid;
 
-    if (!token) {
+    if (!okDeviceToken(token)) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing device token');
     }
 
     // Store the device token
     await db.collection('users').doc(userId).collection('device_tokens').doc('current').set({
         token: token,
-        platform: platform || 'ios',
+        platform: String(platform || 'ios').slice(0, 20),
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
 
-    console.log(`✅ Saved device token for user ${userId} (${platform})`);
+    console.log(`✅ Saved device token for user ${userId}`);
 
     return { success: true };
 });
@@ -391,7 +402,7 @@ exports.saveDeviceToken = functions.https.onCall(async (data, context) => {
  * Schedule a native iOS push notification
  * Uses Firebase Cloud Messaging to send to APNs
  */
-exports.scheduleNativeNotification = functions.https.onCall(async (data, context) => {
+exports.scheduleNativeNotification = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -421,7 +432,7 @@ exports.scheduleNativeNotification = functions.https.onCall(async (data, context
     await db.collection('scheduled_notifications').doc(notificationId).set({
         userId: userId,
         deviceToken: token,
-        platform: platform || 'ios',
+        platform: String(platform || 'ios').slice(0, 20),
         sendAt: sendAt,
         exerciseName: String(exerciseName || 'your next set').slice(0, 100),
         status: 'pending',
@@ -506,16 +517,18 @@ exports.sendDueNativeNotifications = functions.pubsub
  * Uses OpenStreetMap Nominatim API (free, no API key required)
  * Called from client to bypass CORS restrictions
  */
-exports.geocodeAddress = functions.https.onCall(async (data, context) => {
+exports.geocodeAddress = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
     await requireIn(context);
     const { query } = data;
 
-    if (!query) {
+    if (typeof query !== 'string' || !query.trim() || query.length > 300) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing query');
     }
+    // OpenStreetMap is free and shuts out a server that asks too much, for everyone.
+    await enforceAiDailyLimit(context.auth.uid, 'places', 100);
 
     return new Promise((resolve, reject) => {
         const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&addressdetails=1`;
@@ -601,17 +614,17 @@ function townAt(latitude, longitude) {
  * Uses OpenStreetMap Nominatim API (free, no API key required)
  * Called from client to bypass CORS restrictions
  */
-exports.reverseGeocode = functions.https.onCall(async (data, context) => {
+exports.reverseGeocode = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
     await requireIn(context);
-    // Authentication optional for this read-only endpoint
     const { latitude, longitude } = data;
 
-    if (!latitude || !longitude) {
+    if (!Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude)) || !latitude || !longitude) {
         throw new functions.https.HttpsError('invalid-argument', 'Missing latitude or longitude');
     }
+    await enforceAiDailyLimit(context.auth.uid, 'places', 100);
 
     return townAt(latitude, longitude);
 });
@@ -658,7 +671,7 @@ function httpsPost(hostname, path, params) {
  * Generate the Withings OAuth authorization URL.
  * Frontend calls this, then redirects the user to the returned URL.
  */
-exports.withingsGetAuthUrl = functions.runWith({ secrets: [withingsClientId] })
+exports.withingsGetAuthUrl = functions.runWith({ ...QUICK, secrets: [withingsClientId] })
     .https.onCall(async (data, context) => {
         if (!context.auth) {
             throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
@@ -689,7 +702,7 @@ exports.withingsGetAuthUrl = functions.runWith({ secrets: [withingsClientId] })
  * Exchange the OAuth authorization code for access/refresh tokens.
  * Called by frontend after Withings redirects back with a code.
  */
-exports.withingsExchangeToken = functions.runWith({ secrets: [withingsClientId, withingsClientSecret] })
+exports.withingsExchangeToken = functions.runWith({ ...QUICK, secrets: [withingsClientId, withingsClientSecret] })
     .https.onCall(async (data, context) => {
         if (!context.auth) {
             throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
@@ -794,7 +807,7 @@ async function refreshWithingsToken(userId) {
  * Fetch weight measurements from Withings and store in Firestore.
  * Called by frontend or scheduled function.
  */
-exports.withingsSyncWeight = functions.runWith({ secrets: [withingsClientId, withingsClientSecret] })
+exports.withingsSyncWeight = functions.runWith({ ...QUICK, secrets: [withingsClientId, withingsClientSecret] })
     .https.onCall(async (data, context) => {
         if (!context.auth) {
             throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
@@ -956,7 +969,7 @@ exports.withingsSyncWeight = functions.runWith({ secrets: [withingsClientId, wit
 /**
  * Check Withings connection status for a user.
  */
-exports.withingsStatus = functions.https.onCall(async (data, context) => {
+exports.withingsStatus = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -983,7 +996,7 @@ exports.withingsStatus = functions.https.onCall(async (data, context) => {
 /**
  * Disconnect Withings integration — removes stored tokens.
  */
-exports.withingsDisconnect = functions.https.onCall(async (data, context) => {
+exports.withingsDisconnect = functions.runWith(QUICK).https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
@@ -1039,63 +1052,68 @@ async function anthropicStreamRound(apiKey, requestBody, send, emittedTextBefore
     let buffer = '';
     const decoder = new TextDecoder();
 
-    for await (const chunk of upstream.body) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let sep;
-        while ((sep = buffer.indexOf('\n\n')) !== -1) {
-            const rawEvent = buffer.slice(0, sep);
-            buffer = buffer.slice(sep + 2);
-            const dataLine = rawEvent.split('\n').find(l => l.startsWith('data:'));
-            if (!dataLine) continue;
-            let ev;
-            try { ev = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
+    try {
+        for await (const chunk of upstream.body) {
+            buffer += decoder.decode(chunk, { stream: true });
+            let sep;
+            while ((sep = buffer.indexOf('\n\n')) !== -1) {
+                const rawEvent = buffer.slice(0, sep);
+                buffer = buffer.slice(sep + 2);
+                const dataLine = rawEvent.split('\n').find(l => l.startsWith('data:'));
+                if (!dataLine) continue;
+                let ev;
+                try { ev = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
 
-            if (ev.type === 'message_start') {
-                usage.inputTokens = ev.message?.usage?.input_tokens || 0;
-                billed = { ...ev.message?.usage };
-            } else if (ev.type === 'content_block_start') {
-                const cb = ev.content_block || {};
-                if (cb.type === 'text') open[ev.index] = { ...cb, text: '' };
-                else if (cb.type === 'thinking') { open[ev.index] = { ...cb, thinking: '', signature: '' }; send({ type: 'status', text: 'Thinking…' }); }
-                else if (cb.type === 'redacted_thinking') open[ev.index] = { ...cb };
-                else if (cb.type === 'tool_use') open[ev.index] = { ...cb, _json: '' };
-                else open[ev.index] = { ...cb };
-            } else if (ev.type === 'content_block_delta') {
-                const blk = open[ev.index];
-                if (!blk) continue;
-                if (ev.delta?.type === 'text_delta') {
-                    // Separate this round's text from a previous round's with a
-                    // blank line so the client's accumulated bubble reads clean.
-                    if (!emittedText && emittedTextBefore) send({ type: 'delta', text: '\n\n' });
-                    emittedText = true;
-                    blk.text += ev.delta.text;
-                    send({ type: 'delta', text: ev.delta.text });
-                } else if (ev.delta?.type === 'thinking_delta') {
-                    blk.thinking += ev.delta.thinking || '';
-                } else if (ev.delta?.type === 'signature_delta') {
-                    blk.signature = ev.delta.signature || '';
-                } else if (ev.delta?.type === 'input_json_delta') {
-                    blk._json += ev.delta.partial_json || '';
+                if (ev.type === 'message_start') {
+                    usage.inputTokens = ev.message?.usage?.input_tokens || 0;
+                    billed = { ...ev.message?.usage };
+                } else if (ev.type === 'content_block_start') {
+                    const cb = ev.content_block || {};
+                    if (cb.type === 'text') open[ev.index] = { ...cb, text: '' };
+                    else if (cb.type === 'thinking') { open[ev.index] = { ...cb, thinking: '', signature: '' }; send({ type: 'status', text: 'Thinking…' }); }
+                    else if (cb.type === 'redacted_thinking') open[ev.index] = { ...cb };
+                    else if (cb.type === 'tool_use') open[ev.index] = { ...cb, _json: '' };
+                    else open[ev.index] = { ...cb };
+                } else if (ev.type === 'content_block_delta') {
+                    const blk = open[ev.index];
+                    if (!blk) continue;
+                    if (ev.delta?.type === 'text_delta') {
+                        // Separate this round's text from a previous round's with a
+                        // blank line so the client's accumulated bubble reads clean.
+                        if (!emittedText && emittedTextBefore) send({ type: 'delta', text: '\n\n' });
+                        emittedText = true;
+                        blk.text += ev.delta.text;
+                        send({ type: 'delta', text: ev.delta.text });
+                    } else if (ev.delta?.type === 'thinking_delta') {
+                        blk.thinking += ev.delta.thinking || '';
+                    } else if (ev.delta?.type === 'signature_delta') {
+                        blk.signature = ev.delta.signature || '';
+                    } else if (ev.delta?.type === 'input_json_delta') {
+                        blk._json += ev.delta.partial_json || '';
+                    }
+                } else if (ev.type === 'content_block_stop') {
+                    const blk = open[ev.index];
+                    if (!blk) continue;
+                    if (blk.type === 'tool_use') {
+                        try { blk.input = JSON.parse(blk._json || '{}'); } catch { blk.input = {}; }
+                        delete blk._json;
+                    }
+                    blocks[ev.index] = blk;
+                    delete open[ev.index];
+                } else if (ev.type === 'message_delta') {
+                    stopReason = ev.delta?.stop_reason || stopReason;
+                    if (ev.usage?.output_tokens) {
+                        usage.outputTokens = ev.usage.output_tokens;
+                        billed.output_tokens = ev.usage.output_tokens;
+                    }
+                } else if (ev.type === 'error') {
+                    throw new Error(`Claude stream error: ${JSON.stringify(ev).slice(0, 300)}`);
                 }
-            } else if (ev.type === 'content_block_stop') {
-                const blk = open[ev.index];
-                if (!blk) continue;
-                if (blk.type === 'tool_use') {
-                    try { blk.input = JSON.parse(blk._json || '{}'); } catch { blk.input = {}; }
-                    delete blk._json;
-                }
-                blocks[ev.index] = blk;
-                delete open[ev.index];
-            } else if (ev.type === 'message_delta') {
-                stopReason = ev.delta?.stop_reason || stopReason;
-                if (ev.usage?.output_tokens) {
-                    usage.outputTokens = ev.usage.output_tokens;
-                    billed.output_tokens = ev.usage.output_tokens;
-                }
-            } else if (ev.type === 'error') {
-                throw new Error(`Claude stream error: ${JSON.stringify(ev).slice(0, 300)}`);
             }
         }
+    } catch (e) {
+        e.billed = billed;
+        throw e;
     }
 
     return { blocks: blocks.filter(Boolean), stopReason, usage, billed, emittedText };
@@ -1133,7 +1151,7 @@ exports.getTrainingRecommendation = functions.runWith({
     // Spend protection: 10 coach questions per user per day (admin exempt)
     await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'coach', 10);
-    const budget = await budgetFor(userId);
+    const budget = await budgetFor(userId, await holdForTalk(hasThread ? cleanMessages(clientMessages) : [{ role: 'user', content: `${trainingContext || ''}\n${question}` }]));
 
     try {
         const apiKey = anthropicApiKey.value();
@@ -1323,7 +1341,7 @@ exports.coachChatStream = onRequest({
 
     let budget;
     try {
-        budget = await budgetFor(userId);
+        budget = await budgetFor(userId, await holdForTalk(apiMessages));
     } catch (e) {
         res.status(429).json({ error: 'resource-exhausted', until: e.details?.until || 'day', message: 'Coach limit reached.' });
         return;
@@ -1404,8 +1422,9 @@ exports.coachChatStream = onRequest({
         const say = plainStream(send, { said: question });
         const { fullText, usage, actionCards } = await runCoachToolLoop({
             callRound: async (body, emittedBefore) => {
-                budget.check();
-                const round = await anthropicStreamRound(apiKey, { ...body, stream: true }, say, emittedBefore);
+                await budget.check();
+                const round = await anthropicStreamRound(apiKey, { ...body, stream: true }, say, emittedBefore)
+                    .catch((e) => { budget.add(body.model, e.billed); throw e; }); // it broke off, and still cost something
                 budget.add(body.model, round.billed);
                 return round;
             },
@@ -1485,7 +1504,7 @@ exports.coachChatStream = onRequest({
         console.error('❌ coachChatStream error:', error);
         await writeCoachTrace({ ...traceState, error: error?.message || String(error) });
         // Kevin's own limit at Anthropic ran out: "try again" won't help until the 1st.
-        send({ type: 'error', message: 'Coach is unavailable right now — try again.', ...(isConsoleLimit(error?.message) ? { until: 'month' } : {}) });
+        send({ type: 'error', message: 'Coach is unavailable right now — try again.', ...(isConsoleLimit(error?.message) ? { until: 'month' } : error instanceof OverBudget ? { until: error.until } : {}) });
         res.end();
     } finally {
         await budget.settle();
@@ -1752,7 +1771,7 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
             const sub = subSnap.exists ? subSnap.data().subscription : null;
             if (sub) {
                 ensureVapidConfigured();
-                await webpush.sendNotification(sub, JSON.stringify({
+                await sendWebPush(sub, JSON.stringify({
                     title: 'Big Surf Fit',
                     body: 'Your weekly training review is ready',
                     icon: '/assets/brand/web-192.png',
@@ -1896,7 +1915,7 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
             const sub = subSnap.exists ? subSnap.data().subscription : null;
             if (sub) {
                 ensureVapidConfigured();
-                await webpush.sendNotification(sub, JSON.stringify({
+                await sendWebPush(sub, JSON.stringify({
                     title: 'Big Surf Fit',
                     body: "Your week's report card is ready",
                     icon: '/assets/brand/web-192.png',
@@ -2080,7 +2099,7 @@ exports.extractDexaData = functions.runWith({
                     },
                     {
                         type: 'text',
-                        text: `Extract all DEXA scan data from this report${fileName ? ` (${fileName})` : ''}. Return ONLY the JSON object.`,
+                        text: `Extract all DEXA scan data from this report${fileName ? ` (${String(fileName).slice(0, 100)})` : ''}. Return ONLY the JSON object.`,
                     },
                 ],
             }],
@@ -2091,6 +2110,7 @@ exports.extractDexaData = functions.runWith({
         if (tokens > MAX_PDF_TOKENS) {
             throw new functions.https.HttpsError('invalid-argument', 'That PDF has too many pages. Send only the scan report.');
         }
+        await budget.reserve(costOf(ONE_SHOT_MODEL, { input_tokens: tokens ?? MAX_PDF_TOKENS })).catch((e) => { throw asRefusal(e); });
 
         const response = await new Promise((resolve, reject) => {
             const req = https.request({
@@ -2322,7 +2342,7 @@ exports.watchBackups = functions.runWith({
         const sub = snap.exists ? snap.data().subscription : null;
         if (sub) {
             ensureVapidConfigured();
-            await webpush.sendNotification(sub, JSON.stringify({
+            await sendWebPush(sub, JSON.stringify({
                 title: 'Backups need a look',
                 body: problem,
                 icon: '/assets/brand/web-192.png',
@@ -2359,13 +2379,17 @@ exports.askToJoin = functions.runWith({
     }
     // Name and email come from the sign-in, never from the request.
     const { uid, token } = context.auth;
+    // Google and Apple vouch for the address. Without that, someone could ask in a friend's name.
+    if (token.email_verified !== true) {
+        throw new functions.https.HttpsError('permission-denied', 'Sign in with Google or Apple to ask');
+    }
     const { status, alert } = await askToJoin(db, { uid, name: token.name, email: token.email });
     if (alert) {
         try {
             const snap = await db.collection('users').doc(ADMIN_UID).collection('push_subscriptions').doc('current').get();
             if (snap.exists) {
                 ensureVapidConfigured();
-                await webpush.sendNotification(snap.data().subscription, JSON.stringify({
+                await sendWebPush(snap.data().subscription, JSON.stringify({
                     ...alertFor(alert),
                     icon: '/assets/brand/web-192.png',
                     badge: '/assets/brand/badge-96.png',

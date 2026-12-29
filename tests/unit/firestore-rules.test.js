@@ -45,6 +45,24 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
     });
     beforeEach(async () => { await del(PLAN, admin); });
 
+    it('where notifications go, and the Withings keys, are the server’s to write', async () => {
+        for (const p of ['push_subscriptions/current', 'device_tokens/current', 'integrations/withings']) {
+            await set(`users/ann/${p}`, { a: 'x' }, admin);
+            expect(await set(`users/ann/${p}`, { a: 'y' }, as('ann'))).toBe(403);
+            expect(await del(`users/ann/${p}`, as('ann'))).toBe(403);
+            expect(await get(`users/ann/${p}`, as('ann'))).toBe(200);
+            expect(await get(`users/ann/${p}`, as('bob'))).toBe(403);
+        }
+    });
+    it('an error log is your own, under your own name', async () => {
+        let n = 0;
+        const log = (extra) => set(`errorLogs/log${++n}_${Date.now()}`, { userId: 'ann', message: 'x', ...extra }, as('ann'));
+        expect(await log({})).toBe(200);
+        expect(await log({ userEmail: null })).toBe(200);
+        expect(await log({ userEmail: 'someone@example.com' })).toBe(403);
+        expect(await log({ userId: 'bob' })).toBe(403);
+        expect(await log({ id: 'x' })).toBe(403);
+    });
     it('an old copy of the app can’t overwrite or delete an order', async () => {
         await set(PLAN, ORDER, admin);
         expect(await set(PLAN, OLD_WEEK, as('ann'))).toBe(403);

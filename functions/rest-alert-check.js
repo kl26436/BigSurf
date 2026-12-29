@@ -18,4 +18,7 @@ function okSubscription(subscription) {
 const okRestId = (id, uid) => typeof id === 'string' && id.startsWith(`rest_${uid}_`) && /^[\w-]{1,200}$/.test(id);
 const okDelay = (seconds) => typeof seconds === 'number' && seconds > 0 && seconds <= 3600;
 
-module.exports = { okSubscription, okRestId, okDelay };
+/** An iPhone's or Android's own address, as Firebase gives it. */
+const okDeviceToken = (token) => typeof token === 'string' && /^[\w:.-]{10,4096}$/.test(token);
+
+module.exports = { okSubscription, okRestId, okDelay, okDeviceToken };

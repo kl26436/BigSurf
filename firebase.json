@@ -31,7 +31,13 @@
         ".claude/**",
         "*.rules",
         "firestore.indexes.json",
-        "vitest.config.mjs"
+        "vitest.config.mjs",
+        "**/*serviceAccount*.json",
+        "**/*service-account*.json",
+        "**/*firebase-adminsdk*.json",
+        "**/*[kK]ey*.json",
+        "**/*.@(pem|p8|p12|key|log|bak|patch|tmp)",
+        "**/*.mobileprovision"
       ],
       "rewrites": [
         {
@@ -40,6 +46,28 @@
         }
       ],
       "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "strict-origin-when-cross-origin"
+            }
+          ]
+        },
+        {
+          "regex": "^/([^_c].*|c|c[^l].*|cl|cl[^i].*|cli|cli[^p].*)?$",
+          "headers": [
+            {
+              "key": "X-Frame-Options",
+              "value": "SAMEORIGIN"
+            }
+          ]
+        },
         {
           "source": "/",
           "headers": [
@@ -113,7 +141,13 @@
         ".claude/**",
         "*.rules",
         "firestore.indexes.json",
-        "vitest.config.mjs"
+        "vitest.config.mjs",
+        "**/*serviceAccount*.json",
+        "**/*service-account*.json",
+        "**/*firebase-adminsdk*.json",
+        "**/*[kK]ey*.json",
+        "**/*.@(pem|p8|p12|key|log|bak|patch|tmp)",
+        "**/*.mobileprovision"
       ],
       "rewrites": [
         {
@@ -122,6 +156,28 @@
         }
       ],
       "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "strict-origin-when-cross-origin"
+            }
+          ]
+        },
+        {
+          "regex": "^/([^_c].*|c|c[^l].*|cl|cl[^i].*|cli|cli[^p].*)?$",
+          "headers": [
+            {
+              "key": "X-Frame-Options",
+              "value": "SAMEORIGIN"
+            }
+          ]
+        },
         {
           "source": "**",
           "headers": [

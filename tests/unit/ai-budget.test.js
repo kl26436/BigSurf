@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
-import { openBudget, costOf, isConsoleLimit, tooBig, cleanMessages, LIMITS, HOLD, TURN_MAX, MAX_REQUEST } from '../../functions/ai-budget.js';
+import { openBudget, holdFor, costOf, isConsoleLimit, tooBig, cleanMessages, LIMITS, HOLD, TURN_MAX, MAX_REQUEST } from '../../functions/ai-budget.js';
 import { limitWords, limitFrom } from '../../js/core/features/coach-limits.js';
 
 const now = new Date('2027-01-05T15:00:00Z');
@@ -61,6 +61,38 @@ describe('the limits', () => {
         const tries = await Promise.all(Array.from({ length: 30 }, () => until(openBudget(db, 'ann', { now }))));
         expect(tries.filter((t) => t === 'sent').length).toBe(Math.floor(LIMITS.personDay / HOLD));
     });
+    it('long answers at once are counted while they run, not only when they end', async () => {
+        const db = fakeAdminDb();
+        const open = [];
+        for (let i = 0; i < 6; i++) open.push(await openBudget(db, 'ann', { now }));
+        let went = 0;
+        for (let round = 0; round < 5; round++) {
+            for (const b of open) await b.check().then(() => { b.add(OPUS, dollars(0.2)); went += 0.2; }, () => {});
+        }
+        expect(went).toBeLessThan(LIMITS.personDay + 1); // 6 dollars when only the end counts
+        for (const b of open) await b.settle();
+        expect(db._docs.get('aiSpend/2027-01-05').dollars).toBeCloseTo(went);
+    });
+    it('sets more aside for a long talk, by what it costs to read', async () => {
+        const say = (n) => [{ role: 'user', content: 'x'.repeat(n) }];
+        expect(await holdFor(OPUS, say(20000), () => { throw new Error('not counted'); })).toBe(HOLD);
+        expect(await holdFor(OPUS, say(100000), async () => 25000)).toBeCloseTo(HOLD + 0.125);
+        // Can't be counted: the most it could be.
+        expect(await holdFor(OPUS, say(300000), async () => null)).toBeGreaterThan(LIMITS.personDay);
+        const db = fakeAdminDb();
+        const tries = await Promise.all(Array.from({ length: 10 }, () => until(openBudget(db, 'ann', { now, hold: 0.6 }))));
+        expect(tries.filter((t) => t === 'sent').length).toBe(1);
+    });
+    it('a big report sets aside what it costs, or isn’t sent', async () => {
+        const db = fakeAdminDb();
+        const b = await openBudget(db, 'ann', { now });
+        await b.reserve(0.6);
+        expect(db._docs.get('aiSpend/2027-01-05').dollars).toBeCloseTo(0.6);
+        const second = await openBudget(db, 'ann', { now });
+        await expect(second.reserve(0.6)).rejects.toThrow(/limit reached/);
+        await b.settle(); await second.settle();
+        expect(db._docs.get('aiSpend/2027-01-05').dollars).toBeCloseTo(0);
+    });
     it('Kevin is counted and never stopped', async () => {
         const db = fakeAdminDb({ 'aiSpend/2027-01': { dollars: 45 } });
         await spend(db, 'kevin', 2, { free: true });
@@ -74,9 +106,9 @@ describe('the limits', () => {
     });
     it('one question stops looking things up at the top', async () => {
         const b = await openBudget(fakeAdminDb(), 'ann', { now });
-        b.check();
+        await b.check();
         b.add(OPUS, dollars(TURN_MAX + 0.01));
-        expect(() => b.check()).toThrow(/limit reached/);
+        await expect(b.check()).rejects.toThrow(/limit reached/);
     });
     it('can’t be counted, so it isn’t sent', async () => {
         await expect(openBudget({ collection: () => ({ doc: () => ({ collection: () => ({ doc: () => ({}) }) }) }), runTransaction: async () => { throw new Error('down'); } }, 'ann')).rejects.toThrow('down');

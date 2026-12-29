@@ -2,10 +2,8 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /users/{userId}/dexa-reports/{reportId} {
-      allow read, write: if request.auth != null
-                         && request.auth.uid == userId
-                         && request.resource.size < 10 * 1024 * 1024
-                         && request.resource.contentType == 'application/pdf';
+      // The app reads a scan without keeping the file, so nothing is uploaded.
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
     }
   }
 }

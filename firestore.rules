@@ -40,10 +40,12 @@ service cloud.firestore {
           && (request.resource == null || !(request.resource.data.get('mode', '') in ['order', 'week']));
     }
 
-    // How much AI a person used today, counted by Cloud Functions. They can
-    // see it, but a person who could write it could reset their own limit.
+    // Written only by Cloud Functions, which use what's there: how much AI a
+    // person used today, where their notifications go, and the Withings keys.
+    // They can see their own.
     function serverOnly(document) {
-      return document == path('preferences/aiRateLimits');
+      return document[0] in ['push_subscriptions', 'device_tokens', 'integrations']
+          || document == path('preferences/aiRateLimits');
     }
 
     // What someone agreed to, and when (coach-yes.js reads it). They add an
@@ -123,6 +125,8 @@ service cloud.firestore {
     match /errorLogs/{docId} {
       allow create: if isIn()
                     && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.get('userEmail', null) in [null, request.auth.token.get('email', null)]
+                    && !('id' in request.resource.data)
                     && request.resource.data.keys().size() < 20;
       allow read, delete: if isAdmin();
     }

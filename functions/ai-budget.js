@@ -14,6 +14,10 @@
 const LIMITS = { personDay: 1, personMonth: 8, everyoneDay: 5, everyoneMonth: 40 };
 /** Set aside while an answer is on its way, so many at once can't slip past a limit. */
 const HOLD = 0.15;
+/** Over this many characters, the talk itself is counted and set aside too. */
+const LONG_TALK = 40000;
+/** Somebody mid-answer may go this far past a day or a month, so it doesn't stop halfway. */
+const FINISH = 0.5;
 /** One question stops looking things up after this much. */
 const TURN_MAX = 1;
 /** Characters in one request. A long talk with the whole training log is about a third of it. */
@@ -50,22 +54,23 @@ const isConsoleLimit = (text) => /usage limits|credit balance|spend(ing)? limit|
 /**
  * Set money aside for one call or one conversation turn.
  * Throws OverBudget. Can't be counted = not sent.
- * @returns {Promise<{add(model, usage): void, check(): void, settle(): Promise<void>}>}
+ * @param {number} [opts.hold] - what this one could cost (holdFor)
+ * @returns {Promise<{add(model, usage): void, check(): Promise<void>, reserve(dollars: number): Promise<void>, settle(): Promise<void>}>}
  */
-async function openBudget(db, uid, { free = false, now = new Date(), limits = LIMITS } = {}) {
+async function openBudget(db, uid, { free = false, now = new Date(), limits = LIMITS, hold = HOLD } = {}) {
     const day = now.toISOString().slice(0, 10);
     const month = day.slice(0, 7);
     const own = db.collection('users').doc(uid).collection('preferences').doc('aiRateLimits');
     const total = (key) => db.collection('aiSpend').doc(key);
 
     /** Adds to all four counts. With `limit`, refuses first when one of them is full. */
-    const count = (dollars, limit) => db.runTransaction(async (tx) => {
+    const count = (dollars, limit, past = 0) => db.runTransaction(async (tx) => {
         const mine = (await tx.get(own)).data()?.spend || {};
         const all = [(await tx.get(total(day))).data()?.dollars || 0, (await tx.get(total(month))).data()?.dollars || 0];
         const me = [mine.day === day ? mine.today : 0, mine.month === month ? mine.thisMonth : 0];
         if (limit) {
-            if (me[1] + dollars > limits.personMonth || all[1] + dollars > limits.everyoneMonth) throw new OverBudget('month');
-            if (me[0] + dollars > limits.personDay || all[0] + dollars > limits.everyoneDay) throw new OverBudget('day');
+            if (me[1] + dollars > limits.personMonth + past || all[1] + dollars > limits.everyoneMonth + past) throw new OverBudget('month');
+            if (me[0] + dollars > limits.personDay + past || all[0] + dollars > limits.everyoneDay + past) throw new OverBudget('day');
         }
         const sum = (a) => Math.max(0, Math.round((a + dollars) * 1e6) / 1e6);
         tx.set(own, { spend: { day, today: sum(me[0]), month, thisMonth: sum(me[1]) } }, { merge: true });
@@ -73,20 +78,42 @@ async function openBudget(db, uid, { free = false, now = new Date(), limits = LI
         tx.set(total(month), { dollars: sum(all[1]) });
     });
 
-    await count(HOLD, !free);
+    let held = hold;
+    await count(held, !free);
     let spent = 0;
     let settled = false;
     return {
         add(model, usage) { spent += costOf(model, usage); },
         /** For a cost that isn't only tokens, like web searches. */
         addDollars(dollars) { spent += dollars; },
-        check() { if (!free && spent > TURN_MAX) throw new OverBudget('day'); },
+        /** Before each look-up round. What's already spent is counted now, not at the end, so several long answers at once can't slip past. */
+        async check() {
+            if (!free && spent > TURN_MAX) throw new OverBudget('day');
+            await this.reserve(spent + HOLD, FINISH);
+        },
+        /** Set more aside, once it's clear what this one costs. */
+        async reserve(dollars, past = 0) {
+            if (dollars <= held) return;
+            await count(dollars - held, !free, past);
+            held = dollars;
+        },
         async settle() {
             if (settled) return;
             settled = true;
-            await count(spent - HOLD, false).catch((e) => console.error('❌ Counting what the AI cost failed:', e.message));
+            await count(spent - held, false).catch((e) => console.error('❌ Counting what the AI cost failed:', e.message));
         },
     };
+}
+
+/**
+ * How much to set aside for a talk: the usual, plus what a long one costs to read.
+ * @param {() => Promise<number|null>} countThem - null: every character counts as a token
+ */
+async function holdFor(model, messages, countThem) {
+    const size = JSON.stringify(messages ?? null).length;
+    if (size <= LONG_TALK) return HOLD;
+    const tokens = (await countThem()) ?? size;
+    return HOLD + costOf(model, { cache_creation_input_tokens: tokens });
 }
 
 /** Is this small enough to send? The app never comes close. */
@@ -110,4 +137,4 @@ async function countTokens(headers, { model, system, messages }) {
     } catch { return null; }
 }
 
-module.exports = { openBudget, OverBudget, costOf, isConsoleLimit, tooBig, cleanMessages, countTokens, LIMITS, HOLD, TURN_MAX, MAX_REQUEST, MAX_PDF_TOKENS };
+module.exports = { openBudget, OverBudget, costOf, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, LIMITS, HOLD, TURN_MAX, MAX_REQUEST, MAX_PDF_TOKENS };
