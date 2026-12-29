@@ -990,27 +990,6 @@ exports.withingsDisconnect = functions.https.onCall(async (data, context) => {
     return { success: true };
 });
 
-/**
- * Test endpoint: verify Withings secrets are configured correctly.
- * Does NOT expose the secret values — just confirms they're set.
- */
-exports.withingsTestConfig = functions.runWith({ secrets: [withingsClientId, withingsClientSecret] })
-    .https.onCall(async (data, context) => {
-        if (!context.auth) {
-            throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
-        }
-        await requireIn(context);
-        const hasClientId = !!withingsClientId.value().trim();
-        const hasClientSecret = !!withingsClientSecret.value().trim();
-        const clientIdPrefix = hasClientId ? withingsClientId.value().trim().substring(0, 6) + '...' : 'NOT SET';
-
-        return {
-            configured: hasClientId && hasClientSecret,
-            clientIdPrefix,
-            hasClientSecret,
-        };
-    });
-
 // ============================================================================
 // AI TRAINING COACH (Phase 17 — Claude API integration)
 // ============================================================================
