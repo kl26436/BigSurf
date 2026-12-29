@@ -33,6 +33,22 @@ export function mayShareGym(gym) {
     return { ok: true, why: null };
 }
 
+/**
+ * Is this gym by a place of theirs that nobody else sees? A second name for a
+ * home, saved as a new gym, would show strangers where it is.
+ * @param {object} gym - with its id
+ * @param {object[]} own - every gym this person has saved
+ * @returns {'home'|'private'|null} home: a home is right there, so this one is never shared ·
+ *   private: a gym they don't share is close by, so somebody looks first
+ */
+export function byPrivatePlace(gym, own = []) {
+    if (!hasPlace(gym)) return null;
+    const others = own.filter(g => g.id !== gym.id && hasPlace(g)).map(g => ({ g, metres: metresApart(gym, g) }));
+    const isHome = (g) => isHomeGym(g) || (soundsPrivate(g.name) && g.publicPlace !== true);
+    if (others.some(({ g, metres }) => metres <= SAME_SPOT && isHome(g))) return 'home';
+    return others.some(({ g, metres }) => metres <= REACH && g.shared !== true) ? 'private' : null;
+}
+
 /** Everything others may see of a machine. A field not named here never leaves the account. */
 export const SHARED_MACHINE_FIELDS = ['maker', 'line', 'name', 'model', 'loads', 'maxLoad'];
 

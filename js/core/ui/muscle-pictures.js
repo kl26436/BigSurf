@@ -3,7 +3,7 @@
 // For picking a muscle and for what each one got this week. Never for an
 // exercise: two chest exercises would look the same (they show the movement).
 
-import { groupPicture, musclePicture } from '../features/exercise-guides.js';
+import { groupPicture, guidesLoaded, loadGuideIndex, musclePicture } from '../features/exercise-guides.js';
 import { MUSCLE_GROUPS, muscleName } from '../features/muscle-map.js';
 import { escapeAttr } from './ui-helpers.js';
 
@@ -25,6 +25,8 @@ export const pickPart = (now, part) => ({ part: part === now.part && !opensUp(pa
 /** A tap on a muscle; a second tap goes back to all of its body part. */
 export const pickMuscle = (now, muscle) => ({ part: now.part, muscle: now.muscle === muscle ? '' : muscle });
 
+const drawn = new WeakMap(); // strip → what it was last drawn with
+
 /**
  * THE way to pick a body part from a list: a row of pictures. A body part opens
  * into its own muscles (Back is lats, upper back, traps and lower back), with a
@@ -33,7 +35,12 @@ export const pickMuscle = (now, muscle) => ({ part: now.part, muscle: now.muscle
  * @param {{pick: {part: string, muscle: string}, parts: string[], has: (muscle: string) => boolean,
  *   onPart: string, onMuscle: string}} o - onPart, onMuscle: window handlers, called with the key
  */
-export function drawMuscleStrip(strip, { pick, parts, has, onPart, onMuscle }) {
+export function drawMuscleStrip(strip, o) {
+    const { pick, parts, has, onPart, onMuscle } = o;
+    // Not every page reads the pictures, so the strip asks for its own.
+    const waiting = !guidesLoaded() && !drawn.has(strip);
+    drawn.set(strip, o);
+    if (waiting) loadGuideIndex().then((there) => { if (there && strip.isConnected) drawMuscleStrip(strip, drawn.get(strip)); });
     const tile = (value, label, on, handler, pic) => `
         <button type="button" class="muscle-pick${on ? ' active' : ''}" data-muscle="${value}" aria-pressed="${on}" onclick="${handler}('${value}')">${pic}${label}</button>`;
     const opened = opensUp(pick.part) ? pick.part : '';

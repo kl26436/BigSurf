@@ -13,7 +13,7 @@
 const { createHash } = require('crypto');
 const {
     mayShareGym, sharedMachine, nameIsFit, whichGym, machineAtGym, provenAtGym, checkedBy, startingWeightOffer,
-    catalogListingId, newListingId, canBeListed, asListed,
+    catalogListingId, newListingId, canBeListed, asListed, byPrivatePlace,
 } = require('./shared-gyms');
 
 const MACHINES_A_DAY = 40; // that one person can add to shared lists
@@ -151,32 +151,54 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         });
     }
 
+    /** After answers were deleted. A machine nobody has any more needn't be looked up either. */
+    async function settleAfter(machineId) {
+        await refresh(machineId);
+        const ref = suggestions().doc(`machine__${machineId}`);
+        const s = await dataOf(ref);
+        if (s?.status === 'new' && s.lookup === 'waiting' && (await reports().where('machineId', '==', machineId).limit(1).get()).empty) await ref.delete();
+    }
+
     async function addMachines(uid, location, gymId, only = null) {
         const today = dayOf(now());
         const snap = await mine(uid, 'equipment').get();
         const here = snap.docs.map(d => ({ ...d.data(), id: d.id }))
             // Copied from another gym in one tap: nobody has seen it here until it's used.
             .filter(eq => (only ? eq.id === only : (eq.locationIds || []).includes(location.id) && !(eq.copiedTo || []).includes(location.id)));
+        const listed = new Set((await gymRef(gymId).collection('machines').get()).docs.map(d => d.id));
         const already = new Set((await reports().where('userId', '==', uid).where('gymId', '==', gymId).get()).docs.map(d => d.data().machineId));
         const addedToday = uid === ownerUid ? 0 : (await reports().where('userId', '==', uid).where('addedOn', '==', today).get()).size;
         const room = uid === ownerUid ? Infinity : Math.max(0, MACHINES_A_DAY - addedToday);
 
         const found = new Map();
+        const unfinished = new Set(); // their answer is saved, but it never reached the list
         let kept = 0;
         for (const eq of here) {
             const m = await machineToShare(eq);
             if (!m) { kept += 1; continue; }
             if (!already.has(m.id)) found.set(m.id, m);
+            else if (!listed.has(m.id)) unfinished.add(m.id);
         }
         const adding = [...found.values()].slice(0, room);
-        for (let i = 0; i < adding.length; i += AT_ONCE) {
-            await Promise.all(adding.slice(i, i + AT_ONCE).map(async (m) => {
-                if (m.isNew) await noteNewMachine(m);
-                await answer(uid, gymId, m.id, 'here', { adding: true });
-                await refresh(m.id);
+        const put = async (m) => {
+            if (m.isNew) await noteNewMachine(m);
+            await answer(uid, gymId, m.id, 'here', { adding: true });
+            await refresh(m.id);
+        };
+        const todo = [...adding.map(m => () => put(m)), ...[...unfinished].map(id => () => refresh(id))];
+        // One that fails is tried once more, and never takes the rest down with it.
+        let missed = 0;
+        for (let i = 0; i < todo.length; i += AT_ONCE) {
+            await Promise.all(todo.slice(i, i + AT_ONCE).map(async (run) => {
+                try {
+                    await run().catch(run);
+                } catch (error) {
+                    missed += 1;
+                    console.error(`❌ A machine didn't reach gym ${gymId}'s list:`, error);
+                }
             }));
         }
-        return { added: adding.length, keptPrivate: kept, later: found.size - adding.length };
+        return { added: Math.max(0, todo.length - missed), keptPrivate: kept, later: found.size - adding.length, missed };
     }
 
     /** The first person's words for a new machine stand; nobody after them can reword it. */
@@ -216,6 +238,9 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         return near.gyms.length ? location.sharedGymId : null;
     }
 
+    /** A home of theirs right there, or a gym they don't share close by? */
+    const privateBy = async (uid, location) => byPrivatePlace(location, (await mine(uid, 'locations').get()).docs.map(d => ({ ...d.data(), id: d.id })));
+
     // The same saved gym always gets the same id, so a second tap can't make a second gym.
     const idFor = (uid, locationId) => createHash('sha256').update(`${uid}/${locationId}`).digest('hex').slice(0, 20);
     const link = (uid, locationId, gymId) => mine(uid, 'locations').doc(locationId).set({ sharedGymId: gymId }, { merge: true });
@@ -231,7 +256,8 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     /**
      * Share a saved gym, or add what's new at one that's shared already.
      * @param {{locationId: string, gymId?: string, isNew?: boolean}} ask - gymId or isNew: the answer to "Are you at this gym?"
-     * @returns {Promise<{state: 'shared'|'ask'|'waiting'|'declined', gymId?: string, gyms?: Array, added?: number, keptPrivate?: number, later?: number}>}
+     * @returns {Promise<{state: 'shared'|'ask'|'waiting'|'declined'|'private', gymId?: string, gyms?: Array, added?: number, keptPrivate?: number, later?: number, missed?: number}>}
+     *   private: there's a home of theirs right there
      */
     async function shareGym(uid, { locationId, gymId = null, isNew = false } = {}) {
         const location = await myGym(uid, locationId);
@@ -251,7 +277,10 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         // A new gym waits: a home address shown to strangers can't be taken back.
         const id = idFor(uid, locationId);
         if (await dataOf(suggestions().doc(`removed__${id}`))) return { state: 'declined' };
-        if (uid === ownerUid) return publish(uid, location);
+        const by = await privateBy(uid, location);
+        if (by === 'home') return { state: 'private' };
+        // Everyone else's is looked at anyway, and that they keep a gym private is theirs to know.
+        if (uid === ownerUid && !by) return publish(uid, location);
         const ref = suggestions().doc(`gym__${id}`);
         const had = await dataOf(ref);
         if (had?.status === 'declined') return { state: 'declined' };
@@ -262,7 +291,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             return publish(uid, location);
         }
         // Name and town only. The exact spot stays in the person's account until it's approved.
-        if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), near, ...(await townOf(location)), on: dayOf(now()) });
+        if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), near, ...(by && uid === ownerUid ? { byPrivate: true } : {}), ...(await townOf(location)), on: dayOf(now()) });
         return { state: 'waiting' };
     }
 
@@ -290,7 +319,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         const machineIds = new Set(own.map(d => d.data().machineId));
         await db.recursiveDelete(gymRef(gymId));
         for (const d of all) await d.ref.delete();
-        for (const id of machineIds) await refresh(id);
+        for (const id of machineIds) await settleAfter(id);
         await mine(uid, 'locations').doc(locationId).set({ sharedGymId: null }, { merge: true });
         return { state: 'removed' };
     }
@@ -334,7 +363,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
 
     const machinesAt = async (gymId) => [...new Set((await reports().where('gymId', '==', gymId).get()).docs.map(d => d.data().machineId))];
 
-    /** Every choice here can be taken back with its opposite. */
+    /** Every choice here can be taken back with its opposite, except emptyGym. */
     const OWNER = {
         approveGym: async ({ id }) => {
             const ref = suggestions().doc(`gym__${id}`);
@@ -347,6 +376,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
                 throw new ShareError('failed-precondition', 'They renamed it. Look at the new name first.');
             }
             const { answer: found, gyms } = whichGym(location, await gymsNear(location));
+            if (await privateBy(s.userId, location) === 'home') throw new ShareError('failed-precondition', 'There\'s a home right there, so this one stays private');
             const same = found === 'same' && !s.near ? gyms[0].id : null; // near: the owner saw it, and said it's a second gym
             if (same) await link(s.userId, s.locationId, same);
             const result = same
@@ -376,6 +406,19 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             for (const machineId of await machinesAt(id)) await refresh(machineId);
             await ref.delete();
             return { state: 'shared', gymId: id };
+        },
+        // For a list that went up by mistake. The gym stays, and so do people's own
+        // machines: one comes back when somebody uses it there.
+        emptyGym: async ({ id }) => {
+            if (!(await dataOf(gymRef(id)))) throw new ShareError('not-found', 'That gym isn\'t shared');
+            const lines = (await gymRef(id).collection('machines').get()).docs;
+            const said = (await reports().where('gymId', '==', id).get()).docs;
+            const disputes = (await suggestions().where('gymId', '==', id).get()).docs.filter(d => d.data().kind === 'dispute');
+            const machineIds = new Set([...lines.map(d => d.id), ...said.map(d => d.data().machineId)]);
+            // Answers first: stopped halfway, a second tap still finds the lines.
+            for (const d of [...said, ...disputes, ...lines]) await d.ref.delete();
+            for (const machineId of machineIds) await settleAfter(machineId);
+            return { state: 'empty', removed: lines.length };
         },
         // The last word on "is it there", until someone uses it again.
         settleListing: async ({ id, machineId, there }) => {

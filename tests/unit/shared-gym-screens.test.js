@@ -19,6 +19,8 @@ const owners = await import('../../js/core/ui/shared-lists-ui.js');
 const { machinesListed, ownersList } = await import('../../js/core/features/gym-list.js');
 const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
 
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; };
 const AT = { latitude: 40, longitude: -80 };
 const text = () => [...document.querySelectorAll('.sheet:not(.sheet--closing)')].map((s) => s.textContent.replace(/\s+/g, ' ')).join(' | ');
 const tap = (label) => {
@@ -309,5 +311,48 @@ describe("the owner's list", () => {
             { action: 'settleListing', id: 'S', machineId: 'm', there: true },
             { action: 'approveGym', id: 'q' },
         ]);
+    });
+    it('has every shared gym, and clears one\'s machines after asking', async () => {
+        store.set('sharedGyms/T', { name: 'Test Hall', town: 'Riverton' });
+        store.set('sharedGyms/T/machines/a', { state: 'listed', maker: 'Oakline', name: 'Row' });
+        AppState.currentUser = { uid: Config.ADMIN_UID };
+        await owners.openSharedLists();
+        expect(text()).toMatch(/Shared gyms 1.*Test Hall, Riverton.*1 machine listed.*Take gym off.*Clear machines/);
+        const press = (label) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === label).at(-1).click();
+        tap('Clear machines');
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Clear 1 machine from Test Hall?'));
+        press('Keep them');
+        await new Promise((r) => { setTimeout(r, 20); });
+        expect(calls).toEqual([]);
+        tap('Clear machines');
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Clear 1 machine from Test Hall?'));
+        press('Clear 1 machine');
+        await vi.waitFor(() => expect(text()).toContain('No machines listed now'));
+        expect(calls).toEqual([['decideShared', { action: 'emptyGym', id: 'T' }]]);
+    });
+});
+
+describe('a gym by a private place of yours', () => {
+    const HOME = { id: 'h', name: 'Elm Road', ...AT };
+    it('right by a home gym: not offered, and says why', async () => {
+        AppState._cachedLocations = [{ ...HOME, equipmentLevel: 'home' }];
+        const gym = saved();
+        expect(ui.canOfferSharing(gym)).toBe(false);
+        expect(ui.sharingStatus(gym)).toEqual({ text: expect.stringMatching(/home gym right there/), action: null });
+        await ui.askToShare(gym);
+        expect(text()).toBe('');
+    });
+    it("by a gym you don't share: says it waits first, for the owner too", async () => {
+        AppState._cachedLocations = [HOME];
+        AppState.currentUser = { uid: Config.ADMIN_UID };
+        await ui.askToShare(saved());
+        expect(text()).toMatch(/private gym close by, so this one waits in Shared lists/);
+        expect(text()).not.toContain('goes up right away');
+    });
+    it('the server knows of a home this phone has not read: it stays private', async () => {
+        server.answers.shareGym = () => ({ state: 'private' });
+        await ui.askToShare(saved());
+        tap('Share this gym');
+        await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
     });
 });

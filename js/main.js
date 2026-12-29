@@ -22,7 +22,7 @@ import {
     saveEquipmentNotes, showAddEquipmentFlow, confirmAddEquipment,
     draftEquipmentBaseWeight, draftEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation, addEquipmentLocation,
     setEquipmentTab, openGymsAndMachines, openGymDetail, openBrandCatalog,
-    closeGymDetail, setGymBpFilter, openCatalogMachine, openQuickAddSheet,
+    closeGymDetail, openGymMachines, setGymBpFilter, openCatalogMachine, openQuickAddSheet,
     toggleQuickAddRow, setQuickAddSearch, setQuickAddBp, commitQuickAdd, closeQuickAddSheet,
     toggleQuickAddCustom, setQuickAddCustomName, setQuickAddCustomType, commitQuickAddCustom,
     addFlowSetType, addFlowSetName,
@@ -242,6 +242,7 @@ import {
 // Gym details and adding a gym
 import {
     showGymDetails,
+    addGymMachines,
     openGymDetails,
     detectAndAddLocation,
     closeAddLocationModal,
@@ -589,6 +590,7 @@ window.handleExerciseCardClick = handleExerciseCardClick;
 // Gym details and adding a gym
 window.showGymDetails = showGymDetails;
 window.openGymDetails = openGymDetails;
+window.addGymMachines = addGymMachines;
 window.detectAndAddLocation = detectAndAddLocation;
 window.closeAddLocationModal = closeAddLocationModal;
 window.saveNewLocationFromModal = saveNewLocationFromModal;
@@ -870,6 +872,7 @@ window.openGymsAndMachines = openGymsAndMachines;
 window.openGymDetail = openGymDetail;
 window.openBrandCatalog = openBrandCatalog;
 window.closeGymDetail = closeGymDetail;
+window.openGymMachines = openGymMachines;
 window.setGymBpFilter = setGymBpFilter;
 window.openCatalogMachine = openCatalogMachine;
 window.openQuickAddSheet = openQuickAddSheet;

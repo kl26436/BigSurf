@@ -4,10 +4,11 @@
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { formatRelative, getDateString } from '../utils/date-helpers.js';
-import { loadSuggestions, decideShared } from '../data/shared-gyms-data.js';
+import { allSharedGyms, loadSuggestions, decideShared } from '../data/shared-gyms-data.js';
 import { isOfflineError } from '../data/offline.js';
 import { ownersList } from '../features/gym-list.js';
 import { escapeHtml, escapeAttr, showNotification } from './ui-helpers.js';
+import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, sheetById } from './sheet.js';
 import { once } from './busy.js';
 
@@ -31,7 +32,8 @@ export async function openSharedLists() {
     try {
         const since = new Date();
         since.setDate(since.getDate() - DAYS);
-        rows = toRows(ownersList(await loadSuggestions(), getDateString(since)));
+        const [suggestions, shared] = await Promise.all([loadSuggestions(), allSharedGyms()]);
+        rows = toRows(ownersList(suggestions, getDateString(since)), shared);
         paint();
     } catch (error) {
         console.error('❌ Loading the shared lists failed:', error);
@@ -45,7 +47,7 @@ const offAndOn = ({ kind, id }, offLabel, onLabel) => ({
 });
 
 /** Each choice, what it says once done, and the choice that takes it back. */
-function toRows({ disputes, gyms, lately, takenOff }) {
+function toRows({ disputes, gyms, lately, takenOff }, shared) {
     const settle = (d, there) => ({ action: 'settleListing', id: d.gymId, machineId: d.machineId, there });
     const line = (kind, id, choices, words) => ({ key: `${kind}:${id}`, choices, ...words });
     return [
@@ -62,11 +64,22 @@ function toRows({ disputes, gyms, lately, takenOff }) {
                 restore: { does: { action: 'restoreGym', id }, done: 'Others can see it', back: 'remove' },
             }, {
                 part: 'needs', name: [g.name, g.town].filter(Boolean).join(', '),
-                ...(g.near ? { why: `${g.near} is already listed there`, more: "They say it's a different gym. Only they can see it." }
+                ...(g.byPrivate ? { why: 'Close to a gym you keep private', more: "Make sure it's a public gym. Only you can see it." } : g.near ? { why: `${g.near} is already listed there`, more: "They say it's a different gym. Only they can see it." }
                     : { why: "Can't tell if it's a public gym", more: 'No listing found. Only the person who added it can see it.' }),
             });
         }),
         ...lately.map((l) => line(l.kind, l.id, offAndOn(l, 'Undo', null), { part: 'lately', name: l.name, page: l.page, more: `${l.why}, ${formatRelative(l.on)}` })),
+        ...shared.sort((a, b) => a.name.localeCompare(b.name)).map((g) => {
+            const { off, on } = offAndOn({ kind: 'gym', id: g.id }, 'Take gym off', null);
+            const n = `${g.count} machine${g.count === 1 ? '' : 's'}`;
+            return line('shared', g.id, {
+                off, on,
+                ...(g.count ? { empty: {
+                    label: 'Clear machines', does: { action: 'emptyGym', id: g.id }, done: 'No machines listed now',
+                    sure: { title: `Clear ${n} from ${g.name}?`, message: "Nobody sees them there any more, and what people said about them goes too. This can't be undone. The gym stays, and a machine comes back when someone uses it there.", confirmLabel: `Clear ${n}`, cancelLabel: 'Keep them', destructive: true },
+                } } : {}),
+            }, { part: 'shared', name: [g.name, g.town].filter(Boolean).join(', '), more: `${n} listed` });
+        }),
         ...takenOff.map((l) => line(l.kind, l.id, offAndOn(l, null, 'Put it back'), { part: 'off', name: l.name, more: 'Nobody else sees it' })),
     ];
 }
@@ -74,7 +87,7 @@ function toRows({ disputes, gyms, lately, takenOff }) {
 function rowHTML(row, i) {
     const now = settled.get(row.key);
     const tap = (choice, label) => `<button type="button" class="btn btn-secondary btn-small" data-row="${i}" data-choice="${choice}" aria-label="${escapeAttr(`${label}: ${row.name}`)}">${label}</button>`;
-    const buttons = now ? tap(row.choices[now].back, 'Undo')
+    const buttons = now ? (row.choices[now].back ? tap(row.choices[now].back, 'Undo') : '')
         : Object.entries(row.choices).filter(([, c]) => c.label).map(([k, c]) => tap(k, c.label)).join('');
     const page = /^https:\/\//.test(row.page || '') ? `<a class="shared-lists__link" href="${escapeAttr(row.page)}" target="_blank" rel="noopener noreferrer">See the page</a>` : '';
     return `
@@ -95,7 +108,7 @@ function paint() {
         return n ? `<div class="sec-head"><h4>${title} <span class="count">${n}</span></h4></div>${html}` : '';
     };
     sheetById(LIST_ID)?.setBody(rows.length
-        ? section('Needs you', 'needs') + section('Went in by itself this week', 'lately') + section('Taken off', 'off')
+        ? section('Needs you', 'needs') + section('Went in by itself this week', 'lately') + section('Shared gyms', 'shared') + section('Taken off', 'off')
         : `<div class="empty-state-compact"><p>Nothing needs you</p><p class="empty-state-hint">New gyms and machines show up here when people share them.</p></div>`);
 }
 
@@ -103,6 +116,7 @@ function choose(row, choice) {
     const picked = row?.choices[choice];
     if (!picked) return undefined;
     return once(`shared-list-${row.key}`, async () => {
+        if (picked.sure && !(await confirmSheet(picked.sure))) return;
         try {
             await decideShared(picked.does);
             settled.set(row.key, choice);

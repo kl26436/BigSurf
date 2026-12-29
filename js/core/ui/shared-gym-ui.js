@@ -7,7 +7,7 @@ import { Config } from '../utils/config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { isOfflineError } from '../data/offline.js';
 import { helpsFillLists, sharedGymsNear, sharedMachinesAt, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
-import { isHomeGym, soundsPrivate, whichGym } from '../features/shared-gyms.js';
+import { byPrivatePlace, isHomeGym, soundsPrivate, whichGym } from '../features/shared-gyms.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { escapeHtml, escapeAttr, convertWeight, unitLabel, showNotification } from './ui-helpers.js';
 import { openSheet, closeSheet } from './sheet.js';
@@ -39,6 +39,9 @@ const button = (name, label, kind = 'secondary', more = '') =>
 
 // ── Sharing a gym ────────────────────────────────────────────────────
 
+/** A home of yours right there, or a gym you don't share close by. The server checks it again. */
+const privatePlaceBy = (gym) => byPrivatePlace(gym, AppState._cachedLocations || []);
+
 /**
  * Where a gym stands, in words, for its details page. null: say nothing.
  * @returns {{text: string, action: 'share'|'stop'|null}|null}
@@ -49,6 +52,7 @@ export function sharingStatus(gym) {
     if (gym.shared === true && gym.shareState === 'declined') return { text: "This gym stays private. We couldn't tell that it's a public gym.", action: null };
     if (gym.shared === true) return { text: "Only you can see this gym until we've checked that it's a public one.", action: 'stop' };
     if (gym.shared === false && gym.sharedGymId) return { text: 'You stopped sharing it. What others use here too stays listed, without your name.', action: helpsFillLists() ? 'share' : null };
+    if (privatePlaceBy(gym) === 'home') return { text: 'Only you can see this gym. You have a home gym right there, so it stays private.', action: null };
     if (!helpsFillLists()) return { text: 'Only you can see this gym. Sharing is off in Settings.', action: null };
     if (!hasPlace(gym)) return { text: 'Only you can see this gym. Set its place on the map to share its machines.', action: null };
     return { text: 'Only you can see this gym.', action: 'share' };
@@ -56,20 +60,20 @@ export function sharingStatus(gym) {
 
 /** Is there something to ask about this gym? Never for a home, and only once. */
 export const canOfferSharing = (gym) => helpsFillLists() && !!gym && gym.shared === undefined && hasPlace(gym)
-    && !isHomeGym(gym) && !soundsPrivate(gym.name);
+    && !isHomeGym(gym) && !soundsPrivate(gym.name) && privatePlaceBy(gym) !== 'home';
 
 const isOwner = () => AppState.currentUser?.uid === Config.ADMIN_UID;
 /** How many of your machines would go on the list now. One copied from another gym goes once you've used it here. */
 const machinesAt = (gym) => (AppState._cachedEquipment || []).filter((e) => (e.locationIds || []).includes(gym.id) && !(e.copiedTo || []).includes(gym.id)).length;
 const yours = (n) => (n === 1 ? 'The machine you have here goes' : `The ${n} machines you have here go`);
 
-const whatIsSeen = () => `
+const whatIsSeen = (checked = !isOwner()) => `
     <details class="block-rationale__more share-gym__more"><summary>What others can see</summary>
     <p class="share-gym__label">They see</p>
     <p class="share-gym__text">The gym's name, where it is, and which machines it has.</p>
     <p class="share-gym__label">They never see</p>
     <p class="share-gym__text">Your name, your workouts, your weights, or when you were there.</p>
-    <p class="share-gym__small">${isOwner() ? 'This goes up right away, because you run the app.' : "We check that it's a public gym before others see it."} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} To take a gym back, open its details and tap "Stop sharing".</p></details>`;
+    <p class="share-gym__small">${checked ? "We check that it's a public gym before others see it." : 'This goes up right away, because you run the app.'} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} To take a gym back, open its details and tap "Stop sharing".</p></details>`;
 
 /**
  * The choice, when a gym is added or from its page.
@@ -77,7 +81,7 @@ const whatIsSeen = () => `
  * @param {{onDone?: Function}} [o] - called once something changed
  */
 export async function askToShare(gym, { onDone = () => {} } = {}) {
-    if (!helpsFillLists() || !gym?.id || isHomeGym(gym) || !hasPlace(gym)) return;
+    if (!helpsFillLists() || !gym?.id || isHomeGym(gym) || !hasPlace(gym) || privatePlaceBy(gym) === 'home') return;
     // Nothing found is fine: the server looks again.
     const near = await sharedGymsNear(gym).then((gyms) => whichGym({ ...gym, accuracy: 0 }, gyms).gyms).catch(() => []);
     if (near.length && !soundsPrivate(gym.name)) await showNearby(gym, near, onDone);
@@ -96,6 +100,7 @@ const keepPrivate = (gym, onDone) => once('share-gym', async () => {
 
 function showNewGym(gym, onDone) {
     const n = machinesAt(gym);
+    const closeBy = isOwner() && !!privatePlaceBy(gym);
     const everyone = button('everyone', 'Share this gym', soundsPrivate(gym.name) ? 'secondary' : 'primary');
     const me = button('me', 'Keep it private', soundsPrivate(gym.name) ? 'primary' : 'secondary');
     const sheet = openSheet({
@@ -106,8 +111,9 @@ function showNewGym(gym, onDone) {
             <p class="share-gym__text">${soundsPrivate(gym.name)
         ? 'This sounds like a private place. Only share it if anyone can walk in and train there.'
         : `${n ? `${yours(n)} on its list, and so does each new one you log.` : 'Start with what you use. Each machine you log here joins the list.'} The next person doesn't start from nothing.`}</p>
+            ${closeBy ? `<p class="share-gym__text">You have a private gym close by, so this one waits in Shared lists until you say yes there.</p>` : ''}
             <div class="share-gym__buttons">${soundsPrivate(gym.name) ? me + everyone : everyone + me}</div>
-            ${whatIsSeen()}
+            ${whatIsSeen(closeBy || !isOwner())}
         </div>`,
     });
     wire(sheet, {
@@ -189,6 +195,23 @@ async function showNearby(gym, found, onDone) {
     });
 }
 
+const sharedWords = ({ added, missed }, gym) => (missed ? `${added} of your machines went on the list, ${missed} didn't. Gym details has them, to try again`
+    : added ? `${added} of your machines ${added === 1 ? 'is' : 'are'} on the list` : `${gym.name} is on the list`);
+
+/** Machines of yours that could be on a shared gym's list and aren't. @returns {Promise<boolean>} */
+export const addTheRest = (gym) => once('share-gym', async () => {
+    showNotification('Adding your machines…', 'info');
+    try {
+        const result = await shareGym({ locationId: gym.id });
+        showNotification(result.added || result.missed ? sharedWords(result, gym) : 'Nothing new went on the list', result.added && !result.missed ? 'success' : 'info', 4000);
+        return true;
+    } catch (error) {
+        if (!isOfflineError(error)) console.error('❌ Adding machines to a shared list failed:', error);
+        showNotification("Couldn't add them — try again", 'error');
+        return false;
+    }
+});
+
 const join = (gym, answer, onDone) => once('share-gym', async () => {
     closeSheet(CHOICE_ID);
     try {
@@ -203,12 +226,14 @@ const join = (gym, answer, onDone) => once('share-gym', async () => {
             return;
         }
         if (result.state === 'shared') gym.sharedGymId = result.gymId; // the server saved it
+        else if (result.state === 'private') await save(gym, { shared: false });
         else await save(gym, { shareState: result.state });
         showNotification({
-            shared: result.added ? `${result.added} of your machines ${result.added === 1 ? 'is' : 'are'} on the list` : `${gym.name} is on the list`,
+            shared: sharedWords(result, gym),
             waiting: `Others see ${gym.name} once we've checked it`,
             declined: `${gym.name} stays private`,
-        }[result.state], 'success', 4000);
+            private: `${gym.name} stays private: you have a home gym right there`,
+        }[result.state], result.missed ? 'info' : 'success', 4000);
     } catch (error) {
         // Not linked until the server has it, or your machines would never go up.
         if (isOfflineError(error)) {

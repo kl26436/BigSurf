@@ -79,7 +79,7 @@ let gymPick = { part: '', muscle: '' };
 let gymSearchTerm = '';
 let gymListings = []; // what others have added at this gym, when it's shared
 let listingsAre = ''; // '', 'loading' or 'failed'
-const listedAt = new Map(); // shared gym id → how many machines it has, for gyms where you have none yet
+const listedAt = new Map(); // shared gym id → its list, for the counts on the cards
 
 // Brand catalog drill-down — { slug, name } when active, null otherwise.
 // Renders inside the Catalog tab when set; back returns to the tab.
@@ -226,6 +226,7 @@ export async function openEquipmentLibrary() {
     }
 
     renderEquipmentLibrary();
+    if (currentGymDetail) loadGymListings();
     countListed();
     if (!goingBack) findMyGym();
 
@@ -963,7 +964,7 @@ function renderGymDetail(container) {
     const header = section?.querySelector('.page-header');
     if (header) {
         const machineCount = items.length;
-        const listed = gymListings.length > 0;
+        const listed = gymListings.length > 0 && !items.some((it) => !it.listing); // none are yours yet
         const brandSet = new Set();
         items.forEach((it) => { if (it.brand && it.brand !== 'Unknown') brandSet.add(it.brand); });
         const lastVisit = currentGymDetail.lastVisit
@@ -1063,6 +1064,20 @@ function gymItems() {
         ? machinesListed(mine, gymListings, { hidden: savedGym()?.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
 }
 
+/** From Gym details: this gym's own page. */
+export function openGymMachines(locationId) {
+    if (currentGymDetail?.id !== locationId) {
+        gymListings = [];
+        listingsAre = '';
+        gymPick = { part: '', muscle: '' };
+        gymSearchTerm = '';
+    }
+    const { name = '', lastVisit = null } = (AppState._cachedLocations || allLocations).find((l) => l.id === locationId) || {};
+    currentGymDetail = { id: locationId, name, lastVisit };
+    currentTab = 'gyms';
+    window.navigateTo('equipment');
+}
+
 /** The shared list arrives after the page: your own machines never wait for it. */
 async function loadGymListings() {
     const gym = savedGym();
@@ -1086,12 +1101,16 @@ async function loadGymListings() {
     paint();
 }
 
-/** For the cards: a gym you just joined has machines, though none are yours yet. */
+/** For the cards: a shared gym has what others listed too, so the card says what its page does. */
 async function countListed() {
-    const todo = Config.SHARED_GYMS_ENABLED ? allLocations.filter((l) => l.sharedGymId && !listedAt.has(l.sharedGymId) && !machinesAtGym(allEquipment, l).length) : [];
-    if (!todo.length) return;
-    await Promise.all(todo.map((l) => sharedMachinesAt(l.sharedGymId).then((m) => listedAt.set(l.sharedGymId, m.length)).catch(() => {})));
-    if (document.querySelector('#equipment-library-content .add-gym-btn')) renderEquipmentLibrary();
+    const todo = Config.SHARED_GYMS_ENABLED ? allLocations.filter((l) => l.sharedGymId) : [];
+    let changed = false;
+    await Promise.all(todo.map((l) => sharedMachinesAt(l.sharedGymId).then((m) => {
+        if (listedAt.get(l.sharedGymId) === m) return;
+        listedAt.set(l.sharedGymId, m);
+        changed = true;
+    }).catch(() => {})));
+    if (changed && document.querySelector('#equipment-library-content .add-gym-btn')) renderEquipmentLibrary();
 }
 
 export function shareThisGym() {
@@ -2636,12 +2655,15 @@ function computeGymStats() {
         // The same rule as the gym's own page, so the card and the list agree.
         const atGym = machinesAtGym(allEquipment, { name, id: gymId });
 
+        const listings = listedAt.get(loc?.sharedGymId);
+        const all = listings ? machinesListed(atGym, listings, { hidden: loc.hiddenMachines, exercisesOf: () => [] }) : atGym;
+
         const typeCounts = new Map();
         const bump = (type) => {
             const t = type || 'Other';
             typeCounts.set(t, (typeCounts.get(t) || 0) + 1);
         };
-        atGym.forEach((e) => bump(e.equipmentType));
+        all.forEach((e) => bump(e.equipmentType));
 
         const typeMix = [...typeCounts.entries()]
             .map(([type, count]) => ({ type, count }))
@@ -2655,8 +2677,8 @@ function computeGymStats() {
             name,
             locationStr,
             lastVisit: loc?.lastVisit || null,
-            count: atGym.length,
-            listed: (!atGym.length && listedAt.get(loc?.sharedGymId)) || 0, // none of yours yet, but others listed some
+            count: atGym.length ? all.length : 0,
+            listed: atGym.length ? 0 : all.length, // none of yours yet, but others listed some
             typeMix,
             isCurrent: !!currentGym && currentGym === name,
             id: gymId,

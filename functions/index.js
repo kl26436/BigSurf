@@ -2201,7 +2201,7 @@ async function findPublicGym({ name, latitude, longitude }) {
     if (!res.ok) return [];
     return (await res.json()).map(p => ({ name: p.name || '', latitude: Number(p.lat), longitude: Number(p.lon), kind: p.type }));
 }
-const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 120, maxInstances: 3 }).https.onCall(async (data, context) => {
+const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 300, memory: '512MB', maxInstances: 3 }).https.onCall(async (data, context) => {
     if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in first');
     await requireIn(context);
     try {

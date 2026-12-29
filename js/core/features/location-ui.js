@@ -2,6 +2,10 @@
 // Handles location management UI - uses Firebase locations
 
 import { isHomeGym } from './shared-gyms.js';
+import { machinesListed, onlyYouSee } from './gym-list.js';
+import { machinesAtGym } from './machines-list.js';
+import { sharedMachinesAt } from '../data/shared-gyms-data.js';
+import { Config } from '../utils/config.js';
 import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { AppState } from '../utils/app-state.js';
@@ -11,7 +15,7 @@ import { functions, httpsCallable } from '../data/firebase-config.js';
 import { once } from '../ui/busy.js';
 import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
-import { askIfListed, askToShare, linkToListed, nameForListed, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
+import { addTheRest, askIfListed, askToShare, linkToListed, nameForListed, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
 
 let workoutManager = null;
 let cachedLocations = [];
@@ -461,10 +465,7 @@ export function showLocationDetail(locationId) {
     const address = location.cityState || location.address || (hasGPS ? 'On the map' : 'Not on the map yet');
 
     // Find equipment at this location
-    const allEquip = AppState._cachedEquipment || [];
-    const locationEquip = allEquip.filter(e =>
-        (e.locations || []).some(l => l.toLowerCase() === location.name.toLowerCase())
-    );
+    const locationEquip = machinesAtGym(AppState._cachedEquipment || [], location);
 
     container.innerHTML = `
         <!-- Name -->
@@ -505,15 +506,7 @@ export function showLocationDetail(locationId) {
         ${sharingHTML(location)}
 
         <!-- Equipment at this location -->
-        <div class="sec-head"><h4>Machines here <span class="count">${locationEquip.length}</span></h4></div>
-        ${locationEquip.map(eq => `
-            <div class="row-card row-card--static link-row">
-                <div class="srow-icon ic-muted"><i class="fas fa-dumbbell"></i></div>
-                <div class="link-row-info">${escapeHtml(eq.name)}</div>
-                <button class="link-row-action" onclick="openEquipmentDetail('${escapeJsArg(eq.id)}')">View</button>
-            </div>
-        `).join('')}
-        ${locationEquip.length === 0 ? '<div class="loc-equip-empty">No machines saved here yet — they\'re added as you log sets at this gym.</div>' : ''}
+        <div id="loc-machines">${machinesHereHTML(location, locationEquip)}</div>
 
         <!-- Delete -->
         <div class="danger-action-row">
@@ -522,6 +515,8 @@ export function showLocationDetail(locationId) {
             </button>
         </div>
     `;
+
+    showSharedMachines(location, locationEquip);
 
     // TP-7 b — the note the coach reads when it plans for this gym
     const noteInput = document.getElementById('loc-detail-note');
@@ -627,6 +622,65 @@ function initLocationDetailMiniMap(lat, lon) {
 }
 
 /** Who can see this gym, and the way to change it. */
+const onSharedList = (gym) => Config.SHARED_GYMS_ENABLED && !!gym.sharedGymId;
+
+/** What each of your machines that others don't see is waiting for. */
+const ONLY_YOU = {
+    copied: "Copied from another gym. It goes on the list once you use it here",
+    unnamed: "It needs a maker and a name others would know",
+    waiting: "It isn't on the list yet",
+};
+
+const machineRowHTML = (eq, note = '') => `
+    <div class="row-card row-card--static link-row">
+        <div class="srow-icon ic-muted"><i class="fas fa-dumbbell"></i></div>
+        <div class="link-row-info">${escapeHtml(eq.name)}${note ? `<div class="srow-desc">${escapeHtml(note)}</div>` : ''}</div>
+        <button class="link-row-action" onclick="openEquipmentDetail('${escapeJsArg(eq.id)}')">View</button>
+    </div>`;
+
+/**
+ * The machines on a gym's details. At a shared gym that's what others listed too,
+ * the same number as on its own page, and a way there.
+ * @param {object[]|null} listings - the shared list, null until it's read
+ */
+function machinesHereHTML(gym, mine, listings = null, failed = false) {
+    const head = (n) => `<div class="sec-head"><h4>Machines here <span class="count">${n}</span></h4></div>`;
+    if (!onSharedList(gym)) {
+        return head(mine.length) + (mine.map((eq) => machineRowHTML(eq)).join('')
+            || '<div class="loc-equip-empty">No machines saved here yet — they\'re added as you log sets at this gym.</div>');
+    }
+    if (!listings) return head(mine.length || '') + `<div class="loc-equip-empty">${failed ? "Couldn't load the list others see. Open this page again to try." : 'Getting its machines…'}</div>`;
+
+    const n = machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: () => [] }).length;
+    const alone = gym.shared === true ? onlyYouSee(mine, listings, gym.id) : [];
+    const ready = alone.filter((a) => a.why === 'waiting').length;
+    return head(n) + `
+        ${n ? `<button type="button" class="btn btn-secondary btn-full" onclick="openGymMachines('${escapeJsArg(gym.id)}')">See ${n === 1 ? 'the machine' : `all ${n} machines`}</button>`
+        : '<div class="loc-equip-empty">Nobody has added a machine here yet. The ones you log sets on join the list.</div>'}
+        ${alone.length ? `
+        <p class="loc-level-hint">Others see ${mine.length - alone.length} of your ${mine.length} machine${mine.length === 1 ? '' : 's'} here.</p>
+        ${ready ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="addGymMachines('${escapeJsArg(gym.id)}')">Add ${ready} to the shared list</button>` : ''}
+        <details class="block-rationale__more"><summary>The ${alone.length} only you see</summary>
+            ${alone.map(({ machine, why }) => machineRowHTML(machine, ONLY_YOU[why])).join('')}
+        </details>` : ''}`;
+}
+
+/** The shared list arrives after the page. */
+async function showSharedMachines(gym, mine) {
+    if (!onSharedList(gym)) return;
+    const listings = await sharedMachinesAt(gym.sharedGymId).catch((error) => {
+        console.error('❌ Shared list failed to load:', error);
+        return null;
+    });
+    const place = document.getElementById('loc-machines');
+    if (place && detailsId === gym.id) place.innerHTML = machinesHereHTML(gym, mine, listings, !listings);
+}
+
+export async function addGymMachines(locationId) {
+    const gym = cachedLocations.find((l) => l.id === locationId);
+    if (gym && await addTheRest(gym)) showLocationDetail(locationId);
+}
+
 function sharingHTML(gym) {
     const status = sharingStatus(gym);
     if (!status) return '';

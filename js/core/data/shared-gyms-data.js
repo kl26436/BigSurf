@@ -12,7 +12,8 @@ import { Config } from '../utils/config.js';
 import { mayShareGym } from '../features/shared-gyms.js';
 import { machineOf } from './equipment-row.js';
 
-const call = async (name, data) => (await httpsCallable(functions, name)(data)).data;
+// A big gym takes a while: wait as long as the server may.
+const call = async (name, data) => (await httpsCallable(functions, name, { timeout: 300000 })(data)).data;
 
 /** Is "Help fill in gym lists" on? */
 export const helpsFillLists = () => Config.SHARED_GYMS_ENABLED && AppState.settings?.shareGymLists !== false;
@@ -33,6 +34,8 @@ export async function sharedMachinesAt(gymId, { fresh = false } = {}) {
     const had = lists.get(gymId);
     if (had && !fresh && Date.now() - had.at < KEEP_MS) return had.machines;
     const snap = await getDocs(collection(db, 'sharedGyms', gymId, 'machines'));
+    // No signal and never read before: that's not an empty list.
+    if (snap.empty && snap.metadata?.fromCache) throw new Error('No signal');
     const machines = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
     lists.set(gymId, { at: Date.now(), machines });
     return machines;
@@ -129,6 +132,12 @@ export async function sendWaiting() {
 export async function loadSuggestions() {
     const snap = await getDocs(collection(db, 'catalogSuggestions'));
     return snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+}
+
+/** Every shared gym with how many machines it lists, for the owner. */
+export async function allSharedGyms() {
+    const snap = await getDocs(collection(db, 'sharedGyms'));
+    return Promise.all(snap.docs.map(async (d) => ({ ...d.data(), id: d.id, count: (await sharedMachinesAt(d.id, { fresh: true })).length })));
 }
 
 export async function decideShared(choice) {

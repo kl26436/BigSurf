@@ -23,6 +23,7 @@ const nav = await import('../../js/core/ui/navigation.js');
 const lib = await import('../../js/core/ui/equipment-library-ui.js');
 const loc = await import('../../js/core/features/location-ui.js');
 const service = await import('../../js/core/features/location-service.js');
+const guides = await import('../../js/core/features/exercise-guides.js');
 const context = await import('../../js/core/features/gym-session-context.js');
 
 const here = { latitude: 36.1, longitude: -115.17 };
@@ -156,7 +157,7 @@ describe('changes show on the page', () => {
             answer = here;
             said.left = [];
             said.leave = () => ({ state: 'removed' });
-            store.set('users/u1/locations/b', { ...store.get('users/u1/locations/b'), shared: true, sharedGymId: 'S' });
+            store.set('users/u1/locations/b', { ...store.get('users/u1/locations/b'), shared: true, sharedGymId: 'S9' });
         });
         it('says so first, and stops sharing before the gym goes', async () => {
             await remove();
@@ -213,7 +214,7 @@ describe('changes show on the page', () => {
         const gyms = () => [...store.keys()].filter((k) => k.startsWith('users/u1/locations/'));
         beforeEach(async () => {
             store.set('sharedGyms/S', { name: 'Iron Hall', town: 'Springfield, OH', ...at });
-            store.set('sharedGyms/S/machines/m1', { state: 'listed', maker: 'Oakline', name: 'Belt Squat', loads: 'Plate-Loaded', exercises: ['Belt Squat'] });
+            store.set('sharedGyms/S/machines/new--oakline--belt-squat--plate-loaded', { state: 'listed', maker: 'Oakline', name: 'Belt Squat', loads: 'Plate-Loaded', exercises: ['Belt Squat'] });
             answer = at;
             await open(/Not near/);
             loc.detectAndAddLocation();
@@ -249,6 +250,45 @@ describe('changes show on the page', () => {
             expect(gyms()).toHaveLength(2);
             expect($('#add-location-modal').open).toBe(true);
             expect($('#add-location-name-input').value).toBe('Iron Club');
+        });
+        it('details show the whole list, open it, and name the machines only you see', async () => {
+            store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
+            const mine = (over) => ({ equipmentType: 'Plate-Loaded', locations: ['Mill Club'], locationIds: ['b'], brand: 'Oakline', ...over });
+            store.set('users/u1/equipment/e', mine({ name: 'Oakline Belt Squat', function: 'Belt Squat' }));
+            const count = () => $('#loc-machines .count').textContent;
+            loc.openGymDetails('b');
+            await vi.waitFor(() => expect($('#loc-machines').textContent).toContain('See the machine'));
+            expect($('#loc-machines').textContent).not.toMatch(/Others see|No machines saved/);
+            store.set('users/u1/equipment/f', mine({ name: 'Copied Row', function: 'Row', copiedTo: ['b'] }));
+            store.set('users/u1/equipment/h', mine({ name: 'Mystery', function: 'Mystery', brand: 'Unknown' }));
+            store.set('users/u1/equipment/i', mine({ name: 'Oakline Curl', function: 'Curl' }));
+            AppState._cachedEquipment = null;
+            await loc.showGymDetails();
+            await vi.waitFor(() => expect(count()).toBe('4'));
+            const said4 = $('#loc-machines').textContent.replace(/\s+/g, ' ');
+            expect(said4).toMatch(/See all 4 machines.*Others see 1 of your 4 machines here.*Add 1 to the shared list.*The 3 only you see.*Copied Row.*once you use it here.*Mystery.*needs a maker.*Oakline Curl.*isn't on the list yet/);
+            lib.openGymMachines('b');
+            await vi.waitFor(() => expect($('#equipment-library-section .page-header').textContent).toMatch(/Mill Club\s*4 machines ·/));
+        });
+        it('the card counts what the page does, with or without a machine of your own', async () => {
+            store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
+            store.set('users/u1/equipment/e', { name: 'Row', brand: 'Millstone', function: 'Row', locations: ['Mill Club'], locationIds: ['b'] });
+            lib.openGymsAndMachines();
+            await vi.waitFor(() => expect($('.gym-hero').textContent.replace(/\s+/g, ' ')).toMatch(/Mill Club 2 machines/));
+            store.delete('users/u1/equipment/e');
+            await lib.refreshGymsPage();
+            expect($('.gym-hero').textContent.replace(/\s+/g, ' ')).toMatch(/Mill Club 1 listed/);
+        });
+        it.each([['a shared', { shared: true, sharedGymId: 'S' }], ['a private', {}]])('%s gym opened first thing: the body part pictures come by themselves', async (_, over) => {
+            guides.clearGuideCache();
+            store.set('exerciseGuides/_index', { guides: [], muscles: { quads: 'https://x.test/legs.webp' } });
+            store.set('users/u1/locations/b', { name: 'Mill Club', ...at, ...over });
+            store.set('users/u1/equipment/e', { name: 'Oakline Belt Squat', brand: 'Oakline', function: 'Belt Squat', exerciseTypes: ['Belt Squat'], equipmentType: 'Plate-Loaded', locations: ['Mill Club'], locationIds: ['b'] });
+            AppState.exerciseDatabase = [{ name: 'Belt Squat', bodyPart: 'Legs' }];
+            lib.openGymsAndMachines();
+            await lib.refreshGymsPage();
+            lib.openGymDetail('b');
+            await vi.waitFor(() => expect($('.machine-muscles img')?.getAttribute('src')).toBe('https://x.test/legs.webp'));
         });
         it('linked while its page is open: the machines come in by themselves', async () => {
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at });

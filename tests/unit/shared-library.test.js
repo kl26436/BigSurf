@@ -346,3 +346,89 @@ describe('stopping', () => {
         expect(t.under('catalogSuggestions/gym__')).toEqual([]);
     });
 });
+
+describe('a gym by a private place of theirs', () => {
+    const with2 = async (other, uid = OWNER, onMap = []) => {
+        const t = setup({ [uid]: { gear: { b: belt() } } }, onMap);
+        t.db._docs.set(`users/${uid}/locations/h`, { name: 'Elm Road', latitude: 40.0005, longitude: -80, ...other });
+        return t;
+    };
+    it('right by a home: never shared, whoever asks', async () => {
+        for (const uid of [OWNER, 'ann']) {
+            for (const home of [{ equipmentLevel: 'home' }, { name: 'My House' }]) {
+                const t = await with2(home, uid, [{ name: 'Iron Hall', ...AT, kind: 'gym' }]);
+                expect(await share(t, uid)).toEqual({ state: 'private' });
+                expect(t.gyms()).toEqual([]);
+                expect(t.under('catalogSuggestions/')).toEqual([]);
+            }
+        }
+    });
+    it("close to a gym they don't share: waits, even for the owner, who can still say yes", async () => {
+        const t = await with2({ latitude: 40.003 });
+        expect(await share(t, OWNER)).toEqual({ state: 'waiting' });
+        expect(t.gyms()).toEqual([]);
+        const [key, asked] = t.under('catalogSuggestions/')[0];
+        expect(asked.byPrivate).toBe(true);
+        expect(JSON.stringify(asked)).not.toMatch(/Elm|latitude/);
+        expect(await t.lib.decideShared(OWNER, { action: 'approveGym', id: key.split('__')[1] })).toMatchObject({ state: 'shared', added: 1 });
+    });
+    it("someone else's: waits as always, and nobody is told they have a private one", async () => {
+        const t = await with2({ latitude: 40.003 }, 'ann');
+        expect(await share(t, 'ann')).toEqual({ state: 'waiting' });
+        expect(t.under('catalogSuggestions/')[0][1].byPrivate).toBeUndefined();
+    });
+    it('saved as a home since: a yes is refused', async () => {
+        const t = await with2({});
+        await share(t, OWNER);
+        t.db._docs.get(`users/${OWNER}/locations/h`).equipmentLevel = 'home';
+        const id = t.under('catalogSuggestions/')[0][0].split('__')[1];
+        await expect(t.lib.decideShared(OWNER, { action: 'approveGym', id })).rejects.toThrow('home');
+    });
+    it('further away, or one they share: goes up as before', async () => {
+        for (const other of [{ latitude: 40.006 }, { shared: true }, { latitude: null }]) expect(await share(await with2(other), OWNER)).toMatchObject({ state: 'shared', added: 1 });
+    });
+});
+
+describe('clearing a list that went up by mistake', () => {
+    const empty = (t, id) => t.lib.decideShared(OWNER, { action: 'emptyGym', id });
+    it('takes the machines and answers, keeps the gym and everyone’s own machines', async () => {
+        const t = await shared({ ann: { gear: { b: belt() } } });
+        const id = t.gyms()[0][0].split('/')[1];
+        await expect(t.lib.decideShared('ann', { action: 'emptyGym', id })).rejects.toThrow('owner');
+        expect(await empty(t, id)).toEqual({ state: 'empty', removed: 2 });
+        expect(t.lists()).toEqual([]);
+        expect(t.under('gymReports/')).toEqual([]);
+        expect(t.gyms()).toHaveLength(1);
+        expect(t.db._docs.has(`users/${OWNER}/equipment/a`)).toBe(true);
+        // Nobody has it any more, so nothing is spent looking it up.
+        expect(t.under('catalogSuggestions/machine__')).toEqual([]);
+        await say(t, 'ann', 'used', { equipmentId: 'b' });
+        expect(t.lists()).toHaveLength(1);
+    });
+    it('leaves the same machine alone at other gyms', async () => {
+        const t = await shared({ ann: { place: gym({ name: 'Far Club', latitude: 41 }), gear: { b: belt() } } });
+        const far = t.under('catalogSuggestions/gym__')[0][0].split('__')[1];
+        await t.lib.decideShared(OWNER, { action: 'approveGym', id: far });
+        await empty(t, t.gyms().find(([, g]) => g.name === 'Iron Hall')[0].split('/')[1]);
+        expect(t.lists().map(([k]) => k.split('/').at(-1))).toEqual([NEW_ID]);
+        expect(t.under('catalogSuggestions/machine__')).toHaveLength(1);
+    });
+});
+
+describe('a big gym', () => {
+    const many = () => Object.fromEntries(Array.from({ length: 102 }, (_, i) => [`e${i}`, belt({ function: `Press ${String.fromCharCode(65 + (i % 26))}${Math.floor(i / 26)}` })]));
+    it('all of it goes up, and one that fails neither stops the rest nor stays lost', async () => {
+        const t = setup({ [OWNER]: { gear: many() } });
+        const real = t.db.runTransaction;
+        let n = 0;
+        // From the 200th on, a stretch of saves fails: some machines have an answer but no line.
+        t.db.runTransaction = (fn) => { n += 1; return n >= 200 && n < 240 ? Promise.reject(new Error('busy')) : real.call(t.db, fn); };
+        const first = await share(t, OWNER);
+        expect(first.missed).toBeGreaterThan(0);
+        expect(first.added + first.missed).toBe(102);
+        expect(t.lists()).toHaveLength(first.added);
+        expect(await share(t, OWNER)).toMatchObject({ added: first.missed, missed: 0 });
+        expect(t.lists()).toHaveLength(102);
+        expect(await share(t, OWNER)).toMatchObject({ added: 0, missed: 0 });
+    });
+});

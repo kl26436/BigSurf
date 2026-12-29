@@ -47,7 +47,12 @@ export async function loadGuideIndex() {
     const uid = AppState.currentUser?.uid;
     if (!uid) return false;
     try {
-        const data = await cache.get('_index', uid, () => readGuideDoc('_index'));
+        // Nothing there isn't kept, or one empty answer would hide the pictures all day.
+        const data = await cache.get('_index', uid, async () => {
+            const found = await readGuideDoc('_index');
+            if (!found) throw new Error('No exercise pictures yet');
+            return found;
+        });
         muscles = data?.muscles || {};
         index = new Map((data?.guides || []).map(g => [keyOf(g.name), g]));
         return index.size > 0;

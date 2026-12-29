@@ -1,7 +1,7 @@
 // One gym's list: your machines there, then the ones others have added. Also
 // what the owner's list says. Pure: the pages pass in what they loaded.
 
-import { asListed, catalogListingId, newListingId } from './shared-gyms.js';
+import { asListed, canBeListed, catalogListingId, nameIsFit, newListingId } from './shared-gyms.js';
 
 /** The ids one of your machines could have on a shared list. */
 const idsOf = (m) => [...(m.catalogRef ? [catalogListingId(m.catalogRef)] : []), newListingId(asListed(m))];
@@ -32,6 +32,23 @@ export function machinesListed(mine, listings, { hidden = [], exercisesOf }) {
         equipmentType: l.loads, exerciseTypes: exercisesOf(l), note: listingNote(l), listing: l,
     }));
     return [...own, ...others];
+}
+
+/**
+ * Your machines here that others don't see, and why.
+ * @returns {Array<{machine: object, why: 'copied'|'unnamed'|'waiting'}>} copied: from another gym, not used
+ *   here yet · unnamed: others couldn't tell what it is · waiting: it could go up now
+ */
+export function onlyYouSee(mine, listings, gymId) {
+    const listed = new Set((listings || []).map((l) => l.id));
+    const fits = (m) => {
+        const l = asListed(m);
+        return canBeListed(l) && [l.maker, l.name, l.line, l.model].every((t) => !t || nameIsFit(t));
+    };
+    return mine.filter((m) => !idsOf(m).some((id) => listed.has(id))).map((machine) => ({
+        machine,
+        why: (machine.copiedTo || []).includes(gymId) ? 'copied' : machine.catalogRef || fits(machine) ? 'waiting' : 'unnamed',
+    }));
 }
 
 /** "Two people use it", and so on: why a machine has no mark. */
