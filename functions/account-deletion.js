@@ -95,6 +95,9 @@ async function deleteUserData(uid, { db, bucket } = {}) {
         topLevelDocs[name] = await deleteWhere(db, name, field, uid);
     }
 
+    // Their request to join, or that they were let in (access.js). Keyed by uid.
+    await db.doc(`access/${uid}`).delete();
+
     const storageFiles = await deleteStoragePrefix(bucket, uid);
 
     return { topLevelDocs, storageFiles };

@@ -7,8 +7,26 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == 'YpB4kgun28TD3eSBAR8QYfkK4a13';
     }
 
+    // While Big Surf is being tested, new people ask to join and Kevin answers
+    // (functions/access.js has the same check). With no setting, or once it's
+    // off, everyone who signs in is in, except someone who was told no.
+    function accessDoc() {
+      return /databases/$(database)/documents/access/$(request.auth.uid);
+    }
+    function askFirst() {
+      return exists(/databases/$(database)/documents/appSettings/access)
+          && get(/databases/$(database)/documents/appSettings/access).data.get('askFirst', false) == true;
+    }
+    function isIn() {
+      return isAdmin()
+          || (request.auth != null
+              && (exists(accessDoc()) && get(accessDoc()).data.status != 'waiting'
+                  ? get(accessDoc()).data.status == 'in'
+                  : !askFirst()));
+    }
+
     function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+      return request.auth != null && request.auth.uid == userId && isIn();
     }
 
     // A plan that runs in order (preferences/weekPlan, mode 'order') can't be
@@ -51,33 +69,48 @@ service cloud.firestore {
 
     // Global default exercises (read-only for authenticated users)
     match /exercises/{docId} {
-      allow read: if request.auth != null;
+      allow read: if isIn();
     }
 
     // Exercise guides (steps, mistakes, clip links): licensed text, so signed-in
     // users only. Written by scripts/load-exercise-guides.mjs (Admin SDK).
     match /exerciseGuides/{docId} {
-      allow read: if request.auth != null;
+      allow read: if isIn();
     }
 
     // Global default workout templates (read-only for authenticated users)
     match /workouts/{docId} {
-      allow read: if request.auth != null;
+      allow read: if isIn();
     }
 
     // Global equipment catalog — brand-keyed docs containing lines + machines.
     // All authenticated users read; only admin writes.
     match /equipmentCatalog/{brandId} {
-      allow read: if request.auth != null;
+      allow read: if isIn();
       allow write: if isAdmin();
     }
 
     // Error logs: authenticated users can create (capped size so a bad
     // client can't dump megabytes per doc); only admin reads/deletes.
     match /errorLogs/{docId} {
-      allow create: if request.auth != null
+      allow create: if isIn()
+                    && request.resource.data.userId == request.auth.uid
                     && request.resource.data.keys().size() < 20;
       allow read, delete: if isAdmin();
+    }
+
+    // Requests to join. A person sees their own; only Kevin sees them all and
+    // answers. Asking, and letting in who was here before, is the server's job.
+    match /access/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answeredAt', 'letInAt'])
+                    && request.resource.data.status in ['waiting', 'in', 'no'];
+    }
+    // Do new people have to ask? The app reads it to know which screen to show.
+    match /appSettings/access {
+      allow get: if request.auth != null;
     }
 
     // Coach traces (AP-20a): one doc per coach turn — the context the model

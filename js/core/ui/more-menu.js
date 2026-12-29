@@ -26,14 +26,15 @@ const ROW_ACTIONS = {
     settings: () => window.navigateTo?.('settings'),
     report: () => window.openProblemReport?.(),
     reports: () => window.openProblemReports?.(),
+    requests: () => import('./access-list-ui.js').then((m) => m.openAccessList()).catch((e) => console.error('❌ Opening the requests failed:', e)),
 };
 
 /**
  * The menu as data: groups of rows. Pure — the status lines come from what
  * the caller already knows (nothing here reads Firestore).
- * @param {{gymCount?: number|null, lastWeight?: {weight:number, unit:string}|null, readsReports?: boolean}} facts
+ * @param {{gymCount?: number|null, lastWeight?: {weight:number, unit:string}|null, readsReports?: boolean, waiting?: number|null, admin?: boolean}} facts
  */
-export function moreMenuGroups({ gymCount = null, lastWeight = null, readsReports = false } = {}) {
+export function moreMenuGroups({ gymCount = null, lastWeight = null, readsReports = false, admin = false, waiting = null } = {}) {
     // Nothing here has to be set up to log a workout, so it says so.
     const gymsStatus = gymCount > 0 ? `${gymCount} gym${gymCount === 1 ? '' : 's'}` : 'Optional';
     const weight = lastWeight?.weight != null ? `${lastWeight.weight} ${lastWeight.unit === 'kg' ? 'kg' : 'lb'}, and your scans` : 'Weight and scans';
@@ -55,6 +56,7 @@ export function moreMenuGroups({ gymCount = null, lastWeight = null, readsReport
                 ...(readsReports ? [{ id: 'reports', title: 'Reports people sent' }] : []),
             ],
         }] : []),
+        ...(admin ? [{ rows: [{ id: 'requests', title: 'Requests to join', status: waiting == null ? '' : waiting ? `${waiting} waiting` : 'Nobody’s waiting' }] }] : []),
     ];
 }
 
@@ -79,19 +81,24 @@ function moreTab() {
     return document.querySelector('[data-tab="more"]');
 }
 
-const readsReports = () => Config.PROBLEM_REPORTS_ENABLED && AppState.currentUser?.uid === Config.ADMIN_UID;
+const isAdmin = () => AppState.currentUser?.uid === Config.ADMIN_UID;
+let _waiting = null;
+
+const groupsNow = () => moreMenuGroups({
+    gymCount: Array.isArray(AppState._cachedLocations) ? AppState._cachedLocations.length : null,
+    lastWeight: AppState._lastBodyWeight || null,
+    readsReports: Config.PROBLEM_REPORTS_ENABLED && isAdmin(),
+    admin: isAdmin(),
+    waiting: _waiting,
+});
+const repaint = () => sheetById(MORE_MENU_ID)?.setBody(renderMoreMenu(groupsNow()));
 
 export function openMoreMenu() {
     const gyms = AppState._cachedLocations;
-    const groups = moreMenuGroups({
-        gymCount: Array.isArray(gyms) ? gyms.length : null,
-        lastWeight: AppState._lastBodyWeight || null,
-        readsReports: readsReports(),
-    });
     openSheet({
         id: MORE_MENU_ID,
         title: 'More',
-        bodyHTML: renderMoreMenu(groups),
+        bodyHTML: renderMoreMenu(groupsNow()),
         bodyClass: 'more-sheet',
         onClose: () => moreTab()?.setAttribute('aria-expanded', 'false'),
     });
@@ -104,15 +111,12 @@ export function openMoreMenu() {
             .then(({ FirebaseWorkoutManager }) => new FirebaseWorkoutManager(AppState).getUserLocations())
             .then((locations) => {
                 AppState._cachedLocations = locations || [];
-                const sheet = sheetById(MORE_MENU_ID);
-                if (!sheet) return;
-                sheet.setBody(renderMoreMenu(moreMenuGroups({
-                    gymCount: AppState._cachedLocations.length,
-                    lastWeight: AppState._lastBodyWeight || null,
-                    readsReports: readsReports(),
-                })));
+                repaint();
             })
             .catch(() => { /* status line is a bonus */ });
+    }
+    if (isAdmin()) {
+        import('../data/access.js').then((m) => m.countWaiting()).then((n) => { _waiting = n; repaint(); }).catch(() => {});
     }
 }
 

@@ -20,6 +20,7 @@ import { getExerciseLibrary } from './data/exercise-library.js';
 import { getWorkoutHistory } from './workout/workout-history.js';
 import { initializeWorkoutManagement } from './workout/workout-management-ui.js';
 import { initializeErrorHandler, startConnectionMonitoring } from './utils/error-handler.js';
+import { readAccess, wasIn } from './data/access.js';
 import { checkSignal } from './data/offline.js';
 import { openFromPhone } from './data/no-signal-launch.js';
 import { putBackLostSets, followCopies } from './data/workout-sync.js';
@@ -517,6 +518,16 @@ export async function signOutUser({ deleted = false, reload = reloadPage } = {})
     }
 }
 
+/** Not in: they see how to ask, or that they're waiting, in place of the app. */
+async function keptOut(uid) {
+    const state = await readAccess(uid);
+    if (state === 'in' || state === 'unknown' || AppState.currentUser?.uid !== uid) return false;
+    const { showAskToJoin } = await import('./ui/ask-to-join.js');
+    hideLoadingScreen();
+    showAskToJoin(state, { open: reloadPage });
+    return true;
+}
+
 /** Whose page this is, from the first sign-in until it's loaded again. */
 let pageBelongsTo = null;
 
@@ -627,6 +638,10 @@ export function setupAuthenticationListener() {
             // Update UI
             showUserInfo(user);
 
+            // While new people have to ask to join (data/access.js). Someone who was
+            // in last time doesn't wait for this; it's checked after Home is up.
+            if (!wasIn(user.uid) && await keptOut(user.uid)) return;
+
             // Update loading message
             updateLoadingMessage('Loading your workouts…');
 
@@ -689,6 +704,7 @@ export function setupAuthenticationListener() {
                     // push (the callable's cold start no longer blocks launch).
                     runLoginMaintenance(user.uid).catch((err) => console.error('❌ Login maintenance failed (non-fatal):', err));
                     startNotificationsInBackground();
+                    keptOut(user.uid).catch((e) => console.error('❌ Checking who can join failed:', e));
                     followCopies(user.uid);
                     // TP-6 j — coach / Sunday-roll writes reach this phone.
                     import('./data/server-sync.js').then(({ watchServerWrites }) => watchServerWrites(user.uid)).catch(() => {});
@@ -731,7 +747,10 @@ export function setupAuthenticationListener() {
                     // auth + dashboard so the coach page has data to render.
                     try {
                         const params = new URLSearchParams(window.location.search);
-                        if (params.get('open') === 'report-card') {
+                        if (params.get('open') === 'requests') {
+                            window.history.replaceState(null, '', window.location.pathname);
+                            (await import('./ui/access-list-ui.js')).openAccessList();
+                        } else if (params.get('open') === 'report-card') {
                             const week = params.get('week');
                             params.delete('open');
                             params.delete('week');
@@ -1078,6 +1097,8 @@ function registerServiceWorker() {
             const url = String(event.data?.url || '');
             if (event.data?.type === 'notification-click' && url.includes('open=weekly-review')) {
                 import('./features/ai-coach-ui.js').then((m) => m.openLatestWeeklyReview?.());
+            } else if (event.data?.type === 'notification-click' && url.includes('open=requests')) {
+                import('./ui/access-list-ui.js').then((m) => m.openAccessList());
             } else if (event.data?.type === 'notification-click' && url.includes('open=report-card')) {
                 const week = (url.match(/week=(\d{4}-\d{2}-\d{2})/) || [])[1] || null;
                 import('./ui/report-card-ui.js').then((m) => m.openReportCard?.(week));

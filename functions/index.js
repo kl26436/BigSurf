@@ -33,6 +33,8 @@ const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { checkBackups } = require('./backup-watch');
+const { clearOldLogs } = require('./old-logs');
+const { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
 const { deleteTalk } = require('./delete-talk');
 const { rollPlanForUser, loadPlanData } = require('./plan-roll');
@@ -95,6 +97,13 @@ async function requireCoachYes(userId) {
     throw new functions.https.HttpsError('permission-denied', COACH_OFF, { reason: 'coach-off' });
 }
 
+// While people have to ask to join (access.js), nobody else gets anything done
+// here. Every callable checks it right after who's asking.
+async function requireIn(context) {
+    if (await isIn(db, context.auth.uid, ADMIN_UID)) return;
+    throw new functions.https.HttpsError('permission-denied', 'Ask to join Big Surf first', { reason: 'not-in' });
+}
+
 // VAPID keys for Web Push (generated using web-push library).
 // Public key is also in push-notification-manager.js on the client. The
 // PRIVATE key lives in Secret Manager as VAPID_PRIVATE_KEY. Replace the two
@@ -137,6 +146,7 @@ exports.scheduleRestNotification = functions.https.onCall(async (data, context) 
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const { subscription, delaySeconds, exerciseName, notificationId } = data;
     const userId = context.auth.uid;
@@ -171,6 +181,7 @@ exports.cancelRestNotification = functions.https.onCall(async (data, context) =>
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const { notificationId } = data;
 
@@ -272,6 +283,7 @@ exports.sendImmediateNotification = functions.runWith({ secrets: [vapidPrivateKe
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
     ensureVapidConfigured();
 
     const { subscription, title, body } = data;
@@ -306,6 +318,7 @@ exports.savePushSubscription = functions.https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const { subscription } = data;
     const userId = context.auth.uid;
@@ -338,6 +351,7 @@ exports.saveDeviceToken = functions.https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const { token, platform } = data;
     const userId = context.auth.uid;
@@ -366,6 +380,7 @@ exports.scheduleNativeNotification = functions.https.onCall(async (data, context
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const { delaySeconds, exerciseName, notificationId, platform } = data;
     const userId = context.auth.uid;
@@ -477,6 +492,10 @@ exports.sendDueNativeNotifications = functions.pubsub
  * Called from client to bypass CORS restrictions
  */
 exports.geocodeAddress = functions.https.onCall(async (data, context) => {
+    if (!context.auth) {
+        throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+    }
+    await requireIn(context);
     const { query } = data;
 
     if (!query) {
@@ -521,6 +540,10 @@ exports.geocodeAddress = functions.https.onCall(async (data, context) => {
  * Called from client to bypass CORS restrictions
  */
 exports.reverseGeocode = functions.https.onCall(async (data, context) => {
+    if (!context.auth) {
+        throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+    }
+    await requireIn(context);
     // Authentication optional for this read-only endpoint
     const { latitude, longitude } = data;
 
@@ -620,6 +643,7 @@ exports.withingsGetAuthUrl = functions.runWith({ secrets: [withingsClientId] })
         if (!context.auth) {
             throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
         }
+        await requireIn(context);
 
         const { callbackUrl } = data;
         if (!callbackUrl) {
@@ -650,6 +674,7 @@ exports.withingsExchangeToken = functions.runWith({ secrets: [withingsClientId, 
         if (!context.auth) {
             throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
         }
+        await requireIn(context);
 
         const { code, callbackUrl } = data;
         if (!code || !callbackUrl) {
@@ -754,6 +779,7 @@ exports.withingsSyncWeight = functions.runWith({ secrets: [withingsClientId, wit
         if (!context.auth) {
             throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
         }
+        await requireIn(context);
 
         const userId = context.auth.uid;
 
@@ -914,6 +940,7 @@ exports.withingsStatus = functions.https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const userId = context.auth.uid;
     const doc = await db.collection('users').doc(userId)
@@ -940,6 +967,7 @@ exports.withingsDisconnect = functions.https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const userId = context.auth.uid;
     await db.collection('users').doc(userId)
@@ -955,6 +983,10 @@ exports.withingsDisconnect = functions.https.onCall(async (data, context) => {
  */
 exports.withingsTestConfig = functions.runWith({ secrets: [withingsClientId, withingsClientSecret] })
     .https.onCall(async (data, context) => {
+        if (!context.auth) {
+            throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
+        }
+        await requireIn(context);
         const hasClientId = !!withingsClientId.value().trim();
         const hasClientSecret = !!withingsClientSecret.value().trim();
         const clientIdPrefix = hasClientId ? withingsClientId.value().trim().substring(0, 6) + '...' : 'NOT SET';
@@ -1120,6 +1152,7 @@ exports.getTrainingRecommendation = functions.runWith({
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const userId = context.auth.uid;
     const { question, context: trainingContext, messages: clientMessages } = data;
@@ -1280,6 +1313,10 @@ exports.coachChatStream = onRequest({
         return;
     }
 
+    if (!await isIn(db, userId, ADMIN_UID)) {
+        res.status(403).json({ error: 'not-in' });
+        return;
+    }
     if (!await saidYesToCoach(db.collection('users').doc(userId))) {
         res.status(403).json({ error: 'coach-off', message: COACH_OFF });
         return;
@@ -1551,6 +1588,7 @@ exports.identifyMachine = functions.runWith({
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
     const userId = context.auth.uid;
     const { imageBase64, mediaType } = data || {};
     if (!imageBase64) {
@@ -1783,6 +1821,7 @@ exports.requestWeeklyReview = functions.runWith({
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'Sign in to get a review');
     }
+    await requireIn(context);
     const apiKey = anthropicApiKey.value();
     if (!apiKey) {
         throw new functions.https.HttpsError('failed-precondition', 'Coach unavailable');
@@ -1922,6 +1961,7 @@ exports.requestReportCard = functions.runWith({
     maxInstances: 2,
 }).https.onCall(async (data, context) => {
     if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in to get a report card');
+    await requireIn(context);
     const apiKey = anthropicApiKey.value();
     if (!apiKey) throw new functions.https.HttpsError('failed-precondition', 'Coach unavailable');
     const userRef = db.collection('users').doc(context.auth.uid);
@@ -1956,6 +1996,7 @@ exports.generateWorkoutTemplate = functions.runWith({
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const userId = context.auth.uid;
     const { focus, exerciseLibrary, trainingContext, unit } = data;
@@ -2160,6 +2201,7 @@ exports.extractDexaData = functions.runWith({
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
     }
+    await requireIn(context);
 
     const userId = context.auth.uid;
     const { pdfBase64, fileName } = data;
@@ -2287,6 +2329,7 @@ exports.deleteCoachTalk = functions.runWith({
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'Sign in to delete a talk');
     }
+    await requireIn(context);
     const records = await deleteTalk(db, context.auth.uid, data || {});
     if (records === null) throw new functions.https.HttpsError('invalid-argument', 'Which talk?');
     console.log(`🗑️ Coach talk deleted uid=${context.auth.uid} records=${records}`);
@@ -2392,4 +2435,57 @@ exports.watchBackups = functions.runWith({
         console.error('watchBackups: notification not sent:', pushErr.message);
     }
     return null;
+});
+
+/** Once a day: old logs go (old-logs.js), and requests turned down 30 days ago (access.js). */
+exports.clearOldLogs = functions.runWith({
+    timeoutSeconds: 300,
+    maxInstances: 1,
+}).pubsub.schedule('every day 04:00').timeZone('America/New_York').onRun(async () => {
+    console.log('✅ clearOldLogs:', JSON.stringify(await clearOldLogs(db)));
+    console.log('✅ clearOldLogs: requests to join', await clearTurnedDown(db, admin.auth()));
+    return null;
+});
+
+// ── Asking to join (access.js) ───────────────────────────────────────
+
+/** Someone new asks to join. Kevin gets an alert that opens the list. */
+exports.askToJoin = functions.runWith({
+    secrets: [vapidPrivateKey],
+    maxInstances: 2,
+}).https.onCall(async (data, context) => {
+    if (!context.auth) {
+        throw new functions.https.HttpsError('unauthenticated', 'Sign in first');
+    }
+    // Name and email come from the sign-in, never from the request.
+    const { uid, token } = context.auth;
+    const { status, alert } = await askToJoin(db, { uid, name: token.name, email: token.email });
+    if (alert) {
+        try {
+            const snap = await db.collection('users').doc(ADMIN_UID).collection('push_subscriptions').doc('current').get();
+            if (snap.exists) {
+                ensureVapidConfigured();
+                await webpush.sendNotification(snap.data().subscription, JSON.stringify({
+                    ...alertFor(alert),
+                    icon: '/assets/brand/web-192.png',
+                    badge: '/assets/brand/badge-96.png',
+                }));
+            }
+        } catch (e) {
+            // They're on the list either way.
+            console.error('❌ askToJoin: alert not sent:', describePushError(e));
+        }
+    }
+    return { status };
+});
+
+/** Kevin turns asking on or off. On lets in everyone who has an account first. */
+exports.setAskFirst = functions.runWith({
+    timeoutSeconds: 300,
+    maxInstances: 1,
+}).https.onCall(async (data, context) => {
+    if (context.auth?.uid !== ADMIN_UID) {
+        throw new functions.https.HttpsError('permission-denied', 'Only the maker can do this');
+    }
+    return setAskFirst(db, admin.auth(), data?.on === true);
 });
