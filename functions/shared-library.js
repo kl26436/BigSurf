@@ -20,6 +20,7 @@ const {
 const MACHINES_A_DAY = 40; // that one person can add to shared lists
 const AT_ONCE = 10;
 const GONE_A_DAY = 10; // "Not here" per person and gym: a few machines leave a gym at once, not all of them
+const LEAVE_A_DAY = 10; // how many machines people can take off one gym's list a day
 const LATE_DAYS = 30; // a workout sent later than this counts from the day it arrives
 const SAID = ['used', 'here', 'gone', 'undo'];
 
@@ -113,6 +114,10 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             const gyms = [...new Set([...answers.map(r => r.gymId), ...(at ? [at] : [])])]; // at: a gym that may have no answers left
             const there = await Promise.all(gyms.map(id => tx.get(gymRef(id))));
             const lines = await Promise.all(gyms.map(id => tx.get(listingRef(id, machineId))));
+            // A list never empties in a day, however many accounts say "Not here": the rest waits for tomorrow, marked.
+            const today = dayOf(now());
+            const leftToday = await Promise.all(gyms.map(async (id, i) => (lines[i].exists && answers.some(r => r.gymId === id && r.said === 'gone')
+                ? (await tx.get(reports().where('gymId', '==', id).where('on', '==', today))).docs.filter(d => d.data().byPeople).length : 0)));
             // For the owner's list: what took the mark off, and when.
             if (what && !what.checked && checked !== what.noted) {
                 tx.set(suggestions().doc(`machine__${machineId}`), { checked: checked || null, checkedOn: checked ? dayOf(now()) : null }, { merge: true });
@@ -126,7 +131,9 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
                 const own = here.find(r => r.uid === ownerUid && r.said !== 'used' && (r.said === 'gone' || r.chose));
                 const left = all.find(r => r.wasGone && r.gymId === gymId);
                 const wasGone = left ? left.on || true : false;
-                const state = machineAtGym(here, { addedBy, wasGone, owner: own ? { said: own.said, on: own.on } : null });
+                const byPeople = own?.said !== 'gone' && here.some(r => r.said === 'gone' && r.uid !== addedBy);
+                const said = machineAtGym(here, { addedBy, wasGone, owner: own ? { said: own.said, on: own.on } : null });
+                const state = said === 'gone' && byPeople && leftToday[i] >= LEAVE_A_DAY ? 'doubted' : said;
                 // People can only disagree about one that left the list before.
                 const dispute = suggestions().doc(`dispute__${gymId}__${machineId}`);
                 if (what && state === 'disputed') tx.set(dispute, { kind: 'dispute', gymId, gym: there[i].data().name, machineId, facts: what.facts });
@@ -134,12 +141,14 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
                 // For the owner's list too: what people took off, to put back.
                 const note = suggestions().doc(`left__${gymId}__${machineId}`);
                 if (wasGone && state !== 'gone') tx.delete(note);
+                // Back for good: only new "Not here" answers count against it from now on.
+                if (what && typeof wasGone === 'string' && state !== 'gone') tx.set(reports().doc(`${gymId}__${machineId}`), { gymId, machineId, wasGone: true });
                 if (!what || state === 'gone') {
                     // The name goes too, not just the line: this may be here because the name was the problem.
                     tx.delete(listing);
                     if (state === 'gone' && lines[i].exists) {
-                        tx.set(reports().doc(`${gymId}__${machineId}`), { gymId, machineId, wasGone: true, on: dayOf(now()) });
-                        if (what && own?.said !== 'gone' && here.filter(r => r.said === 'gone').length > 1) tx.set(note, { kind: 'left', gymId, gym: there[i].data().name, machineId, facts: what.facts, on: dayOf(now()) });
+                        tx.set(reports().doc(`${gymId}__${machineId}`), { gymId, machineId, wasGone: true, on: today, byPeople });
+                        if (what && byPeople) tx.set(note, { kind: 'left', gymId, gym: there[i].data().name, machineId, facts: what.facts, on: today });
                     }
                     return;
                 }
@@ -191,14 +200,20 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     /** Take back a "Not here", as if it was never tapped. */
     async function takeBack(uid, gymId, machineId) {
         const ref = reports().doc(`${gymId}__${machineId}__${uid}`);
-        await db.runTransaction(async (tx) => {
+        const taken = await db.runTransaction(async (tx) => {
             const snap = await tx.get(ref);
             const { before = null, ...had } = snap.exists ? snap.data() : {};
-            if (had.said !== 'gone') return;
+            if (had.said !== 'gone') return false;
+            const line = await tx.get(listingRef(gymId, machineId));
+            if (!line.exists) { // it left on this answer, so it never left
+                tx.delete(reports().doc(`${gymId}__${machineId}`));
+                tx.delete(suggestions().doc(`left__${gymId}__${machineId}`));
+            }
             if (before) tx.set(ref, { ...had, ...before });
             else tx.delete(ref);
+            return true;
         });
-        await refresh(machineId, gymId);
+        if (taken) await refresh(machineId, gymId);
     }
 
     /** After answers were deleted: a line nobody's answer stands behind goes too. */
@@ -311,11 +326,16 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     });
     const townOf = async (l) => ({ town: (await findTown(l.latitude, l.longitude).catch(() => null)) || null });
 
+    /** Their saved gym moved since it was listed: that one is other people's now, so this is a new gym. */
+    async function newGymId(uid, location, seen) {
+        const first = idFor(uid, location.id);
+        return await dataOf(gymRef(first)) && !seen.includes(first) ? idFor(first, `${location.latitude},${location.longitude}`) : first;
+    }
+    const wasTakenOff = async (gymId) => !!(await dataOf(suggestions().doc(`removed__${gymId}`)));
+
     /** @param {string[]} seen - the shared gyms near here when this was decided */
     async function publish(uid, location, seen) {
-        // Their saved gym moved since it was listed: that one is other people's now, so this is a new gym.
-        const first = idFor(uid, location.id);
-        const id = await dataOf(gymRef(first)) && !seen.includes(first) ? idFor(first, `${location.latitude},${location.longitude}`) : first;
+        const id = await newGymId(uid, location, seen);
         const gym = { name: location.name.trim(), latitude: location.latitude, longitude: location.longitude, ...(await townOf(location)) };
         await db.runTransaction(async (tx) => {
             await stillShared(tx, uid, location.id);
@@ -361,7 +381,8 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         // A new gym waits: a home address shown to strangers can't be taken back.
         const id = idFor(uid, locationId);
         const seen = gyms.map(g => g.id);
-        if (await dataOf(suggestions().doc(`removed__${id}`))) return { state: 'declined' };
+        const newId = await newGymId(uid, location, seen);
+        if (await wasTakenOff(newId)) return { state: 'declined' };
         const by = await privateBy(uid, location);
         if (by === 'home') return { state: 'private' };
         // Everyone else's is looked at anyway, and that they keep a gym private is theirs to know.
@@ -372,7 +393,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         // A second gym at a listed one's spot is most often the same gym, so that's always looked at.
         const near = gyms[0]?.name || null;
         if (!had && !near && isPublicGym(location, await findPublicGym(location).catch(() => []))) {
-            await ref.set({ kind: 'gym', status: 'public', userId: uid, locationId, name: location.name.trim(), gymId: id, on: dayOf(now()) });
+            await ref.set({ kind: 'gym', status: 'public', userId: uid, locationId, name: location.name.trim(), gymId: newId, on: dayOf(now()) });
             return publish(uid, location, seen);
         }
         // Name and town only. The exact spot stays in the person's account until it's approved.
@@ -494,10 +515,12 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             const { answer: found, gyms } = whichGym(location, await gymsNear(location));
             if (await privateBy(s.userId, location) === 'home') throw new ShareError('failed-precondition', 'There\'s a home right there, so this one stays private');
             const same = found === 'same' && !s.near ? gyms[0].id : null; // near: the owner saw it, and said it's a second gym
+            const seen = gyms.map(g => g.id);
+            if (!same && await wasTakenOff(await newGymId(s.userId, location, seen))) throw new ShareError('failed-precondition', 'You took that gym off. Put it back under "Taken off".');
             if (same) await link(s.userId, s.locationId, same);
             const result = same
                 ? { state: 'shared', gymId: same, ...(await addMachines(s.userId, location, same)) }
-                : await publish(s.userId, location, gyms.map(g => g.id));
+                : await publish(s.userId, location, seen);
             await ref.set({ status: 'approved', gymId: result.gymId }, { merge: true });
             return result;
         },

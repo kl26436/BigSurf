@@ -505,3 +505,220 @@ describe('many gyms', () => {
         expect(t.db.writes.length).toBeLessThan(10);
     });
 });
+
+describe('situations the first fixes were not written for', () => {
+    const many = Array.from({ length: 60 }, (_, i) => `Machine ${i}`);
+    const goneBy = async (t, uids, name) => { for (const uid of uids) await t.say(uid, 'gone', name).catch((e) => { if (!e.code) throw e; }); };
+
+    it('two accounts cannot empty a gym in a day by leaving and joining again', async () => {
+        const t = await together({ [OWNER]: { gear: many.map((n) => machine(n)) }, eve: {}, eve2: {} });
+        for (let round = 0; round < 6; round++) {
+            for (const n of many.slice(round * 10, round * 10 + 10)) await goneBy(t, ['eve', 'eve2'], n);
+            for (const uid of ['eve', 'eve2']) { await t.leave(uid); await t.share(uid); }
+        }
+        expect(t.list().length).toBeGreaterThan(30);
+    });
+    it('a machine that left stays off when one of those who said so stops sharing', async () => {
+        const t = await together({ ann: {}, bob: {}, cat: { place: gym({ name: 'Harbor Barbell', latitude: 41 }), gear: [machine('Belt Squat')] } }, [{ name: 'Harbor Barbell', latitude: 41, longitude: -80, kind: 'gym' }]);
+        await goneBy(t, ['ann', 'bob'], 'Belt Squat');
+        const home = t.gyms().find((g) => g.name === 'Iron Hall').id;
+        expect(t.line('Belt Squat', home)).toBeUndefined();
+        await t.leave('ann');
+        await t.use('cat', 'Belt Squat'); // the same model, used at another gym
+        expect(t.line('Belt Squat', home)).toBeUndefined();
+    });
+    it('the same, when they delete their account', async () => {
+        const t = await together({ ann: {}, bob: {}, cat: { place: gym({ name: 'Harbor Barbell', latitude: 41 }), gear: [machine('Belt Squat')] } }, [{ name: 'Harbor Barbell', latitude: 41, longitude: -80, kind: 'gym' }]);
+        await goneBy(t, ['ann', 'bob'], 'Belt Squat');
+        const home = t.gyms().find((g) => g.name === 'Iron Hall').id;
+        await deleteUserData('ann', { db: t.db });
+        await t.use('cat', 'Belt Squat');
+        expect(t.line('Belt Squat', home)).toBeUndefined();
+    });
+    it('a mean word in the series or model is on the owner\'s list too', async () => {
+        const t = await together({ eve: { gear: [machine('Row', { line: 'Pat Is A Loser' })] } });
+        expect(t.line('Row').line).toBe('Pat Is A Loser');
+        expect(JSON.stringify(ownersList(t.suggestions(), '2027-01-01'))).toContain('Pat Is A Loser');
+    });
+    it('a gym the owner took off stays off, also one whose person had moved', async () => {
+        const spots = [{ name: 'Iron Hall', ...AT, kind: 'gym' }, { name: 'Harbor Barbell', latitude: 41, longitude: -80, kind: 'gym' }];
+        const t = town({ ann: { gear: [machine('Row')] }, bob: { gear: [machine('Row')] } }, spots);
+        await t.share('ann');
+        await t.share('bob');
+        await t.leave('ann');
+        Object.assign(t.saved('ann', 'locations/g'), { name: 'Harbor Barbell', latitude: 41 });
+        await t.share('ann');
+        await t.decide('removeGym', { id: t.gyms().find((g) => g.name === 'Harbor Barbell').id });
+        await t.leave('ann');
+        await t.share('ann');
+        expect(t.gyms().map((g) => g.name)).toEqual(['Iron Hall']);
+    });
+    it('ten leave a list in one day, and what waited goes when someone says so the next day', async () => {
+        const t = await together({ [OWNER]: { gear: many.slice(0, 12).map((n) => machine(n)) }, ann: {}, bob: {}, cat: {} });
+        for (const n of many.slice(0, 5)) await goneBy(t, ['ann', 'bob'], n);
+        for (const n of many.slice(5, 10)) await goneBy(t, ['ann', 'cat'], n);
+        await goneBy(t, ['bob', 'cat'], many[10]);
+        expect(t.line(many[10]).state).toBe('doubted');
+        t.on('2027-01-09');
+        await goneBy(t, ['bob', 'cat'], many[10]);
+        expect(t.line(many[10])).toBeUndefined();
+    });
+    it('one that left comes back when somebody uses it there', async () => {
+        const t = await together({ ann: {}, bob: {}, cat: { gear: [machine('Belt Squat')] } });
+        await goneBy(t, ['ann', 'bob'], 'Belt Squat');
+        await t.leave('ann');
+        expect(t.line('Belt Squat')).toBeUndefined();
+        await t.use('cat', 'Belt Squat');
+        expect(t.line('Belt Squat')).toBeTruthy();
+    });
+    it('"Undo" after the second "Not here" puts the machine back', async () => {
+        const t = await together({ ann: {}, bob: {} });
+        await goneBy(t, ['ann', 'bob'], 'Belt Squat');
+        expect(await t.say('bob', 'undo', 'Belt Squat')).toEqual({ state: 'doubted' });
+        expect(t.line('Belt Squat')).toBeTruthy();
+        expect(t.suggestions().filter((s) => s.kind === 'left')).toEqual([]);
+    });
+    it('"Undo" after the list was cleared brings nothing back', async () => {
+        const t = await together({ ann: {} });
+        await t.say('ann', 'gone', 'Belt Squat');
+        await t.decide('emptyGym', { id: t.gyms()[0].id });
+        await t.say('ann', 'undo', 'Belt Squat');
+        expect(t.list()).toEqual([]);
+    });
+    it('"Undo" keeps that you used it before', async () => {
+        const t = await together({ ann: { gear: [machine('Row')] } });
+        await t.use('ann', 'Row');
+        t.on('2027-01-08');
+        await t.say('ann', 'gone', 'Row');
+        await t.say('ann', 'undo', 'Row');
+        expect(t.line('Row')).toMatchObject({ state: 'listed', proven: true });
+    });
+    it('the owner puts one back, two more say "Not here": it stays and the owner decides', async () => {
+        const t = await together({ ann: {}, bob: {}, cat: {}, dee: {} });
+        await goneBy(t, ['ann', 'bob'], 'Belt Squat');
+        t.on('2027-01-07');
+        await t.decide('settleListing', { id: t.gyms()[0].id, machineId: idOf('Belt Squat'), there: true });
+        expect(t.line('Belt Squat')).toBeTruthy();
+        t.on('2027-01-08');
+        await goneBy(t, ['cat', 'dee'], 'Belt Squat');
+        expect(t.line('Belt Squat')?.state).toBe('disputed');
+    });
+    it('the eleventh "Not here" in a day does not say the others were told', async () => {
+        const t = await together({ [OWNER]: { gear: many.map((n) => machine(n)) }, ann: {} });
+        for (const n of many.slice(0, 10)) await t.say('ann', 'gone', n);
+        phoneOf(t, 'ann');
+        const g = AppState._cachedLocations[0];
+        store.set('users/ann/locations/g', { ...g });
+        ui.openSharedMachine(t.line('Machine 20'), { gym: g, exercises: [], onUse: vi.fn(), onChange: vi.fn() });
+        document.querySelectorAll('button').forEach((b) => { if (b.textContent.trim() === 'Not here') b.click(); });
+        await vi.waitFor(() => expect(document.body.textContent).toMatch(/Undo/));
+        expect(t.line('Machine 20').state).toBe('listed');
+        expect(document.body.textContent).not.toMatch(/noted|told/i);
+    });
+    it('800 random actions with undo, late workouts and the owner\'s choices: nothing breaks', async () => {
+        let seed = 11;
+        const pick = (list) => { seed = (seed * 48271) % 2147483647; return list[seed % list.length]; };
+        const names = ['Belt Squat', 'Row', 'Press', 'Curl'];
+        const uids = [OWNER, 'ann', 'bob', 'cat', 'dee', 'eli'];
+        const t = town(Object.fromEntries(uids.map((u) => [u, { gear: names.map((n) => machine(n, { notes: `secret of ${u}` })) }])));
+        await t.share(OWNER);
+        const own = () => JSON.stringify(t.under('users/').filter(([k]) => k.includes('/equipment/')));
+        const before = own();
+        const dayAt = (i) => new Date(Date.UTC(2027, 0, 6 + i / 12)).toISOString().slice(0, 10);
+        for (let i = 0; i < 800; i++) {
+            t.on(dayAt(i));
+            const [uid, name] = [pick(uids), pick(names)];
+            const id = t.gyms()[0]?.id || t.suggestions().find((s) => s.kind === 'removed-gym')?.id.replace('removed__', '') || 'none';
+            const act = pick(['share', 'share', 'use', 'late', 'here', 'gone', 'gone', 'undo', 'leave', 'empty', 'remove', 'restore', 'settle']);
+            const run = {
+                share: () => t.share(uid), use: () => t.use(uid, name), leave: () => t.leave(uid),
+                late: () => t.lib.reportMachine(uid, { locationId: 'g', said: 'used', equipmentId: ownId(name), on: dayAt(Math.max(0, i - 60)) }),
+                empty: () => t.decide('emptyGym', { id }), remove: () => t.decide('removeGym', { id }), restore: () => t.decide('restoreGym', { id }),
+                settle: () => t.decide('settleListing', { id, machineId: idOf(name), there: pick([true, false]) }),
+            }[act] || (() => t.say(uid, act, name));
+            await run().catch((e) => { if (!e.code) throw e; });
+            expect(t.gyms().length).toBeLessThanOrEqual(1);
+            const live = new Set(t.gyms().map((g) => g.id));
+            for (const [k] of t.under('sharedGyms/')) expect(live.has(k.split('/')[1]), `${i} ${act}: a list without its gym`).toBe(true);
+        }
+        expect(own()).toBe(before);
+        expect(JSON.stringify(t.under('sharedGyms/'))).not.toMatch(/secret|2027|owner|ann|bob|cat|dee|eli/);
+    });
+    const hiddenAt = async (mine) => {
+        const listed = { maker: 'Oakline', loads: 'Plate-Loaded', state: 'listed', proven: true, checked: 'people' };
+        store.set('users/ann/locations/g', gym({ sharedGymId: 'S', hiddenMachines: ['m1'] }));
+        store.set('sharedGyms/S/machines/m1', { ...listed, name: 'Belt Squat' });
+        if (mine) store.set('users/ann/equipment/Row', { ...machine('Row'), locations: ['Iron Hall'] });
+        AppState.currentUser = { uid: 'ann' };
+        AppState.settings = {};
+        AppState.equipmentCatalog = [];
+        document.body.innerHTML = '<section id="equipment-library-section"><div class="page-header"><div class="page-header__title"></div></div><div id="equipment-library-content"></div></section>';
+        const lib = await import('../../js/core/ui/equipment-library-ui.js');
+        const nav = await import('../../js/core/ui/navigation.js');
+        window.navigateTo = nav.navigateTo;
+        AppState._cachedLocations = [{ id: 'g', ...store.get('users/ann/locations/g') }];
+        lib.openGymMachines('g');
+        await new Promise((r) => { setTimeout(r, 300); });
+        return document.getElementById('equipment-library-content').textContent.replace(/\s+/g, ' ');
+    };
+    it('you hid a machine: the gym\'s page can show it again', async () => {
+        expect(await hiddenAt(true)).toContain('Show the one you hid');
+    });
+    it('the same, when it was the only one there', async () => {
+        expect(await hiddenAt(false)).toContain('Show the one you hid');
+    });
+    it('two people took it off, though someone tapped "It\'s here" that same day: it does not come back by itself', async () => {
+        const t = await together({ ann: {}, bob: {}, cat: {}, dee: {} });
+        await t.say('dee', 'here', 'Belt Squat');
+        await goneBy(t, ['ann', 'bob', 'cat'], 'Belt Squat');
+        expect(t.line('Belt Squat')).toBeUndefined();
+        await t.lib.refresh(idOf('Belt Squat')); // what any answer about this model does, at any gym
+        expect(t.line('Belt Squat')).toBeUndefined();
+    });
+    it('one that came back by use stays when the person who used it deletes their account', async () => {
+        const t = await together({ ann: {}, bob: {}, cat: { gear: [machine('Belt Squat', { locationIds: [] })] } });
+        await goneBy(t, ['ann', 'bob'], 'Belt Squat');
+        t.on('2027-01-08');
+        await t.use('cat', 'Belt Squat');
+        expect(t.line('Belt Squat')).toBeTruthy();
+        await deleteUserData('cat', { db: t.db });
+        await t.lib.refresh(idOf('Belt Squat'));
+        expect(t.line('Belt Squat')).toBeTruthy();
+    });
+    it('ten accounts at the same moment still take off ten machines at most', async () => {
+        const crowd = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`eve${i}`, {}]));
+        const t = await together({ [OWNER]: { gear: many.map((n) => machine(n)) }, ...crowd });
+        await Promise.all(Object.keys(crowd).flatMap((uid, i) => many.slice((i >> 1) * 10, (i >> 1) * 10 + 10).map((n) => t.say(uid, 'gone', n).catch((e) => { if (!e.code) throw e; }))));
+        expect(t.list()).toHaveLength(50);
+    });
+    it('past the ten a day, the person who added a wrong machine can still take it off', async () => {
+        const t = await together({ [OWNER]: { gear: many.slice(0, 20).map((n) => machine(n)) }, ann: {}, bob: {}, cat: { gear: [machine('Row')] } });
+        for (const n of many.slice(0, 10)) await goneBy(t, ['ann', 'bob'], n);
+        expect(await t.say('cat', 'gone', 'Row')).toEqual({ state: 'gone' });
+    });
+    it('tapping "Show the one you hid" brings it onto the page', async () => {
+        await hiddenAt(false);
+        await window.showHiddenMachines();
+        expect(document.getElementById('equipment-library-content').textContent).toContain('Belt Squat');
+    });
+    it('working a list out twice gives the same list, whatever happened before', async () => {
+        let seed = 23;
+        const pick = (list) => { seed = (seed * 48271) % 2147483647; return list[seed % list.length]; };
+        const names = ['Belt Squat', 'Row', 'Press'];
+        const uids = [OWNER, 'ann', 'bob', 'cat', 'dee', 'eli'];
+        const t = town(Object.fromEntries(uids.map((u, i) => [u, { gear: i < 3 ? names.map((n) => machine(n)) : [] }])));
+        await t.share(OWNER);
+        const flips = [];
+        for (let i = 0; i < 1500; i++) {
+            t.on(new Date(Date.UTC(2027, 0, 6 + i / 12)).toISOString().slice(0, 10));
+            const [uid, name, act] = [pick(uids), pick(names), pick(['share', 'use', 'here', 'gone', 'gone', 'gone', 'undo', 'leave'])];
+            await ({ share: () => t.share(uid), use: () => t.use(uid, name), leave: () => t.leave(uid) }[act] || (() => t.say(uid, act, name)))()
+                .catch((e) => { if (!e.code) throw e; });
+            await t.lib.refresh(idOf(name));
+            const once = JSON.stringify(t.line(name));
+            await t.lib.refresh(idOf(name));
+            if (JSON.stringify(t.line(name)) !== once) flips.push(`${i} ${act}`);
+        }
+        expect(flips).toEqual([]);
+    });
+});

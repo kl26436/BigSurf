@@ -71,6 +71,8 @@ export const whyChecked = (s) => ({
  *   confirmed, newest first, so a bad name can go · takenOff: what they took off, to put back
  */
 export function ownersList(suggestions, since) {
+    // All the words others see, so none can hide in the series or the model.
+    const named = (f) => [f.maker, f.line, f.name, f.model].filter(Boolean).join(' ');
     const gyms = suggestions.filter((s) => s.kind === 'gym');
     const removed = new Set(suggestions.filter((s) => s.kind === 'removed-gym').map((s) => s.id.replace('removed__', '')));
     return {
@@ -78,17 +80,17 @@ export function ownersList(suggestions, since) {
         gyms: gyms.filter((s) => s.status === 'waiting'),
         lately: [
             ...suggestions.filter((s) => s.kind === 'machine' && s.status !== 'settled' && !s.hidden && ['maker', 'people'].includes(s.checked) && s.checkedOn >= since)
-                .map((s) => ({ kind: 'machine', id: s.machineId, name: `${s.facts.maker} ${s.facts.name}`, why: whyChecked(s), page: s.makerPage || null, on: s.checkedOn })),
+                .map((s) => ({ kind: 'machine', id: s.machineId, name: named(s.facts), why: whyChecked(s), page: s.makerPage || null, on: s.checkedOn })),
             ...gyms.filter((s) => s.status === 'public' && s.on >= since && !removed.has(s.gymId))
                 .map((s) => ({ kind: 'gym', id: s.gymId, name: s.name, why: 'Listed as a public gym', page: null, on: s.on })),
         ].sort((a, b) => b.on.localeCompare(a.on) || a.name.localeCompare(b.name)),
         fresh: suggestions.filter((s) => s.kind === 'machine' && s.status === 'new' && !s.hidden && !s.checked && !s.byOwner)
-            .map((s) => ({ kind: 'machine', id: s.machineId, name: `${s.facts.maker} ${s.facts.name}`, on: s.on || '' }))
+            .map((s) => ({ kind: 'machine', id: s.machineId, name: named(s.facts), on: s.on || '' }))
             .sort((a, b) => b.on.localeCompare(a.on) || a.name.localeCompare(b.name)),
         left: suggestions.filter((s) => s.kind === 'left' && s.on >= since).sort((a, b) => b.on.localeCompare(a.on)),
         takenOff: [
             ...suggestions.filter((s) => s.kind === 'removed-gym').map((s) => ({ kind: 'gym', id: s.id.replace('removed__', ''), name: s.gym?.name || 'A gym' })),
-            ...suggestions.filter((s) => s.kind === 'machine' && s.hidden).map((s) => ({ kind: 'machine', id: s.machineId, name: `${s.facts.maker} ${s.facts.name}` })),
+            ...suggestions.filter((s) => s.kind === 'machine' && s.hidden).map((s) => ({ kind: 'machine', id: s.machineId, name: named(s.facts) })),
         ],
     };
 }

@@ -1035,6 +1035,7 @@ function renderGymDetail(container) {
                         </button>
                     ` : ''}
                 </div>
+                ${hiddenButton()}
             </div>
         `;
         return;
@@ -1064,6 +1065,11 @@ function gymItems() {
         ? machinesListed(mine, gymListings, { hidden: savedGym()?.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
 }
 
+function hiddenButton() {
+    const n = gymListings.filter((l) => savedGym()?.hiddenMachines?.includes(l.id)).length;
+    return n ? `<button type="button" class="btn-text" onclick="showHiddenMachines()">Show the ${n === 1 ? 'one' : n} you hid</button>` : '';
+}
+
 /** "Not here" hides a machine for you. This shows them all again, and what you told the others stays. */
 export async function showHiddenMachines() {
     const gym = savedGym();
@@ -1073,7 +1079,10 @@ export async function showHiddenMachines() {
         gym.hiddenMachines = [];
         const cached = (AppState._cachedLocations || []).find((l) => l.id === gym.id);
         if (cached) cached.hiddenMachines = [];
-        renderGymMachines();
+        // The page has no list yet when all of them were hidden.
+        const content = document.getElementById('equipment-library-content');
+        if (document.getElementById('gym-machine-list')) renderGymMachines();
+        else if (content) renderGymDetail(content);
     } catch (error) {
         console.error('❌ Showing hidden machines failed:', error);
         showNotification("Couldn't save that — try again", 'error');
@@ -1185,9 +1194,8 @@ function renderGymMachines() {
     const found = searchMachines(items, gymSearchTerm);
     const { groups, count } = groupMachines(found, { sortOf, by: machineSort(), pick: gymPick, atGym: true });
     const top = gymPick.part || gymSearchTerm.trim() ? `<div class="machine-list__top">${machineCountText(count, gymPick)}</div>` : '';
-    const hid = gymListings.filter((l) => savedGym()?.hiddenMachines?.includes(l.id)).length;
     const foot = gymListings.length ? `<p class="machine-list__foot">Only the ones you use go in your own library.</p>
-        ${hid ? `<button type="button" class="btn-text" onclick="showHiddenMachines()">Show the ${hid === 1 ? 'one' : hid} you hid</button>` : ''}` : '';
+        ${hiddenButton()}` : '';
     list.innerHTML = count ? top + machineGroupsHTML(groups) + foot : `
         <div class="empty-state-compact"><p>No machines match</p><p class="empty-state-hint">Try the maker, or part of the name.</p></div>`;
 }

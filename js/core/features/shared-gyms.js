@@ -160,10 +160,12 @@ export function machineAtGym(reports, { addedBy = null, wasGone = false, owner =
     const gone = since.filter(r => r.said === 'gone');
     const doubts = gone.length - since.filter(r => r.said === 'here' && (!r.onlyAdded || gone.some(g => g.on < r.on))).length;
     if (doubts >= 2) {
-        const back = wasGone === true || (!!wasGone && ([...all, ...(owner ? [owner] : [])].some(r => r.said !== 'gone' && !r.onlyAdded && r.on >= wasGone)));
+        const back = wasGone === true || (!!wasGone && ([...all, ...(owner ? [owner] : [])].some(r => r.said !== 'gone' && !r.onlyAdded && (r.said === 'used' || r === owner ? r.on >= wasGone : r.on > wasGone))));
         return back ? 'disputed' : 'gone';
     }
     if (gone.some(r => r.uid === addedBy) && !all.some(r => r.uid !== addedBy && r.said !== 'gone')) return 'gone';
+    // People took it off, and one of them has left since: that alone doesn't bring it back.
+    if (typeof wasGone === 'string' && !rs.concat(owner || []).some(r => r.said !== 'gone' && (r.said === 'used' || r === owner ? r.on >= wasGone : r.on > wasGone))) return 'gone';
     return doubts > 0 ? 'doubted' : 'listed';
 }
 
