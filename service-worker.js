@@ -86,7 +86,7 @@ const STATIC_ASSETS = [
 
 // Pages that aren't the app: each is its own file, <address>/index.html, which hosting
 // serves before it falls back to the app. A new one only needs its address here.
-const PLAIN_PAGES = ['/terms', '/privacy', '/health-data', '/support'];
+const PLAIN_PAGES = ['/terms', '/privacy', '/health-data', '/support', '/welcome'];
 
 // Install event - cache static assets
 self.addEventListener('install', (event) => {

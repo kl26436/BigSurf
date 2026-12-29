@@ -1,6 +1,7 @@
 // App Initialization Module - core/app-initialization.js
 // Handles application startup, authentication, and global setup
 
+import { goToFrontPage } from './utils/front-page.js';
 import {
     auth,
     onAuthStateChanged,
@@ -786,7 +787,8 @@ export function setupAuthenticationListener() {
             const loadingScreen = document.getElementById('loading-screen');
             if (loadingScreen) loadingScreen.classList.remove('hidden');
 
-            showSignInPrompt();
+            // In a browser tab the front page comes first; its button leads back to /?app.
+            if (!goToFrontPage()) showSignInPrompt();
         }
     });
 }

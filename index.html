@@ -5,6 +5,22 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
         <meta name="theme-color" content="#050F1C" />
 
+        <!-- A first visit in a browser tab goes to the front page before the app loads.
+             No sign-in database on this device means nobody ever opened the app here.
+             The same rule as js/core/utils/front-page.js, which catches everyone else
+             who's signed out. /?app is always the app. -->
+        <script>
+            (function () {
+                var at = window.location;
+                var installed = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true || window.Capacitor;
+                if (installed || at.pathname !== '/' || at.search || at.hash || navigator.onLine === false) return;
+                if (!window.indexedDB || !indexedDB.databases) return;
+                indexedDB.databases().then(function (all) {
+                    if (!all.some(function (d) { return d.name === 'firebaseLocalStorageDb'; })) at.replace('/welcome');
+                }).catch(function () { /* the app decides */ });
+            })();
+        </script>
+
         <!-- A launch that gets stuck on bad signal: say so, and open the version saved
              on this phone when there is one (service-worker.js). Inline, because the
              modules are what may not be arriving, and first: a script waits for every
@@ -52,24 +68,24 @@
         <!-- Open Graph / Facebook -->
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://bigsurf.fit/" />
-        <meta property="og:title" content="Big Surf Fit — Workout tracker" />
+        <meta property="og:title" content="Machine’s taken? Keep lifting." />
         <meta
             property="og:description"
-            content="Track your gym workouts with real-time set tracking, exercise library, and comprehensive workout history."
+            content="A workout tracker with a coach inside. It remembers every weight, tells you what to lift next, and finds a swap when someone’s on your machine."
         />
-        <meta property="og:image" content="https://bigsurf.fit/assets/brand/og-card.png" />
+        <meta property="og:image" content="https://bigsurf.fit/assets/brand/og-front-page.png" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
 
         <!-- Twitter -->
         <meta property="twitter:card" content="summary_large_image" />
         <meta property="twitter:url" content="https://bigsurf.fit/" />
-        <meta property="twitter:title" content="Big Surf Fit — Workout tracker" />
+        <meta property="twitter:title" content="Machine’s taken? Keep lifting." />
         <meta
             property="twitter:description"
-            content="Track your gym workouts with real-time set tracking, exercise library, and comprehensive workout history."
+            content="A workout tracker with a coach inside. It remembers every weight, tells you what to lift next, and finds a swap when someone’s on your machine."
         />
-        <meta property="twitter:image" content="https://bigsurf.fit/assets/brand/og-card.png" />
+        <meta property="twitter:image" content="https://bigsurf.fit/assets/brand/og-front-page.png" />
 
         <!-- Canonical URL -->
         <link rel="canonical" href="https://bigsurf.fit/" />
@@ -91,6 +107,7 @@
         <!-- PF-4: the static module graph, fetched in parallel. Generated — run `npm run build:preload`. -->
         <!-- modulepreload:start -->
         <link rel="modulepreload" href="js/core/utils/app-state.js">
+        <link rel="modulepreload" href="js/core/utils/front-page.js">
         <link rel="modulepreload" href="js/core/data/offline.js">
         <link rel="modulepreload" href="js/core/data/test-copy.js">
         <link rel="modulepreload" href="js/core/data/firebase-projects.js">
