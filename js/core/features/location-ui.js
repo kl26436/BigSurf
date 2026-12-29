@@ -16,7 +16,7 @@ import { functions, httpsCallable } from '../data/firebase-config.js';
 import { once } from '../ui/busy.js';
 import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
-import { addTheRest, askIfListed, askToShare, linkToListed, nameForListed, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
+import { addTheRest, askIfListed, askToShare, isShared, linkToListed, nameForListed, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
 
 let workoutManager = null;
 let cachedLocations = [];
@@ -693,9 +693,16 @@ function sharingHTML(gym) {
 export async function changeGymSharing(locationId) {
     const gym = cachedLocations.find((l) => l.id === locationId);
     if (!gym) return;
-    const repaint = () => showLocationDetail(locationId);
+    const repaint = () => {
+        // The list may have been read again meanwhile: keep what was just chosen.
+        const now = cachedLocations.find((l) => l.id === locationId);
+        if (now && now !== gym) for (const k of ['shared', 'sharedGymId', 'shareState', 'leaving']) now[k] = gym[k];
+        if (now && detailsId === locationId) showLocationDetail(locationId);
+    };
     if (sharingStatus(gym)?.action === 'stop') {
-        await stopSharing(gym);
+        const stopping = stopSharing(gym);
+        repaint(); // says it's working, with nothing to tap twice
+        await stopping;
         repaint();
     } else {
         await askToShare(gym, { onDone: repaint });
@@ -709,7 +716,7 @@ export async function updateLocationLevel(locationId, level) {
     try {
         // A gym that turns out to be a home comes off the shared lists.
         const gym = cachedLocations.find((l) => l.id === locationId);
-        if (level === 'home' && gym?.shared === true && !(await stopSharing(gym))) return;
+        if (level === 'home' && isShared(gym) && !(await stopSharing(gym))) return;
         const changes = { equipmentLevel: level };
         await getWorkoutManager().updateLocation(locationId, changes);
         for (const list of [cachedLocations, AppState._cachedLocations || []]) {
@@ -738,7 +745,7 @@ export async function deleteLocation(locationId) {
 
     const confirmed = await confirmSheet({
         title: `Delete "${location.name}"?`,
-        message: `${location.shared === true ? 'This also stops sharing it. It comes off the shared list, unless others have added to it. ' : ''}Equipment tagged here loses this gym. Workout history isn't affected.`,
+        message: `${isShared(location) ? 'This also stops sharing it. It comes off the shared list, unless others have added to it. ' : ''}Equipment tagged here loses this gym. Workout history isn't affected.`,
         confirmLabel: 'Delete gym',
         cancelLabel: 'Keep gym',
         destructive: true,
@@ -790,7 +797,7 @@ function deleteWithUndo(location, originalIndex) {
         commit: async () => {
             if (pending.settled) return;
             pending.settled = true;
-            let sharedStill = location.shared === true;
+            let sharedStill = isShared(location);
             try {
                 const manager = getWorkoutManager();
                 // First: once the gym is gone there is nothing left to stop sharing with.

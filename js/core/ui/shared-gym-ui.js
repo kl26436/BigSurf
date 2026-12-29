@@ -39,6 +39,11 @@ const button = (name, label, kind = 'secondary', more = '') =>
 
 // ── Sharing a gym ────────────────────────────────────────────────────
 
+// By gym id, not on the gym: the lists are read again meanwhile, so there can be two copies of one.
+const working = new Map(); // → 'sharing' | 'stopping'
+/** Not off the lists yet. Kept with the gym, so a stop that failed never turns into sharing again. */
+export const isShared = (gym) => gym?.shared === true || gym?.leaving === true;
+
 /** A home of yours right there, or a gym you don't share close by. The server checks it again. */
 const privatePlaceBy = (gym) => byPrivatePlace(gym, AppState._cachedLocations || []);
 
@@ -48,6 +53,9 @@ const privatePlaceBy = (gym) => byPrivatePlace(gym, AppState._cachedLocations ||
  */
 export function sharingStatus(gym) {
     if (!Config.SHARED_GYMS_ENABLED || !gym || isHomeGym(gym)) return null; // home gyms: the size field says it
+    if (working.get(gym.id) === 'stopping') return { text: 'Taking it off the shared list…', action: null };
+    if (gym.leaving) return { text: "It may still be on the shared list: we couldn't finish taking it off.", action: 'stop' };
+    if (working.get(gym.id) === 'sharing') return { text: 'Putting its machines on the shared list…', action: 'stop' };
     if (gym.shared === true && gym.sharedGymId) return { text: 'Others can see its name, its place and which machines it has.', action: 'stop' };
     if (gym.shared === true && gym.shareState === 'declined') return { text: "This gym stays private. We couldn't tell that it's a public gym.", action: null };
     if (gym.shared === true) return { text: "Only you can see this gym until we've checked that it's a public one.", action: 'stop' };
@@ -214,12 +222,29 @@ export const addTheRest = (gym) => once('share-gym', async () => {
 
 const join = (gym, answer, onDone) => once('share-gym', async () => {
     closeSheet(CHOICE_ID);
+    if (working.has(gym.id)) return; // still being taken off
+    working.set(gym.id, 'sharing');
+    // Stopping while this runs is their last word: nothing here may undo it, or call it an error.
+    const wanted = () => working.get(gym.id) === 'sharing';
+    try {
+        await joinNow(gym, answer, onDone, wanted);
+    } finally {
+        if (wanted()) {
+            working.delete(gym.id);
+            onDone();
+        }
+    }
+});
+
+async function joinNow(gym, answer, onDone, wanted) {
     try {
         // Saved first, so with no signal it still goes up after the next workout there.
-        await save(gym, { shared: true, shareAnswer: answer, ...(answer.gymId ? { sharedGymId: answer.gymId } : {}), ...(soundsPrivate(gym.name) ? { publicPlace: true } : {}) });
-        if (answer.gymId) onDone(); // its list shows now, however long the server takes
+        await save(gym, { shared: true, leaving: null, shareAnswer: answer, ...(answer.gymId ? { sharedGymId: answer.gymId } : {}), ...(soundsPrivate(gym.name) ? { publicPlace: true } : {}) });
+        if (!wanted()) return;
+        onDone(); // the page says so now, however long the server takes
         showNotification('Sharing its machines…', 'info');
-        const result = await shareGym({ locationId: gym.id, ...answer });
+        const result = await shareGym({ locationId: gym.id, ...answer }, { wanted });
+        if (!wanted()) return;
         if (result.state === 'ask') {
             await save(gym, { shared: undefined, sharedGymId: null }).catch(() => {});
             await showNearby(gym, result.gyms, onDone);
@@ -235,37 +260,40 @@ const join = (gym, answer, onDone) => once('share-gym', async () => {
             private: `${gym.name} stays private: you have a home gym right there`,
         }[result.state], result.missed ? 'info' : 'success', 4000);
     } catch (error) {
+        if (!wanted()) return;
         // Not linked until the server has it, or your machines would never go up.
         if (isOfflineError(error)) {
             await save(gym, { sharedGymId: null }).catch(() => {});
             showNotification("Saved. It goes up when you're back online", 'info');
-        } else if (gym.shared === true) { // else they stopped sharing while it was going up
+        } else {
             console.error('❌ Sharing a gym failed:', error);
             await save(gym, { shared: false, sharedGymId: null }).catch(() => {});
             showNotification("Couldn't share the gym — try again", 'error');
         }
     }
-    onDone();
-});
+}
 
 /**
  * The gym comes off the lists too, unless others have added to it. Says nothing.
- * When it fails, it is shared as before, and it throws.
+ * When it fails, it throws. Nothing more goes up, and the gym stays marked as not off the lists yet.
  * @returns {Promise<'removed'|'stays'>}
  */
 export async function takeOffLists(gym) {
+    working.set(gym.id, 'stopping');
     try {
-        await save(gym, { shared: false, shareState: null });
+        await save(gym, { shared: false, shareState: null, leaving: true });
         const { state } = await leaveGym(gym.id);
-        if (state === 'removed') gym.sharedGymId = null; // the server saved it
+        // It's off now, whether or not this last save arrives.
+        const done = { leaving: null, ...(state === 'removed' ? { sharedGymId: null } : {}) };
+        await save(gym, done).catch(() => Object.assign(gym, done));
         return state;
-    } catch (error) {
-        await save(gym, { shared: true }).catch(() => {});
-        throw error;
+    } finally {
+        working.delete(gym.id);
     }
 }
 
 export async function stopSharing(gym) {
+    if (working.get(gym.id) === 'stopping') return false; // a second tap
     try {
         const state = await takeOffLists(gym);
         showNotification(state === 'removed' ? `Only you can see ${gym.name} now`

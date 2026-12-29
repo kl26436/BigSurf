@@ -217,8 +217,68 @@ describe('stopping', () => {
         vi.setSystemTime(Date.now() + 60000); // errors only show once in ten seconds
         expect(await ui.stopSharing(saved({ shared: true, sharedGymId: 'S' }))).toBe(false);
         vi.useRealTimers();
-        expect(gymDoc().shared).toBe(true);
+        // Never shared again by itself: it stays off, and the page keeps the button.
+        expect(gymDoc()).toMatchObject({ shared: false, leaving: true });
+        expect(ui.sharingStatus({ id: 'g', ...gymDoc() })).toMatchObject({ action: 'stop' });
         expect(document.querySelector('.app-toast').textContent).toMatch(/Couldn't stop sharing/);
+        offline = false;
+        expect(await ui.stopSharing({ id: 'g', ...gymDoc() })).toBe(true);
+        expect(gymDoc()).toMatchObject({ shared: false, leaving: null, sharedGymId: null });
+    });
+    it('a workout kept for a gym you stopped sharing is dropped, and the others still go', async () => {
+        localStorage.setItem('bigsurf-gym-answers:ann', JSON.stringify([{ locationId: 'g', equipmentId: 'e' }, { locationId: 'h', equipmentId: 'f' }]));
+        AppState._cachedLocations = [{ id: 'g', name: 'A', ...AT, shared: false, leaving: true }, { id: 'h', name: 'B', ...AT, shared: true, sharedGymId: 'S' }];
+        await data.sendWaiting();
+        expect(calls).toEqual([['reportMachine', { locationId: 'h', equipmentId: 'f', said: 'used' }]]);
+        expect(localStorage.getItem('bigsurf-gym-answers:ann')).toBeNull();
+    });
+    const held = () => { let go; const p = new Promise((r) => { go = r; }); return { p, go }; };
+    const lost = () => Object.assign(new Error('internal'), { code: 'functions/internal' });
+    it('says it is working, and a second tap asks nothing more', async () => {
+        const gym = saved({ shared: true, sharedGymId: 'S' });
+        const wait = held();
+        server.answers.leaveGym = async () => { await wait.p; return { state: 'removed' }; };
+        const first = ui.stopSharing(gym);
+        expect(ui.sharingStatus(gym)).toEqual({ text: expect.stringMatching(/Taking it off/), action: null });
+        expect(await ui.stopSharing({ ...gym })).toBe(false);
+        wait.go();
+        expect(await first).toBe(true);
+        expect(calls.map(([n]) => n)).toEqual(['leaveGym']);
+        expect(ui.sharingStatus(gym).action).toBe('share');
+    });
+    it('while it is still going up: no error, and it stays stopped', async () => {
+        const gym = saved();
+        const wait = held();
+        server.answers.shareGym = async () => { await wait.p; throw Object.assign(new Error('Sharing was stopped'), { code: 'functions/failed-precondition' }); };
+        await ui.askToShare(gym);
+        tap('Share this gym');
+        await vi.waitFor(() => expect(calls).toHaveLength(1));
+        expect(ui.sharingStatus(gym)).toMatchObject({ text: expect.stringMatching(/Putting its machines/), action: 'stop' });
+        await ui.stopSharing({ id: 'g', ...gymDoc() }); // the page's own copy of the gym
+        wait.go();
+        await new Promise((r) => { setTimeout(r, 20); });
+        expect(document.body.textContent).not.toMatch(/Couldn't share/);
+        expect(gymDoc().shared).toBe(false);
+    });
+    it('a lost answer is asked again, for stopping and for sharing', async () => {
+        data.AGAIN.waits = [1, 1];
+        let n = 0;
+        server.answers.leaveGym = () => { n += 1; if (n === 1) throw lost(); return { state: 'removed' }; };
+        expect(await ui.stopSharing(saved({ shared: true, sharedGymId: 'S' }))).toBe(true);
+        expect(n).toBe(2);
+        let m = 0;
+        server.answers.shareGym = () => {
+            m += 1;
+            if (m === 1) throw lost();
+            if (m === 2) throw Object.assign(new Error('This gym stays private (not-asked)'), { code: 'functions/failed-precondition' });
+            return { state: 'shared', gymId: 'S', added: 2 };
+        };
+        const gym = saved();
+        await ui.askToShare(gym);
+        tap('Share this gym');
+        await vi.waitFor(() => expect(gym.sharedGymId).toBe('S'));
+        expect(gymDoc().shared).toBe(true);
+        expect(document.body.textContent).not.toMatch(/Couldn't share/);
     });
 });
 

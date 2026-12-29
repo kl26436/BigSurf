@@ -13,7 +13,33 @@ import { mayShareGym } from '../features/shared-gyms.js';
 import { machineOf } from './equipment-row.js';
 
 // A big gym takes a while: wait as long as the server may.
-const call = async (name, data) => (await httpsCallable(functions, name, { timeout: 300000 })(data)).data;
+async function call(name, data) {
+    try {
+        return (await httpsCallable(functions, name, { timeout: 300000 })(data)).data;
+    } catch (error) {
+        // The SDK's bare "internal" is a connection that broke: the server may have done it all
+        // the same. Its own errors come with a sentence.
+        if (error?.code === 'functions/internal' && /^internal$/i.test(error.message || '')) {
+            throw Object.assign(new Error('Network error: no answer'), { code: 'functions/unavailable', lost: true });
+        }
+        throw error;
+    }
+}
+
+/** How long to wait before asking again. */
+export const AGAIN = { waits: [1500, 4000] };
+/** Sharing and stopping can be asked twice: the second time finishes or repeats the first. */
+async function callAgain(name, data, isWorthIt) {
+    for (const wait of AGAIN.waits) {
+        try {
+            return await call(name, data);
+        } catch (error) {
+            if (!isWorthIt(error)) throw error;
+            await new Promise((r) => { setTimeout(r, wait); });
+        }
+    }
+    return call(name, data);
+}
 
 /** Is "Help fill in gym lists" on? */
 export const helpsFillLists = () => Config.SHARED_GYMS_ENABLED && AppState.settings?.shareGymLists !== false;
@@ -41,16 +67,20 @@ export async function sharedMachinesAt(gymId, { fresh = false } = {}) {
     return machines;
 }
 
-/** @param {{locationId: string, gymId?: string|null, isNew?: boolean}} ask */
-export async function shareGym(ask) {
-    const result = await call('shareGym', ask);
+/**
+ * @param {{locationId: string, gymId?: string|null, isNew?: boolean}} ask
+ * @param {{wanted?: () => boolean}} [o] - false once they stopped sharing: then it isn't asked again
+ */
+export async function shareGym(ask, { wanted = () => true } = {}) {
+    // "not-asked": on a slow signal the server hears this before their choice has reached it.
+    const result = await callAgain('shareGym', ask, (e) => wanted() && (e.lost || /not-asked/.test(e.message || '')));
     if (result.gymId) lists.delete(result.gymId);
     return result;
 }
 
 /** Stop sharing. The server takes the gym off the lists too when nobody else has added to it. */
 export async function leaveGym(locationId) {
-    const result = await call('leaveGym', { locationId });
+    const result = await callAgain('leaveGym', { locationId }, (e) => e.lost);
     lists.clear();
     return result;
 }
@@ -117,6 +147,8 @@ export async function sendWaiting() {
     try {
         for (const row of waiting()) {
             const gym = (AppState._cachedLocations || []).find((l) => l.id === row.locationId);
+            // Stopped since: there's nobody to tell, and it mustn't hold up the rest.
+            if (gym && gym.shared !== true) { keepWaiting(waiting().filter((r) => r.locationId !== row.locationId)); continue; }
             // Saved as shared with no signal: finish that first.
             if (gym && !gym.sharedGymId) {
                 const { state, gymId } = await shareGym({ locationId: gym.id, ...(gym.shareAnswer || {}) });

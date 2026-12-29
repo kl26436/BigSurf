@@ -167,15 +167,31 @@ describe('changes show on the page', () => {
             expect(said.left).toEqual([['b', true]]);
             expect(store.has('users/u1/locations/b')).toBe(false);
         });
-        it('brings the gym back, still shared, when sharing could not be stopped', async () => {
+        it('brings the gym back when sharing could not be stopped, and stops first the next time too', async () => {
             said.leave = () => { throw Object.assign(new Error('down'), { code: 'functions/unavailable' }); };
             await remove();
             vi.setSystemTime(Date.now() + 60000); // errors only show once in ten seconds
             await loc.finishGymDelete();
             vi.useRealTimers();
-            expect(store.get('users/u1/locations/b').shared).toBe(true);
+            expect(store.get('users/u1/locations/b')).toMatchObject({ shared: false, leaving: true });
             await vi.waitFor(() => expect(list()).toContain('Gym B'));
             expect($('.app-toast').textContent).toMatch(/Couldn't stop sharing the gym/);
+        });
+        it('Stop sharing says it is working, with no button to tap twice, then that only you see it', async () => {
+            let go;
+            said.leave = () => new Promise((r) => { go = () => r({ state: 'removed' }); });
+            lib.openGymsAndMachines();
+            await vi.waitFor(() => expect(list()).toContain('Gym B'));
+            loc.openGymDetails('b');
+            await vi.waitFor(() => expect($('.loc-share')?.textContent).toBe('Stop sharing'));
+            const stopping = loc.changeGymSharing('b');
+            expect($('#location-management-list').textContent).toContain('Taking it off the shared list');
+            expect($('.loc-share')).toBeNull();
+            await vi.waitFor(() => expect(go).toBeTruthy());
+            go();
+            await stopping;
+            expect($('#location-management-list').textContent).toContain('Only you can see this gym');
+            expect(store.get('users/u1/locations/b')).toMatchObject({ shared: false, leaving: null, sharedGymId: null });
         });
         it('a gym that isn’t shared is deleted as before', async () => {
             store.set('users/u1/locations/b', { ...store.get('users/u1/locations/b'), shared: false });
