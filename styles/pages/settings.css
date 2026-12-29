@@ -218,20 +218,6 @@
 .notif-status--warn { color: var(--warning); border-color: var(--warning); }
 .notif-status--err { color: var(--danger); border-color: var(--danger); }
 
-.notif-ios-hint {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 10px 14px;
-    margin: 8px 0 0;
-    border-radius: var(--radius-sm);
-    background: var(--bg-card-hi);
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    line-height: 1.4;
-}
-.notif-ios-hint i { color: var(--primary); margin-top: 2px; flex-shrink: 0; }
-
 /* ── Week plan editor sheet (Phase 5.5) ── */
 .week-plan-editor {
     display: flex;

@@ -137,6 +137,22 @@
 .home-extra .btn { background: var(--bg-card-hi); }
 .home-extra__actions { display: flex; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-12); }
 
+/* ── The Home Screen steps (home-screen.js) ── */
+.home-steps { display: flex; flex-direction: column; gap: var(--space-16); margin: 0; padding: var(--space-8) 0; list-style: none; }
+.home-steps__one { display: flex; gap: var(--space-12); font-size: var(--font-base); line-height: 1.4; color: var(--text-secondary); }
+.home-steps__one b { display: block; color: var(--text-strong); }
+.home-steps__n {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--bg-card-hi);
+    font-weight: 700;
+    color: var(--primary);
+}
+
 /* ── During a workout ── */
 .home-now {
     display: block;

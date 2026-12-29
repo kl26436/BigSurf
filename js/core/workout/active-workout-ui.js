@@ -6,6 +6,7 @@ import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, for
 import { formatRelative } from '../utils/date-helpers.js';
 import { getExerciseName, exerciseNameMatches } from '../utils/workout-helpers.js';
 import { BODY_PARTS, canonicalBodyPart, findInLibrary, isLessCommon, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
+import { isAppleMobile, isInstalled, offerHomeScreen } from '../ui/home-screen.js';
 import { isPlainAnswer, sameName } from '../features/short-names.js';
 import { planDone, findExtras, extrasKey, extraDose, extraRow } from './something-extra.js';
 import { Config, debugLog } from '../utils/config.js';
@@ -298,13 +299,15 @@ function renderGymAskBar() {
 /** First rest of a new user: a buzz when it's over, asked where it makes sense. Once. */
 function renderRestAlertAsk() {
     if (!restTimerActive || AppState.settings?.restAlertAsked) return '';
-    if (!('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'default') return '';
+    // An iPhone in a browser tab can't be asked: the app has to be on its Home Screen first.
+    const steps = offerHomeScreen();
+    if (!steps && (isAppleMobile() && !isInstalled() || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'default')) return '';
     return `
         <div class="aw-gym-ask" id="aw-rest-ask" role="group" aria-label="Rest alert">
             <i class="fas fa-bell" aria-hidden="true"></i>
             <span class="aw-gym-ask__text">Buzz me when rest is over?</span>
-            <button type="button" class="btn btn-primary btn-small" onclick="awAnswerRestAlert(true)">Turn on</button>
-            <button type="button" class="aw-gym-ask__close" onclick="awAnswerRestAlert(false)" aria-label="No thanks"><i class="fas fa-times" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-primary btn-small" onclick="${steps ? 'openHomeScreenSteps()' : 'awAnswerRestAlert(true)'}">${steps ? 'Show me how' : 'Turn on'}</button>
+            <button type="button" class="aw-gym-ask__close" onclick="${steps ? 'dismissHomeScreen()' : 'awAnswerRestAlert(false)'}" aria-label="No thanks"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>`;
 }
 

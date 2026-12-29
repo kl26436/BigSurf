@@ -32,6 +32,7 @@ import {
     programBlockStats, trailingWeekLight,
 } from '../features/program-session.js';
 import { aggregateExerciseStats, findPRProximity } from '../features/metrics/aggregators.js';
+import { homeScreenRowHtml } from './home-screen.js';
 import {
     buttonsHtml, duringHtml, fillPicture, homeRowHtml, newcomerHtml, pictureHtml, rowsHtml,
     startHomeClock, stopHomeClock, titleHtml, weekHtml,
@@ -123,7 +124,7 @@ export async function renderDashboard() {
         const about = readDay(allWorkouts);
         about.week.own = weekIsTheirs();
         const html = running ? `${isNew ? '' : weekHtml(about.week)}${await duringHtml(allWorkouts)}`
-            : isNew ? `${await newcomerHtml()}${unfinishedHtml()}`
+            : isNew ? `${await newcomerHtml()}${unfinishedHtml() || homeScreenRowHtml()}`
                 : `${weekHtml(about.week)}${todayHtml(about)}${await extraHtml(about, planSummary?.plan, reportEntry)}${underHtml(about, weight)}`;
         if (seq !== _dashRenderSeq) return;
         const firstPaint = container.dataset.rendered !== '1';
@@ -349,7 +350,7 @@ function underHtml({ workouts, day }, weight) {
  * that would be missed most.
  */
 async function extraHtml(about, plan, report) {
-    return unfinishedHtml() || planDoneHtml(about.workouts, plan) || lightWeekHtml(about) || newTodayHtml(about)
+    return unfinishedHtml() || homeScreenRowHtml() || planDoneHtml(about.workouts, plan) || lightWeekHtml(about) || newTodayHtml(about)
         || await suggestionHtml(plan, about.workouts) || report.fresh || report.seen || setupHtml(plan);
 }
 

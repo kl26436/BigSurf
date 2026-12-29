@@ -1,6 +1,7 @@
 // Settings UI Module - core/ui/settings-ui.js
 // User-configurable settings with Firestore persistence
 
+import { isAppleMobile, isInstalled } from './home-screen.js';
 import { AppState } from '../utils/app-state.js';
 import { Config, APP_VERSION } from '../utils/config.js';
 import { buildLabel } from '../utils/app-update.js';
@@ -1390,10 +1391,6 @@ export async function rebuildPRsFromSettings() {
 // ===================================================================
 
 function getNotificationDiagnostics() {
-    const isStandalone =
-        (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches)
-        || navigator.standalone === true;
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
     const swSupported = 'serviceWorker' in navigator;
     const pushSupported = 'PushManager' in window;
     const permission = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
@@ -1401,8 +1398,8 @@ function getNotificationDiagnostics() {
     const sub = getPushSubscription();
 
     return {
-        installed: isStandalone,
-        isIOS,
+        installed: isInstalled(),
+        isIOS: isAppleMobile(),
         swSupported,
         pushSupported,
         permission,
@@ -1500,9 +1497,13 @@ export function renderNotificationDiagnostics() {
     }
 
     const iosHint = d.isIOS && !d.installed ? `
-        <div class="notif-ios-hint">
-            <i class="fas fa-info-circle"></i>
-            On iOS, lock-screen push requires iOS 16.4+ and the app added to Home Screen. Safari tabs can't receive web push.
+        <div class="srow srow--clickable" onclick="openHomeScreenSteps()">
+            <div class="srow-icon ic-primary"><i class="fas fa-mobile-alt"></i></div>
+            <div class="srow-info">
+                <div class="srow-name">Put the app on your Home Screen</div>
+                <div class="srow-desc">An iPhone only allows alerts from there. Show me how</div>
+            </div>
+            <i class="fas fa-chevron-right srow-chev"></i>
         </div>
     ` : '';
 

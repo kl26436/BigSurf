@@ -57,3 +57,21 @@ describe('tips', () => {
         expect(document.querySelectorAll('.first-use-tip')).toHaveLength(1);
     });
 });
+
+describe('an iPhone in a browser tab', () => {
+    const iphone = (standalone) => {
+        vi.stubGlobal('navigator', { userAgent: 'iPhone', platform: 'iPhone', maxTouchPoints: 5, standalone });
+        AppState.settings = {};
+    };
+    it('is offered the Home Screen until it’s there or they say no', async () => {
+        const { homeScreenRowHtml, offerHomeScreen } = await import('../../js/core/ui/home-screen.js');
+        iphone(false);
+        expect(homeScreenRowHtml()).toContain('openHomeScreenSteps()');
+        AppState.settings.homeScreenDismissed = true;
+        expect(offerHomeScreen()).toBe(false);
+        iphone(true);
+        expect(homeScreenRowHtml()).toBe('');
+        vi.stubGlobal('navigator', { userAgent: 'Android', platform: 'Linux', maxTouchPoints: 5 });
+        expect(homeScreenRowHtml()).toBe('');
+    });
+});
