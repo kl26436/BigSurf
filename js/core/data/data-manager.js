@@ -500,57 +500,6 @@ export async function loadTodaysWorkout(state) {
 }
 
 /**
- * Load all workouts for a specific date (supports multiple workouts per day)
- * @param {Object} state - AppState
- * @param {string} dateStr - Date string in YYYY-MM-DD format
- * @returns {Array} - Array of workout data objects (empty if none found)
- */
-export async function loadWorkoutsByDate(state, dateStr) {
-    if (!state.currentUser) return [];
-
-    try {
-        const workouts = [];
-
-        // Schema v3.0: Query by date field
-        const workoutsRef = collection(db, 'users', state.currentUser.uid, 'workouts');
-        const q = query(workoutsRef, where('date', '==', dateStr));
-        const snapshot = await readDocs(q);
-
-        snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            workouts.push({ ...data, docId: docSnap.id });
-        });
-
-        // Sort by startedAt (most recent first) if available
-        workouts.sort((a, b) => {
-            const timeA = a.startedAt ? new Date(a.startedAt).getTime() : 0;
-            const timeB = b.startedAt ? new Date(b.startedAt).getTime() : 0;
-            return timeB - timeA;
-        });
-
-        return workouts;
-    } catch (error) {
-        console.error('Error loading workouts by date:', error);
-        if (error.message === 'Operation timed out') {
-            showNotification('Loading timed out — check your connection', 'error');
-        }
-        return [];
-    }
-}
-
-/**
- * Load a single workout by specific date (legacy function for backwards compatibility)
- * Returns the first/most recent workout for that date
- * @param {Object} state - AppState
- * @param {string} dateStr - Date string in YYYY-MM-DD format
- * @returns {Object|null} - Workout data or null if not found
- */
-export async function loadWorkoutByDate(state, dateStr) {
-    const workouts = await loadWorkoutsByDate(state, dateStr);
-    return workouts.length > 0 ? workouts[0] : null;
-}
-
-/**
  * Load a workout by its unique document ID
  * @param {Object} state - AppState
  * @param {string} workoutId - The unique workout document ID
@@ -913,82 +862,6 @@ export async function loadExerciseHistory(exerciseName, exerciseIndex, state) {
     }
 }
 
-// Enhanced function to load workout history for display
-export async function loadWorkoutHistory(state, limitCount = 50) {
-    if (!state.currentUser) return [];
-
-    try {
-        const workoutsRef = collection(db, 'users', state.currentUser.uid, 'workouts');
-        const q = query(workoutsRef, orderBy('lastUpdated', 'desc'), limit(limitCount));
-        const querySnapshot = await readDocs(q);
-
-        const workouts = [];
-        querySnapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-
-            // Enhanced workout data with proper exercise names
-            // docId is the canonical reference for all operations
-            const workout = {
-                id: docSnap.id, // Legacy reference
-                docId: docSnap.id, // Canonical document ID for all operations
-                workoutId: data.workoutId || docSnap.id, // Schema v3.0 ID or fallback to doc ID
-                date: data.date,
-                workoutType: data.workoutType,
-                startTime: data.startTime,
-                startedAt: data.startedAt,
-                completedAt: data.completedAt,
-                cancelledAt: data.cancelledAt,
-                totalDuration: data.totalDuration,
-                exercises: data.exercises || {},
-                exerciseNames: data.exerciseNames || {},
-                exerciseUnits: data.exerciseUnits || {},
-                originalWorkout: data.originalWorkout,
-                totalExercises: data.totalExercises || 0,
-                addedManually: data.addedManually || false,
-                manualNotes: data.manualNotes || '',
-                version: data.version || '1.0',
-            };
-
-            // Calculate progress
-            let completedSets = 0;
-            let totalSets = 0;
-
-            if (workout.originalWorkout && workout.exercises) {
-                workout.originalWorkout.exercises.forEach((exercise, index) => {
-                    totalSets += exercise.sets;
-                    const exerciseData = workout.exercises[`exercise_${index}`];
-                    if (exerciseData && exerciseData.sets) {
-                        const completed = exerciseData.sets.filter((set) => set && set.reps && set.weight).length;
-                        completedSets += completed;
-                    }
-                });
-            }
-
-            workout.progress = {
-                completedSets,
-                totalSets,
-                percentage: totalSets > 0 ? Math.round((completedSets / totalSets) * 100) : 0,
-            };
-
-            // Determine status
-            if (workout.completedAt) {
-                workout.status = 'completed';
-            } else if (workout.cancelledAt) {
-                workout.status = 'cancelled';
-            } else {
-                workout.status = 'incomplete';
-            }
-
-            workouts.push(workout);
-        });
-
-        return workouts;
-    } catch (error) {
-        console.error('Error loading workout history:', error);
-        return [];
-    }
-}
-
 /**
  * Load ALL completed workouts (no limit) for dashboard aggregations.
  * Results are cached on a module-private TTL cache to avoid repeating the
@@ -1144,58 +1017,6 @@ export async function loadAllWorkouts(state, { throwOnError = false, fresh = fal
         console.error('❌ Error loading all workouts:', error);
         if (throwOnError) throw error;
         return [];
-    }
-}
-
-// Function to migrate old workout data to new format
-export async function migrateWorkoutData(state) {
-    if (!state.currentUser) return;
-
-    try {
-        const workoutsRef = collection(db, 'users', state.currentUser.uid, 'workouts');
-        const q = query(workoutsRef, orderBy('lastUpdated', 'desc'), limit(10));
-        const querySnapshot = await getDocs(q);
-
-        let migrationCount = 0;
-
-        for (const docSnapshot of querySnapshot.docs) {
-            const data = docSnapshot.data();
-
-            // Check if this is old format (no version or version 1.0)
-            if (!data.version || data.version === '1.0') {
-                // Find the original workout plan
-                const workoutPlan = state.workoutPlans?.find((w) => w.day === data.workoutType);
-                if (workoutPlan && data.exercises) {
-                    // Add missing fields
-                    const exerciseNames = {};
-                    workoutPlan.exercises.forEach((exercise, index) => {
-                        exerciseNames[`exercise_${index}`] = exercise.machine || exercise.name;
-                    });
-
-                    const updatedData = {
-                        ...data,
-                        exerciseNames,
-                        originalWorkout: {
-                            day: workoutPlan.day,
-                            exercises: workoutPlan.exercises,
-                        },
-                        totalExercises: workoutPlan.exercises.length,
-                        version: '2.0',
-                    };
-
-                    // Validate and save updated data
-                    const validated = validateWorkoutData(updatedData) || updatedData;
-                    await setDoc(doc(db, 'users', state.currentUser.uid, 'workouts', data.date), validated);
-                    migrationCount++;
-                }
-            }
-        }
-
-        if (migrationCount > 0) {
-            showNotification(`Updated ${migrationCount} workout entries`, 'info');
-        }
-    } catch (error) {
-        console.error('Error during migration:', error);
     }
 }
 

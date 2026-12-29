@@ -61,10 +61,6 @@ export function setRange(range) {
     AppState.dashboardRange = range;
     subscribers.forEach(fn => fn(range));
 }
-export function subscribeRange(fn) {
-    subscribers.add(fn);
-    return () => subscribers.delete(fn);
-}
 
 /**
  * Human-readable label for a range.

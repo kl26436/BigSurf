@@ -37,12 +37,6 @@ export function whenLabel(date, today) {
         : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-/** The same, inside a sentence: 'tomorrow', 'Thursday'. */
-export const whenInText = (date, today) => {
-    const w = whenLabel(date, today);
-    return w === 'Today' || w === 'Tomorrow' ? w.toLowerCase() : w;
-};
-
 /** "8 days, then repeat. 6 workouts, 2 rest days." */
 export function countLine(order) {
     const w = order.filter(isWorkout).length;

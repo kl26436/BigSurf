@@ -9,7 +9,6 @@ import { prepareGuides } from '../features/exercise-guides.js';
 import { AppState } from '../utils/app-state.js';
 import { getDateString, getDayName } from '../utils/date-helpers.js';
 import { debugLog, perfMark, perfReport } from '../utils/config.js';
-import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { loadAllWorkouts } from '../data/data-manager.js';
 import { decideShowMachines } from './settings-ui.js';
 import { orderView } from '../features/order-view.js';
@@ -613,41 +612,6 @@ export async function confirmCancelActiveWorkout() {
     if (!cancelled) return;
     stopHomeClock();
     await renderDashboard();
-}
-
-export async function startWorkoutFromHistory(workoutId) {
-    try {
-        const { getDoc, doc, db } = await import('../data/firebase-config.js');
-        const workoutRef = doc(db, 'users', AppState.currentUser.uid, 'workouts', workoutId);
-        const snap = await getDoc(workoutRef);
-        if (!snap.exists()) {
-            showNotification('Workout not found', 'warning');
-            return;
-        }
-        const workout = snap.data();
-        const workoutType = workout.workoutType;
-
-        const wm = new FirebaseWorkoutManager(AppState);
-        const templates = await wm.getUserWorkoutTemplates();
-        const match = templates.find(t => (t.name || t.day) === workoutType);
-
-        if (match) {
-            const { selectTemplate } = await import('./template-selection.js');
-            await selectTemplate(match.id || match.name, match.isDefault || false);
-        } else {
-            const { startWorkoutFromExercises } = await import('../workout/workout-core.js');
-            if (typeof startWorkoutFromExercises === 'function') {
-                await startWorkoutFromExercises(workoutType, workout.exercises);
-            } else {
-                showNotification(`Workout "${workoutType}" not found — pick from your list`, 'info');
-                const { bottomNavTo } = await import('./navigation.js');
-                bottomNavTo('workout');
-            }
-        }
-    } catch (error) {
-        console.error('❌ Error starting workout from history:', error);
-        showNotification('Error starting workout', 'error');
-    }
 }
 
 // ===================================================================

@@ -1,5 +1,5 @@
 // UI utility functions
-import { registerRestDisplayUpdater, unregisterRestDisplayUpdater } from '../utils/rest-display-manager.js';
+import { unregisterRestDisplayUpdater } from '../utils/rest-display-manager.js';
 import { installPageLock } from './page-lock.js';
 
 // Escape HTML to prevent XSS — use for any user-controlled string rendered in innerHTML
@@ -253,100 +253,6 @@ export function parseHeightToCm(input, unitPref) {
         return n; // Assume cm if someone typed 178 despite lbs pref
     }
     return n; // Metric: bare number is cm
-}
-
-export function updateProgress(state) {
-    if (!state.currentWorkout || !state.savedData.exercises) return;
-
-    let completedSets = 0;
-    let totalSets = 0;
-    let completedExercises = 0;
-    const totalExercises = state.currentWorkout.exercises.length;
-
-    state.currentWorkout.exercises.forEach((exercise, index) => {
-        const targetSets = exercise.sets || 3;
-        totalSets += targetSets;
-        const sets = state.savedData.exercises[`exercise_${index}`]?.sets || [];
-        const exerciseCompletedSets = sets.filter((set) => set && set.reps && set.weight).length;
-        completedSets += exerciseCompletedSets;
-
-        // Count exercise as complete if all target sets are done
-        if (exerciseCompletedSets >= targetSets) {
-            completedExercises++;
-        }
-    });
-
-    // Update sets display
-    const progressEl = document.getElementById('workout-progress-display');
-    if (progressEl) {
-        progressEl.textContent = `${completedSets}/${totalSets}`;
-    }
-
-    // Update exercises count
-    const exercisesEl = document.getElementById('workout-exercises-count');
-    if (exercisesEl) {
-        exercisesEl.textContent = `${completedExercises}/${totalExercises}`;
-    }
-
-    // Start the rest timer update loop for active workout page if not already running
-    startActiveWorkoutRestTimer();
-}
-
-/**
- * Updates the rest timer display on the active workout page
- * Reads from AppState.activeRestTimer and updates #workout-rest-timer
- */
-function updateActiveWorkoutRestDisplay() {
-    const restTimerEl = document.getElementById('workout-rest-timer');
-    const restStatEl = document.getElementById('workout-rest-stat');
-
-    if (!restTimerEl) {
-        // Element not on page, unregister this updater
-        unregisterRestDisplayUpdater('activeWorkout');
-        return;
-    }
-
-    if (window.AppState?.activeRestTimer && !window.AppState.activeRestTimer.completed) {
-        const { startTime, pausedTime, duration, isPaused } = window.AppState.activeRestTimer;
-        const elapsed = isPaused ? 0 : Math.floor((Date.now() - startTime - pausedTime) / 1000);
-        const timeLeft = Math.max(0, duration - elapsed);
-
-        if (timeLeft > 0) {
-            const mins = Math.floor(timeLeft / 60);
-            const secs = timeLeft % 60;
-            restTimerEl.textContent = mins > 0 ? `${mins}:${secs.toString().padStart(2, '0')}` : `${secs}s`;
-            if (restStatEl) {
-                restStatEl.classList.add('rest-active');
-                restStatEl.classList.remove('rest-ready');
-            }
-        } else {
-            restTimerEl.textContent = 'Go!';
-            window.AppState.activeRestTimer.completed = true;
-            if (restStatEl) {
-                restStatEl.classList.remove('rest-active');
-                restStatEl.classList.add('rest-ready');
-            }
-        }
-    } else if (window.AppState?.activeRestTimer?.completed) {
-        restTimerEl.textContent = 'Go!';
-        if (restStatEl) {
-            restStatEl.classList.remove('rest-active');
-            restStatEl.classList.add('rest-ready');
-        }
-    } else {
-        restTimerEl.textContent = '--';
-        if (restStatEl) {
-            restStatEl.classList.remove('rest-active');
-            restStatEl.classList.remove('rest-ready');
-        }
-    }
-}
-
-/**
- * Starts the rest timer update loop for the active workout page
- */
-export function startActiveWorkoutRestTimer() {
-    registerRestDisplayUpdater('activeWorkout', updateActiveWorkoutRestDisplay);
 }
 
 /**

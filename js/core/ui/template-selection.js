@@ -46,45 +46,6 @@ const delegatedContainers = new WeakSet();
 
 
 
-export async function selectTemplate(templateId, isDefault = false) {
-    if (!AppState.currentUser) {
-        showNotification('Sign in to start workouts', 'warning');
-        return;
-    }
-
-    try {
-        let selectedTemplate = null;
-
-        if (isDefault) {
-            // Find in default workout plans
-            selectedTemplate = AppState.workoutPlans.find(
-                (plan) => plan.day === templateId || plan.name === templateId || plan.id === templateId
-            );
-        } else {
-            // Load user's custom templates
-            const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-            const workoutManager = new FirebaseWorkoutManager(AppState);
-            const userTemplates = await workoutManager.getUserWorkoutTemplates();
-
-            selectedTemplate = userTemplates.find(
-                (template) => template.id === templateId || template.name === templateId
-            );
-        }
-
-        if (!selectedTemplate) {
-            console.error('❌ Template not found');
-            return;
-        }
-
-        // Import and use startWorkout function (dynamic import to avoid circular dependency)
-        const { startWorkout } = await import('../workout/workout-core.js');
-        await startWorkout(selectedTemplate.day || selectedTemplate.name || templateId, { templateId: selectedTemplate.id });
-    } catch (error) {
-        console.error('Error selecting template:', error);
-        showNotification("Couldn't start workout", 'error');
-    }
-}
-
 export function showWorkoutSelector() {
     const workoutSelector = document.getElementById('workout-selector');
     const activeWorkout = document.getElementById('active-workout');
@@ -1599,12 +1560,6 @@ export function expandTemplateInSelector(templateId) {
     showWorkoutEditor(templateId);
 }
 
-export function toggleTemplateEdit(templateId) {
-    // Kept as a compatibility alias — the list no longer expands in place, so
-    // any lingering caller opens the editor page instead.
-    showWorkoutEditor(templateId);
-}
-
 /**
  * Save a modified template to Firebase (handles both default and custom).
  * For default templates, saves as a custom override with `overridesDefault` set.
@@ -1999,12 +1954,6 @@ export function acceptCoachTemplateRefresh() {
 }
 
 // ===================================================================
-// TEMPLATE CATEGORY MANAGEMENT
-// ===================================================================
-
-
-
-// ===================================================================
 // TEMPLATE ACTIONS FROM SELECTION
 // ===================================================================
 
@@ -2062,94 +2011,6 @@ export async function copyTemplateToCustom(templateId) {
     }
 }
 
-export async function deleteCustomTemplate(templateId) {
-    if (!AppState.currentUser) {
-        showNotification('Sign in to delete workouts', 'warning');
-        return;
-    }
-
-    const ok = await confirmSheet({
-        title: 'Delete this workout?',
-        message: "This can't be undone.",
-        confirmLabel: 'Delete workout',
-        cancelLabel: 'Keep workout',
-        destructive: true,
-    });
-    if (!ok) {
-        return;
-    }
-
-    // Optimistic remove — pull the row out of the list immediately, then
-    // hit Firestore. If the write fails, roll back so the user sees the row
-    // come back instead of a phantom-deleted entry.
-    const plans = AppState.workoutPlans || [];
-    const idx = plans.findIndex(p => (p.id || p.day) === templateId);
-    const removed = idx >= 0 ? plans[idx] : null;
-    if (idx >= 0) {
-        plans.splice(idx, 1);
-        AppState.workoutPlans = [...plans];
-        // If the editor page was open on this template, it's gone now — return
-        // to the list. Otherwise just re-render the list in place.
-        if (activeEditorTemplateId === templateId) {
-            activeEditorTemplateId = null;
-            if (typeof window.navigateTo === 'function') window.navigateTo('workout-selector');
-            else renderWorkoutSelectorUI();
-        } else {
-            renderWorkoutSelectorUI();
-        }
-    }
-
-    try {
-        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
-        const workoutManager = new FirebaseWorkoutManager(AppState);
-        await workoutManager.deleteWorkoutTemplate(templateId);
-        const planned = await takeOutOfPlan(templateId);
-        showNotification(planned ? 'Workout deleted and taken out of your plan' : 'Workout deleted', 'success', 1500);
-    } catch (error) {
-        console.error('Error deleting template:', error);
-        if (removed && idx >= 0) {
-            AppState.workoutPlans = [...AppState.workoutPlans.slice(0, idx), removed, ...AppState.workoutPlans.slice(idx)];
-            renderWorkoutSelectorUI();
-        }
-        showNotification("Couldn't delete workout", 'error');
-    }
-}
-
-// ===================================================================
-// TEMPLATE RENDERING FOR SELECTION
-// ===================================================================
-
-
-
-// ===================================================================
-// TEMPLATE FILTERING AND SEARCH
-// ===================================================================
-
-
-
-// ===================================================================
-// WORKOUT PREVIEW FUNCTIONALITY
-// ===================================================================
-
-
-
-
-
-
-
-
-
-// ===================================================================
-// ENHANCED TEMPLATE MANAGEMENT FUNCTIONS
-// ===================================================================
-
-
-
-
-
-
-
-
 // ===================================================================
 // TEMPLATE UTILITIES
 // ===================================================================
@@ -2165,20 +2026,6 @@ export function getWorkoutCategory(workoutName) {
 }
 
 // getExerciseName imported from workout-helpers.js
-
-// ===================================================================
-// MISSING UTILITY FUNCTIONS
-// ===================================================================
-
-
-
-// ===================================================================
-// STATE GETTERS (for coordination with main.js)
-// ===================================================================
-
-
-
-
 
 // ===================================================================
 // WINDOW FUNCTION ASSIGNMENTS (for HTML onclick handlers)

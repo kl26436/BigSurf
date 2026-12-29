@@ -5,15 +5,9 @@ import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escape
 import { confirmSheet, promptSheet } from '../ui/confirm-sheet.js';
 import { openSheet, closeSheet } from '../ui/sheet.js';
 import { confirmNewExercise } from '../ui/same-exercise-ui.js';
-import { saveWorkoutData } from '../data/data-manager.js';
 import { normalizeWorkoutToTemplate } from '../utils/template-helpers.js';
-import { getSessionLocation, detectLocation } from '../features/location-service.js';
+import { getSessionLocation } from '../features/location-service.js';
 import { once } from '../ui/busy.js';
-import {
-    getEquipmentAtLocation,
-    getExercisesAtLocation,
-    rankExercisesForLocation,
-} from '../features/equipment-planner.js';
 
 let workoutManager;
 let exerciseLibrary = [];
@@ -281,41 +275,6 @@ export async function deleteTemplate(templateId, isDefault = false) {
     }
 }
 
-export async function resetToDefault(defaultTemplateId) {
-    if (!workoutManager) {
-        console.error('❌ Workout manager not initialized');
-        showNotification("Can't reset right now — try again in a moment", 'error');
-        return;
-    }
-
-    const confirmed = await confirmSheet({
-        title: 'Reset this workout to default?',
-        message: 'Your changes will be lost.',
-        confirmLabel: 'Reset workout',
-        cancelLabel: 'Keep changes',
-        destructive: true,
-    });
-
-    if (confirmed) {
-        try {
-            // Find and delete the override/hidden marker
-            const templates = await workoutManager.getUserWorkoutTemplates();
-            const override = templates.find((t) => t.overridesDefault === defaultTemplateId);
-
-            if (override) {
-                await workoutManager.deleteWorkoutTemplate(override.id);
-
-                // Reload AppState so the workout-selector picks up the change.
-                AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
-            }
-        } catch (error) {
-            console.error('❌ Error resetting template:', error);
-            showNotification("Couldn't reset workout — try again", 'error');
-        }
-    }
-}
-
-
 // Phase 9: useTemplate, showTemplateEditor, renderTemplateExercises, the inline
 // search/quick-add, the supersets bar, createTemplateExerciseItem, the chip
 // handlers, addExerciseToTemplate, editTemplateExercise, saveInlineEdit,
@@ -324,81 +283,6 @@ export async function resetToDefault(defaultTemplateId) {
 // (deleted in Phase 9.1). The selector (Phases 1-7) replaces every flow.
 
 // Exercise Library functions
-let recentExercises = [];
-let gymSuggestedExercises = [];
-let gymLocationName = null;
-
-// `mode` (kept for API back-compat with active-workout callers) is unused
-// — the function always opens the same #exercise-library-section now.
-export async function openExerciseLibrary(_mode = 'template') {
-    const modal = document.getElementById('exercise-library-section');
-    if (!modal) return;
-
-    // Show as full-page section (no longer a dialog)
-    modal.classList.remove('hidden');
-
-    // Load exercise library, recent exercises, and equipment data in parallel
-    const [library, , allEquipment, savedLocations] = await Promise.all([
-        workoutManager.getExerciseLibrary(),
-        workoutManager.getMostUsedExercises(8).then((r) => { recentExercises = r; }).catch(() => { recentExercises = []; }),
-        workoutManager.getUserEquipment().catch(() => []),
-        workoutManager.getUserLocations().catch(() => []),
-    ]);
-    exerciseLibrary = library;
-    filteredExercises = workoutManager.searchExercises(exerciseLibrary, '');
-
-    // Compute gym-suggested exercises (Phase 16.2)
-    gymSuggestedExercises = [];
-    gymLocationName = null;
-    try {
-        let locationName = getSessionLocation();
-        if (!locationName && savedLocations.length > 0) {
-            const result = await detectLocation(savedLocations);
-            if (result.location) {
-                locationName = result.location.name;
-            }
-        }
-        if (locationName && allEquipment.length > 0) {
-            gymLocationName = locationName;
-            const locationEquipment = getEquipmentAtLocation(allEquipment, locationName);
-            const availableExercises = getExercisesAtLocation(locationEquipment);
-            gymSuggestedExercises = rankExercisesForLocation(availableExercises, recentExercises, exerciseLibrary);
-        }
-    } catch {
-        // Non-critical — gym suggestions just won't appear
-    }
-
-    renderExerciseLibrary();
-
-    // Set up event listeners for search and filters
-    setupExerciseLibraryListeners();
-}
-
-function setupExerciseLibraryListeners() {
-    const searchInput = document.getElementById('exercise-library-search');
-    const bodyPartFilter = document.getElementById('body-part-filter');
-    const equipmentFilter = document.getElementById('equipment-filter');
-
-    // Remove any existing listeners to prevent duplicates
-    if (searchInput) {
-        const newSearchInput = searchInput.cloneNode(true);
-        searchInput.parentNode.replaceChild(newSearchInput, searchInput);
-        newSearchInput.addEventListener('input', filterExerciseLibrary);
-    }
-
-    if (bodyPartFilter) {
-        const newBodyPartFilter = bodyPartFilter.cloneNode(true);
-        bodyPartFilter.parentNode.replaceChild(newBodyPartFilter, bodyPartFilter);
-        newBodyPartFilter.addEventListener('change', filterExerciseLibrary);
-    }
-
-    if (equipmentFilter) {
-        const newEquipmentFilter = equipmentFilter.cloneNode(true);
-        equipmentFilter.parentNode.replaceChild(newEquipmentFilter, equipmentFilter);
-        newEquipmentFilter.addEventListener('change', filterExerciseLibrary);
-    }
-}
-
 export function closeExerciseLibrary() {
     const modal = document.getElementById('exercise-library-section');
     if (modal) {
@@ -419,10 +303,6 @@ export function closeExerciseLibrary() {
     if (searchInput) searchInput.value = '';
     if (bodyPartFilter) bodyPartFilter.value = '';
     if (equipmentFilter) equipmentFilter.value = '';
-}
-
-export function searchExerciseLibrary() {
-    filterExerciseLibrary();
 }
 
 export function filterExerciseLibrary() {
@@ -466,38 +346,8 @@ function renderExerciseLibrary() {
     // Sort body parts alphabetically
     const sortedBodyParts = Object.keys(grouped).sort();
 
-    // Check if search/filter is active
-    const searchQuery = document.getElementById('exercise-library-search')?.value || '';
-    const bodyPartFilter = document.getElementById('body-part-filter')?.value || '';
-    const equipmentFilterVal = document.getElementById('equipment-filter')?.value || '';
-    const isFiltered = !!(searchQuery || bodyPartFilter || equipmentFilterVal);
-
-    // Quick Add chips for recently used exercises
-    const quickAddHTML = (recentExercises.length > 0)
-        ? `<div class="quick-add-section">
-            <div class="quick-add-label">Quick add</div>
-            <div class="quick-add-chips">
-                ${recentExercises.map((ex) => `<button class="chip chip--sm quick-add-chip" data-exercise-name="${escapeAttr(ex.name)}" data-equipment="${escapeAttr(ex.equipment)}">${escapeHtml(ex.name)}</button>`).join('')}
-            </div>
-        </div>`
-        : '';
-
-    // Gym-suggested exercises (Phase 16.2) — only in unfiltered view
-    const gymSuggestedHTML = (!isFiltered && gymSuggestedExercises.length > 0 && gymLocationName)
-        ? `<div class="quick-add-section">
-            <div class="quick-add-label"><i class="fas fa-map-marker-alt"></i> Suggested for ${escapeHtml(gymLocationName)}</div>
-            <div class="quick-add-chips">
-                ${gymSuggestedExercises.slice(0, 12).map((ex) => {
-                    const name = ex.name || ex.machine;
-                    const chipClass = ex.usedBefore ? 'chip chip--sm chip--used quick-add-chip' : 'chip chip--sm quick-add-chip';
-                    return `<button class="${chipClass}" data-exercise-name="${escapeAttr(name)}" data-equipment="${escapeAttr(ex.equipment || '')}">${escapeHtml(name)}</button>`;
-                }).join('')}
-            </div>
-        </div>`
-        : '';
-
     // Render grouped exercises
-    grid.innerHTML = quickAddHTML + gymSuggestedHTML + sortedBodyParts
+    grid.innerHTML = sortedBodyParts
         .map((bodyPart) => {
             const exercises = grouped[bodyPart];
             const exerciseCards = exercises
@@ -524,16 +374,6 @@ function renderExerciseLibrary() {
             const exerciseId = card.dataset.exerciseId;
             const exercise = filteredExercises.find((ex) => (ex.id || ex.name || ex.machine) === exerciseId);
             if (exercise) selectExerciseFromLibrary(exercise);
-        });
-    });
-
-    // Quick Add chip click handlers
-    grid.querySelectorAll('.quick-add-chip').forEach((chip) => {
-        chip.addEventListener('click', () => {
-            const name = chip.dataset.exerciseName;
-            const equipment = chip.dataset.equipment;
-            const exercise = exerciseLibrary.find((ex) => (ex.name || ex.machine) === name) || { name, equipment };
-            selectExerciseFromLibrary(exercise);
         });
     });
 }
@@ -945,73 +785,6 @@ export async function createNewExercise(event) {
 
         creatingFromLibraryModal = false;
     }
-}
-
-export async function returnToWorkoutsFromManagement(appState) {
-    // Phase 9: workout-management-section is gone, so there is no "management
-    // UI" to hide. Just navigate to the selector.
-    const hasActiveCustomTemplate = checkForActiveCustomTemplate(appState);
-    await showWorkoutSelectorSafe(appState, hasActiveCustomTemplate);
-}
-
-// Helper function to detect active custom templates
-function checkForActiveCustomTemplate(appState) {
-    if (!appState.currentWorkout || !appState.savedData.workoutType) {
-        return false;
-    }
-
-    // Check if current workoutType is NOT in default workout plans
-    const isDefaultWorkout = appState.workoutPlans.some((plan) => plan.day === appState.savedData.workoutType);
-
-    return !isDefaultWorkout; // If not default, it's likely a custom template
-}
-
-// Safe wrapper for showWorkoutSelector that respects navigation context
-async function showWorkoutSelectorSafe(appState, fromNavigation = false) {
-    // Only show warning popup if NOT from navigation and has real progress
-    const shouldShowWarning =
-        !fromNavigation && appState.hasWorkoutProgress() && appState.currentWorkout && appState.savedData.workoutType;
-
-    if (shouldShowWarning) {
-        const confirmChange = await confirmSheet({
-            title: 'Leave your current workout?',
-            message: "Your progress is saved — you can pick it back up anytime.",
-            confirmLabel: 'Go to workouts',
-            cancelLabel: 'Stay here',
-        });
-        if (!confirmChange) {
-            // User chose to stay — bail out without changing pages.
-            return;
-        }
-
-        // Save progress before switching
-        saveWorkoutData(appState);
-    }
-
-    // Perform navigation
-    navigateToWorkoutSelector(fromNavigation, appState);
-}
-
-// Clean navigation function
-async function navigateToWorkoutSelector(fromNavigation, appState) {
-    const workoutSelector = document.getElementById('workout-selector');
-    const activeWorkout = document.getElementById('active-workout');
-    const historySection = document.getElementById('workout-history-section');
-
-    // Show/hide appropriate sections
-    if (workoutSelector) workoutSelector.classList.remove('hidden');
-    if (activeWorkout) activeWorkout.classList.add('hidden');
-    if (historySection) historySection.classList.add('hidden');
-
-    // Clear timers
-    appState.clearTimers();
-
-    // Preserve currentWorkout when returning from navigation
-    if (!fromNavigation) {
-        appState.currentWorkout = null;
-    }
-
-    // In-progress workout check removed - dashboard banner handles this now
 }
 
 // Phase 9 cleanup: checkForInProgressWorkout and showInProgressWorkoutPrompt

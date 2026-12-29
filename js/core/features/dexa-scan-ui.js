@@ -13,106 +13,10 @@ import {
     extractDexaFromPdf,
     saveDexaScan,
     loadDexaHistory,
-    getLatestDexaScan,
     deleteDexaScan,
     analyzeImbalances,
     compareDexaScans,
 } from './dexa-scan.js';
-
-// ===================================================================
-// DASHBOARD CARD
-// ===================================================================
-
-/**
- * Render the DEXA scan dashboard card.
- * @returns {string} HTML string
- */
-export async function renderDexaCard() {
-    const emptyCard = `
-        <div class="hero-card dexa-card">
-            <div class="dexa-card-header">
-                <h3><i class="fas fa-x-ray"></i> DEXA Scan</h3>
-            </div>
-            <div class="dexa-card-empty">
-                <p>Upload a DEXA scan to track body composition over time.</p>
-                <button class="btn btn-primary btn-sm" onclick="showDexaUploadModal()">
-                    <i class="fas fa-upload"></i> Upload scan
-                </button>
-            </div>
-        </div>
-    `;
-
-    try {
-        const latest = await getLatestDexaScan();
-        if (!latest) return emptyCard;
-
-        const dateStr = formatRelativeDate(latest.date);
-        const unit = latest.massUnit || 'lbs';
-
-        let summaryItems = '';
-        if (latest.totalBodyFat != null) {
-            summaryItems += `
-                <div class="dexa-stat">
-                    <span class="dexa-stat-value">${latest.totalBodyFat}%</span>
-                    <span class="dexa-stat-label">Body fat</span>
-                </div>
-            `;
-        }
-        if (latest.totalLeanMass != null) {
-            summaryItems += `
-                <div class="dexa-stat">
-                    <span class="dexa-stat-value">${latest.totalLeanMass}</span>
-                    <span class="dexa-stat-label">Lean ${unit}</span>
-                </div>
-            `;
-        }
-        if (latest.totalWeight != null) {
-            summaryItems += `
-                <div class="dexa-stat">
-                    <span class="dexa-stat-value">${latest.totalWeight}</span>
-                    <span class="dexa-stat-label">Total ${unit}</span>
-                </div>
-            `;
-        }
-
-        // Check for imbalances
-        const imbalances = analyzeImbalances(latest);
-        let imbalanceHint = '';
-        if (imbalances.length > 0) {
-            const worst = imbalances[0];
-            imbalanceHint = `
-                <div class="dexa-imbalance-hint">
-                    <i class="fas fa-exclamation-triangle"></i>
-                    ${worst.region}: ${worst.weaker} side ${worst.percentDiff}% weaker
-                </div>
-            `;
-        }
-
-        return `
-            <div class="hero-card dexa-card">
-                <div class="dexa-card-header">
-                    <h3><i class="fas fa-x-ray"></i> DEXA Scan</h3>
-                    <span class="dexa-card-date">${escapeHtml(dateStr)}</span>
-                </div>
-                <div class="dexa-card-stats" onclick="showDexaDetail('${escapeJsArg(latest.id)}')">
-                    ${summaryItems}
-                </div>
-                ${imbalanceHint}
-                <div class="dexa-card-actions">
-                    <button class="btn btn-primary btn-sm" onclick="showDexaUploadModal()">
-                        <i class="fas fa-upload"></i> New scan
-                    </button>
-                    <button class="btn btn-sm btn-secondary" onclick="showDexaHistory()">
-                        <i class="fas fa-list"></i> History
-                    </button>
-                </div>
-            </div>
-        `;
-    } catch (error) {
-        console.error('❌ Error rendering DEXA card:', error);
-        return emptyCard;
-    }
-}
 
 // ===================================================================
 // UPLOAD SECTION (Full-Page)
@@ -1069,4 +973,3 @@ function tryParseJson(str) {
     if (!str) return null;
     try { return JSON.parse(str); } catch { return null; }
 }
-

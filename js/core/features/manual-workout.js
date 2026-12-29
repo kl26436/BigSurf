@@ -681,16 +681,6 @@ export function adjustManualDuration(delta) {
     manualWorkoutState.duration = next;
 }
 
-// Legacy aliases — still window-bound; now no-op stubs that route to the inline
-// editors so any lingering callers (documentation, stale event handlers) don't
-// blow up. Safe to remove after a dev cycle of no observed calls.
-export function editManualDate() {
-    document.getElementById('manual-workout-date-step2')?.showPicker?.();
-}
-export function editManualDuration() {
-    // The ± steppers are always visible — nothing to expand.
-}
-
 // ===================================================================
 // SAVE WORKOUT
 // ===================================================================
@@ -922,23 +912,4 @@ function formatDateForDisplay(dateStr) {
     if (!dateStr) return '';
     const date = new Date(dateStr + 'T12:00:00');
     return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-// Legacy exports for backwards compatibility
-export function proceedToExerciseSelection() {
-    // Old function - redirect to new flow
-    const date = document.getElementById('manual-workout-date')?.value;
-    if (!date) {
-        showNotification('Pick a date', 'warning');
-        return;
-    }
-    showNotification('Pick a workout from your library, or create a new one', 'info');
-}
-
-export function backToBasicInfo() {
-    backToManualStep1();
-}
-
-export function finishManualWorkout() {
-    saveManualWorkout();
 }

@@ -2,26 +2,6 @@
 // Unified date string extraction to prevent timezone bugs
 
 /**
- * Safe replacement for `new Date(x).toISOString()`. Native toISOString throws
- * RangeError: Invalid time value when the constructor produced an Invalid Date
- * (e.g., NaN input, malformed string). We were seeing this class of error
- * bubble up as unhandledrejection because AI Coach + a few other paths
- * called toISOString on arithmetic that could NaN-out silently.
- *
- * Returns the ISO string when valid, otherwise the fallback (null by default).
- */
-export function safeToISOString(input, fallback = null) {
-    try {
-        const d = input instanceof Date ? input : new Date(input);
-        const ms = d.getTime();
-        if (!Number.isFinite(ms)) return fallback;
-        return d.toISOString();
-    } catch {
-        return fallback;
-    }
-}
-
-/**
  * Extract a YYYY-MM-DD date string from any date-like value.
  * Handles ISO strings, Date objects, and plain YYYY-MM-DD strings.
  */

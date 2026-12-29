@@ -621,13 +621,6 @@ export function showUserInfo(user) {
     // Update More menu email
 }
 
-export function hideUserInfo() {
-    // Show main auth section
-    const authSection = document.getElementById('auth-section');
-    if (authSection) authSection.classList.remove('hidden');
-
-}
-
 /**
  * PF-1 — one-time login maintenance, after the dashboard paints. Each step
  * reads a whole collection, so each runs until it completes cleanly once and
@@ -886,21 +879,6 @@ export function setupAuthenticationListener() {
 // DATA LOADING AND VALIDATION
 // ===================================================================
 
-export async function validateUserData() {
-    if (!AppState.currentUser) return;
-
-    try {
-        await refreshExerciseDatabase();
-
-        const { FirebaseWorkoutManager } = await import('./data/firebase-workout-manager.js');
-        const workoutManager = new FirebaseWorkoutManager(AppState);
-        AppState.workoutPlans = await workoutManager.getUserWorkoutTemplates();
-    } catch (error) {
-        console.error('Error validating user data:', error);
-        showNotification('Error loading user data', 'warning');
-    }
-}
-
 // Retries after a fallback load, bounded so a genuinely offline session
 // doesn't poll forever: 30 s, then 2 min.
 const LIBRARY_RETRY_DELAYS_MS = [30000, 120000];
@@ -932,20 +910,6 @@ export async function refreshExerciseDatabase() {
         }
     } catch (error) {
         console.error('Error refreshing exercise database:', error);
-    }
-}
-
-export function fillTemplateValues() {
-    if (AppState.workoutPlans) {
-        AppState.workoutPlans.forEach((plan) => {
-            if (plan.exercises) {
-                plan.exercises.forEach((exercise) => {
-                    exercise.sets = exercise.sets || 3;
-                    exercise.reps = exercise.reps || 10;
-                    exercise.weight = exercise.weight ?? 50; // 0 means no weight, not "unset"
-                });
-            }
-        });
     }
 }
 

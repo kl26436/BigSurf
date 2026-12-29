@@ -12,7 +12,7 @@ import { showNotification, escapeHtml, escapeAttr, formatHeight, parseHeightToCm
 import { confirmSheet, promptSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { once } from './busy.js';
-import { navigateTo, navigateBack } from './navigation.js';
+import { navigateTo } from './navigation.js';
 import { db, doc, setDoc, getDoc } from '../data/firebase-config.js';
 import { confirmDeleteAccount } from './delete-account.js';
 import { exportWorkoutData } from '../data/data-manager.js';
@@ -1383,9 +1383,6 @@ export function selectProfileExperience(value) {
 export function closeProfileExperiencePicker() {
     closeSheet('profile-exp-picker');
 }
-// SH-6 — one back system: back to wherever the profile was opened from
-// (only Settings today, but navigateBack never strands a new entry point).
-export function closeProfile() { navigateBack(); }
 
 /**
  * Rebuild PRs from settings page — recalculates from full workout history.

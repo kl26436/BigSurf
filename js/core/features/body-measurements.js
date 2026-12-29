@@ -10,7 +10,6 @@ import {
     collection,
     query,
     orderBy,
-    where,
     limit,
 } from '../data/firebase-config.js';
 import { AppState } from '../utils/app-state.js';
@@ -23,7 +22,6 @@ const _bwCache = makeSessionCache();
 export function clearBodyWeightCache() { _bwCache.clear(); }
 import { showNotification } from '../ui/ui-helpers.js';
 import { debugLog } from '../utils/config.js';
-import { getDateString } from '../utils/date-helpers.js';
 
 // ===================================================================
 // PURE FUNCTIONS (also used by tests)
@@ -68,56 +66,6 @@ export function deduplicateByDate(entries) {
     }
     return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
-
-/**
- * Calculate weight trend (change over last 7 days).
- * @param {Array<{date: string, weight: number}>} entries - Sorted by date ascending
- * @returns {{direction: string, value: number}|null}
- */
-export function calculateWeightTrend(entries) {
-    if (!entries || entries.length < 2) return null;
-
-    const recent = entries[entries.length - 1];
-    // Find earliest entry within ~7 days
-    const sevenDaysAgo = new Date(recent.date);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    const sevenDaysAgoStr = getDateString(sevenDaysAgo);
-
-    let compareEntry = null;
-    for (const entry of entries) {
-        if (entry.date >= sevenDaysAgoStr) {
-            compareEntry = entry;
-            break;
-        }
-    }
-
-    if (!compareEntry || compareEntry === recent) {
-        // Fall back to comparing with previous entry
-        compareEntry = entries[entries.length - 2];
-    }
-
-    const diff = Math.round((recent.weight - compareEntry.weight) * 10) / 10;
-    return {
-        direction: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat',
-        value: Math.abs(diff),
-    };
-}
-
-// ===================================================================
-// BODY MEASUREMENTS — Extended tracking (Phase 12.4)
-// ===================================================================
-
-/** Measurement types with display names */
-export const MEASUREMENT_TYPES = {
-    neck: 'Neck',
-    chest: 'Chest',
-    waist: 'Waist',
-    hips: 'Hips',
-    bicepLeft: 'Bicep (L)',
-    bicepRight: 'Bicep (R)',
-    thighLeft: 'Thigh (L)',
-    thighRight: 'Thigh (R)',
-};
 
 // ===================================================================
 // FIRESTORE CRUD
@@ -225,29 +173,5 @@ export async function deleteBodyWeight(docId) {
     } catch (error) {
         console.error('❌ Failed to delete body weight entry:', error);
         showNotification("Couldn't delete entry", 'error');
-    }
-}
-
-/**
- * Get entries filtered by date range (for chart time ranges).
- * @param {string} startDate - YYYY-MM-DD
- * @returns {Array}
- */
-export async function getBodyWeightSince(startDate) {
-    if (!AppState.currentUser) return [];
-
-    try {
-        const userId = AppState.currentUser.uid;
-        const ref = collection(db, 'users', userId, 'measurements');
-        const q = query(ref, where('date', '>=', startDate), orderBy('date', 'asc'));
-        const snapshot = await getDocs(q);
-
-        const entries = [];
-        snapshot.forEach(d => entries.push({ id: d.id, ...d.data() }));
-
-        return deduplicateByDate(entries);
-    } catch (error) {
-        console.error('❌ Failed to load body weight data:', error);
-        return [];
     }
 }

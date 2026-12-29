@@ -29,19 +29,6 @@ export const STATUS_LABELS = {
     unknown: 'Unknown',
 };
 
-export const CATEGORY_LABELS = {
-    push: 'Push',
-    pull: 'Pull',
-    legs: 'Legs',
-    core: 'Core',
-    cardio: 'Cardio',
-    arms: 'Arms',
-    chest: 'Chest',
-    back: 'Back',
-    shoulders: 'Shoulders',
-    other: 'Other',
-};
-
 export const BODY_PART_LABELS = {
     chest: 'Chest',
     back: 'Back',
@@ -75,12 +62,6 @@ export function formatStatus(status) {
     if (!status) return '';
     const key = String(status).toLowerCase();
     return STATUS_LABELS[key] || titleCase(status);
-}
-
-export function formatCategory(category) {
-    if (!category) return '';
-    const key = String(category).toLowerCase();
-    return CATEGORY_LABELS[key] || titleCase(category);
 }
 
 const CATEGORY_WORDS = [

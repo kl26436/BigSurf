@@ -69,23 +69,6 @@ function isInRange(dateStr, start, end) {
 // ===================================================================
 
 /**
- * Total volume (reps * weight) within a date range.
- */
-export function aggregateVolume(workouts, { start, end }) {
-    let total = 0;
-    for (const w of workouts) {
-        if (!isInRange(w.date, start, end)) continue;
-        if (w.cancelledAt) continue;
-        for (const ex of withResolvedNames(w)) {
-            for (const set of ex.sets || []) {
-                if (set.reps && set.weight) total += set.reps * set.weight;
-            }
-        }
-    }
-    return total;
-}
-
-/**
  * Volume broken down by body part within a date range.
  * Returns { chest: 10200, back: 8400, ... }
  */
@@ -105,152 +88,6 @@ export function aggregateVolumeByBodyPart(workouts, { start, end }) {
         }
     }
     return out;
-}
-
-/**
- * Volume per body part bucketed by day or week (for stacked area chart).
- * Returns [{ date, chest, back, legs, ... }, ...]
- */
-export function aggregateVolumeTimeseries(workouts, { start, end }, bucketBy = 'week') {
-    const buckets = new Map();
-    for (const w of workouts) {
-        if (!isInRange(w.date, start, end)) continue;
-        if (w.cancelledAt) continue;
-        const parts = w.date.split('-');
-        const d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-        const key = bucketKey(d, bucketBy);
-        if (!buckets.has(key)) buckets.set(key, { date: key, chest: 0, back: 0, legs: 0, arms: 0, core: 0, shoulders: 0 });
-        const bucket = buckets.get(key);
-        for (const ex of withResolvedNames(w)) {
-            const part = classifyBodyPart(ex.name);
-            for (const set of ex.sets || []) {
-                if (set.reps && set.weight) {
-                    bucket[part] = (bucket[part] || 0) + set.reps * set.weight;
-                }
-            }
-        }
-    }
-    return Array.from(buckets.values()).sort((a, b) => a.date.localeCompare(b.date));
-}
-
-function bucketKey(date, bucket) {
-    if (bucket === 'day') return date.toISOString().slice(0, 10);
-    if (bucket === 'week') {
-        const d = new Date(date);
-        const day = (d.getDay() + 6) % 7; // Monday=0
-        d.setDate(d.getDate() - day);
-        return d.toISOString().slice(0, 10);
-    }
-    if (bucket === 'month') return date.toISOString().slice(0, 7);
-    return date.toISOString().slice(0, 10);
-}
-
-// ===================================================================
-// STRENGTH / 1RM AGGREGATORS
-// ===================================================================
-
-/**
- * Best 1RM estimate per workout for a specific exercise (Epley formula).
- * Returns [{ date, oneRM }, ...]
- */
-export function aggregate1RMSeries(workouts, exerciseName, { start, end }) {
-    const out = [];
-    for (const w of workouts) {
-        if (!isInRange(w.date, start, end)) continue;
-        if (w.cancelledAt) continue;
-        let best = 0;
-        for (const ex of withResolvedNames(w)) {
-            if (ex.name !== exerciseName) continue;
-            for (const set of ex.sets || []) {
-                if (!set.reps || !set.weight || set.reps === 0) continue;
-                const oneRM = set.weight * (1 + set.reps / 30); // Epley
-                if (oneRM > best) best = oneRM;
-            }
-        }
-        if (best > 0) out.push({ date: w.date, oneRM: best });
-    }
-    return out;
-}
-
-/**
- * "Top Lifts" — combined 1RM change for the big compound lifts.
- */
-const BIG_LIFTS = ['Bench Press', 'Squat', 'Deadlift', 'Overhead Press'];
-
-export function aggregateTopLifts(workouts, range, getRangeBoundsFn, getPrevBoundsFn) {
-    const curBounds = getRangeBoundsFn(range);
-    const prevBounds = getPrevBoundsFn(range);
-
-    function getPeak1RMs(bounds) {
-        const peaks = {};
-        if (!bounds) return peaks;
-        for (const lift of BIG_LIFTS) {
-            const series = aggregate1RMSeries(workouts, lift, bounds);
-            const maxRM = series.reduce((max, p) => Math.max(max, p.oneRM), 0);
-            if (maxRM > 0) peaks[lift] = maxRM;
-        }
-        return peaks;
-    }
-
-    const cur = getPeak1RMs(curBounds);
-    const prev = getPeak1RMs(prevBounds);
-    const totalDelta = BIG_LIFTS.reduce((sum, l) => sum + ((cur[l] || 0) - (prev[l] || 0)), 0);
-    return { totalDelta, perLift: cur, prevPerLift: prev };
-}
-
-/**
- * Sparkline points for combined top-lift 1RM trend.
- */
-export function getTopLiftsTrendPoints(workouts, { start, end }) {
-    // Collect all workout dates in range and compute combined peak 1RM per date
-    const dateMap = new Map();
-    for (const w of workouts) {
-        if (!isInRange(w.date, start, end)) continue;
-        if (w.cancelledAt) continue;
-        let combined = dateMap.get(w.date) || 0;
-        for (const lift of BIG_LIFTS) {
-            for (const ex of withResolvedNames(w)) {
-                if (ex.name !== lift) continue;
-                for (const set of ex.sets || []) {
-                    if (!set.reps || !set.weight) continue;
-                    combined = Math.max(combined, (dateMap.get(w.date) || 0));
-                    // Track per-workout best across all lifts
-                    let best = 0;
-                    for (const s of ex.sets || []) {
-                        if (s.reps && s.weight) best = Math.max(best, s.weight * (1 + s.reps / 30));
-                    }
-                    combined += best;
-                    break; // Only count first match per exercise per workout
-                }
-            }
-        }
-        dateMap.set(w.date, combined);
-    }
-
-    // Simpler approach: running sum of best 1RMs per workout
-    const points = [];
-    const runningBest = {};
-    const sorted = [...dateMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-    for (const [date] of sorted) {
-        // Recalculate from workouts on this date
-        const dayWorkouts = workouts.filter(w => w.date === date && !w.cancelledAt);
-        for (const lift of BIG_LIFTS) {
-            for (const w of dayWorkouts) {
-                for (const ex of withResolvedNames(w)) {
-                    if (ex.name !== lift) continue;
-                    for (const set of ex.sets || []) {
-                        if (set.reps && set.weight) {
-                            const rm = set.weight * (1 + set.reps / 30);
-                            runningBest[lift] = Math.max(runningBest[lift] || 0, rm);
-                        }
-                    }
-                }
-            }
-        }
-        const total = Object.values(runningBest).reduce((s, v) => s + v, 0);
-        if (total > 0) points.push({ x: points.length, y: Math.round(total) });
-    }
-    return points;
 }
 
 // ===================================================================
@@ -275,31 +112,6 @@ export function countSessionsAndSets(workouts, bodyPart, { start, end }) {
         }
     }
     return { sessions, sets };
-}
-
-/**
- * Per-body-part volume trend points (for sparklines in breakdown rows).
- */
-export function bodyPartTrendPoints(workouts, bodyPart, { start, end }) {
-    const dateMap = new Map();
-    for (const w of workouts) {
-        if (!isInRange(w.date, start, end)) continue;
-        if (w.cancelledAt) continue;
-        let vol = 0;
-        for (const ex of withResolvedNames(w)) {
-            if (classifyBodyPart(ex.name) !== bodyPart) continue;
-            for (const set of ex.sets || []) {
-                if (set.reps && set.weight) vol += set.reps * set.weight;
-            }
-        }
-        if (vol > 0) {
-            const prev = dateMap.get(w.date) || 0;
-            dateMap.set(w.date, prev + vol);
-        }
-    }
-    return [...dateMap.entries()]
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map((entry, i) => ({ x: i, y: entry[1], date: entry[0] }));
 }
 
 // ===================================================================
@@ -351,19 +163,6 @@ export function getTemplatesForDayOfWeek(templates, workouts, dow) {
         .sort((a, b) => b.score - a.score);
 }
 
-/**
- * Single entry point for rendering a body-part card or detail page.
- *
- * Memoized per `(workouts identity, bodyPart, range)` because the dashboard
- * calls this 6 times in a row with the same workouts array but different
- * body parts (one card per group). With ~1000 workouts in cache, that
- * collapses 6 full-array scans into 1 per body part per data refresh.
- *
- * The WeakMap is keyed by the workouts array reference, so the cache
- * automatically clears when loadAllWorkouts returns a fresh array (cache TTL
- * expired or invalidation hook fired).
- */
-const _bodyPartStatsCache = new WeakMap();
 /**
  * Get PRs for a specific body part.
  */
@@ -618,11 +417,6 @@ export function aggregateConditioning(workouts, { start, end }) {
 // HELPERS
 // ===================================================================
 
-export function formatNumber(n, decimals = 0) {
-    if (n == null || isNaN(n)) return '0';
-    return Number(n).toLocaleString('en-US', { maximumFractionDigits: decimals });
-}
-
 export function formatVolume(v) {
     if (v >= 1000) return (v / 1000).toFixed(1) + 'k';
     return Math.round(v).toString();
@@ -631,10 +425,3 @@ export function formatVolume(v) {
 export function capitalize(s) {
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 }
-
-/** Body part name → category color token */
-export const BP_TO_CAT = {
-    chest: 'push', back: 'pull', legs: 'legs',
-    arms: 'arms', core: 'core', shoulders: 'shoulders',
-    glutes: 'legs', cardio: 'cardio', other: 'other',
-};

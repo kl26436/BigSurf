@@ -14,10 +14,6 @@ const SR = typeof window !== 'undefined'
     ? (window.SpeechRecognition || window.webkitSpeechRecognition)
     : null;
 
-export function dictationSupported() {
-    return !!SR;
-}
-
 let _recognition = null;
 let _activeBtn = null;
 

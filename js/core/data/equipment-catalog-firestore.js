@@ -69,16 +69,6 @@ export async function loadEquipmentCatalog({ forceReload = false } = {}) {
     return inflight;
 }
 
-/**
- * Clear cache — test hook only. Deliberately not wired to any runtime path:
- * the catalog is a global admin-seeded collection that clients never write,
- * so the cache lives for the page session and a reload picks up admin changes.
- */
-export function clearCatalogCache() {
-    cachedCatalog = null;
-    inflight = null;
-}
-
 // Re-export helpers so consumers can import from a single module.
 export {
     slugify,

@@ -95,17 +95,3 @@ export async function scheduleNotification(title, body, delay, options = {}) {
         return false;
     }
 }
-
-/**
- * Check if notifications are supported and enabled
- */
-export function areNotificationsEnabled() {
-    return 'Notification' in window && Notification.permission === 'granted';
-}
-
-/**
- * Get service worker registration
- */
-export function getServiceWorkerRegistration() {
-    return serviceWorkerRegistration;
-}

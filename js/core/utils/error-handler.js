@@ -188,24 +188,6 @@ function logError(entry) {
 }
 
 /**
- * Public API: manually log an error from anywhere in the app.
- * Use this in catch blocks for important operations.
- */
-export function captureError(error, source, context) {
-    const message = error?.message || String(error);
-    const stack = error?.stack || null;
-
-    return logError({
-        message,
-        stack,
-        source,
-        severity: 'error',
-        shownToUser: false,
-        context,
-    });
-}
-
-/**
  * Public API: log a warning (non-critical).
  */
 export function captureWarning(message, source, context) {

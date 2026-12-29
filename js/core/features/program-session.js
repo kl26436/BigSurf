@@ -521,12 +521,6 @@ export function openProgramDetailSheet() {
     if (typeof window.openBlockPage === 'function') window.openBlockPage();
 }
 
-/** Edit the schedule that drives the program — routes to the week plan sheet. */
-export function editProgramSchedule() {
-    closeProgramDetailSheet();
-    if (typeof window.openWeekPlanSheet === 'function') window.openWeekPlanSheet();
-}
-
 // Self-wire — the dashboard renders these handlers (same-file assignment
 // keeps template and handler in one cache unit; see CLAUDE.md).
 if (typeof window !== 'undefined') {
@@ -535,5 +529,4 @@ if (typeof window !== 'undefined') {
     window.dismissProgramComplete = dismissProgramComplete;
     window.openProgramDetailSheet = openProgramDetailSheet;
     window.closeProgramDetailSheet = closeProgramDetailSheet;
-    window.editProgramSchedule = editProgramSchedule;
 }

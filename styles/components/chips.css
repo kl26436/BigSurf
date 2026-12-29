@@ -124,11 +124,6 @@
     border-style: dashed;
     color: var(--text-muted);
 }
-/* Used before: a recent / already-used choice. */
-.chip--used {
-    border-color: var(--primary);
-    font-weight: 600;
-}
 /* Favorite: the favorite border. */
 .chip--favorite {
     border-color: var(--favorite-border);

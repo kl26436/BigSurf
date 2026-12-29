@@ -232,17 +232,3 @@ export async function disconnectWithings() {
         return false;
     }
 }
-
-/**
- * Test that Withings secrets are configured on the server.
- */
-export async function testWithingsConfig() {
-    try {
-        const test = httpsCallable(functions, 'withingsTestConfig');
-        const result = await test();
-        return result.data;
-    } catch (error) {
-        console.error('❌ Withings config test error:', error);
-        return { configured: false, error: error.message };
-    }
-}

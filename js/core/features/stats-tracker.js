@@ -262,17 +262,3 @@ export async function getRecentPRs(count = 5) {
     // Return top N
     return prsWithDates.slice(0, count);
 }
-
-// ===================================================================
-// EXPORTS
-// ===================================================================
-
-export const StatsTracker = {
-    calculateWorkoutStreak,
-    getWorkoutsThisWeek,
-    getWorkoutsThisMonth,
-    getRecentWorkouts,
-    getLastWorkout,
-    getRecentPRs,
-    getWeeklyStats,
-};

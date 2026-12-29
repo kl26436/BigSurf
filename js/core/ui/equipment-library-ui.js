@@ -715,11 +715,6 @@ export async function autoLinkAllOrphans() {
     }
 }
 
-// Expose findBestSuggestion (the equipment-shape wrapper) for tests in the
-// rare case they need the UI-layer adapter; the underlying pure scorer
-// (`diceSimilarity`) is tested directly via `data/fuzzy-match.js`.
-export const __scanInternals = { findBestSuggestion };
-
 /** Exit the review view and return to the normal library list. */
 export function exitScanReview() {
     scanReviewActive = false;
@@ -4189,10 +4184,6 @@ async function undoFieldEdit(equipmentId, previous, backToIdentity) {
         console.error('Undo of equipment edit failed:', err);
         showNotification("Couldn't undo — try again", 'error');
     }
-}
-
-export function closeFieldPicker() {
-    closeSheet(FIELD_PICKER_ID);
 }
 
 function addFlowGeneratedName() {

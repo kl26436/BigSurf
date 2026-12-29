@@ -75,17 +75,6 @@ export function getSetTotalWeight(set, equipment = null) {
 }
 
 /**
- * Get volume for a single set (total weight × reps).
- *
- * @param {Object} set
- * @param {Object|null} equipment
- * @returns {number}
- */
-export function getSetVolume(set, equipment = null) {
-    return getSetTotalWeight(set, equipment) * (Number(set.reps) || 0);
-}
-
-/**
  * Check freshness of a body-weight entry.
  *
  * @param {Object|null} entry - Latest body measurement { date, weight, unit }

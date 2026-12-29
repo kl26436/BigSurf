@@ -9,7 +9,7 @@ import { AppState } from './core/utils/app-state.js';
 import { startApplication } from './core/app-initialization.js';
 import { confirmSheet } from './core/ui/confirm-sheet.js';
 import { loadExerciseHistory } from './core/data/data-manager.js';
-import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, closeProfile, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
+import { updateSetting, onboardingSetUnit, completeOnboarding, restartOnboarding, rebuildPRsFromSettings, openProfile, editProfileName, editProfileHeight, editProfileExperience, selectProfileExperience, closeProfileExperiencePicker, notifDiagEnable, notifDiagTest, editCoachInjuries, editCoachNotes } from './core/ui/settings-ui.js';
 import { exportWorkoutData, exportDataForAI } from './core/data/data-manager.js';
 import { dismissFirstUseTip } from './core/features/first-use-tips.js';
 import { openMachineIdCamera } from './core/features/machine-id.js';
@@ -33,7 +33,7 @@ import {
     closeBrandCatalog,
     setCatalogSearch, openGymPickerSheet, commitGymPick, closeGymPickerSheet,
     openBrandPicker, openLinePicker, openFunctionPicker,
-    selectFieldValue, filterFieldPicker, showFieldPickerCustom, closeFieldPicker,
+    selectFieldValue, filterFieldPicker, showFieldPickerCustom,
 } from './core/ui/equipment-library-ui.js';
 
 // Authentication functions
@@ -124,9 +124,7 @@ import {
 import {
     showWorkoutSelector,
     copyTemplateToCustom,
-    deleteCustomTemplate,
     clearSelectorCache,
-    toggleTemplateEdit,
     searchWorkoutTemplates,
     moveTemplateExerciseInline,
     removeTemplateExerciseInline,
@@ -149,14 +147,12 @@ import './core/ui/history-search-ui.js';
 import {
     createNewTemplate,
     saveWorkoutAsTemplate,
-    openExerciseLibrary,
     closeExerciseLibrary,
     showCreateExerciseForm,
     closeCreateExerciseModal,
     createNewExercise,
     editTemplate,
     deleteTemplate,
-    resetToDefault,
 } from './core/workout/workout-management-ui.js';
 
 // Inline historical edit (in-place edit on workout-detail-section, replacing
@@ -199,15 +195,9 @@ import {
     quickAddRecentExercise,
     manualConfirmAutofill,
     saveManualWorkout,
-    editManualDate,
-    editManualDuration,
     applyManualDate,
     adjustManualDuration,
     openEquipmentPickerForManual,
-    // Legacy exports for backwards compatibility
-    proceedToExerciseSelection,
-    backToBasicInfo,
-    finishManualWorkout,
 } from './core/features/manual-workout.js';
 
 // Exercise manager functionality
@@ -302,7 +292,6 @@ import {
 
 // DEXA Scan Integration (Phase 18)
 import {
-    renderDexaCard,
     showDexaUploadModal,
     closeDexaUploadModal,
     handleDexaFileSelect,
@@ -329,7 +318,6 @@ import {
     toggleErrorLogSource,
     clearAllErrors,
     copyErrorLog,
-    exportErrorLog,
     toggleErrorDetail,
 } from './core/ui/error-log-ui.js';
 
@@ -338,7 +326,7 @@ import './core/ui/problem-report-ui.js';
 import { startTapTrail } from './core/features/problem-reports.js';
 
 // Error handler — public capture APIs
-import { captureError, captureWarning, getErrorLog, loadPersistedErrors } from './core/utils/error-handler.js';
+import { captureWarning, getErrorLog, loadPersistedErrors } from './core/utils/error-handler.js';
 
 // UI helpers
 import { setHeaderMode, openModal, closeModal, showNotification } from './core/ui/ui-helpers.js';
@@ -359,7 +347,6 @@ import {
 
 // Dashboard functionality
 import {
-    startWorkoutFromHistory,
     resumeActiveWorkout,
     confirmCancelActiveWorkout,
 } from './core/ui/dashboard-ui.js';
@@ -556,15 +543,9 @@ window.addToManualWorkoutFromLibrary = addToManualWorkoutFromLibrary;
 window.quickAddRecentExercise = quickAddRecentExercise;
 window.manualConfirmAutofill = manualConfirmAutofill;
 window.saveManualWorkout = saveManualWorkout;
-window.editManualDate = editManualDate;
-window.editManualDuration = editManualDuration;
 window.applyManualDate = applyManualDate;
 window.adjustManualDuration = adjustManualDuration;
 window.openEquipmentPickerForManual = openEquipmentPickerForManual;
-// Legacy stubs
-window.proceedToExerciseSelection = proceedToExerciseSelection;
-window.backToBasicInfo = backToBasicInfo;
-window.finishManualWorkout = finishManualWorkout;
 
 // Exercise Manager Functions
 window.openExerciseManager = openExerciseManager;
@@ -629,7 +610,6 @@ window.closeMoreMenu = closeMoreMenu;
 window.setHeaderMode = setHeaderMode;
 
 // Dashboard Functions
-window.startWorkoutFromHistory = startWorkoutFromHistory;
 window.resumeActiveWorkout = resumeActiveWorkout;
 window.confirmCancelActiveWorkout = confirmCancelActiveWorkout;
 window.setWorkoutActiveState = setWorkoutActiveState;
@@ -664,9 +644,7 @@ window.setDashboardRange = (r) => { setRange(r); showDashboard(); };
 // Template Selection Functions
 window.showWorkoutSelector = showWorkoutSelector;
 window.copyTemplateToCustom = copyTemplateToCustom;
-window.deleteCustomTemplate = deleteCustomTemplate;
 window.clearSelectorCache = clearSelectorCache;
-window.toggleTemplateEdit = toggleTemplateEdit;
 window.searchWorkoutTemplates = searchWorkoutTemplates;
 window.moveTemplateExerciseInline = moveTemplateExerciseInline;
 window.removeTemplateExerciseInline = removeTemplateExerciseInline;
@@ -690,14 +668,12 @@ window.closeWorkoutDetailModal = function () {
 // Workout Management Functions (slimmed in Phase 9 — see import block above)
 window.createNewTemplate = createNewTemplate;
 window.saveWorkoutAsTemplate = saveWorkoutAsTemplate;
-window.openExerciseLibrary = openExerciseLibrary;
 window.closeExerciseLibrary = closeExerciseLibrary;
 window.showCreateExerciseForm = showCreateExerciseForm;
 window.closeCreateExerciseModal = closeCreateExerciseModal;
 window.createNewExercise = createNewExercise;
 window.editTemplate = editTemplate;
 window.deleteTemplate = deleteTemplate;
-window.resetToDefault = resetToDefault;
 
 // Authentication Functions
 window.signIn = signIn;
@@ -722,7 +698,6 @@ window.editProfileHeight = editProfileHeight;
 window.editProfileExperience = editProfileExperience;
 window.selectProfileExperience = selectProfileExperience;
 window.closeProfileExperiencePicker = closeProfileExperiencePicker;
-window.closeProfile = closeProfile;
 window.dismissFirstUseTip = dismissFirstUseTip;
 // Live in-workout coach (Phase 6) — button renders in active-workout's header.
 // Machine photo ID (Phase 8) — camera button renders in the equipment library header.
@@ -762,7 +737,6 @@ window.openReportCard = openReportCard;
 // and the completion summary, so wired here rather than self-wired.
 
 // DEXA Scan Integration (Phase 18)
-window.renderDexaCard = renderDexaCard;
 window.showDexaUploadModal = showDexaUploadModal;
 window.closeDexaUploadModal = closeDexaUploadModal;
 window.handleDexaFileSelect = handleDexaFileSelect;
@@ -939,7 +913,6 @@ window.openFunctionPicker = openFunctionPicker;
 window.selectFieldValue = selectFieldValue;
 window.filterFieldPicker = filterFieldPicker;
 window.showFieldPickerCustom = showFieldPickerCustom;
-window.closeFieldPicker = closeFieldPicker;
 
 // Error Log
 window.showErrorLog = showErrorLog;
@@ -948,8 +921,6 @@ window.toggleErrorLogSource = toggleErrorLogSource;
 window.clearAllErrors = clearAllErrors;
 window.copyErrorLog = copyErrorLog;
 window.toggleErrorDetail = toggleErrorDetail;
-window.exportErrorLog = exportErrorLog;
-window.captureError = captureError;
 window.captureWarning = captureWarning;
 
 // State access (for debugging — used by ui-helpers.js and error-handler.js in production)
