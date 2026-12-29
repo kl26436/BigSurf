@@ -60,7 +60,7 @@ describe('sharing a gym', () => {
         await ui.askToShare(gym);
         expect(text()).toMatch(/Nobody has added this gym yet.*Your name, your workouts, your weights, or when you were there/);
         expect(calls).toEqual([]);
-        tap('Add it for everyone');
+        tap('Share this gym');
         await vi.waitFor(() => expect(calls).toEqual([['shareGym', { locationId: 'g', isNew: true }]]));
         expect(gymDoc().shared).toBe(true);
     });
@@ -68,7 +68,7 @@ describe('sharing a gym', () => {
         const gym = saved();
         expect(ui.canOfferSharing(gym)).toBe(true);
         await ui.askToShare(gym);
-        tap('Keep it just for me');
+        tap('Keep it private');
         await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
         expect(calls).toEqual([]);
         expect(ui.canOfferSharing(gym)).toBe(false);
@@ -91,23 +91,48 @@ describe('sharing a gym', () => {
         const gym = saved({ name: 'The Garage' });
         expect(ui.canOfferSharing(gym)).toBe(false);
         await ui.askToShare(gym);
-        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('Keep it just for me');
-        tap('Add it for everyone');
+        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('Keep it private');
+        tap('Share this gym');
         await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: true, publicPlace: true }));
     });
     it('offers the shared gym that\'s already there', async () => {
         store.set('sharedGyms/S', { name: 'Iron Hall Fitness', town: 'Springfield, OH', ...AT });
         store.set('sharedGyms/far', { name: 'Iron Hall', latitude: 41, longitude: -80 });
         await ui.askToShare(saved());
-        expect(text()).toMatch(/Is this your gym\?.*Iron Hall Fitness.*Springfield, OH/);
-        tap('Iron Hall Fitness');
+        expect(text()).toMatch(/Is this Iron Hall\?.*Iron Hall Fitness.*Springfield, OH.*Yes, use Iron Hall Fitness.*No, ask to list mine as well/);
+        tap('Yes, use Iron Hall Fitness');
         await vi.waitFor(() => expect(calls).toEqual([['shareGym', { locationId: 'g', gymId: 'S' }]]));
+    });
+    it('a picked gym is linked at once, before the server answers', async () => {
+        store.set('sharedGyms/S', { name: 'Iron Hall Fitness', ...AT });
+        let answer;
+        server.answers.shareGym = () => new Promise((r) => { answer = r; });
+        const onDone = vi.fn();
+        await ui.askToShare(saved(), { onDone });
+        tap('Yes, use');
+        await vi.waitFor(() => expect(answer).toBeTruthy());
+        expect(gymDoc()).toMatchObject({ shared: true, sharedGymId: 'S' });
+        expect(onDone).toHaveBeenCalledTimes(1);
+        answer({ state: 'shared', gymId: 'S', added: 0 });
+        await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+    });
+    it('a pick made with no signal is unlinked again, so your machines still go up later', async () => {
+        store.set('sharedGyms/S', { name: 'Iron Hall Fitness', ...AT });
+        await ui.askToShare(saved());
+        offline = true;
+        tap('Yes, use');
+        await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: true, sharedGymId: null, shareAnswer: { gymId: 'S' } }));
+    });
+    it('a machine copied from another gym is not counted as one that goes up', async () => {
+        AppState._cachedEquipment = [{ id: 'e', locationIds: ['g'] }, { id: 'f', locationIds: ['g'], copiedTo: ['g'] }];
+        await ui.askToShare(saved());
+        expect(text()).toContain('The machine you have here goes on its list');
     });
     it('with no signal, stays chosen and goes up after the next workout there', async () => {
         const gym = saved();
         await ui.askToShare(gym);
         offline = true;
-        tap('Add it for everyone');
+        tap('Share this gym');
         await vi.waitFor(() => expect(document.querySelector('.app-toast')?.textContent).toMatch(/back online/));
         AppState._cachedLocations = [gym];
         AppState._cachedEquipment = [{ id: 'e', name: 'Row' }];
@@ -124,8 +149,43 @@ describe('sharing a gym', () => {
     it('a refusal puts it back to private', async () => {
         server.answers.shareGym = () => { throw Object.assign(new Error('no'), { code: 'functions/internal' }); };
         await ui.askToShare(saved());
-        tap('Add it for everyone');
+        tap('Share this gym');
         await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
+    });
+});
+
+describe('before a gym is saved', () => {
+    const typed = { name: 'Iron Club', ...AT };
+    beforeEach(() => store.set('sharedGyms/S', { name: 'Iron Hall', town: 'Springfield, OH', ...AT }));
+    it('asks if it is the listed one, with how many machines it has', async () => {
+        store.set('sharedGyms/S/machines/a', { state: 'listed', maker: 'Oakline', name: 'Row' });
+        const asked = ui.askIfListed(typed);
+        await vi.waitFor(() => expect(text()).toMatch(/Is this your gym\?.*Iron Hall.*Springfield, OH · 1 machine listed.*Yes, use Iron Hall.*No, add Iron Club/));
+        tap('Yes, use Iron Hall');
+        expect(await asked).toMatchObject({ gym: { id: 'S', name: 'Iron Hall' }, asked: true });
+        expect(calls).toEqual([]);
+    });
+    it('another gym, and closing it, are two different answers', async () => {
+        let asked = ui.askIfListed(typed);
+        await vi.waitFor(() => expect(text()).toContain('No, add Iron Club'));
+        tap('No, add Iron Club');
+        expect(await asked).toEqual({ other: true, asked: true });
+        asked = ui.askIfListed(typed);
+        await vi.waitFor(() => expect(text()).toContain('No, add Iron Club'));
+        closeAllSheets();
+        expect(await asked).toBeNull();
+    });
+    it('says nothing where nothing is listed, for a home, or with sharing off', async () => {
+        for (const over of [{ latitude: 50 }, { latitude: null }, { name: 'My garage' }]) expect(await ui.askIfListed({ ...typed, ...over })).toEqual({ other: true });
+        AppState.settings.shareGymLists = false;
+        expect(await ui.askIfListed(typed)).toEqual({ other: true });
+        expect(text()).toBe('');
+    });
+    it('takes the listed name, unless you already have a gym called that', () => {
+        const listed = { name: 'Iron Hall', town: 'Springfield, OH' };
+        expect(ui.nameForListed(listed, ['Gym A'])).toBe('Iron Hall');
+        expect(ui.nameForListed(listed, ['iron hall'])).toBe('Iron Hall, Springfield, OH');
+        expect(ui.nameForListed({ name: 'Iron Hall' }, ['Iron Hall'])).toBeNull();
     });
 });
 

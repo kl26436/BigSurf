@@ -19,7 +19,7 @@ const SOUNDS_PRIVATE = /\b(home|house|garage|basement|apartment|apt|condo|flat|m
 
 const isHomeGym = (gym) => gym?.equipmentLevel === 'home';
 
-/** Should adding this gym start on "Keep it just for me"? */
+/** Should adding this gym start on "Keep it private"? */
 const soundsPrivate = (name) => SOUNDS_PRIVATE.test(String(name || ''));
 
 /**

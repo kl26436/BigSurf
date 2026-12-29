@@ -155,7 +155,8 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         const today = dayOf(now());
         const snap = await mine(uid, 'equipment').get();
         const here = snap.docs.map(d => ({ ...d.data(), id: d.id }))
-            .filter(eq => (only ? eq.id === only : (eq.locationIds || []).includes(location.id)));
+            // Copied from another gym in one tap: nobody has seen it here until it's used.
+            .filter(eq => (only ? eq.id === only : (eq.locationIds || []).includes(location.id) && !(eq.copiedTo || []).includes(location.id)));
         const already = new Set((await reports().where('userId', '==', uid).where('gymId', '==', gymId).get()).docs.map(d => d.data().machineId));
         const addedToday = uid === ownerUid ? 0 : (await reports().where('userId', '==', uid).where('addedOn', '==', today).get()).size;
         const room = uid === ownerUid ? Infinity : Math.max(0, MACHINES_A_DAY - addedToday);
@@ -238,7 +239,8 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (linked) return { state: 'shared', gymId: linked, ...(await addMachines(uid, location, linked)) };
 
         const { answer: found, gyms } = whichGym(location, await gymsNear(location));
-        const picked = found === 'same' ? gyms[0] : gyms.find(g => g.id === gymId);
+        // They said it's another gym: never joined to the listed one behind their back.
+        const picked = found === 'same' && !isNew ? gyms[0] : gyms.find(g => g.id === gymId);
         if (picked) {
             await link(uid, locationId, picked.id);
             return { state: 'shared', gymId: picked.id, ...(await addMachines(uid, location, picked.id)) };
@@ -253,12 +255,14 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         const ref = suggestions().doc(`gym__${id}`);
         const had = await dataOf(ref);
         if (had?.status === 'declined') return { state: 'declined' };
-        if (!had && isPublicGym(location, await findPublicGym(location).catch(() => []))) {
+        // A second gym at a listed one's spot is most often the same gym, so that's always looked at.
+        const near = gyms[0]?.name || null;
+        if (!had && !near && isPublicGym(location, await findPublicGym(location).catch(() => []))) {
             await ref.set({ kind: 'gym', status: 'public', userId: uid, locationId, name: location.name.trim(), gymId: id, on: dayOf(now()) });
             return publish(uid, location);
         }
         // Name and town only. The exact spot stays in the person's account until it's approved.
-        if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), ...(await townOf(location)), on: dayOf(now()) });
+        if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), near, ...(await townOf(location)), on: dayOf(now()) });
         return { state: 'waiting' };
     }
 
@@ -343,7 +347,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
                 throw new ShareError('failed-precondition', 'They renamed it. Look at the new name first.');
             }
             const { answer: found, gyms } = whichGym(location, await gymsNear(location));
-            const same = found === 'same' ? gyms[0].id : null;
+            const same = found === 'same' && !s.near ? gyms[0].id : null; // near: the owner saw it, and said it's a second gym
             if (same) await link(s.userId, s.locationId, same);
             const result = same
                 ? { state: 'shared', gymId: same, ...(await addMachines(s.userId, location, same)) }

@@ -78,6 +78,8 @@ let currentGymDetail = null;
 let gymPick = { part: '', muscle: '' };
 let gymSearchTerm = '';
 let gymListings = []; // what others have added at this gym, when it's shared
+let listingsAre = ''; // '', 'loading' or 'failed'
+const listedAt = new Map(); // shared gym id → how many machines it has, for gyms where you have none yet
 
 // Brand catalog drill-down — { slug, name } when active, null otherwise.
 // Renders inside the Catalog tab when set; back returns to the tab.
@@ -224,6 +226,7 @@ export async function openEquipmentLibrary() {
     }
 
     renderEquipmentLibrary();
+    countListed();
     if (!goingBack) findMyGym();
 
     // Background scan for workout-history equipment names that don't appear in
@@ -1005,8 +1008,17 @@ function renderGymDetail(container) {
 
     // The blank slate is the make-or-break moment for a new gym — give it real
     // starting points (catalog quick-add, clone another gym), not a bare hint.
+    if (items.length === 0 && listingsAre) {
+        container.innerHTML = detailsHTML + `
+            <div class="empty-state-compact">
+                <p>${listingsAre === 'loading' ? 'Getting its machines…' : "Couldn't load this gym's machines"}</p>
+                ${listingsAre === 'failed' ? '<div class="empty-state-actions"><button type="button" class="btn btn-secondary btn-small" onclick="retryGymListings()">Try again</button></div>' : ''}
+            </div>`;
+        return;
+    }
     if (items.length === 0) {
-        const sourceGyms = gymsWithEquipment(name);
+        // Not at a shared gym: its list is what's really there.
+        const sourceGyms = savedGym()?.sharedGymId ? [] : gymsWithEquipment(name);
         container.innerHTML = detailsHTML + `
             <div class="empty-state-compact">
                 <i class="fas fa-wrench"></i>
@@ -1055,15 +1067,31 @@ function gymItems() {
 async function loadGymListings() {
     const gym = savedGym();
     if (!Config.SHARED_GYMS_ENABLED || !gym?.sharedGymId) return;
+    const paint = () => {
+        const content = document.getElementById('equipment-library-content');
+        if (content && currentGymDetail?.id === gym.id) renderGymDetail(content);
+    };
+    listingsAre = gymListings.length ? '' : 'loading';
+    if (listingsAre && !gymItems().length) paint();
     try {
         const listings = await sharedMachinesAt(gym.sharedGymId);
         if (currentGymDetail?.id !== gym.id) return;
         gymListings = listings;
-        const content = document.getElementById('equipment-library-content');
-        if (content) renderGymDetail(content);
+        listingsAre = '';
     } catch (error) {
         console.error('❌ Shared list failed to load:', error);
+        if (currentGymDetail?.id !== gym.id) return;
+        listingsAre = 'failed';
     }
+    paint();
+}
+
+/** For the cards: a gym you just joined has machines, though none are yours yet. */
+async function countListed() {
+    const todo = Config.SHARED_GYMS_ENABLED ? allLocations.filter((l) => l.sharedGymId && !listedAt.has(l.sharedGymId) && !machinesAtGym(allEquipment, l).length) : [];
+    if (!todo.length) return;
+    await Promise.all(todo.map((l) => sharedMachinesAt(l.sharedGymId).then((m) => listedAt.set(l.sharedGymId, m.length)).catch(() => {})));
+    if (document.querySelector('#equipment-library-content .add-gym-btn')) renderEquipmentLibrary();
 }
 
 export function shareThisGym() {
@@ -1375,17 +1403,26 @@ function paintGymStatus() {
     if (el) el.innerHTML = gymStatusHTML();
 }
 
-/** A gym was added, deleted or brought back: read again, if the list is showing. */
+/** A gym was added, linked, deleted or brought back: read again. @returns {Promise<boolean>} is the page showing? */
 export async function refreshGymsPage({ look = false } = {}) {
-    const showing = () => document.querySelector('#equipment-library-content .add-gym-btn');
-    if (!showing()) return;
+    const content = '#equipment-library-content';
+    const showing = () => document.querySelector(`${content} .add-gym-btn`);
+    const onGym = () => currentGymDetail && document.querySelector(`${content} .eq-gym-details`);
+    if (!showing() && !onGym()) return false;
     const [equipment, locations] = await Promise.all([getManager().getUserEquipment(), getManager().getUserLocations()]);
     allEquipment = equipment;
     allLocations = locations;
     AppState._cachedEquipment = allEquipment;
-    if (!showing()) return;
+    if (onGym()) { // opened while this was reading: it may only now have a list
+        renderEquipmentLibrary();
+        loadGymListings();
+        return true;
+    }
+    if (!showing()) return false;
     renderEquipmentLibrary();
+    countListed();
     if (look) findMyGym();
+    return true;
 }
 
 /**
@@ -1409,6 +1446,7 @@ export function openGymDetail(locationIdOrNull, fallbackName) {
     gymPick = { part: '', muscle: '' };
     gymSearchTerm = '';
     gymListings = [];
+    listingsAre = '';
     renderEquipmentLibrary();
     loadGymListings();
     sendWaiting();
@@ -1448,6 +1486,7 @@ if (typeof window !== 'undefined') {
     window.setGymMuscle = setGymMuscle;
     window.searchGymMachines = searchGymMachines;
     window.shareThisGym = shareThisGym;
+    window.retryGymListings = loadGymListings;
     window.openListedMachine = openListedMachine;
     window.sortMachines = sortMachines;
 }
@@ -2234,6 +2273,14 @@ async function commitCopyFromGym(sourceGym, targetGym) {
             return;
         }
 
+        const n = `${toAdd.length} machine${toAdd.length === 1 ? '' : 's'}`;
+        if (!(await confirmSheet({
+            title: `Copy ${n} to ${targetGym}?`,
+            message: `Only if ${targetGym} really has them. If you share this gym, others see a copied machine once you've used it there.`,
+            confirmLabel: `Copy ${n}`,
+            cancelLabel: "Don't copy",
+        }))) return;
+
         // Ensure the target gym is a first-class saved location (stable id)
         // BEFORE the writes, so the copied equipment's locationIds[] resolve.
         if (!allLocations.some((l) => l.name === targetGym)) {
@@ -2242,6 +2289,7 @@ async function commitCopyFromGym(sourceGym, targetGym) {
         }
 
         const userId = AppState.currentUser.uid;
+        const target = allLocations.find((l) => l.name === targetGym)?.id;
         const batch = writeBatch(db);
         for (const eq of toAdd) {
             const newLocations = [...(eq.locations || []), targetGym];
@@ -2250,6 +2298,8 @@ async function commitCopyFromGym(sourceGym, targetGym) {
             // the old location.equipment[] catalogRef mirror is gone).
             const ids = deriveLocationIdsFromNames(newLocations);
             if (ids.length) update.locationIds = ids;
+            // Copied, not seen there: it isn't shared until it's used (functions/shared-library.js).
+            if (target) update.copiedTo = [...new Set([...(eq.copiedTo || []), target])];
             batch.update(doc(db, 'users', userId, 'equipment', eq.id), update);
         }
         await batch.commit();
@@ -2454,6 +2504,9 @@ function renderMyGymsTab() {
     `;
 }
 
+/** "3 machines" are yours; "3 listed" are what others added. */
+const gymCountLabel = ({ count, listed }) => (listed ? 'listed' : `machine${count === 1 ? '' : 's'}`);
+
 /** Type-mix bar: one segment per equipment type, sized by its count. */
 function gymMixBarHTML(gym) {
     // Mix segments carry their proportion as a data attribute. Inline `style=`
@@ -2490,8 +2543,8 @@ function renderGymHero(gym) {
             </div>
             <div class="gym-hero__name">${escapeHtml(gym.name)}</div>
             <div class="gym-hero__count-line">
-                <span class="gym-hero__count">${gym.count}</span>
-                <span class="gym-hero__count-label">machine${gym.count === 1 ? '' : 's'}</span>
+                <span class="gym-hero__count">${gym.count || gym.listed}</span>
+                <span class="gym-hero__count-label">${gymCountLabel(gym)}</span>
                 ${gym.lastVisit ? `<span class="gym-hero__visited">Visited ${escapeHtml(formatRelative(gym.lastVisit))}</span>` : ''}
             </div>
             ${gymMixBarHTML(gym)}
@@ -2603,6 +2656,7 @@ function computeGymStats() {
             locationStr,
             lastVisit: loc?.lastVisit || null,
             count: atGym.length,
+            listed: (!atGym.length && listedAt.get(loc?.sharedGymId)) || 0, // none of yours yet, but others listed some
             typeMix,
             isCurrent: !!currentGym && currentGym === name,
             id: gymId,
@@ -2636,15 +2690,15 @@ function renderGymCard(gym) {
     return `
         <button class="gym-card${gym.isCurrent ? ' is-here' : ''} eq-rise" data-gym-card
                 onclick="openGymDetail(${onclickArg})"
-                aria-label="${escapeAttr(gym.name)}, ${gym.count} machine${gym.count === 1 ? '' : 's'}${gym.isCurrent ? ', you are here' : ''}">
+                aria-label="${escapeAttr(gym.name)}, ${gym.count || gym.listed} ${gymCountLabel(gym)}${gym.isCurrent ? ', you are here' : ''}">
             <div class="gym-card__head">
                 <div class="gym-card__info">
                     <span class="gym-card__name">${escapeHtml(gym.name)}${gym.isCurrent ? '<span class="gym-card__here-pill">Here</span>' : ''}</span>
                     ${metaParts ? `<span class="gym-card__meta">${escapeHtml(metaParts)}</span>` : ''}
                 </div>
                 <span class="gym-card__count-block">
-                    <span class="gym-card__count">${gym.count}</span>
-                    <span class="gym-card__count-label">machine${gym.count === 1 ? '' : 's'}</span>
+                    <span class="gym-card__count">${gym.count || gym.listed}</span>
+                    <span class="gym-card__count-label">${gymCountLabel(gym)}</span>
                 </span>
                 <i class="fas fa-chevron-right gym-card__chev" aria-hidden="true"></i>
             </div>

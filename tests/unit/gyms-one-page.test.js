@@ -53,7 +53,7 @@ beforeEach(() => {
     AppState.equipmentCatalog = [];
     service.resetLocationState();
     context.resetSessionGym();
-    Object.assign(window, {
+    Object.assign(window, { openGymDetail: lib.openGymDetail, commitGymPick: lib.commitGymPick,
         navigateTo: nav.navigateTo, openGymsAndMachines: lib.openGymsAndMachines, showGymDetails: loc.showGymDetails,
         detectAndAddLocation: loc.detectAndAddLocation,
     });
@@ -196,5 +196,68 @@ describe('changes show on the page', () => {
         $('#add-location-name-input').value = 'New Gym';
         await loc.saveNewLocationFromModal();
         await vi.waitFor(() => expect(list()).toContain('New Gym'));
+    });
+
+    it('copying another gym\'s machines asks first, and marks them as copied', async () => {
+        await open(/./);
+        lib.openCopyFromGymSheet('Gym A');
+        window.commitGymPick('Gym B');
+        await vi.waitFor(() => expect(store.get('users/u1/equipment/e').locations).toEqual(['Gym B', 'Gym A']));
+        expect(said.confirm).toMatch(/Only if Gym A really has them/);
+        expect(store.get('users/u1/equipment/e').copiedTo).toEqual(['a']);
+    });
+
+    describe('a gym that other people listed', () => {
+        const at = { latitude: 10, longitude: 10 };
+        const sheet = () => [...document.querySelectorAll('.sheet:not(.sheet--closing) button')];
+        const gyms = () => [...store.keys()].filter((k) => k.startsWith('users/u1/locations/'));
+        beforeEach(async () => {
+            store.set('sharedGyms/S', { name: 'Iron Hall', town: 'Springfield, OH', ...at });
+            store.set('sharedGyms/S/machines/m1', { state: 'listed', maker: 'Oakline', name: 'Belt Squat', loads: 'Plate-Loaded', exercises: ['Belt Squat'] });
+            answer = at;
+            await open(/Not near/);
+            loc.detectAndAddLocation();
+            $('#add-location-name-input').value = 'Iron Club';
+        });
+        it('is asked about first; yes saves that one gym and opens its machines', async () => {
+            const saving = loc.saveNewLocationFromModal();
+            await vi.waitFor(() => expect(sheet().some((b) => b.textContent.includes('Yes, use Iron Hall'))).toBe(true));
+            expect(gyms()).toHaveLength(2);
+            expect($('#add-location-modal').open).toBeFalsy();
+            sheet().find((b) => b.textContent.includes('Yes, use Iron Hall')).click();
+            await saving;
+            expect(gyms()).toHaveLength(3);
+            expect([...store.values()].find((d) => d.sharedGymId === 'S')).toMatchObject({ name: 'Iron Hall', shared: true });
+            await vi.waitFor(() => expect(list()).toContain('Belt Squat'));
+            expect(list()).not.toContain('Copy from another gym');
+        });
+        it('no saves theirs, private, and asks nothing more', async () => {
+            const saving = loc.saveNewLocationFromModal();
+            await vi.waitFor(() => expect(sheet().length).toBeGreaterThan(0));
+            sheet().find((b) => b.textContent.includes('No, add Iron Club')).click();
+            await saving;
+            const mine = [...store.entries()].find(([k, d]) => k.startsWith('users/u1/') && d.name === 'Iron Club')[1];
+            expect(mine.shared).toBeFalsy();
+            expect(mine.sharedGymId).toBeFalsy();
+            expect(document.querySelectorAll('.sheet:not(.sheet--closing)')).toHaveLength(0);
+        });
+        it('closing it saves nothing and goes back to what they typed', async () => {
+            const saving = loc.saveNewLocationFromModal();
+            await vi.waitFor(() => expect(sheet().length).toBeGreaterThan(0));
+            (await import('../../js/core/ui/sheet.js')).closeAllSheets();
+            await saving;
+            expect(gyms()).toHaveLength(2);
+            expect($('#add-location-modal').open).toBe(true);
+            expect($('#add-location-name-input').value).toBe('Iron Club');
+        });
+        it('linked while its page is open: the machines come in by themselves', async () => {
+            store.set('users/u1/locations/b', { name: 'Mill Club', ...at });
+            await lib.refreshGymsPage();
+            lib.openGymDetail('b');
+            expect(list()).not.toContain('Belt Squat');
+            store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
+            await lib.refreshGymsPage();
+            await vi.waitFor(() => expect(list()).toContain('Belt Squat'));
+        });
     });
 });

@@ -1,12 +1,12 @@
-// Sharing a gym's machine list: the choice when a gym is added, "Are you at
-// this gym?", and the sheet for a machine somebody else added. What may be
+// Sharing a gym's machine list: "Is this your gym?" before a new one is saved,
+// the choice to share, and the sheet for a machine somebody else added. What may be
 // shared is features/shared-gyms.js; the server checks it again.
 
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { isOfflineError } from '../data/offline.js';
-import { helpsFillLists, sharedGymsNear, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
+import { helpsFillLists, sharedGymsNear, sharedMachinesAt, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
 import { isHomeGym, soundsPrivate, whichGym } from '../features/shared-gyms.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { escapeHtml, escapeAttr, convertWeight, unitLabel, showNotification } from './ui-helpers.js';
@@ -59,16 +59,17 @@ export const canOfferSharing = (gym) => helpsFillLists() && !!gym && gym.shared 
     && !isHomeGym(gym) && !soundsPrivate(gym.name);
 
 const isOwner = () => AppState.currentUser?.uid === Config.ADMIN_UID;
-/** How many of your machines would go on the list now. */
-const machinesAt = (gym) => (AppState._cachedEquipment || []).filter((e) => (e.locationIds || []).includes(gym.id)).length;
+/** How many of your machines would go on the list now. One copied from another gym goes once you've used it here. */
+const machinesAt = (gym) => (AppState._cachedEquipment || []).filter((e) => (e.locationIds || []).includes(gym.id) && !(e.copiedTo || []).includes(gym.id)).length;
 const yours = (n) => (n === 1 ? 'The machine you have here goes' : `The ${n} machines you have here go`);
 
 const whatIsSeen = () => `
-    <p class="share-gym__label">What others see</p>
+    <details class="block-rationale__more share-gym__more"><summary>What others can see</summary>
+    <p class="share-gym__label">They see</p>
     <p class="share-gym__text">The gym's name, where it is, and which machines it has.</p>
-    <p class="share-gym__label">What they never see</p>
+    <p class="share-gym__label">They never see</p>
     <p class="share-gym__text">Your name, your workouts, your weights, or when you were there.</p>
-    <p class="share-gym__small">${isOwner() ? 'This goes up right away, because you run the app.' : "We check that it's a public gym before others see it."} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} To take a gym back, open its details and tap "Stop sharing".</p>`;
+    <p class="share-gym__small">${isOwner() ? 'This goes up right away, because you run the app.' : "We check that it's a public gym before others see it."} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} To take a gym back, open its details and tap "Stop sharing".</p></details>`;
 
 /**
  * The choice, when a gym is added or from its page.
@@ -79,7 +80,7 @@ export async function askToShare(gym, { onDone = () => {} } = {}) {
     if (!helpsFillLists() || !gym?.id || isHomeGym(gym) || !hasPlace(gym)) return;
     // Nothing found is fine: the server looks again.
     const near = await sharedGymsNear(gym).then((gyms) => whichGym({ ...gym, accuracy: 0 }, gyms).gyms).catch(() => []);
-    if (near.length) showNearby(gym, near, onDone);
+    if (near.length && !soundsPrivate(gym.name)) await showNearby(gym, near, onDone);
     else showNewGym(gym, onDone);
 }
 
@@ -95,11 +96,11 @@ const keepPrivate = (gym, onDone) => once('share-gym', async () => {
 
 function showNewGym(gym, onDone) {
     const n = machinesAt(gym);
-    const everyone = button('everyone', 'Add it for everyone', soundsPrivate(gym.name) ? 'secondary' : 'primary');
-    const me = button('me', 'Keep it just for me', soundsPrivate(gym.name) ? 'primary' : 'secondary');
+    const everyone = button('everyone', 'Share this gym', soundsPrivate(gym.name) ? 'secondary' : 'primary');
+    const me = button('me', 'Keep it private', soundsPrivate(gym.name) ? 'primary' : 'secondary');
     const sheet = openSheet({
         id: CHOICE_ID,
-        title: 'Nobody has added this gym yet',
+        title: soundsPrivate(gym.name) ? 'Share this place?' : 'Nobody has added this gym yet',
         subtitle: gym.name,
         bodyHTML: `<div class="share-gym">
             <p class="share-gym__text">${soundsPrivate(gym.name)
@@ -115,55 +116,107 @@ function showNewGym(gym, onDone) {
     });
 }
 
-function showNearby(gym, near, onDone) {
-    const n = machinesAt(gym);
+/** How many machines each has listed, to recognise it by. No number is fine. */
+const withCounts = (gyms) => Promise.all(gyms.map(async (g) => ({ ...g, count: await sharedMachinesAt(g.id).then((m) => m.length).catch(() => 0) })));
+
+/** Gyms other people added at this spot, and one button for each. */
+function nearbyHTML(near, no, afterwards) {
+    const about = (g) => [g.town, g.count ? `${g.count} machine${g.count === 1 ? '' : 's'} listed` : ''].filter(Boolean).join(' · ');
+    const one = near.length === 1;
+    return `<div class="share-gym">
+        <p class="share-gym__text">${one ? 'Someone already added a gym here:' : 'People already added these gyms here:'}</p>
+        ${near.map((g) => `<div class="share-gym__found">
+            <p class="share-gym__name">${escapeHtml(g.name)}</p>
+            ${about(g) ? `<p class="share-gym__where">${escapeHtml(about(g))}</p>` : ''}
+            ${button('this', `Yes, use ${g.name}`, one ? 'primary' : 'secondary', `data-gym="${escapeAttr(g.id)}"`)}
+        </div>`).join('')}
+        <div class="share-gym__buttons">${button('new', no)}</div>
+        <p class="share-gym__small">${afterwards}</p>
+        ${whatIsSeen()}
+    </div>`;
+}
+const YES = "Yes shows you its machines, and the ones you use there are added to its list. Others never see your name or workouts.";
+
+/**
+ * Before a new gym is saved: is it one that's listed already? Picking it saves
+ * a second one nobody needs, and brings its machines.
+ * @param {{name: string, latitude: number, longitude: number}} typed
+ * @param {{before?: Function}} [o] - called just before the question shows
+ * @returns {Promise<{gym?: object, other?: boolean, asked?: boolean}|null>} gym: the listed one ·
+ *   other: a different gym, or nothing is listed there · null: closed without choosing
+ */
+export async function askIfListed(typed, { before = () => {} } = {}) {
+    if (!helpsFillLists() || !hasPlace(typed) || soundsPrivate(typed.name)) return { other: true };
+    const near = await sharedGymsNear(typed).then((gyms) => withCounts(whichGym({ ...typed, accuracy: 0 }, gyms).gyms)).catch(() => []);
+    if (!near.length) return { other: true };
+    before();
+    return new Promise((resolve) => {
+        const pick = (answer) => { resolve({ ...answer, asked: true }); closeSheet(CHOICE_ID); };
+        const sheet = openSheet({
+            id: CHOICE_ID,
+            title: near.length === 1 ? 'Is this your gym?' : 'Is one of these your gym?',
+            bodyHTML: nearbyHTML(near, `No, add ${typed.name}`, `${YES} No adds a separate gym that only you see.`),
+            onClose: () => resolve(null), // after a choice this changes nothing
+        });
+        wire(sheet, {
+            this: (el) => pick({ gym: near.find((g) => g.id === el.dataset.gym) }),
+            new: () => pick({ other: true }),
+        });
+    });
+}
+
+/** What to call a listed gym in your own list, where every name is used once. */
+export function nameForListed(listed, taken) {
+    const used = new Set(taken.map((n) => n.toLowerCase()));
+    return [listed.name, listed.town && `${listed.name}, ${listed.town}`].filter(Boolean).find((n) => !used.has(n.toLowerCase())) || null;
+}
+
+/** A gym just saved from a listed one. Its machines can be read right away; the server checks the link whenever something is sent. */
+export const linkToListed = (gym, listed) => save(gym, { shared: true, shareAnswer: { gymId: listed.id }, sharedGymId: listed.id });
+
+/** The same question about a gym you already have. */
+async function showNearby(gym, found, onDone) {
+    const near = await withCounts(found);
     const sheet = openSheet({
         id: CHOICE_ID,
-        title: near.length === 1 ? 'Is this your gym?' : 'Is one of these your gym?',
-        subtitle: `You saved ${gym.name}`,
-        bodyHTML: `<div class="share-gym">
-            <div class="group">${near.map((g) => `
-                <button type="button" class="srow srow--clickable srow--button" data-share="this" data-gym="${escapeAttr(g.id)}">
-                    <span class="srow-info"><span class="srow-name">${escapeHtml(g.name)}</span>${g.town ? `<span class="srow-desc">${escapeHtml(g.town)}</span>` : ''}</span>
-                    <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
-                </button>`).join('')}
-            </div>
-            <p class="share-gym__text">Pick it to see its machines. ${n ? `${yours(n)} on its list, and so does each new one you log.` : 'The ones you use there join its list.'}</p>
-            <div class="share-gym__buttons">${button('new', "No, it's another gym")}${button('me', 'Keep it just for me')}</div>
-            ${whatIsSeen()}
-        </div>`,
+        title: near.length === 1 ? `Is this ${gym.name}?` : `Is one of these ${gym.name}?`,
+        bodyHTML: nearbyHTML(near, isOwner() ? 'No, list mine as well' : 'No, ask to list mine as well',
+            `${YES} Your gym keeps its own name for you.${isOwner() ? '' : ' If you say No, we check it by hand before others see a second gym here.'}`),
     });
     wire(sheet, {
         this: (el) => join(gym, { gymId: el.dataset.gym }, onDone),
         new: () => join(gym, { isNew: true }, onDone),
-        me: () => keepPrivate(gym, onDone),
     });
 }
 
 const join = (gym, answer, onDone) => once('share-gym', async () => {
     closeSheet(CHOICE_ID);
-    showNotification('Sharing its machines…', 'info');
     try {
         // Saved first, so with no signal it still goes up after the next workout there.
-        await save(gym, { shared: true, shareAnswer: answer, ...(soundsPrivate(gym.name) ? { publicPlace: true } : {}) });
+        await save(gym, { shared: true, shareAnswer: answer, ...(answer.gymId ? { sharedGymId: answer.gymId } : {}), ...(soundsPrivate(gym.name) ? { publicPlace: true } : {}) });
+        if (answer.gymId) onDone(); // its list shows now, however long the server takes
+        showNotification('Sharing its machines…', 'info');
         const result = await shareGym({ locationId: gym.id, ...answer });
         if (result.state === 'ask') {
-            showNearby(gym, result.gyms, onDone);
+            await save(gym, { shared: undefined, sharedGymId: null }).catch(() => {});
+            await showNearby(gym, result.gyms, onDone);
             return;
         }
         if (result.state === 'shared') gym.sharedGymId = result.gymId; // the server saved it
         else await save(gym, { shareState: result.state });
         showNotification({
             shared: result.added ? `${result.added} of your machines ${result.added === 1 ? 'is' : 'are'} on the list` : `${gym.name} is on the list`,
-            waiting: `Others see ${gym.name} once we've checked that it's a public gym`,
+            waiting: `Others see ${gym.name} once we've checked it`,
             declined: `${gym.name} stays private`,
         }[result.state], 'success', 4000);
     } catch (error) {
+        // Not linked until the server has it, or your machines would never go up.
         if (isOfflineError(error)) {
+            await save(gym, { sharedGymId: null }).catch(() => {});
             showNotification("Saved. It goes up when you're back online", 'info');
         } else {
             console.error('❌ Sharing a gym failed:', error);
-            await save(gym, { shared: false }).catch(() => {});
+            await save(gym, { shared: false, sharedGymId: null }).catch(() => {});
             showNotification("Couldn't share the gym — try again", 'error');
         }
     }

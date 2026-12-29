@@ -131,6 +131,24 @@ describe('the same gym', () => {
         const id = u.gyms()[0][0].split('/')[1];
         expect(await share(u, 'bob', { gymId: id })).toMatchObject({ state: 'shared', gymId: id });
     });
+    it('"another gym" at a listed one\'s spot never joins it, and never goes up unseen', async () => {
+        const found = [{ name: 'Iron Hall Gym', latitude: 40, longitude: -80 }];
+        const t = setup({ [OWNER]: { gear: { a: linked() } }, ann: { place: gym({ name: 'Iron Hall Gym' }) } }, found);
+        await share(t, OWNER);
+        expect(await share(t, 'ann', { isNew: true })).toEqual({ state: 'waiting' });
+        expect(t.gyms()).toHaveLength(1);
+        const [key, asked] = t.under('catalogSuggestions/gym__').find(([, d]) => d.status === 'waiting');
+        expect(asked).toMatchObject({ near: 'Iron Hall' });
+        await t.lib.decideShared(OWNER, { action: 'approveGym', id: key.split('gym__')[1] });
+        expect(t.gyms().map(([, g]) => g.name).sort()).toEqual(['Iron Hall', 'Iron Hall Gym']);
+    });
+    it('a machine copied from another gym waits until it is used here', async () => {
+        const t = setup({ [OWNER]: { gear: { a: linked(), b: belt({ copiedTo: ['g'] }) } } });
+        expect(await share(t, OWNER)).toMatchObject({ added: 1 });
+        expect(t.line(NEW_ID)).toBeUndefined();
+        await say(t, OWNER, 'used', { equipmentId: 'b' });
+        expect(t.line(NEW_ID)).toBeTruthy();
+    });
     it('a link to a gym across the country counts for nothing', async () => {
         const t = await shared({});
         const id = t.gyms()[0][0].split('/')[1];

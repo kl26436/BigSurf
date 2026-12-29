@@ -11,7 +11,7 @@ import { functions, httpsCallable } from '../data/firebase-config.js';
 import { once } from '../ui/busy.js';
 import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
-import { askToShare, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
+import { askIfListed, askToShare, linkToListed, nameForListed, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
 
 let workoutManager = null;
 let cachedLocations = [];
@@ -391,10 +391,10 @@ async function saveNewLocationFromModalNow() {
     const nearby = findNearbyLocation(cachedLocations, coords);
     if (nearby) {
         const useExisting = await confirmSheet({
-            title: `Use ${nearby.name} instead?`,
-            message: `These coordinates are inside ${nearby.name}'s match area — a second gym here splits equipment and history.`,
+            title: `You already saved ${nearby.name} here`,
+            message: 'A second gym at the same place splits your machines and history between the two.',
             confirmLabel: `Use ${nearby.name}`,
-            cancelLabel: 'Create new gym',
+            cancelLabel: 'Add another',
         });
         if (useExisting) {
             closeAddLocationModal();
@@ -403,11 +403,21 @@ async function saveNewLocationFromModalNow() {
         }
     }
 
+    // One that other people already listed here? Asked before anything is saved.
+    // The add-gym window is on the browser's top layer, so it steps aside meanwhile.
+    const modal = document.getElementById('add-location-modal');
+    const listed = await askIfListed({ name: locationName, latitude: coords?.latitude, longitude: coords?.longitude }, { before: () => closeModal(modal) });
+    if (!listed) {
+        openModal(modal); // closed without choosing: back to what they typed
+        return;
+    }
+    const name = (listed.gym && nameForListed(listed.gym, cachedLocations.map((l) => l.name))) || locationName;
+
     try {
         // Save location with or without GPS
         const manager = getWorkoutManager();
         const saved = await manager.saveLocation({
-            name: locationName,
+            name,
             latitude: coords?.latitude || null,
             longitude: coords?.longitude || null,
             radius: 150,
@@ -417,11 +427,18 @@ async function saveNewLocationFromModalNow() {
         // Close modal and refresh list
         closeAddLocationModal();
         await loadLocations();
-        gymsChanged({ look: true });
-
-        showNotification(`Added ${locationName}`, 'success');
         const gym = cachedLocations.find((l) => l.id === (saved?.id || saved));
-        if (gym) askToShare(gym, { onDone: gymsChanged });
+        if (gym && listed.gym) {
+            // Not linked is fine: it's saved, private, and can be shared from its details.
+            await linkToListed(gym, listed.gym).catch((error) => console.error('❌ Linking a gym failed:', error));
+            // Straight to its machines: that's what they said yes to.
+            if (await gymsChanged()) window.openGymDetail?.(gym.id);
+            showNotification(`Added ${name}`, 'success');
+            return;
+        }
+        gymsChanged({ look: true });
+        showNotification(listed.asked ? `Added ${name}. Only you can see it` : `Added ${name}`, 'success');
+        if (gym && !listed.asked) askToShare(gym, { onDone: gymsChanged });
     } catch (error) {
         console.error('Error adding location:', error);
         showNotification("Couldn't add the gym — try again", 'error');

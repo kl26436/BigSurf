@@ -56,11 +56,15 @@ function toRows({ disputes, gyms, lately, takenOff }) {
         ...gyms.map((g) => {
             const id = g.id.replace('gym__', '');
             return line('gym', g.id, {
-                yes: { label: 'Show it', does: { action: 'approveGym', id }, done: 'Others can see it', back: 'remove' },
+                yes: { label: g.near ? 'List it as well' : 'Show it', does: { action: 'approveGym', id }, done: 'Others can see it', back: 'remove' },
                 no: { label: 'Keep private', does: { action: 'declineGym', id }, done: 'Stays private', back: 'yes' },
                 remove: { does: { action: 'removeGym', id }, done: 'Off the shared lists', back: 'restore' },
                 restore: { does: { action: 'restoreGym', id }, done: 'Others can see it', back: 'remove' },
-            }, { part: 'needs', why: "Can't tell if it's a public gym", name: [g.name, g.town].filter(Boolean).join(', '), more: 'No listing found. Only the person who added it can see it.' });
+            }, {
+                part: 'needs', name: [g.name, g.town].filter(Boolean).join(', '),
+                ...(g.near ? { why: `${g.near} is already listed there`, more: "They say it's a different gym. Only they can see it." }
+                    : { why: "Can't tell if it's a public gym", more: 'No listing found. Only the person who added it can see it.' }),
+            });
         }),
         ...lately.map((l) => line(l.kind, l.id, offAndOn(l, 'Undo', null), { part: 'lately', name: l.name, page: l.page, more: `${l.why}, ${formatRelative(l.on)}` })),
         ...takenOff.map((l) => line(l.kind, l.id, offAndOn(l, null, 'Put it back'), { part: 'off', name: l.name, more: 'Nobody else sees it' })),
