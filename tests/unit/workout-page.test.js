@@ -73,7 +73,7 @@ describe('the exercises', () => {
         expect(document.querySelectorAll('.te-row__meta')[1].textContent).toBe('1 set of 12');
         expect(document.querySelectorAll('.te-row .ex-row__pic')).toHaveLength(3);
         expect($('.te-row button')).toBeNull();
-        expect($('.we-muscles').textContent).toContain('ront of legs 4 sets');
+        expect($('.we-muscles').textContent).toContain('Quads 4 sets');
         expect(document.querySelector('.day-chip, .we-body .chip.cat-legs')).toBeNull();
     });
 

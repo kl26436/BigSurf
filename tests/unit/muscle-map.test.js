@@ -1,7 +1,7 @@
 // The muscle a small picture shows and the word under the exercise's name.
 import { describe, expect, it } from 'vitest';
 import exercises from '../../data/exercises.json';
-import { muscleFor, muscleName, shoulderPartMatches } from '../../js/core/features/muscle-map.js';
+import { guideMuscles, muscleFor, muscleName, muscleNameMatches } from '../../js/core/features/muscle-map.js';
 
 const label = (name, part) => muscleFor(name, part)?.label ?? null;
 
@@ -20,6 +20,17 @@ describe('muscleFor', () => {
         ['Cable External Rotation', 'Shoulders', 'Rotator cuff'],
         ['Cuban Press', 'Shoulders', 'Rotator cuff'],
         ['Kev special', 'Shoulders', 'Shoulders'],
+        ['EZ Bar Reverse Preacher Curl', 'Arms', 'Forearms'],
+        ['Reverse Nordic Curl', 'Legs', 'Quads'],
+        ['Barbell Bent-Over Row', 'Back', 'Upper back'],
+        ['Bent-Over Dumbbell Row', 'Back', 'Upper back'],
+        ['DB Lat Raise', undefined, 'Side delts'],
+        ['Lat Pulldown', 'Back', 'Lats'],
+        ['Glute Ham Raise', undefined, 'Hamstrings'],
+        ['Cable Internal Rotation', undefined, 'Rotator cuff'],
+        ['Torso Rotation Machine', 'Core', 'Obliques'],
+        ['Rear Fly', undefined, 'Rear delts'],
+        ['Outer Thigh Machine', 'Legs', 'Outer glutes'],
         ['Shoulder Shocker', undefined, 'Shoulders'],
         ['Machine Hip Abduction', 'Legs', 'Outer glutes'],
         ['Machine Hip Adduction', 'Legs', 'Inner thighs'],
@@ -54,7 +65,7 @@ describe('muscleFor', () => {
 });
 
 describe('the parts of the shoulder', () => {
-    const found = (q) => exercises.filter(e => shoulderPartMatches(e, q)).map(e => e.name);
+    const found = (q) => exercises.filter(e => muscleNameMatches(e, q)).map(e => e.name);
 
     it('go by one name each, on a picture and under an exercise', () => {
         expect(['shoulders', 'side-shoulders', 'rear-shoulders'].map(muscleName)).toEqual(['Front delts', 'Side delts', 'Rear delts']);
@@ -70,7 +81,30 @@ describe('the parts of the shoulder', () => {
     });
 
     it('leave every other search alone', () => {
-        for (const q of ['', 'shoulders', 'shoulder press', 'front', 'side', 'rear', 'front raise', 'delta', 'front squat']) expect(found(q)).toEqual([]);
-        expect(shoulderPartMatches('Bench Press', 'front delts')).toBe(false);
+        for (const q of ['', 'shoulders', 'chest', 'back', 'core', 'calf raise', 'leg', 'shoulder press', 'front', 'side', 'rear', 'front raise', 'delta', 'front squat']) expect(found(q)).toEqual([]);
+        expect(muscleNameMatches('Bench Press', 'front delts')).toBe(false);
+    });
+});
+
+describe('every other muscle', () => {
+    const found = (q) => exercises.filter(e => muscleNameMatches(e, q)).map(e => e.name);
+
+    it('is found by its name too, and by the other word for it', () => {
+        expect(found('quads')).toContain('Leg Press');
+        expect(found('outer glutes')).toContain('Hip Abduction Machine');
+        expect(found('upper back')).toContain('Pendlay Row');
+        expect(found('glutes')).toEqual(expect.arrayContaining(['Barbell Hip Thrust', 'Hip Abduction Machine']));
+        for (const [a, b] of [['adductors', 'inner thighs'], ['abductors', 'outer glutes'], ['calf', 'calves'], ['tricep', 'triceps']]) {
+            expect(found(a).length).toBeGreaterThan(0);
+            expect(found(a)).toEqual(found(b));
+        }
+    });
+
+    it('goes by the same name in an exercise\'s guide', () => {
+        expect(guideMuscles(['Shoulders', 'Traps'], 'Upright Row (EZ Bar)')).toEqual(['Side delts', 'Traps']);
+        expect(guideMuscles(['Back', 'Traps'], 'Pendlay Row')).toEqual(['Upper back', 'Traps']);
+        expect(guideMuscles(['Glutes'], 'Hip Abduction Machine')).toEqual(['Outer glutes']);
+        expect(guideMuscles(['Adductors'], 'Hip Adduction Machine')).toEqual(['Inner thighs']);
+        expect(guideMuscles(['Shoulders', 'Lower Back'])).toEqual(['Shoulders', 'Lower back']);
     });
 });

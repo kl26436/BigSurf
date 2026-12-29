@@ -1,7 +1,7 @@
 // Enhanced Exercise Library Module - core/exercise-library.js
 import { showNotification, escapeHtml, openModal, closeModal } from '../ui/ui-helpers.js';
 import { nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
-import { shoulderPartMatches } from '../features/muscle-map.js';
+import { muscleNameMatches } from '../features/muscle-map.js';
 
 export function getExerciseLibrary(appState) {
     let isOpen = false;
@@ -352,7 +352,7 @@ export function getExerciseLibrary(appState) {
                 const matchesSearch =
                     !searchQuery ||
                     nameMatches(exercise, searchQuery) ||
-                    shoulderPartMatches(exercise, searchQuery) ||
+                    muscleNameMatches(exercise, searchQuery) ||
                     exercise.machine?.toLowerCase().includes(searchQuery) ||
                     exercise.bodyPart?.toLowerCase().includes(searchQuery) ||
                     exercise.equipmentType?.toLowerCase().includes(searchQuery) ||

@@ -34,7 +34,7 @@ import { captureWarning } from '../utils/error-handler.js';
 import { matchOwnedEquipment, parseEquipmentName, knownBrands, catalogMachineFacts } from './equipment-create.js';
 import { resolveCatalogRef } from './equipment-catalog-helpers.js';
 import { mergeExerciseOverride, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
-import { shoulderPartMatches } from '../features/muscle-map.js';
+import { muscleNameMatches } from '../features/muscle-map.js';
 import { PATTERNS } from '../features/movement-patterns.js';
 import { localizeBuiltIn } from './builtin-weights.js';
 import { starterWorkouts } from './starter-workouts.js';
@@ -1117,7 +1117,7 @@ export class FirebaseWorkoutManager {
             filtered = filtered.filter((ex) => {
                 const bodyPart = (ex.bodyPart || '').toLowerCase();
                 const equipment = (ex.equipmentType || '').toLowerCase();
-                return nameMatches(ex, query) || exerciseNameMatches(ex, query) || shoulderPartMatches(ex, query) || bodyPart.includes(query) || equipment.includes(query);
+                return nameMatches(ex, query) || exerciseNameMatches(ex, query) || muscleNameMatches(ex, query) || bodyPart.includes(query) || equipment.includes(query);
             });
         }
 

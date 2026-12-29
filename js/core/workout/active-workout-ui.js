@@ -24,7 +24,7 @@ import { clipIsLarge, guideHeroHtml, guideSmallHtml, guideThumbHtml, keepClips, 
 import { suggestNext } from '../features/next-exercise.js';
 import { drawMuscleStrip, pickMuscle, pickPart } from '../ui/muscle-pictures.js';
 import { workoutTypePicHtml } from '../ui/workout-type-picture.js';
-import { muscleKey, shoulderPartMatches } from '../features/muscle-map.js';
+import { muscleKey, muscleNameMatches } from '../features/muscle-map.js';
 import { exerciseGridHtml, exerciseLine, exercisePicHtml, exerciseTileHtml, holdHintHtml } from '../ui/exercise-grid.js';
 import { loggedExercises } from '../features/used-exercises.js';
 import { guideFor, guideNameMatches, loadGuideIndex, prepareGuides } from '../features/exercise-guides.js';
@@ -4122,7 +4122,7 @@ export function filterAddExerciseList(library, filter = 'All', search = '') {
         return (filter !== 'All' && inAddFilter(ex, filter) ? 1 : 2) + (isLessCommon(ex, done) ? 2 : 0);
     };
     return library
-        .filter(ex => exerciseNameMatches(ex, q) || nameMatches(ex, q) || guideNameMatches(ex, q) || shoulderPartMatches(ex, q))
+        .filter(ex => exerciseNameMatches(ex, q) || nameMatches(ex, q) || guideNameMatches(ex, q) || muscleNameMatches(ex, q))
         .map((ex, i) => ({ ex, i, r: rank(ex) }))
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(x => x.ex);

@@ -8,7 +8,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { namesDone } from '../features/exercise-taxonomy.js';
-import { muscleFor } from '../features/muscle-map.js';
+import { guideMuscles, muscleFor } from '../features/muscle-map.js';
 import { updateSetting } from './settings-ui.js';
 import { openSheet, sheetById } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg } from './ui-helpers.js';
@@ -253,14 +253,14 @@ export function keepClips(root, paint) {
 }
 
 /** Pure: the text under the clip. */
-export function guideTextHtml(guide) {
+export function guideTextHtml(guide, exerciseName = '') {
     const list = (items) => items.map(s => `<li>${escapeHtml(s)}</li>`).join('');
     return `
         ${guide.clipNote ? `<p class="guide-note">${escapeHtml(guide.clipNote)}</p>` : ''}
         ${guide.works.length ? `
         <dl class="guide-muscles">
-            <div><dt>Works</dt><dd>${escapeHtml(guide.works.join(', '))}</dd></div>
-            ${guide.also.length ? `<div><dt>Also</dt><dd>${escapeHtml(guide.also.join(', '))}</dd></div>` : ''}
+            <div><dt>Works</dt><dd>${escapeHtml(guideMuscles(guide.works, exerciseName).join(', '))}</dd></div>
+            ${guide.also.length ? `<div><dt>Also</dt><dd>${escapeHtml(guideMuscles(guide.also).join(', '))}</dd></div>` : ''}
         </dl>` : ''}
         ${guide.steps.length ? `<ol class="guide-steps">${list(guide.steps)}</ol>` : ''}
         ${guide.mistakes.length ? `
@@ -278,7 +278,7 @@ async function hydrateText(el, exerciseName) {
     let html;
     try {
         const guide = await loadGuide(exerciseName);
-        html = guide ? guideTextHtml(guide) : '';
+        html = guide ? guideTextHtml(guide, exerciseName) : '';
     } catch {
         html = '<p class="guide-note">Couldn\'t load the steps. Check your connection and try again.</p>';
     }

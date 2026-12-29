@@ -36,23 +36,23 @@ const RULES = [
     [/tibialis|toe raise/, 'shins'],
     [/\bcal(f|ves)\b|soleus/, 'calves'],
     [/adduct|copenhagen|inner thigh/, 'inner-thighs'],
-    [/abduct|clamshell|monster walk|fire hydrant/, 'outer-glutes'],
-    [/tricep|skull ?crusher|push ?down|close grip bench|diamond|tate press|bench dip/, 'triceps'],
+    [/abduct|outer thigh|clamshell|monster walk|fire hydrant/, 'outer-glutes'],
+    [/tricep|skull ?crusher|push ?down|overhead extension|close grip bench|diamond|tate press|bench dip/, 'triceps'],
     [/^(?!.*assist).*(seated dip|\bdips?\b.*machine)/, 'triceps'], // upright, unlike a chest dip
     [/reverse nordic/, 'quads'],
-    [/leg curl|hamstring|nordic|romanian|\brdl\b|good morning|stiff leg/, 'hamstrings'],
+    [/leg curl|hamstring|glute ham|nordic|romanian|\brdl\b|good morning|stiff leg/, 'hamstrings'],
     [/glute|hip thrust|bridge|frog pump|reverse hyper|pull through|swing|hip extension|deadlift/, 'glutes'],
     [/leg press|leg extension|squat|lunge|step up|wall sit|quad/, 'quads'],
     [/lower back|back extension|superman|hyperextension/, 'lower-back'],
-    [/wrist|forearm|farmer|reverse curl|trap bar carry/, 'forearms'],
-    [/rear delt|(rear|bent over) (lateral|side) raise|reverse (pec|fly)|face pull|external rotation/, 'rear-shoulders'],
-    [/lateral raise|side raise|upright row|(side|lateral|middle|medial) delt/, 'side-shoulders'],
+    [/wrist|forearm|farmer|reverse (\w+ )?curl|trap bar carry/, 'forearms'],
+    [/rear delt|(rear|bent over) (lateral|side) raise|(reverse|rear) (pec|fly)|face pull|pull ?apart|(external|internal) rotation/, 'rear-shoulders'],
+    [/lat(eral)? raise|side raise|upright row|(side|lateral|middle|medial) delt/, 'side-shoulders'],
     [/shrug|\by raise|\btraps?\b(?! bar)/, 'traps'],
     [/shoulder|overhead press|military|arnold|front raise|landmine press|pike push|cuban|\bdelts?\b/, 'shoulders'],
     [/oblique|twist|wood ?chop|chopper|side plank|side bend|rotation|pallof|suitcase/, 'obliques'],
     [/crunch|leg raise|knee (raise|tuck)|plank|sit up|\bv up|dead bug|bird dog|hollow|mountain climber|roll ?out|\babs?\b/, 'abs'],
     [/bicep|curl/, 'biceps'],
-    [/(chest supported|t bar|wide grip|pendlay|seal|inverted|high|neutral grip bent over).*\brows?\b/, 'upper-back'],
+    [/(chest supported|t bar|wide grip|pendlay|seal|inverted|high|bent over).*\brows?\b/, 'upper-back'],
     [/pull ?down|pull ?ups?\b|chin ?ups?\b|pull ?over|\brows?\b|\blats?\b/, 'lats'],
     [/chest|bench press|floor press|(in|de)cline.*press|\bpec|\bfly|flye|push ?ups?\b|crossover|\bdips?\b/, 'chest'],
 ];
@@ -99,29 +99,59 @@ export function muscleFor(name, bodyPart = '') {
     const key = rule ? rule[1] : BY_BODY_PART[part];
     if (!key) return null;
     // The rotator cuff has no figure of its own: it's filed with the delts, under its own name.
-    if (/external rotation|cuban/.test(text)) return { key, label: 'Rotator cuff' };
+    if (/(external|internal) rotation|cuban/.test(text)) return { key, label: 'Rotator cuff' };
     // Counted with the front, but only a press or a front raise says so.
     if (key === 'shoulders' && !/press|front|military|pike/.test(text)) return { key, label: 'Shoulders' };
     return { key, label: MUSCLES[key] };
 }
 
-const PART_OF_SHOULDER = /^(?:(front|anterior)|(side|lateral|middle|medial)|(rear|posterior))? ?(del(?:t|ts|toid|toids)?|shoulders?)$/;
+/** The other words people type for a muscle. */
+const ALSO_CALLED = {
+    'front deltoid': 'shoulders', 'anterior delt': 'shoulders', 'front shoulder': 'shoulders',
+    'side deltoid': 'side-shoulders', 'lateral delt': 'side-shoulders', 'middle delt': 'side-shoulders', 'side shoulder': 'side-shoulders',
+    'rear deltoid': 'rear-shoulders', 'posterior delt': 'rear-shoulders', 'rear shoulder': 'rear-shoulders',
+    quadricep: 'quads', hamstring: 'hamstrings', ham: 'hamstrings', calf: 'calves', adductor: 'inner-thighs', abductor: 'outer-glutes',
+    'side glute': 'outer-glutes', 'outer thigh': 'outer-glutes', trap: 'traps', lat: 'lats', ab: 'abs', bicep: 'biceps', tricep: 'triceps',
+};
+const oneOf = (words) => words.replace(/s$/, '');
+// A body part's own name isn't here: each search already handles those.
+const CALLED = new Map([
+    ...Object.entries(MUSCLES).filter(([key]) => !['chest', 'back', 'core'].includes(key)).map(([key, label]) => [oneOf(label.toLowerCase()), key]),
+    ...Object.entries(ALSO_CALLED),
+]);
 
 /**
- * "Front delts", "delts" and "rotator cuff" name muscles, and most exercises for
- * them don't have the word in their name: Arnold Press is a front delt exercise.
- * Plain "shoulders" is a body part, which each search already handles.
+ * A search for a muscle finds every exercise for it. Most don't have the word in
+ * their name: Arnold Press is a front delt exercise, Leg Press a quad one.
+ * Only a muscle's whole name counts, so no other search changes.
  * @param {object|string} exercise - a library exercise, or a name
  * @param {string} search
  */
-export function shoulderPartMatches(exercise, search) {
-    const text = String(search || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-    const cuff = /^rotator( cuffs?)?$/.test(text);
-    const [, front, side, rear, word] = PART_OF_SHOULDER.exec(text) || [];
-    const one = front ? 'shoulders' : side ? 'side-shoulders' : rear ? 'rear-shoulders' : null;
-    if (!cuff && !one && !/^del/.test(word || '')) return false;
+export function muscleNameMatches(exercise, search) {
+    const text = oneOf(String(search || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim());
+    const delts = text === 'delt' || text === 'deltoid';
+    const cuff = text === 'rotator cuff';
+    const key = CALLED.get(text);
+    if (!key && !delts && !cuff) return false;
     const ex = typeof exercise === 'string' ? { name: exercise } : exercise || {};
     const muscle = muscleFor(ex.name || ex.machine, ex._view?.bodyPart || ex.bodyPart || ex.category);
-    if (cuff) return muscle?.label === 'Rotator cuff';
-    return / delts$/.test(muscle?.label || '') && (!one || muscle.key === one);
+    if (!muscle) return false;
+    if (cuff) return muscle.label === 'Rotator cuff';
+    if (delts) return / delts$/.test(muscle.label);
+    if (key === 'glutes') return groupOfMuscle(muscle.key) === 'Glutes'; // the outer ones too
+    return muscle.key === key && muscle.label === MUSCLES[key];
+}
+
+const GUIDE_WORDS = { Adductors: 'Inner thighs', Tibialis: 'Shins', 'Lower Back': 'Lower back' };
+
+/**
+ * The muscles in an exercise's guide, in the app's own words. Its guide says
+ * "Shoulders" where everything else says "Side delts".
+ * @param {string[]} words
+ * @param {string} [exerciseName] - swaps a broad word for the muscle this exercise is for
+ */
+export function guideMuscles(words, exerciseName = '') {
+    const muscle = exerciseName ? muscleFor(exerciseName) : null;
+    const group = muscle && groupOfMuscle(muscle.key);
+    return [...new Set(words.map(w => (w === group ? muscle.label : GUIDE_WORDS[w] || w)))];
 }

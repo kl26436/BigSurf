@@ -860,12 +860,10 @@ function refreshEditorOrList() {
     }
 }
 
-const MUSCLE_WORDS = { quads: 'front of legs' };
-
 /** "Chest 12 sets, triceps 4 sets": what the workout is for, at a glance. */
 function musclesLine(rows) {
     const line = setsByMuscle(rows, AppState.exerciseDatabase || []).slice(0, 4)
-        .map(([m, n]) => `${MUSCLE_WORDS[m] || m} ${n} set${n === 1 ? '' : 's'}`).join(', ');
+        .map(([m, n]) => `${m} ${n} set${n === 1 ? '' : 's'}`).join(', ');
     return line.charAt(0).toUpperCase() + line.slice(1);
 }
 

@@ -6,7 +6,7 @@ import { displayWeight, unitLabel } from '../ui/ui-helpers.js';
 import { exerciseNameMatches, workoutCategory } from '../utils/workout-helpers.js';
 import { finished, lastTime, topOf, working } from './home-day.js';
 import { isCardioExercise } from './metrics/aggregators.js';
-import { groupOfMuscle, muscleKey, muscleName, shoulderPartMatches } from './muscle-map.js';
+import { groupOfMuscle, muscleKey, muscleName, muscleNameMatches } from './muscle-map.js';
 import { weekDates } from './week-plan.js';
 
 const keyOf = (s) => String(s || '').trim().toLowerCase();
@@ -245,9 +245,9 @@ export function findExercises(log, query, otherNames = () => false) {
     if (!q) return { found: log, byMuscle: false };
     const rank = (e) => (keyOf(e.name) === q ? 0 : keyOf(e.name).startsWith(q) ? 1 : 2);
     const named = log.filter(e => exerciseNameMatches({ name: e.name, aka: e.aka }, q) || otherNames(e.name, q));
-    const delts = log.filter(e => shoulderPartMatches({ name: e.name, bodyPart: e.group }, q));
-    const part = delts.length ? delts : log.filter(e => [e.muscle, e.group].some(m => m && keyOf(m).startsWith(q.replace(/s$/, ''))));
-    const isPart = delts.length > 0 || part.some(e => [e.muscle, e.group].some(m => keyOf(m).replace(/s$/, '') === q.replace(/s$/, '')));
+    const called = log.filter(e => muscleNameMatches({ name: e.name, bodyPart: e.group }, q));
+    const part = log.filter(e => called.includes(e) || [e.muscle, e.group].some(m => m && keyOf(m).startsWith(q.replace(/s$/, ''))));
+    const isPart = called.length > 0 || part.some(e => [e.muscle, e.group].some(m => keyOf(m).replace(/s$/, '') === q.replace(/s$/, '')));
     if (isPart || !named.length) return { found: [...part, ...named.filter(e => !part.includes(e))], byMuscle: part.length > 0 };
     return { found: named.sort((a, b) => rank(a) - rank(b) || b.times.length - a.times.length), byMuscle: false };
 }
