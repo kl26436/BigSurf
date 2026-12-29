@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const LIVE = 'workout-tracker-b94b6';
+/** Config.ADMIN_UID in js/core/utils/config.js, which plain Node can't import. */
+export const ADMIN_UID = 'YpB4kgun28TD3eSBAR8QYfkK4a13';
 export const LIVE_URL = 'https://bigsurf.fit';
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -10,6 +12,11 @@ export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export function testProject(rcFile = new URL('../../.firebaserc', import.meta.url)) {
     if (!existsSync(rcFile)) return null;
     return JSON.parse(readFileSync(rcFile, 'utf8')).projects?.test || null;
+}
+
+/** What js/core/data/test-copy.js says, or null before it's connected. Read as text: that's app code, not a Node module. */
+export async function readTestCopy(file = new URL('../../js/core/data/test-copy.js', import.meta.url)) {
+    return (await import(`data:text/javascript,${encodeURIComponent(readFileSync(file, 'utf8'))}`)).TEST_COPY;
 }
 
 /** The project a service-account key belongs to. */

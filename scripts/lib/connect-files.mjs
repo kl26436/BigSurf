@@ -1,4 +1,12 @@
-// What connect-test-copy.mjs writes. Pure, so it can be tested.
+// What connect-test-copy.mjs accepts and writes. Pure, so it can be tested.
+
+/** Why this can't be the test copy's project, or null when it can. */
+export function whyNotConnect(id, live) {
+    if (id === live) return 'That is the live project. The test copy has to be a different one.';
+    if (id === 'bigsurf-dev') return 'bigsurf-dev, with a dash, is the old dev site. It belongs to the live project. The test copy\'s ID is in its Project settings.';
+    if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(id)) return 'Usage: node scripts/connect-test-copy.mjs <project-id>, the id from the Firebase console.';
+    return null;
+}
 
 /** .firebaserc with the test copy as the default, and live only by name. */
 export function connectedRc(rc, test, live) {

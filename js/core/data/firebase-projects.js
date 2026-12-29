@@ -32,6 +32,7 @@ export function testCopy(where = globalThis.location, copy = TEST_COPY) {
 // Our own addresses that can carry a Google sign-in from start to finish. Each needs
 // https://<address>/__/auth/handler under "Authorized redirect URIs" on the Google web
 // client BEFORE it's listed here, or nobody can sign in there (redirect_uri_mismatch).
+// The test copy's own site counts too (scripts/check-sign-in.mjs asks Google about it).
 export const SIGN_IN_ADDRESSES = ['bigsurf.fit', 'bigsurf-dev.web.app', 'workout-tracker-b94b6.web.app'];
 
 const isIcon = (win) => Boolean(win?.matchMedia?.('(display-mode: standalone)').matches) || win?.navigator?.standalone === true;
@@ -42,8 +43,8 @@ const isIcon = (win) => Boolean(win?.matchMedia?.('(display-mode: standalone)').
  * initial state", Kevin, Dec 29, 2026). Opened from its icon it still goes the old
  * way, which works there.
  */
-export const signsInHere = (where = globalThis.location, win = globalThis) =>
-    SIGN_IN_ADDRESSES.includes(where?.hostname) && !isIcon(win);
+export const signsInHere = (where = globalThis.location, win = globalThis, copy = TEST_COPY) =>
+    (SIGN_IN_ADDRESSES.includes(where?.hostname) || (Boolean(copy) && where?.hostname === `${copy.site}.web.app`)) && !isIcon(win);
 
 /** The browser inside another app (Instagram, Facebook...). Google refuses to sign people in there. */
 export function insideAnotherApp({ userAgent = '' } = globalThis.navigator || {}) {
@@ -57,16 +58,15 @@ export function insideAnotherApp({ userAgent = '' } = globalThis.navigator || {}
  * opens a second tab, which has to find its way back to this one. Only where sign-in
  * stays on our own address: from any other, the way back is what breaks.
  */
-export function signsInBySameTab(where = globalThis.location, win = globalThis) {
+export function signsInBySameTab(where = globalThis.location, win = globalThis, copy = TEST_COPY) {
     const nav = win?.navigator || {};
     const apple = /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
-    return signsInHere(where, win) && (apple || insideAnotherApp(nav));
+    return signsInHere(where, win, copy) && (apple || insideAnotherApp(nav));
 }
 
 export function firebaseConfigFor(where = globalThis.location, copy = TEST_COPY, win = globalThis) {
-    const copied = testCopy(where, copy)?.config;
-    if (copied) return copied;
-    return signsInHere(where, win) ? { ...LIVE_CONFIG, authDomain: where.hostname } : LIVE_CONFIG;
+    const config = testCopy(where, copy)?.config || LIVE_CONFIG;
+    return signsInHere(where, win, copy) ? { ...config, authDomain: where.hostname } : config;
 }
 
 /** Say so on every screen and under the home-screen icon, so the two never get mixed up. */

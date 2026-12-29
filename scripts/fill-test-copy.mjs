@@ -9,13 +9,15 @@
 // catalog, exercise guides with their clips and pictures), and the accounts named
 // on the command line: nobody else's. An account keeps its id, so it signs in with
 // Google as usual. Running it again puts those accounts back to today's live data.
+// They can use the test copy at once; anyone else who finds it has to ask (More,
+// Requests to join, once the admin's account is among them).
 //
 // Left out of an account: its Withings connection, its phones' notification
 // addresses, the daily coach limits, and uploaded scan PDFs.
 
 import admin from 'firebase-admin';
-import { testProject, projectOfKey, LIVE } from './lib/projects.mjs';
-import { SHARED, GUIDE_FILES, forTestCopy, keepsPath } from './lib/fill-rules.mjs';
+import { testProject, projectOfKey, ADMIN_UID, LIVE } from './lib/projects.mjs';
+import { SHARED, GUIDE_FILES, accessFor, forTestCopy, keepsPath } from './lib/fill-rules.mjs';
 
 const stop = (msg) => { console.error(`\n✘ ${msg}\n`); process.exit(1); };
 const args = process.argv.slice(2);
@@ -138,6 +140,12 @@ for (const { email, user, docs } of people) {
     await to.db.recursiveDelete(to.db.doc(`users/${user.uid}`));
     await write(docs);
     console.log(`✔ ${email}: ${docs.length} documents`);
+}
+if (people.length) {
+    const hasSetting = (await to.db.doc('appSettings/access').get()).exists;
+    const access = accessFor(people.map((p) => p.user), { admin: ADMIN_UID, hasSetting });
+    await write(access);
+    console.log(`✔ Those accounts are in${access.some(([path]) => path === 'appSettings/access') ? ', anyone else has to ask' : ''}`);
 }
 console.log(`\nDone. Open https://${TEST}.web.app and sign in with Google.`);
 process.exit(0);

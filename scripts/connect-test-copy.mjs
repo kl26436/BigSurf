@@ -14,12 +14,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { LIVE, ROOT } from './lib/projects.mjs';
-import { connectedRc, testCopyFile } from './lib/connect-files.mjs';
+import { connectedRc, testCopyFile, whyNotConnect } from './lib/connect-files.mjs';
 
 const stop = (msg) => { console.error(`\n✘ ${msg}\n`); process.exit(1); };
 const id = process.argv[2] || '';
-if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(id)) stop('Usage: node scripts/connect-test-copy.mjs <project-id>, the id from the Firebase console.');
-if (id === LIVE) stop('That is the live project. The test copy has to be a different one.');
+const why = whyNotConnect(id, LIVE);
+if (why) stop(why);
 
 // --project on every call, so none of this can land in the live project.
 const firebase = (args, input) => execSync(`firebase ${args} --project ${id} --non-interactive`, {
@@ -56,4 +56,5 @@ writeFileSync(copyFile, testCopyFile({ site: id, config, vapidPublicKey: publicK
 writeFileSync(envFile, `# The test copy's public notification key. Not a secret.\nTEST_COPY_PUSH_KEY=${publicKey}\n`);
 writeFileSync(rcFile, `${JSON.stringify(connectedRc(JSON.parse(readFileSync(rcFile, 'utf8')), id, LIVE), null, 2)}\n`);
 console.log(`\n✔ Connected to ${id}. Commit .firebaserc, js/core/data/test-copy.js and functions/.env.${id}.`);
+console.log('  Then: node scripts/check-sign-in.mjs, before the first deploy.');
 console.log(`  firebase deploy now goes to ${id}. Live only through: node scripts/deploy-live.mjs\n`);

@@ -6,11 +6,13 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
-import { LIVE_CONFIG, firebaseConfigFor, isTestAddress, markTestCopy, testCopy } from '../../js/core/data/firebase-projects.js';
+import { LIVE_CONFIG, firebaseConfigFor, isTestAddress, markTestCopy, signsInBySameTab, signsInHere, testCopy } from '../../js/core/data/firebase-projects.js';
 import { whyNotDeploy, onlyFor, sameBuild } from '../../scripts/lib/deploy-rules.mjs';
-import { connectedRc, testCopyFile } from '../../scripts/lib/connect-files.mjs';
-import { forTestCopy, keepsPath, SHARED } from '../../scripts/lib/fill-rules.mjs';
-import { LIVE, projectFromKey } from '../../scripts/lib/projects.mjs';
+import { connectedRc, testCopyFile, whyNotConnect } from '../../scripts/lib/connect-files.mjs';
+import { accessFor, forTestCopy, keepsPath, SHARED } from '../../scripts/lib/fill-rules.mjs';
+import { ADMIN_UID, LIVE, projectFromKey, readTestCopy } from '../../scripts/lib/projects.mjs';
+import { signInAnswer } from '../../scripts/lib/sign-in-answer.mjs';
+import { Config } from '../../js/core/utils/config.js';
 
 const TEST = 'bigsurf-test';
 const config = { apiKey: 'k', authDomain: `${TEST}.firebaseapp.com`, projectId: TEST, storageBucket: `${TEST}.firebasestorage.app`, messagingSenderId: '1', appId: '1:1:web:1' };
@@ -49,6 +51,45 @@ describe('which project a page uses', () => {
         expect(doc.title).toBe('TEST Big Surf Fit');
         expect(doc.documentElement.dataset.copy).toBe('test');
         expect(meta.content).toBe('Surf TEST');
+    });
+});
+
+describe('signing in on the test site', () => {
+    const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+    const browser = (icon = false) => ({ navigator: { userAgent: iPhone }, matchMedia: () => ({ matches: icon }) });
+    const site = at('https://bigsurf-test.web.app/');
+
+    it('stays on its own address in a tab, in the test project', () => {
+        expect(firebaseConfigFor(site, COPY, browser())).toEqual({ ...config, authDomain: 'bigsurf-test.web.app' });
+        expect(signsInBySameTab(site, browser(), COPY)).toBe(true);
+    });
+    it('goes the old way from its icon, and from an address Google was not told about', () => {
+        expect(firebaseConfigFor(site, COPY, browser(true))).toBe(config);
+        for (const url of ['https://bigsurf-test--try-abc123.web.app/', 'http://localhost:5000/']) {
+            expect(firebaseConfigFor(at(url), COPY, browser())).toBe(config);
+            expect(signsInHere(at(url), browser(), COPY)).toBe(false);
+        }
+    });
+    it('reads from Google\'s answer whether an address may be used', () => {
+        expect(signInAnswer(302, 'https://accounts.google.com/v3/signin/identifier?redirect_uri=x')).toBe('ok');
+        expect(signInAnswer(302, 'https://accounts.google.com/signin/oauth/error?authError=abc')).toBe('refused');
+        expect(signInAnswer(200, null)).toBe('unclear');
+        expect(signInAnswer(302, 'https://proxy.example/signin/identifier')).toBe('unclear');
+    });
+});
+
+describe('two names one dash apart', () => {
+    // bigsurf-dev is the old dev site, on live data. The test project came out as bigsurfdev.
+    it('connects to bigsurfdev, never to bigsurf-dev or live', () => {
+        for (const id of ['bigsurfdev', 'bigsurfdev-1a2b3', 'bigsurf-test']) expect(whyNotConnect(id, LIVE)).toBe(null);
+        expect(whyNotConnect('bigsurf-dev', LIVE)).toMatch(/old dev site/);
+        expect(whyNotConnect(LIVE, LIVE)).toMatch(/live project/);
+        for (const id of ['', '<project-id>', 'BigSurfDev', 'a b & del']) expect(whyNotConnect(id, LIVE)).toMatch(/Usage/);
+    });
+    it('keeps their addresses apart', () => {
+        const copy = { ...COPY, site: 'bigsurfdev' };
+        for (const url of ['https://bigsurfdev.web.app/', 'https://bigsurfdev--x-1.web.app/']) expect(isTestAddress(at(url), copy)).toBe(true);
+        for (const url of ['https://bigsurf-dev.web.app/', 'https://bigsurf-dev--x-1.web.app/', 'https://bigsurfdev-1a2b3.web.app/']) expect(isTestAddress(at(url), copy)).toBe(false);
     });
 });
 
@@ -105,6 +146,7 @@ describe('connecting', () => {
         fs.writeFileSync(file, testCopyFile({ site: TEST, config: { ...config, measurementId: 'G-1' }, vapidPublicKey: 'PUB' }));
         const out = spawnSync(process.execPath, ['-e', 'import(require("url").pathToFileURL(process.argv[1])).then(m=>console.log(JSON.stringify(m.TEST_COPY)))', file], { encoding: 'utf8' });
         expect(JSON.parse(out.stdout)).toEqual(COPY);
+        expect(await readTestCopy(file)).toEqual(COPY); // how a script reads it
     });
 });
 
@@ -118,6 +160,20 @@ describe('filling it', () => {
         }
         expect(SHARED).not.toContain('users');
         expect(SHARED).not.toContain('errorLogs');
+    });
+    it('knows the same admin as the app', () => {
+        expect(ADMIN_UID).toBe(Config.ADMIN_UID);
+    });
+    it('lets the copied accounts in and has everyone else ask, once the admin is there to answer', () => {
+        const people = [{ uid: 'admin', email: 'a@x.com', displayName: 'A' }, { uid: 'u2', email: 'b@x.com' }];
+        const now = new Date('2026-12-29T17:00:00Z');
+        const docs = Object.fromEntries(accessFor(people, { admin: 'admin', hasSetting: false, now }));
+        expect(docs['access/admin']).toEqual({ status: 'in', name: 'A', email: 'a@x.com', letInAt: now.toISOString() });
+        expect(docs['access/u2']).toMatchObject({ status: 'in', name: '' });
+        expect(docs['appSettings/access']).toEqual({ askFirst: true });
+        // A switch already set there stays; with nobody to answer, the door stays open.
+        expect(Object.fromEntries(accessFor(people, { admin: 'admin', hasSetting: true, now }))).not.toHaveProperty('appSettings/access');
+        expect(Object.fromEntries(accessFor([people[1]], { admin: 'admin', hasSetting: false, now }))).not.toHaveProperty('appSettings/access');
     });
     it('points storage links at the test bucket and leaves dates alone', () => {
         class Stamp {}
