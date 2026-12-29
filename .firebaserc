@@ -1,12 +1,25 @@
 {
   "projects": {
-    "default": "workout-tracker-b94b6"
+    "default": "bigsurfdev",
+    "test": "bigsurfdev",
+    "live": "workout-tracker-b94b6"
   },
   "targets": {
     "workout-tracker-b94b6": {
       "hosting": {
-        "prod": ["workout-tracker-b94b6"],
-        "dev": ["bigsurf-dev"]
+        "prod": [
+          "workout-tracker-b94b6"
+        ],
+        "dev": [
+          "bigsurf-dev"
+        ]
+      }
+    },
+    "bigsurfdev": {
+      "hosting": {
+        "dev": [
+          "bigsurfdev"
+        ]
       }
     }
   }
