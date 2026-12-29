@@ -119,6 +119,7 @@ users/{userId}/
   │                            #   (measured at creation, never typed) — goal-progress.js#normalizeGoal is the shape
   ├── events/{id}              # TP-1: name, date, kind (look|perform|other), peakWeeks, lighterBefore
   ├── reportCards/{weekKey}    # TP-2: weekKey = the covered week's Monday; { card, narrative, chosenOption, applied }
+  ├── agreements/{id}          # { kind: 'terms'|'coach', yes, version, at }: one added per answer, never changed (rules)
   ├── meta/sync                # TP-6 j: { serverWriteAt, serverWriteBy } — stamped after any server write the phone must re-read
   ├── plan/current             # TP-3: cadence {buildWeeks, lighterWeek}, horizonWeeks, sessionMinutes, rotationPolicy
   │                            #   ('ask'|'auto'), paused, name — NOT the split (that stays in preferences/weekPlan)
@@ -297,6 +298,10 @@ Writes are local-first and can take up to 5 s to resolve on bad signal (`commitW
 ### Backups (Dec 2026)
 
 Google backs up the whole Firestore database daily and keeps each backup 14 weeks; point-in-time recovery covers the last 7 days to the minute. Both are switched on in the project, not in this repo. `node scripts/backups.mjs` shows they work and brings one person, everyone, or the shared lists back from a copy (rules in `scripts/lib/person-restore.mjs`, steps in `scripts/README-backup.md`). `watchBackups` (functions/backup-watch.js) warns the admin daily when the newest backup is over 48 hours old. Firebase sign-in accounts and Storage are not in the backups; nothing uploads to Storage today (`dexa-scan.js` sends the PDF straight to the function). If that changes, Storage needs its own backup.
+
+### Asking before anything goes to Anthropic (Dec 2026)
+
+Every function that calls Anthropic asks `requireCoachYes` / `saidYesToCoach` (functions/coach-yes.js) before the daily limit and the call; the Monday review and the report card do too. No answer means no. `coach-yes.test.js` fails for a new call that doesn't ask. Never log what someone wrote or scanned, or an answer's text: its length is enough.
 
 ### Server writes the phone must see (TP-6 j)
 

@@ -33,6 +33,7 @@ const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { checkBackups } = require('./backup-watch');
+const { saidYesToCoach } = require('./coach-yes');
 const { rollPlanForUser, loadPlanData } = require('./plan-roll');
 const { planTalk, asItIs, TALK_ROUNDS } = require('./plan-talk');
 const { ownPlanTalk, asOffered } = require('./own-plan-talk');
@@ -83,6 +84,14 @@ async function enforceAiDailyLimit(userId, kind, maxPerDay) {
         // which is the safe direction for spend protection.
         tx.set(ref, { [kind]: { dayKey, count: count + 1 } }, { merge: true });
     });
+}
+
+// Nothing goes to Anthropic before the person said yes (coach-yes.js). Asked
+// before the daily limit, so a refusal doesn't use one up.
+const COACH_OFF = 'Turn on your coach first. If the app didn’t ask you, close it and open it again.';
+async function requireCoachYes(userId) {
+    if (await saidYesToCoach(db.collection('users').doc(userId))) return;
+    throw new functions.https.HttpsError('permission-denied', COACH_OFF, { reason: 'coach-off' });
 }
 
 // VAPID keys for Web Push (generated using web-push library).
@@ -1124,6 +1133,7 @@ exports.getTrainingRecommendation = functions.runWith({
     }
 
     // Spend protection: 10 coach questions per user per day (admin exempt)
+    await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'coach', 10);
 
     try {
@@ -1266,6 +1276,11 @@ exports.coachChatStream = onRequest({
         userId = (await admin.auth().verifyIdToken(idToken)).uid;
     } catch (e) {
         res.status(401).json({ error: 'unauthenticated' });
+        return;
+    }
+
+    if (!await saidYesToCoach(db.collection('users').doc(userId))) {
+        res.status(403).json({ error: 'coach-off', message: COACH_OFF });
         return;
     }
 
@@ -1546,6 +1561,7 @@ exports.identifyMachine = functions.runWith({
         throw new functions.https.HttpsError('invalid-argument', 'Image too large. Maximum 5 MB.');
     }
 
+    await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'vision', 10);
 
     try {
@@ -1653,9 +1669,10 @@ exports.backfillTemplateUsage = functions.runWith({
  * {type:'weekly_review'}.
  *
  * @returns {Promise<{status: string, review?: string, sessionId?: string}>}
- *   status: 'ok' | 'opted_out' | 'no_workouts' | 'already_reviewed' | 'api_error'
+ *   status: 'ok' | 'coach_off' | 'opted_out' | 'no_workouts' | 'already_reviewed' | 'api_error'
  */
 async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sendPush = true } = {}) {
+    if (!await saidYesToCoach(userRef)) return { status: 'coach_off' };
     // Request building lives in weekly-review.js (AP-20 — the eval grades it).
     const built = await buildWeeklyReviewRequest(userRef, { db, force });
     if (built.status) return { status: built.status };
@@ -1805,7 +1822,9 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
     if (built.status) return { status: built.status };
     let text = '';
     let usage = null;
-    try {
+    // The numbers are worked out here. Only the two sentences come from the AI.
+    const withWords = await saidYesToCoach(userRef);
+    if (withWords) try {
         const upstream = await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
@@ -1823,7 +1842,7 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
     }
     // The card stands on its own: a failed model turn saves it with the
     // computed headline and "Keep going as planned".
-    const docData = reportCardDoc(built.card, text, { model: built.request.model, usage });
+    const docData = reportCardDoc(built.card, text, { model: withWords ? built.request.model : null, usage });
     await userRef.collection('reportCards').doc(built.week.weekKey).set(docData);
 
     if (sendPush) {
@@ -1945,6 +1964,7 @@ exports.generateWorkoutTemplate = functions.runWith({
     }
 
     // Spend protection: 5 generated workouts per user per day (admin exempt)
+    await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'template', 5);
 
     try {
@@ -2154,6 +2174,7 @@ exports.extractDexaData = functions.runWith({
     }
 
     // Spend protection: 5 DEXA extractions per user per day (admin exempt)
+    await requireCoachYes(userId);
     await enforceAiDailyLimit(userId, 'dexa', 5);
 
     try {

@@ -58,6 +58,7 @@ export const EXPORT_COLLECTIONS = [
     'meta',                 // TP-6 j — meta/sync: when the server last wrote (coach, Sunday roll)
     'stats',
     'preferences',
+    'agreements',           // what they agreed to, and when
     'coachHistory',
     'coachAdvice',
     'coachOverrides',

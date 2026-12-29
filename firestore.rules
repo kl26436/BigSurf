@@ -28,10 +28,25 @@ service cloud.firestore {
       return document == path('preferences/aiRateLimits');
     }
 
+    // What someone agreed to, and when (coach-yes.js reads it). They add an
+    // answer; nobody changes one or takes it away, and the time is the server's.
+    function isAgreement(document) {
+      return document[0] == 'agreements';
+    }
+    match /users/{userId}/agreements/{answerId} {
+      allow create: if isOwner(userId)
+                    && request.resource.data.keys().hasOnly(['kind', 'yes', 'version', 'at'])
+                    && request.resource.data.kind in ['terms', 'coach']
+                    && request.resource.data.yes is bool
+                    && request.resource.data.version is string
+                    && request.resource.data.version.size() < 40
+                    && request.resource.data.at == request.time;
+    }
+
     // Per-user data: workouts, templates, exercises, equipment, locations (incl. locations.equipment[]), preferences
     match /users/{userId}/{document=**} {
       allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && !serverOnly(document) && !losesOrder(document);
+      allow write: if isOwner(userId) && !serverOnly(document) && !isAgreement(document) && !losesOrder(document);
     }
 
     // Global default exercises (read-only for authenticated users)

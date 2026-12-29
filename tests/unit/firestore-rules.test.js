@@ -12,7 +12,7 @@ const host = process.env.FIRESTORE_EMULATOR_HOST;
 
 describe('firestore.rules', () => {
     it('people read and write only their own data, and a write can’t lose an order', () => {
-        expect(rules).toMatch(/match \/users\/\{userId\}\/\{document=\*\*\} \{\s*allow read: if isOwner\(userId\);\s*allow write: if isOwner\(userId\) && !serverOnly\(document\) && !losesOrder\(document\);\s*\}/);
+        expect(rules).toMatch(/match \/users\/\{userId\}\/\{document=\*\*\} \{\s*allow read: if isOwner\(userId\);\s*allow write: if isOwner\(userId\) && !serverOnly\(document\) && !isAgreement\(document\) && !losesOrder\(document\);\s*\}/);
         expect(rules).toMatch(/document == path\('preferences\/weekPlan'\)/);
         expect(rules).toMatch(/document == path\('preferences\/aiRateLimits'\)/);
     });
@@ -59,6 +59,28 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
         // From there, both old and new copies carry on as before.
         expect(await set(PLAN, OLD_WEEK, as('ann'))).toBe(200);
         expect(await del(PLAN, as('ann'))).toBe(200);
+    });
+    it('an agreement is added once, with the server’s time, and never changed', async () => {
+        const name = (id) => `projects/${project}/databases/(default)/documents/users/ann/agreements/${id}`;
+        const add = async (id, who, { kind = 'coach', time = 'REQUEST_TIME', extra = {} } = {}) => (await fetch(`${docs}:commit`, {
+            method: 'POST', headers: { ...who, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ writes: [{
+                update: { name: name(id), fields: { ...fieldsOf({ kind, version: 'draft', ...extra }), yes: { booleanValue: true }, ...(time === 'REQUEST_TIME' ? {} : { at: { timestampValue: time } }) } },
+                ...(time === 'REQUEST_TIME' ? { updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] } : {}),
+            }] }),
+        })).status;
+        const A = 'users/ann/agreements/a1';
+        await del(A, admin);
+        expect(await add('a1', as('ann'), { time: '2020-01-01T00:00:00Z' })).toBe(403); // a time they made up
+        expect(await add('a1', as('ann'), { kind: 'other' })).toBe(403);
+        expect(await add('a1', as('ann'), { extra: { more: 'x' } })).toBe(403);
+        expect(await add('a1', as('bob'))).toBe(403);
+        expect(await add('a1', as('ann'))).toBe(200);
+        expect(await add('a1', as('ann'))).toBe(403); // the same one again
+        expect(await set(A, { version: 'other' }, as('ann'), ['version'])).toBe(403);
+        expect(await del(A, as('ann'))).toBe(403);
+        expect(await get(A, as('ann'))).toBe(200);
+        expect(await get(A, as('bob'))).toBe(403);
     });
     it('only the server writes how much AI a person used today; they can see it', async () => {
         const COUNT = 'users/ann/preferences/aiRateLimits';

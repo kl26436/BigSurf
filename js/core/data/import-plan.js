@@ -28,6 +28,7 @@ export const NOT_RESTORED = {
     integrations: 'The file has no passwords or keys, so Withings has to be connected again.',
     push_subscriptions: 'Belongs to one phone.',
     device_tokens: 'Belongs to one phone.',
+    agreements: 'Agreeing is something a person does, not a file.',
 };
 export const RESTORED = [...PLAIN, ...PLAN, 'preferences'];
 
