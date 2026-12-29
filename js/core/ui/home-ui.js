@@ -153,6 +153,13 @@ export function stopHomeClock() {
 
 // ── Someone brand new ────────────────────────────────────────────────
 
+/** @param {Array<{name: string, line: string, minutes: number, open: string, level?: string}>} picks */
+export const picksHtml = (picks) => (picks.length ? `<div class="home-picks dash-rise">${picks.map(p => `
+            <button type="button" class="home-pick" onclick="${p.open}">
+                <span class="home-pick__top"><b>${escapeHtml(p.name)}</b><span>${escapeHtml(p.level || 'Easy')}, ${Number(p.minutes)} min</span></span>
+                <span class="home-pick__line">${escapeHtml(p.line)}</span>
+            </button>`).join('')}</div>` : '');
+
 /** Two ready-made workouts (`open` is that page's own ready call), a plan, or an empty start. */
 export async function newcomerHtml() {
     let picks = [];
@@ -161,11 +168,7 @@ export async function newcomerHtml() {
     } catch { /* the buttons below still start a workout */ }
     return `
         ${titleHtml(picks.length ? 'Pick your first workout' : 'Your first workout', 'Or set up your days, now or as you go.')}
-        ${picks.length ? `<div class="home-picks dash-rise">${picks.map(p => `
-            <button type="button" class="home-pick" onclick="${p.open}">
-                <span class="home-pick__top"><b>${escapeHtml(p.name)}</b><span>Easy, ${Number(p.minutes)} min</span></span>
-                <span class="home-pick__line">${escapeHtml(p.line)}</span>
-            </button>`).join('')}</div>` : ''}
+        ${picksHtml(picks)}
         <button type="button" class="home-link" onclick="openReadyWorkouts()">See all ready-made workouts</button>
         ${buttonsHtml([
         { label: 'Make me a plan', call: "openPlanStart('home')", primary: true },

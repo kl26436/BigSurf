@@ -198,6 +198,12 @@ const WORD = { chest: 'chest', back: 'back', shoulders: 'shoulders', biceps: 'ar
 const A_LOT = 5;
 const enough = (rows, library) => setsByMuscle(rows, library).filter(([m, n]) => WORD[m] && n >= A_LOT).map(([m]) => m);
 
+/** Upper body and legs, front and back, in one go. */
+export const trainsEverything = (rows, library = []) => {
+    const done = new Set(setsByMuscle(rows, library).map(([m]) => WORD[m]));
+    return ['chest', 'back', 'legs'].every(part => done.has(part));
+};
+
 /** The rows of a logged workout, with the sets that were done. */
 export const loggedRows = (w) => Object.entries(w?.exercises || {}).map(([k, ex]) => ({
     name: w.exerciseNames?.[k] || ex?.name || ex?.machine || '', sets: (ex?.sets || []).filter(s => s && s.completed !== false && s.type !== 'warmup').length,

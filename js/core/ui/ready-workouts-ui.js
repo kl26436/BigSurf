@@ -15,7 +15,7 @@ import { addDaysTo } from '../features/plan-days.js';
 import { avoidFor, poolFor } from '../features/plan-pool.js';
 import { answersFrom } from '../features/program-catalog.js';
 import { toldLevel } from '../features/plan-start.js';
-import { GEAR, LEVELS, MINUTES, PARTS, loggedRows, readyList, readyPool, readyWorkout } from '../features/ready-workouts.js';
+import { GEAR, LEVELS, MINUTES, PARTS, loggedRows, readyList, readyPool, readyWorkout, trainsEverything } from '../features/ready-workouts.js';
 import { currentWeekPlan } from '../features/week-plan.js';
 import { workoutsList } from '../features/workouts-list.js';
 import { normalizeExercisesToArray } from '../utils/template-helpers.js';
@@ -194,6 +194,22 @@ export async function firstWorkouts() {
         const w = readyWorkout('full', { level: 'easy', minutes, gear, pool: poolOf(gear, ctx), avoid: ctx.avoid });
         return w && { name: gear === 'gym' ? w.name : `${w.name}, dumbbells only`, line: namesLine(w.rows), minutes: w.minutes, open: openJs({ ...w, asked: minutes }) };
     }).filter(Boolean);
+}
+
+/**
+ * Up to two ready-made workouts that suit today, for someone without a plan who
+ * has only trained a few times. As hard as their last one.
+ * @returns {Promise<Array|null>} null: they trained everything yesterday, so rest
+ */
+export async function nextReadyWorkouts() {
+    const ctx = await loadContext();
+    // Two or three sets of everything is little for each muscle, but nobody new does the whole body two days running.
+    if (trainsEverything(ctx.days.yesterday, ctx.library)) return null;
+    const last = [...ctx.workouts].filter(w => w?.completedAt && !w.cancelledAt).sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt)))[0];
+    const level = LEVELS.find(l => String(last?.workoutType || '').startsWith(`${l.label} `))?.key || firstPick(ctx).level;
+    const found = readyList({ level, minutes: 45, pool: poolOf('gym', ctx), avoid: ctx.avoid, days: ctx.days, library: ctx.library }).filter(w => !w.fit.bad);
+    return found.sort((a, b) => (b.id === 'full') - (a.id === 'full')).slice(0, 2)
+        .map(w => ({ name: w.name, line: namesLine(w.rows), minutes: w.minutes, level: LEVELS.find(l => l.key === w.level).label, open: openJs({ ...w, asked: 45 }) }));
 }
 
 if (typeof window !== 'undefined') window.readyPick = readyPick;

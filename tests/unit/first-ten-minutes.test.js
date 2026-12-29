@@ -75,3 +75,12 @@ describe('an iPhone in a browser tab', () => {
         expect(homeScreenRowHtml()).toBe('');
     });
 });
+
+it('a full body workout yesterday means rest today, a chest workout doesn’t', async () => {
+    const { trainsEverything } = await import('../../js/core/features/ready-workouts.js');
+    const library = (await import('../../data/exercises.json')).default;
+    const did = (...list) => list.map(name => ({ name, sets: 2 }));
+    expect(trainsEverything(did('Leg Press', 'Seated Chest Press', 'Seated Row Machine'), library)).toBe(true);
+    expect(trainsEverything(did('Seated Chest Press', 'Flat Barbell Bench Press'), library)).toBe(false);
+    expect(trainsEverything([], library)).toBe(false);
+});

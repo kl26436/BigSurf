@@ -34,7 +34,7 @@ import {
 import { aggregateExerciseStats, findPRProximity } from '../features/metrics/aggregators.js';
 import { homeScreenRowHtml } from './home-screen.js';
 import {
-    buttonsHtml, duringHtml, fillPicture, homeRowHtml, newcomerHtml, pictureHtml, rowsHtml,
+    buttonsHtml, duringHtml, fillPicture, homeRowHtml, newcomerHtml, pictureHtml, picksHtml, rowsHtml,
     startHomeClock, stopHomeClock, titleHtml, weekHtml,
 } from './home-ui.js';
 
@@ -123,6 +123,7 @@ export async function renderDashboard() {
         const isNew = !hasWorkouts && !planTemplateIds(AppState._weekPlan).length;
         const about = readDay(allWorkouts);
         about.week.own = weekIsTheirs();
+        if (!running && !isNew) about.start = await startingOut(about);
         const html = running ? `${isNew ? '' : weekHtml(about.week)}${await duringHtml(allWorkouts)}`
             : isNew ? `${await newcomerHtml()}${unfinishedHtml() || homeScreenRowHtml()}`
                 : `${weekHtml(about.week)}${todayHtml(about)}${await extraHtml(about, planSummary?.plan, reportEntry)}${underHtml(about, weight)}`;
@@ -256,6 +257,7 @@ function todayHtml(about) {
         return `${titleHtml('Pick what’s next', 'The next workout in your plan was deleted. Take it out or put another one there.')}${buttonsHtml([{ label: 'Change the order', call: 'openOrderEditor()', primary: true }])}`;
     }
     if (day.did) return didHtml(about);
+    if (day.kind === 'open' && about.start) return startingHtml(about);
     if (day.kind === 'open' && weekIsTheirs()) return openHtml(about);
     if (day.kind === 'open') {
         return `${titleHtml('Nothing planned today', 'Start now and add exercises as you go, or pick a workout.')}${buttonsHtml([
@@ -325,6 +327,28 @@ function openHtml({ day }) {
         ${missedHtml(day)}
         ${buttonsHtml([
         { label: 'Start empty, add as I go', call: 'startFreestyleWorkout()', primary: true }, { label: 'Choose a workout', call: "navigateTo('workout-selector')" }])}`;
+}
+
+/** The first few workouts, with no plan and no days set: what to do next, or null for everyone else. */
+async function startingOut({ day, workouts }) {
+    if (day.kind !== 'open' || day.did || planTemplateIds(AppState._weekPlan).length || workouts.filter(w => w.completedAt && !w.cancelledAt).length > 5) return null;
+    try {
+        return { picks: await (await import('./ready-workouts-ui.js')).nextReadyWorkouts() };
+    } catch (e) {
+        debugLog('dashboard: no workouts to offer', e);
+        return null;
+    }
+}
+
+/** They came back. An empty workout was the main button here, whatever they'd done the first time. */
+function startingHtml({ start: { picks } }) {
+    return `
+        ${picks ? titleHtml('What’s next?', picks.length ? 'These suit today, after what you did last.' : '') : titleHtml('A good day to rest', 'You trained everything yesterday. Muscles grow while you rest.')}
+        ${picksHtml(picks || [])}
+        <button type="button" class="home-link" onclick="openReadyWorkouts()">See all ready-made workouts</button>
+        ${buttonsHtml([
+        { label: 'Make me a plan', call: "openPlanStart('home')", primary: true },
+        { label: 'Start empty, add as I go', call: 'startFreestyleWorkout()' }])}`;
 }
 
 /** An earlier day's workout, offered and never moved on its own. */
