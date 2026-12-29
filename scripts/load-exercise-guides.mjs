@@ -16,6 +16,9 @@
 // run only uploads what changed. Text goes to exerciseGuides/<id>; the index is
 // written last, so the app never sees a half-loaded set. --remove deletes the
 // exerciseGuides docs (the app then looks as it did before) and leaves the files.
+// Stops if it would take a guide away from an exercise that has one today:
+// exercises people log under their own names are loaded by another copy of this
+// script. --allow-fewer goes ahead anyway.
 // Touches no user data. Needs the same key as backup-user-data.mjs.
 
 import admin from 'firebase-admin';
@@ -23,7 +26,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planGuideLoad } from './lib/guide-load-plan.mjs';
+import { guidesLost, planGuideLoad } from './lib/guide-load-plan.mjs';
 import { projectFromKey } from './lib/projects.mjs';
 
 const PROJECT_ID = projectFromKey();
@@ -89,6 +92,11 @@ list('In the live library with no guide', plan.noGuide);
 list('Files missing from the folder', plan.missingFiles);
 if (plan.missingFiles.length) stop('Fix the missing files first.');
 if (!plan.docs.length) stop('Nothing to load.');
+const lost = guidesLost((await guidesCol.doc('_index').get()).data(), plan.docs);
+list('Have a guide today and would lose it', lost);
+if (lost.length && !args.includes('--allow-fewer')) {
+    stop('Nothing written. Use the copy with own-names.json (docs/plans-2026-12/exercise-animations/load-with-own-names/), or add --allow-fewer.');
+}
 if (!apply) { console.log('\nDry run: nothing written. Add --apply to write.'); process.exit(0); }
 
 const bucket = admin.storage().bucket();

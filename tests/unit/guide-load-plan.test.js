@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guideId, planGuideLoad } from '../../scripts/lib/guide-load-plan.mjs';
+import { guideId, guidesLost, planGuideLoad } from '../../scripts/lib/guide-load-plan.mjs';
 import { makeToolExecutors } from '../../functions/coach-tools.js';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
 
@@ -32,6 +32,15 @@ describe('planGuideLoad', () => {
     it('refuses two names that would overwrite each other', () => {
         expect(() => planGuideLoad({ 'Pull-Up': g('a'), 'Pull Up': g('a') }, ['Pull-Up', 'Pull Up'], file)).toThrow(/share the id/);
         expect(guideId("Farmer's Carry (heavy)")).toBe('farmer-s-carry-heavy');
+    });
+});
+
+describe('guidesLost', () => {
+    it('names every exercise that has a guide today and would lose it', () => {
+        const live = { guides: [{ name: 'Toe Lift' }, { name: 'My Row' }] };
+        expect(guidesLost(live, [{ name: 'toe lift' }])).toEqual(['My Row']);
+        expect(guidesLost(live, [{ name: 'Toe Lift' }, { name: 'My Row' }, { name: 'New' }])).toEqual([]);
+        expect(guidesLost(undefined, [{ name: 'New' }])).toEqual([]);
     });
 });
 

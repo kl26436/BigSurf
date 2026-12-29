@@ -3,6 +3,12 @@
 /** "Bent-Over Dumbbell Row" → "bent-over-dumbbell-row", the exerciseGuides doc id. */
 export const guideId = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+/** Names live today (exerciseGuides/_index) that this load would leave out. */
+export function guidesLost(liveIndex, docs) {
+    const next = new Set(docs.map(d => d.name.trim().toLowerCase()));
+    return (liveIndex?.guides || []).map(g => g.name).filter(n => n && !next.has(n.trim().toLowerCase()));
+}
+
 /**
  * @param {Object<string, {slug: string|null, steps: string[], mistakes: string[], works: string[], also: string[], searchNames?: string[], clipNote?: string}>} guides - guides.json, keyed by our exercise name
  * @param {string[]} libraryNames - names in the live `exercises` collection
