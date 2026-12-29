@@ -69,6 +69,17 @@ export function firebaseConfigFor(where = globalThis.location, copy = TEST_COPY,
     return signsInHere(where, win, copy) ? { ...config, authDomain: where.hostname } : config;
 }
 
+/**
+ * The coach's streaming server (coachChatStream). It's called by its own address, not
+ * through the Firebase library, so it has to follow the project by itself: another
+ * project's server refuses the sign-in. The sender id is the project's number.
+ */
+export function coachStreamUrl(where = globalThis.location, copy = TEST_COPY) {
+    const test = testCopy(where, copy);
+    return test ? `https://coachchatstream-${test.config.messagingSenderId}.us-central1.run.app`
+        : 'https://coachchatstream-z6lvqykira-uc.a.run.app';
+}
+
 /** Say so on every screen and under the home-screen icon, so the two never get mixed up. */
 export function markTestCopy(doc = globalThis.document, copy = testCopy()) {
     if (!copy || !doc) return;

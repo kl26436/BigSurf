@@ -6,7 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
-import { LIVE_CONFIG, firebaseConfigFor, isTestAddress, markTestCopy, signsInBySameTab, signsInHere, testCopy } from '../../js/core/data/firebase-projects.js';
+import { LIVE_CONFIG, coachStreamUrl, firebaseConfigFor, isTestAddress, markTestCopy, signsInBySameTab, signsInHere, testCopy } from '../../js/core/data/firebase-projects.js';
 import { whyNotDeploy, onlyFor, sameBuild } from '../../scripts/lib/deploy-rules.mjs';
 import { connectedRc, testCopyFile, whyNotConnect } from '../../scripts/lib/connect-files.mjs';
 import { accessFor, forTestCopy, keepsPath, SHARED } from '../../scripts/lib/fill-rules.mjs';
@@ -51,6 +51,32 @@ describe('which project a page uses', () => {
         expect(doc.title).toBe('TEST Big Surf Fit');
         expect(doc.documentElement.dataset.copy).toBe('test');
         expect(meta.content).toBe('Surf TEST');
+    });
+});
+
+describe('the coach\'s own server', () => {
+    // Dec 29, 2026: the test site sent every question to live's address, which refused it.
+    const copy = { ...COPY, config: { ...config, messagingSenderId: '515342912779' } };
+    it('is the test project\'s on the test site, a preview link and a local run', () => {
+        for (const url of ['https://bigsurf-test.web.app/', 'https://bigsurf-test--try-abc123.web.app/', 'http://localhost:5000/']) {
+            expect(coachStreamUrl(at(url), copy)).toBe('https://coachchatstream-515342912779.us-central1.run.app');
+        }
+    });
+    it('is the one live always had everywhere else', () => {
+        for (const url of ['https://bigsurf.fit/', 'https://workout-tracker-b94b6.web.app/', 'capacitor://localhost/', 'https://localhost/']) {
+            expect(coachStreamUrl(at(url), copy)).toBe('https://coachchatstream-z6lvqykira-uc.a.run.app');
+        }
+        expect(coachStreamUrl(at('http://localhost:5000/'), null)).toBe('https://coachchatstream-z6lvqykira-uc.a.run.app');
+        expect(Config.COACH_STREAM_URL).toBe('https://coachchatstream-z6lvqykira-uc.a.run.app');
+    });
+    it('and no other file names a server or project of ours', () => {
+        const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'js', 'data', 'functions', 'styles', 'service-worker.js', 'index.html', 'manifest.json'], { encoding: 'utf8' }).stdout.split('\n')
+            .filter((f) => /\.(js|mjs|css|html|json)$/.test(f) && fs.existsSync(f));
+        expect(files.length).toBeGreaterThan(200);
+        const ours = /workout-tracker-b94b6|111958991290|z6lvqykira|[\w-]\.run\.app|[\w-]\.cloudfunctions\.net|bigsurfdev|515342912779/;
+        const found = files.flatMap((f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => ours.test(l)).map((l) => `${f}: ${l.trim().slice(0, 120)}`));
+        // The two files that decide, and a job that asks where it runs before it does anything.
+        expect(found.filter((l) => !/^js\/core\/data\/(firebase-projects|test-copy)\.js: /.test(l) && !l.includes('process.env.GCLOUD_PROJECT !=='))).toEqual([]);
     });
 });
 

@@ -1,5 +1,6 @@
 // js/core/utils/config.js
 
+import { coachStreamUrl } from '../data/firebase-projects.js';
 import { RULE_THRESHOLDS } from '../features/training-rules.js';
 
 // App version — single source of truth for the settings footer and any "About"
@@ -45,10 +46,9 @@ export const Config = {
     ...RULE_THRESHOLDS,
     INSIGHTS_MIN_WORKOUTS: 3,   // Minimum workouts needed to show insights
     COACH_RATE_LIMIT_HOURS: 24, // Hours between AI coach calls
-    // 2nd-gen streaming coach endpoint (SSE) — canonical Cloud Run URL printed
-    // by the functions deploy. The v1 callable getTrainingRecommendation
-    // remains the fallback path.
-    COACH_STREAM_URL: 'https://coachchatstream-z6lvqykira-uc.a.run.app',
+    // 2nd-gen streaming coach endpoint (SSE), the one of the project this page
+    // talks to. The v1 callable getTrainingRecommendation remains the fallback path.
+    COACH_STREAM_URL: coachStreamUrl(),
     // Kill switch for the in-workout live coach (Phase 6) — a misbehaving
     // feature can be disabled by deploy without reverting code.
     LIVE_COACH_ENABLED: true,
