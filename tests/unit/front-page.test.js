@@ -84,6 +84,9 @@ describe('the page itself', () => {
         expect(page).toMatch(/href="#phone"/);
         expect(page).toMatch(/id="phone"[\s\S]*Add to Home Screen[\s\S]*Add to Home screen/);
     });
+    it('keeps each line about asking for access on its own, so opening to everyone is deleting them', () => {
+        for (const l of page.split('\n').filter((x) => / data-access>/.test(x))) expect(l).toMatch(/^<(p|div)\b.*<\/\1>$/);
+    });
     it('says nothing we decided not to', () => expect(page.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, '')).not.toMatch(/\bfree\b|\$\d|rating|reviews/i));
 });
 
