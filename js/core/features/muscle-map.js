@@ -80,6 +80,12 @@ export function muscleKey(name, bodyPart = '') {
     return key === 'core' ? 'abs' : key;
 }
 
+// Feet up on a push-up is an incline press; hands up is a decline one.
+const PARTS_OF_CHEST = [
+    [/decline push ?up|\bincline (?!push ?up)|low to high|upper (chest|pec)/, 'Upper chest'],
+    [/incline push ?up|decline|high to low|chest dip|lower (chest|pec)/, 'Lower chest'],
+];
+
 // Arms and Legs say too little to name one muscle.
 const BY_BODY_PART = { chest: 'chest', back: 'back', shoulders: 'shoulders', glutes: 'glutes', core: 'core', calves: 'calves', 'lower back': 'lower-back' };
 
@@ -102,7 +108,9 @@ export function muscleFor(name, bodyPart = '') {
     if (/(external|internal) rotation|cuban/.test(text)) return { key, label: 'Rotator cuff' };
     // Counted with the front, but only a press or a front raise says so.
     if (key === 'shoulders' && !/press|front|military|pike/.test(text)) return { key, label: 'Shoulders' };
-    return { key, label: MUSCLES[key] };
+    // One picture and one count for the chest; the name says which part of it.
+    const chest = key === 'chest' && PARTS_OF_CHEST.find(([re]) => re.test(text));
+    return { key, label: chest ? chest[1] : MUSCLES[key] };
 }
 
 /** The other words people type for a muscle. */
@@ -130,13 +138,13 @@ const CALLED = new Map([
 export function muscleNameMatches(exercise, search) {
     const text = oneOf(String(search || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim());
     const delts = text === 'delt' || text === 'deltoid';
-    const cuff = text === 'rotator cuff';
+    const part = { 'rotator cuff': 'Rotator cuff', 'upper chest': 'Upper chest', 'lower chest': 'Lower chest' }[text];
     const key = CALLED.get(text);
-    if (!key && !delts && !cuff) return false;
+    if (!key && !delts && !part) return false;
     const ex = typeof exercise === 'string' ? { name: exercise } : exercise || {};
     const muscle = muscleFor(ex.name || ex.machine, ex._view?.bodyPart || ex.bodyPart || ex.category);
     if (!muscle) return false;
-    if (cuff) return muscle.label === 'Rotator cuff';
+    if (part) return muscle.label === part;
     if (delts) return / delts$/.test(muscle.label);
     if (key === 'glutes') return groupOfMuscle(muscle.key) === 'Glutes'; // the outer ones too
     return muscle.key === key && muscle.label === MUSCLES[key];

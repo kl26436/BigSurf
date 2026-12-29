@@ -39,11 +39,16 @@ describe('muscleFor', () => {
         ['Barbell Shrug', 'Back', 'Traps'],
         ['Dumbbell Kickback', 'Arms', 'Triceps'],
         ['Dumbbell Kickback', 'Glutes', 'Glutes'],
-        ['Decline Barbell Press', 'Chest', 'Chest'],
+        ['Decline Barbell Press', 'Chest', 'Lower chest'],
         ['Seated Dip Machine', 'Arms', 'Triceps'],
         ['Dips Press Machine', undefined, 'Triceps'],
         ['Assisted Dip Machine', 'Chest', 'Chest'],
-        ['Chest Dip', 'Chest', 'Chest'],
+        ['Chest Dip', 'Chest', 'Lower chest'],
+        ['Incline Dumbbell Press', 'Chest', 'Upper chest'],
+        ['Low-to-High Cable Fly', 'Chest', 'Upper chest'],
+        ['Decline Push-Up', 'Chest', 'Upper chest'],
+        ['Incline Push-Up', 'Chest', 'Lower chest'],
+        ['Flat Barbell Bench Press', 'Chest', 'Chest'],
     ])('%s (%s) is %s', (name, part, want) => expect(label(name, part)).toBe(want));
 
     it('uses the body part for a made-up name, but not one too broad to light a muscle', () => {
@@ -93,6 +98,8 @@ describe('every other muscle', () => {
         expect(found('quads')).toContain('Leg Press');
         expect(found('outer glutes')).toContain('Hip Abduction Machine');
         expect(found('upper back')).toContain('Pendlay Row');
+        expect(found('upper chest')).toContain('Incline Dumbbell Press');
+        expect(found('lower chest')).not.toContain('Incline Dumbbell Press');
         expect(found('glutes')).toEqual(expect.arrayContaining(['Barbell Hip Thrust', 'Hip Abduction Machine']));
         for (const [a, b] of [['adductors', 'inner thighs'], ['abductors', 'outer glutes'], ['calf', 'calves'], ['tricep', 'triceps']]) {
             expect(found(a).length).toBeGreaterThan(0);
