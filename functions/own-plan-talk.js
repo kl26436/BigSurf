@@ -186,8 +186,10 @@ function ownPlanTalk(data, onScreen, { today, memoryBlock = '' }) {
     function offerChange(input) {
         const onlyToday = isTrue(input?.only_today);
         const no = (problem) => refuse(OFFERING.no, OFFERING.message, { problems: [problem], hint: 'Fix it and send it again, or tell them why it can’t be done.' });
-        if (onlyToday && !todayKey) return no('There’s no workout from the plan today, so nothing can be for today only.');
-        if (onlyToday && running.state !== 'todo') return no(running.state === 'done' ? 'Today’s workout is already done.' : 'They’re in the middle of today’s workout, and that one stays as it is. They tap the exercise in the workout to do something else.');
+        // Nothing to fix in it: today just can't be changed, and the answer says so itself (asOffered).
+        const notToday = (problem) => refuse(NOT_TODAY, OFFERING.message, { problems: [problem], hint: 'Don’t send it again. Tell them what they can do instead.' });
+        if (onlyToday && !todayKey) return notToday('There’s no workout from the plan today, so nothing can be for today only.');
+        if (onlyToday && running.state !== 'todo') return notToday(running.state === 'done' ? 'Today’s workout is already done.' : 'They’re in the middle of today’s workout, and that one stays as it is. They tap the exercise in the workout to do something else.');
 
         const base = onlyToday ? planToday : plan;
         const start = offer && offer.today === onlyToday ? offer.plan : base;
@@ -247,11 +249,12 @@ function mondayOf(d) {
     return at.toISOString().slice(0, 10);
 }
 
+const NOT_TODAY = 'not_today';
 const NO_OFFER = 'That didn’t come through as a change you can tap, so your plan is as it was. Ask me again, or change the exercise yourself on the Plan page.';
 
 /** The answer as it may be sent: when every offer was turned down there's nothing to tap, whatever the trainer made of it. */
 function asOffered(text, toolCalls, cards) {
-    const tried = toolCalls.some(c => c.name === OFFER_TOOL.name);
+    const tried = toolCalls.some(c => c.name === OFFER_TOOL.name && !(text && c.output?.error?.code === NOT_TODAY));
     return tried && !cards.length ? [text, NO_OFFER].filter(Boolean).join('\n\n') : text;
 }
 

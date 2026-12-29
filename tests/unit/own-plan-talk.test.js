@@ -235,6 +235,11 @@ describe('the answer as it’s sent', () => {
         const no = [{ name: 'offer_change', isError: true }];
         expect(asOffered('I’d swap it for a lunge.', no, [])).toMatch(/^I’d swap it for a lunge\.\n\nThat didn’t come through as a change you can tap/);
         expect(asOffered('It’s fine as it is.', [], [])).toBe('It’s fine as it is.');
+        // In the middle of the workout there was nothing to tap in the first place, and the answer says what to do.
+        const today = { name: 'offer_change', isError: true, output: { error: { code: 'not_today' } } };
+        expect(asOffered('Tap the leg press in your workout.', [today], [])).toBe('Tap the leg press in your workout.');
+        expect(asOffered('', [today], [])).toMatch(/^That didn’t come through/);
+        expect(asOffered('I’d swap it.', [today, ...no], [])).toMatch(/That didn’t come through/);
         expect(asOffered('I’d swap it.', no, [{ kind: 'plan_offer', days: [{}] }])).toBe('I’d swap it.');
     });
 });
