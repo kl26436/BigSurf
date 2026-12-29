@@ -33,9 +33,10 @@ const { buildWeeklyReviewRequest } = require('./weekly-review');
 const { buildReportCardRequest, reportCardDoc } = require('./report-card-request');
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { makeSharedLibrary, ShareError } = require('./shared-library');
+const { lookUpWaiting } = require('./machine-lookup');
 const { checkBackups } = require('./backup-watch');
 const { clearOldLogs } = require('./old-logs');
-const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, MAX_PDF_TOKENS } = require('./ai-budget');
+const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
 const { okSubscription, okRestId, okDelay } = require('./rest-alert-check');
 const { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
@@ -2185,7 +2186,21 @@ const sharedLibrary = makeSharedLibrary({
     ownerUid: ADMIN_UID,
     builtInExercises: require('./data/exercises.json').map(e => e.name),
     findTown: async (latitude, longitude) => (await townAt(latitude, longitude)).formatted,
+    findPublicGym,
 });
+/**
+ * Places with this gym's name around there, from OpenStreetMap. It is told only
+ * the square of a kilometre or two, never the spot; the library checks the distance.
+ */
+async function findPublicGym({ name, latitude, longitude }) {
+    const [lat, lon] = [Math.round(latitude * 100) / 100, Math.round(longitude * 100) / 100];
+    const box = [lon - 0.01, lat + 0.01, lon + 0.01, lat - 0.01].map(n => n.toFixed(2)).join(',');
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&bounded=1&viewbox=${box}&q=${encodeURIComponent(name)}`, {
+        headers: { 'User-Agent': 'BigSurf-Workout-Tracker/1.0 (https://bigsurf.fit)' }, signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    return (await res.json()).map(p => ({ name: p.name || '', latitude: Number(p.lat), longitude: Number(p.lon), kind: p.type }));
+}
 const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 120, maxInstances: 3 }).https.onCall(async (data, context) => {
     if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in first');
     await requireIn(context);
@@ -2200,6 +2215,21 @@ const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 120, maxIn
 exports.shareGym = sharedCall('shareGym', sharedLibrary.shareGym);
 exports.reportMachine = sharedCall('reportMachine', sharedLibrary.reportMachine);
 exports.decideShared = sharedCall('decideShared', sharedLibrary.decideShared);
+
+/** New machines get looked up in the background. Costs nothing while none are waiting; the limits are in machine-lookup.js. */
+exports.lookUpMachines = functions.runWith({
+    secrets: [anthropicApiKey],
+    timeoutSeconds: 540,
+    maxInstances: 1,
+}).pubsub.schedule('every 30 minutes').onRun(async () => {
+    const result = await lookUpWaiting({
+        db, apiKey: anthropicApiKey.value(), refresh: sharedLibrary.refresh, ownerUid: ADMIN_UID,
+        // Counted as Kevin's, and stopped only by what everyone may cost together.
+        budget: () => openBudget(db, ADMIN_UID, { limits: { ...AI_LIMITS, personDay: Infinity, personMonth: Infinity } }),
+    });
+    if (result.done || result.left) console.log('🔎 lookUpMachines', JSON.stringify(result));
+    return null;
+});
 
 // ── Account deletion (launch blocker 11b — Apple requirement) ───────────
 // Deletes users/{uid} recursively, the user's docs in the top-level

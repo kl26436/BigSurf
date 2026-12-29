@@ -112,6 +112,12 @@ service cloud.firestore {
                   || (isIn() && resource.data.get('userId', '') == request.auth.uid);
     }
 
+    // What the background lookups found and cost. The spending limit is counted
+    // here, so nobody else can touch it.
+    match /machineLookups/{lookupId} {
+      allow read: if isAdmin();
+    }
+
     // Error logs: authenticated users can create (capped size so a bad
     // client can't dump megabytes per doc); only admin reads/deletes.
     match /errorLogs/{docId} {

@@ -15,7 +15,7 @@ const linked = (over = {}) => ({ name: 'My favourite press', brand: 'Northfield'
 const belt = (over = {}) => ({ name: 'Oakline — Belt Squat', brand: 'Oakline', function: 'Belt Squat', equipmentType: 'Plate-Loaded', locationIds: ['g'], exerciseTypes: ['Belt Squat', 'My secret lift'], baseWeight: 33, notes: 'private note', ...over });
 const gym = (over = {}) => ({ name: 'Iron Hall', shared: true, visitCount: 40, lastVisit: '2027-01-01', ...AT, ...over });
 
-function setup(people = {}) {
+function setup(people = {}, onMap = []) {
     const docs = { 'equipmentCatalog/northfield': CATALOG };
     for (const [uid, { place = gym(), gear = {}, settings } ] of Object.entries(people)) {
         docs[`users/${uid}/locations/g`] = place;
@@ -24,7 +24,7 @@ function setup(people = {}) {
     }
     const db = fakeAdminDb(docs);
     let day = '2027-01-05';
-    const lib = makeSharedLibrary({ db, ownerUid: OWNER, builtInExercises: ['Belt Squat'], findTown: async () => 'Springfield, OH', now: () => new Date(`${day}T15:00:00Z`) });
+    const lib = makeSharedLibrary({ db, ownerUid: OWNER, builtInExercises: ['Belt Squat'], findTown: async () => 'Springfield, OH', findPublicGym: async () => onMap, now: () => new Date(`${day}T15:00:00Z`) });
     const under = (p) => [...db._docs.entries()].filter(([k]) => k.startsWith(p));
     return { db, lib, under, on: (d) => { day = d; }, gyms: () => under('sharedGyms/').filter(([k]) => k.split('/').length === 2), lists: () => under('sharedGyms/').filter(([k]) => k.split('/').length === 4), line: (id) => under('sharedGyms/').find(([k]) => k.endsWith(`/${id}`))?.[1] };
 }
@@ -95,6 +95,19 @@ describe('a new gym waits for the owner', () => {
         expect(await yes()).toMatchObject({ state: 'shared', added: 1 });
         expect(t.gyms()[0][1].name).toBe('Something Else');
     });
+    it('unless the public map has a gym of that name at that spot', async () => {
+        const place = { name: 'Iron Hall', ...AT, kind: 'fitness_centre' };
+        const t = setup({ ann: { gear: { b: belt() } } }, [place]);
+        expect(await share(t, 'ann')).toMatchObject({ state: 'shared', added: 1 });
+        const id = t.gyms()[0][0].split('/')[1];
+        await t.lib.decideShared(OWNER, { action: 'removeGym', id });
+        expect(await share(t, 'ann')).toEqual({ state: 'declined' });
+        for (const wrong of [{ kind: 'residential' }, { name: 'Pat’s Place' }, { latitude: 40.01 }]) {
+            expect(await share(setup({ ann: {} }, [{ ...place, ...wrong }]), 'ann')).toEqual({ state: 'waiting' });
+        }
+        const home = setup({ ann: { place: gym({ equipmentLevel: 'home' }) } }, [place]);
+        await expect(share(home, 'ann')).rejects.toThrow('home');
+    });
     it('stays declined, and only the owner decides', async () => {
         const t = setup({ ann: {} });
         await share(t, 'ann');
@@ -152,6 +165,13 @@ describe('not checked yet', () => {
         t.db._docs.set('users/ann/equipment/b', belt());
         await say(t, 'ann', 'used', { equipmentId: 'b' });
         expect(t.line(NEW_ID).checked).toBe('people');
+    });
+    it('what the lookup found takes the mark off, and its weight is offered beside what people read', async () => {
+        const t = await shared({ ann: { gear: { b: belt() } } });
+        Object.assign(t.db._docs.get(`catalogSuggestions/machine__${NEW_ID}`), { makerPage: 'https://oakline.example/belt', published: { lb: 60, url: 'https://oakline.example/belt' } });
+        await say(t, 'ann', 'here', { equipmentId: 'b', lb: 30 });
+        expect(t.line(NEW_ID)).toMatchObject({ checked: 'maker', page: 'https://oakline.example/belt', weight: { state: 'differ', why: 'arms' } });
+        expect(t.db._docs.get('users/ann/equipment/b').baseWeight).toBe(33);
     });
     it('the owner can check it, take that back, or hide it everywhere', async () => {
         const t = await shared({});

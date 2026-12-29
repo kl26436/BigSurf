@@ -24,6 +24,13 @@ class ShareError extends Error {
     constructor(code, message) { super(message); this.code = code; }
 }
 
+/**
+ * Is this gym on the public map, at this spot, under this name? Any doubt is a no, and the owner looks.
+ * @param {Array<{name: string, latitude: number, longitude: number, kind: string}>} places
+ */
+const isPublicGym = (location, places) => whichGym({ ...location, accuracy: 0 }, places
+    .filter(p => ['fitness_centre', 'sports_centre', 'gym'].includes(p.kind)).map((p, i) => ({ ...p, id: String(i) }))).answer === 'same';
+
 const slug = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const REF = /^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/;
 const isId = (v) => typeof v === 'string' && /^[\w-]{1,300}$/.test(v);
@@ -33,7 +40,7 @@ const dayOf = (now) => now.toISOString().slice(0, 10);
 const catalogId = (ref) => ref.split('/').join('--');
 const newId = (m) => ['new', slug(m.maker), slug(m.name), slug(m.loads) || 'any'].join('--');
 
-function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, now = () => new Date() }) {
+function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, findPublicGym = async () => [], now = () => new Date() }) {
     const builtIn = new Set(builtInExercises);
     const reports = () => db.collection('gymReports');
     const suggestions = () => db.collection('catalogSuggestions');
@@ -66,7 +73,10 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (!machineId.startsWith('new--')) return catalogFacts(machineId.split('--').join('/'), tx);
         const s = await dataOf(suggestions().doc(`machine__${machineId}`), tx);
         if (!s || s.hidden) return null;
-        return { facts: s.facts, checked: null, makerPage: s.makerPage || null, owner: s.owner === true, published: null };
+        return {
+            facts: { ...s.facts, ...(s.makerPage ? { page: s.makerPage } : {}), ...(s.video ? { video: s.video } : {}) },
+            checked: null, makerPage: s.makerPage || null, owner: s.owner === true, published: s.published || null,
+        };
     }
 
     /** One of the person's machines as others may see it, or null when it stays with them. */
@@ -169,7 +179,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         const ref = suggestions().doc(`machine__${m.id}`);
         await db.runTransaction(async (tx) => {
             if ((await tx.get(ref)).exists) return;
-            tx.set(ref, { kind: 'machine', machineId: m.id, facts: m.facts, status: 'new', on: dayOf(now()) });
+            tx.set(ref, { kind: 'machine', machineId: m.id, facts: m.facts, status: 'new', lookup: 'waiting', on: dayOf(now()) });
         });
     }
 
@@ -239,6 +249,10 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         const ref = suggestions().doc(`gym__${id}`);
         const had = await dataOf(ref);
         if (had?.status === 'declined') return { state: 'declined' };
+        if (!had && isPublicGym(location, await findPublicGym(location).catch(() => []))) {
+            await ref.set({ kind: 'gym', status: 'public', userId: uid, locationId, name: location.name.trim(), gymId: id, on: dayOf(now()) });
+            return publish(uid, location);
+        }
         // Name and town only. The exact spot stays in the person's account until it's approved.
         if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), ...(await townOf(location)), on: dayOf(now()) });
         return { state: 'waiting' };
@@ -349,4 +363,4 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     return { shareGym, reportMachine, decideShared, refresh };
 }
 
-module.exports = { makeSharedLibrary, ShareError, MACHINES_A_DAY };
+module.exports = { makeSharedLibrary, isPublicGym, ShareError, MACHINES_A_DAY };

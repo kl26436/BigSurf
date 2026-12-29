@@ -78,6 +78,8 @@ async function openBudget(db, uid, { free = false, now = new Date(), limits = LI
     let settled = false;
     return {
         add(model, usage) { spent += costOf(model, usage); },
+        /** For a cost that isn't only tokens, like web searches. */
+        addDollars(dollars) { spent += dollars; },
         check() { if (!free && spent > TURN_MAX) throw new OverBudget('day'); },
         async settle() {
             if (settled) return;
