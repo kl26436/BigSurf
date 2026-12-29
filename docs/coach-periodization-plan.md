@@ -458,7 +458,7 @@ with network:
 
 ```
 $env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\serviceAccount.json"
-node scripts/backup-user-data.mjs kevin.laperriere@gmail.com
+node scripts/backup-user-data.mjs you@example.com
 ```
 
 That drops a fresh dump in `backups/`, readable from a Cowork session. Open

@@ -75,7 +75,7 @@ key that's the real database. Use before any data migration.
 
 ## Back up
 ```
-node scripts/backup-user-data.mjs kevin.laperriere@gmail.com
+node scripts/backup-user-data.mjs you@example.com
 ```
 Writes `backups/bigsurf-backup-<uid>-<timestamp>.json` — every subcollection under
 `users/{uid}` (workouts, workoutTemplates, equipment, locations, stats/personalRecords,

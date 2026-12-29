@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Export recent coach traces (AP-20a) for one user as readable files.
 //
-//   node scripts/export-traces.mjs kevin.laperriere@gmail.com [count=3] [threadId]
+//   node scripts/export-traces.mjs you@example.com [count=3] [threadId]
 //
 // Needs the same service-account key as backup-user-data.mjs:
 //   $env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\serviceAccount.json"   # PowerShell

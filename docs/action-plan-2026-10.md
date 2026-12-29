@@ -812,7 +812,7 @@ Two halves, in order:
 
 ### 7.3 Persona re-review (after SH-2a/SH-3a)
 
-Marcus and Sam against **dev** with the test account only (`klaperriere87@gmail.com` — dev and prod share one Firebase project), briefed with the three complaints plus the SH-5 checklist, scored before/after. File to `docs/marcus-review-2026-10-shell.md` / `docs/freestyle-review-2026-10-shell.md`. They can't see the Island; their job is flows and copy, the HUD numbers are the proof for A/B/C.
+Marcus and Sam against **dev** with the test account only (dev and prod share one Firebase project), briefed with the three complaints plus the SH-5 checklist, scored before/after. File to `docs/marcus-review-2026-10-shell.md` / `docs/freestyle-review-2026-10-shell.md`. They can't see the Island; their job is flows and copy, the HUD numbers are the proof for A/B/C.
 
 ---
 

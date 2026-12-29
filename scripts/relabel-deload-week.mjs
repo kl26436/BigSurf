@@ -3,7 +3,7 @@
 // a deload so the rules engine excludes them from progression (AU-10 will make
 // this automatic by reading notes/load; until then, labels are the only signal).
 //
-//   node scripts/relabel-deload-week.mjs kevin.laperriere@gmail.com 2026-10-19 2026-10-24 [--apply]
+//   node scripts/relabel-deload-week.mjs you@example.com 2026-10-19 2026-10-24 [--apply]
 //
 // Without --apply it only prints what it WOULD change. Needs the same key as
 // backup-user-data.mjs ($env:GOOGLE_APPLICATION_CREDENTIALS). Workout docs live

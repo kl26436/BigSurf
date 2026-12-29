@@ -4,8 +4,8 @@
 // user's exerciseOverrides + saved workout rows in line with the bundled
 // library's movement patterns (e.g. Back Extension Machine → hip-dominant).
 //
-//   node scripts/fix-exercise-patterns.mjs kevin.laperriere@gmail.com           # dry run
-//   node scripts/fix-exercise-patterns.mjs kevin.laperriere@gmail.com --apply   # write
+//   node scripts/fix-exercise-patterns.mjs you@example.com           # dry run
+//   node scripts/fix-exercise-patterns.mjs you@example.com --apply   # write
 //
 // Dry run prints the current pattern / bodyPart of every entry it would touch.
 // Refuses to plan anything if data/exercises.json and functions/data/

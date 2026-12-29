@@ -14,7 +14,7 @@
 //     $env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\serviceAccount.json"          # PowerShell
 //
 // Run:
-//     node scripts/backup-user-data.mjs kevin.laperriere@gmail.com
+//     node scripts/backup-user-data.mjs you@example.com
 //     node scripts/backup-user-data.mjs <uid>
 
 import admin from 'firebase-admin';

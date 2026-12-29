@@ -397,11 +397,11 @@ STRENGTH         Bench press (Smith)      est. max 213 lb   ▲ 4% vs a month ag
                  Shoulder press            est. max 190 lb   ▲ 3%   new rep best 160×10
                  Seated leg curl           est. max 142 lb   ▼ 3%   stuck at 115 three sessions
 
-BODY             186.4 lb (7-day avg) · down 1.1 lb vs a month ago
-                 Last scan Sep 30: lean mass 152.3 lb (+0.8) · body fat 18.9% (−0.6)
+BODY             176.4 lb (7-day avg) · down 1.1 lb vs a month ago
+                 Last scan Sep 30: lean mass 142.3 lb (+0.8) · body fat 17.9% (−0.6)
 
 GOALS            Bench 225 by Feb 14        slightly behind — gaining 1.8 lb/wk, need 2.1
-                 182 lb by the trip (Jun 6) on track — losing 0.3 lb/wk, need 0.2
+                 172 lb by the trip (Jun 6) on track — losing 0.3 lb/wk, need 0.2
                  4 days a week              met — 4.0 over the last 4 weeks
 
 RECOVERY         Effort is creeping on leg curl (8 → 9 → 9.5 at 115). Readiness fine.

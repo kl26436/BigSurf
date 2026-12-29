@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * One-shot: scan every place a form-video URL could live for
- * kevin.laperriere@gmail.com:
+ * you@example.com:
  *   - users/{uid}/equipment/{id}            — .video, .exerciseVideos, .videoUrl, .formVideo
  *   - users/{uid}/customExercises/{id}      — .video, .videoUrl
  *   - users/{uid}/exercises/{id}            — legacy collection
