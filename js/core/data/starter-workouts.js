@@ -12,14 +12,14 @@ const starter = (id, name, category, starterSet, starterOrder, note, exercises) 
     ({ id: `starter-${id}`, name, day: name, category, starterSet, starterOrder, note, exercises });
 
 export const STARTER_WORKOUTS = [
-    starter('full-a', 'Full body A', 'other', 'full', 1, 'New to lifting: do A, then B, 2 or 3 days a week', [
+    starter('full-a', 'Full body, chest and quads', 'other', 'full', 1, 'New to lifting: take turns with the other full body one, 2 or 3 days a week', [
         x('Leg Press', 'Legs', 'Machine', 3, 10),
         x('Seated Chest Press', 'Chest', 'Machine', 3, 10),
         x('Seated Row Machine', 'Back', 'Machine', 3, 10),
         x('Dumbbell Romanian Deadlift', 'Legs', 'Dumbbell', 3, 10),
         x('Plank', 'Core', 'Bodyweight', 3, 1),
     ]),
-    starter('full-b', 'Full body B', 'other', 'full', 2, 'Goes with Full body A', [
+    starter('full-b', 'Full body, shoulders and back', 'other', 'full', 2, 'Take turns with the other full body one', [
         x('Goblet Squats', 'Legs', 'Dumbbell', 3, 10),
         x('Lat Pulldown', 'Back', 'Machine', 3, 10),
         x('Dumbbell Shoulder Press', 'Shoulders', 'Dumbbell', 3, 10),

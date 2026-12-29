@@ -1,6 +1,7 @@
 // Three plans that keep changing: more kinds of plan, each fitted to the
 // answers, and three new ones each time an answer changes.
 import { describe, it, expect } from 'vitest';
+import { withDayNames } from '../../js/core/features/workout-names.js';
 import library from '../../data/exercises.json';
 import { PROGRAMS, programsFor, buildProgram, buildFrom, orderFor } from '../../js/core/features/program-catalog.js';
 import { nextPrograms, programChoices, whyFor } from '../../js/core/features/program-path.js';
@@ -174,7 +175,7 @@ describe('the plan fits the answers', () => {
             const a = { ...lifter, minutes, goal, bringUp };
             for (const id of programsFor({ ...a, more: true })) for (const d of shapedDraft(id, a, rulesOf(a)).days) {
                 const does = new Set(d.exercises.flatMap(e => Object.entries(musclesOf(e)).filter(([, n]) => n === 1).map(([m]) => m)));
-                for (const [name, want] of says) if (name.test(d.name)) for (const w of want) if (!parts[w].some(m => does.has(m))) wrong.push(`${id} ${d.name}, ${minutes} min ${goal} more ${bringUp}: no ${w}`);
+                for (const [name, want] of says) if (name.test(d.base || d.name)) for (const w of want) if (!parts[w].some(m => does.has(m))) wrong.push(`${id} ${d.name}, ${minutes} min ${goal} more ${bringUp}: no ${w}`);
             }
         }
         expect(wrong).toEqual([]);
@@ -191,7 +192,7 @@ describe('the plan fits the answers', () => {
     it('someone new gets the simple version, with nothing piled on', () => {
         const a = { ...lifter, days: 3, experience: 'new', bringUp: ['biceps'] };
         const rules = { ...rulesOf(a, []), mains: [] };
-        expect(shapedDraft('full-body', a, rules)).toEqual(draftOf('full-body', a, rules));
+        expect(shapedDraft('full-body', a, rules)).toEqual(withDayNames(draftOf('full-body', a, rules)));
         for (const c of dealThree(a, rules).choices) expect(c.plan.check.ok, c.id).toBe(true);
     });
     it('its day off can still move', () => {

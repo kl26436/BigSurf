@@ -11,6 +11,7 @@ import { roundOf, whyFor } from './program-path.js';
 import { draftOf, checkAgain } from './plan-start.js';
 import { musclesOf, MUSCLES } from './exercise-pool.js';
 import { minutesPerSet } from './plan-diff.js';
+import { withDayNames } from './workout-names.js';
 
 export { minutesPerSet };
 
@@ -168,6 +169,14 @@ function build(program, order, answers, rules, evenly = false) {
  * anyone it can't be fitted for.
  */
 export function shapedDraft(id, answers, rules) {
+    const plan = shapedPlan(id, answers, rules);
+    if (!plan) return null;
+    const named = withDayNames(plan);
+    // What the check found is said with the day's name in it.
+    return plan.check.errors.length || plan.check.notes.length ? checkAgain(named, answers, rules) : named;
+}
+
+function shapedPlan(id, answers, rules) {
     const order = orderFor(id, answers.days);
     if (!order) return null;
     if (answers.experience !== 'new' && !PROGRAMS[id].gentle) {
@@ -336,7 +345,7 @@ export function dayThemes(plan, key, answers, rules) {
     const order = plan.order.map(k => (k === key ? key : 'rest'));
     const oneDay = (theme, pool) => build({ id: plan.programId, name: theme.name, days: { [key]: theme } }, order, answers, { ...rules, pool });
     for (const theme of THEMES) {
-        if (theme.name === plainName(now.name) || plan.days.some(d => d.name === theme.name) || (theme.lift && answers.goal !== 'strength')) continue;
+        if (theme.name === plainName(now.base || now.name) || plan.days.some(d => d.name === theme.name) || (theme.lift && answers.goal !== 'strength')) continue;
         const fresh = oneDay(theme, rules.pool.filter(o => !elsewhere.has(o.name)));
         const [day] = (fresh.gaps.length ? oneDay(theme, rules.pool) : fresh).days;
         const next = checkAgain({ ...plan, name: `${PROGRAMS[plan.programId].name}, your way`, days: plan.days.map(d => (d.key === key ? day : d)) }, answers, rules);

@@ -767,7 +767,7 @@ const takenNames = () => (AppState.workoutPlans || []).map(t => t.name || t.day)
 
 function startReadyMade() {
     if (!readyMade?.exercises.length) return;
-    const name = fullName({ name: readyMade._name, level: readyMade._ready.level }, takenNames());
+    const name = fullName({ name: readyMade._name, level: readyMade._ready.level, rows: readyMade.exercises }, takenNames());
     window.startWorkout(name, { planWeek: false, workout: { name, category: readyMade.category, exercises: readyMade.exercises } });
 }
 
@@ -775,7 +775,7 @@ function startReadyMade() {
 function saveReadyMade({ thenPlan = false } = {}) {
     return once('save-ready-made', async () => {
         const { exercises, category, _name, _ready } = readyMade;
-        const name = fullName({ name: _name, level: _ready.level }, takenNames());
+        const name = fullName({ name: _name, level: _ready.level, rows: exercises }, takenNames());
         const fresh = { _id: `workout_${Date.now()}`, _name: name, category, suggestedDays: [] };
         if (!(await saveTemplateInline(fresh, exercises))) return;
         showNotification(`Saved as "${name}"`, 'success', 2000);
@@ -790,7 +790,7 @@ function putReadyOnDay() {
     const day = pickingFor();
     if (!day || !readyMade?.exercises.length) return null;
     return once('save-ready-made', async () => {
-        const name = fullName({ name: readyMade._name, level: readyMade._ready.level }, takenNames());
+        const name = fullName({ name: readyMade._name, level: readyMade._ready.level, rows: readyMade.exercises }, takenNames());
         if (!(await day.put({ name, category: readyMade.category, exercises: readyMade.exercises }))) return;
         activeEditorTemplateId = null;
         forgetPage('ready-workouts');

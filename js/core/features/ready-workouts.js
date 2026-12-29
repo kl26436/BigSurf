@@ -11,6 +11,7 @@ import { allowed, buildPool, isExtra, musclesOf, rowName, shapeOf } from './exer
 import { findInLibrary } from './exercise-taxonomy.js';
 import { tooAlike } from './look-alikes.js';
 import { MINUTES_PER_SET } from './program-catalog.js';
+import { freeName } from './workout-names.js';
 
 /** `learn` on an exercise is 1 (a minute to pick up) to 3 (takes practice); a level allows up to `learn`. */
 export const LEVELS = [
@@ -241,10 +242,6 @@ export function readyList({ part = '', days = {}, library = [], ...at }) {
 }
 
 /** "Easy chest and triceps": what it's called once it's started or saved, so it can't be taken for the plan's "Push". */
-export function fullName({ name, level }, taken = []) {
-    const base = `${LEVELS[levelIndex(level)].label} ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
-    const used = new Set(taken.map(t => String(t || '').trim().toLowerCase()));
-    let out = base;
-    for (let n = 2; used.has(out.toLowerCase()); n += 1) out = `${base} ${n}`;
-    return out;
+export function fullName({ name, level, rows = [] }, taken = []) {
+    return freeName(`${LEVELS[levelIndex(level)].label} ${name.charAt(0).toLowerCase()}${name.slice(1)}`, rows, taken);
 }

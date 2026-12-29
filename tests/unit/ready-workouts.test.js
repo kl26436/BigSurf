@@ -118,5 +118,5 @@ describe('with the days around it', () => {
 
 it('its full name never matches a workout they have', () => {
     expect(fullName({ name: 'Chest and triceps', level: 'easy' })).toBe('Easy chest and triceps');
-    expect(fullName({ name: 'Push', level: 'hard' }, ['Push', 'hard push'])).toBe('Hard push 2');
+    expect(fullName({ name: 'Push', level: 'hard', rows: [{ name: 'Chest Dip' }] }, ['Push', 'hard push'])).toBe('Hard push with Chest Dip');
 });

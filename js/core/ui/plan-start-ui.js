@@ -517,7 +517,7 @@ function dayHTML(d, open) {
     const rows = d.exercises;
     const few = `${rows.slice(0, 3).map(r => r.name).join(', ')}${rows.length > 3 ? `, ${rows.length - 3} more` : ''}`;
     return `
-        <details class="plan-day plan-day--${colorOf({ name: d.name })}" data-day="${escapeAttr(d.key)}" ${open ? 'open' : ''} ${canRetheme() ? `ontoggle="planStartDay('${escapeJsArg(d.key)}', this)"` : ''}>
+        <details class="plan-day plan-day--${colorOf(_s.draft.days.find(x => x.key === d.key) || d)}" data-day="${escapeAttr(d.key)}" ${open ? 'open' : ''} ${canRetheme() ? `ontoggle="planStartDay('${escapeJsArg(d.key)}', this)"` : ''}>
             <summary>
                 <span class="plan-day__name">Day ${d.n} · ${escapeHtml(d.name)}</span>
                 <span class="plan-day__time">${minutesOf(rows, _s.saved ? MINUTES_PER_SET : minutesPerSet(_s.draftAnswers.goal))} min</span>

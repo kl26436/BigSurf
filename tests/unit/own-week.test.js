@@ -61,7 +61,7 @@ describe('names and the one tip', () => {
     it('names a workout by what it trains, never twice the same', () => {
         expect(areasOf(push.exercises)[0]).toBe('Chest');
         expect(nameFor(push.exercises)).toBe('Chest');
-        expect(nameFor(push.exercises, [], ['chest', 'Chest 2'])).toBe('Chest 3');
+        expect(nameFor(push.exercises, [], ['chest', 'Chest 2'])).toBe('Chest with Barbell Bench Press');
         expect(nameFor([...push.exercises, ...pull.exercises])).toBe('Chest and back');
         expect(nameFor([])).toBe('My workout');
     });

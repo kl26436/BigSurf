@@ -11,6 +11,7 @@
 import { rowName } from './exercise-pool.js';
 import { setsByMuscle } from './ready-workouts.js';
 import { DAY_KEYS, DAY_LABELS, dayKeyOf, weekDates } from './week-plan.js';
+import { freeName } from './workout-names.js';
 
 const nameOf = (t) => t?.name || t?.day || 'Workout';
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -94,16 +95,13 @@ export function areasOf(rows, library = []) {
     return Object.entries(sets).sort((a, b) => b[1] - a[1]).map(([a]) => a);
 }
 
-/** A name nobody has to type, and one that isn't taken: "Chest and arms", "Full body 2". */
+/** A name nobody has to type, and one that isn't taken: "Chest and arms", "Full body with Leg Press". */
 export function nameFor(rows, library = [], taken = []) {
     const areas = areasOf(rows, library);
     const base = !areas.length ? (rowsOf({ exercises: rows }).length === 1 ? rowName(rows[0]) : 'My workout')
         : areas.length > 3 ? 'Full body'
             : areas.slice(0, 2).map((a, i) => (i ? a.toLowerCase() : a)).join(' and ');
-    const used = new Set(taken.map(t => String(t || '').trim().toLowerCase()));
-    let out = base;
-    for (let n = 2; used.has(out.toLowerCase()); n += 1) out = `${base} ${n}`;
-    return out;
+    return freeName(base, rowsOf({ exercises: rows }), taken);
 }
 
 /**

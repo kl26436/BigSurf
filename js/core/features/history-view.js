@@ -33,7 +33,7 @@ export const WORKOUT_TYPES = {
     'chest-arms': { like: 'Chest' }, 'back-shoulders': { like: 'Back' }, core: { like: 'Core' }, glutes: { like: 'Glutes' }, cardio: { like: 'Cardio' },
 };
 
-const NAMED = [['push', /\bpush\b/], ['pull', /\bpull\b/], ['legs', /\blegs?\b|\blower\b/], ['upper', /\bupper\b/], ['full', /\bfull[- ]?body\b/], ['cardio', /\bcardio\b/]];
+const NAMED = [['push', /\bpush\b/], ['pull', /\bpull\b/], ['legs', /\blegs?\b|\blower\b/], ['upper', /\bupper\b(?! (back|chest))/], ['full', /\bfull[- ]?body\b/], ['cardio', /\bcardio\b/]];
 
 /**
  * Which picture a workout gets: what its name says (Push, Legs), else what most
