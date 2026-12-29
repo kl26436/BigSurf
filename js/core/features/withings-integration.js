@@ -1,6 +1,7 @@
 // Withings Integration — OAuth + Weight Sync
 // Connects to Withings API via Cloud Functions for body weight data
 
+import { phoneApp, WEBSITE } from '../utils/phone-app.js';
 import { collection, db, doc, functions, getDocs, httpsCallable, query, where, writeBatch } from '../data/firebase-config.js';
 import { testCopy } from '../data/firebase-projects.js';
 import { AppState } from '../utils/app-state.js';
@@ -29,8 +30,9 @@ export async function connectWithings() {
     }
 
     // Use current origin as callback URL (must match Withings dashboard)
-    const callbackUrl = window.location.origin;
-    const state = AppState.currentUser.uid;
+    // The iPhone app comes back through the website, whose first script sends it on (index.html).
+    const callbackUrl = phoneApp() ? WEBSITE : window.location.origin;
+    const state = phoneApp() ? `phone.${crypto.randomUUID()}` : AppState.currentUser.uid;
 
     const params = new URLSearchParams({
         response_type: 'code',
@@ -40,7 +42,21 @@ export async function connectWithings() {
         state: state,
     });
 
-    window.location.href = `https://account.withings.com/oauth2_user/authorize2?${params.toString()}`;
+    const page = `https://account.withings.com/oauth2_user/authorize2?${params.toString()}`;
+    if (!phoneApp()) {
+        window.location.href = page;
+        return;
+    }
+    try {
+        const back = await phoneApp().signInPage(page);
+        if (!back) return; // closed the page
+        const answer = new URL(back).searchParams;
+        if (answer.get('state') !== state || !answer.get('code')) throw new Error('Not the answer to this question');
+        await exchangeWithingsCode(answer.get('code'), callbackUrl);
+    } catch (error) {
+        console.error('❌ Withings sign-in failed:', error);
+        showNotification("Couldn't connect Withings", 'error');
+    }
 }
 
 /**
@@ -54,8 +70,6 @@ export async function handleWithingsCallback() {
 
     // Only process if we have a code and it looks like a Withings callback
     if (!code || !state) return false;
-
-    console.log('🔗 Withings OAuth callback detected — code:', code.substring(0, 8) + '...');
 
     // Clean the URL immediately so it doesn't re-trigger on refresh
     const origin = url.origin;

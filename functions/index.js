@@ -19,6 +19,7 @@ const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const webpush = require('web-push');
+const { sendMessage } = require('./phone-push');
 const { isKeyPair, describePushError } = require('./push-key');
 const https = require('https');
 const { makeToolExecutors, deriveTemplateUsage } = require('./coach-tools');
@@ -154,6 +155,12 @@ function ensureVapidConfigured() {
     );
     _vapidConfigured = true;
 }
+
+/** A message to everywhere this person gets them: the web app, the iPhone app, or both. */
+const sendToPhone = (userRef, message) => sendMessage(userRef, message, {
+    web: (subscription, payload) => { ensureVapidConfigured(); return sendWebPush(subscription, payload); },
+    app: (m) => admin.messaging().send(m),
+});
 
 /**
  * Schedule a push notification for rest timer
@@ -379,7 +386,7 @@ exports.saveDeviceToken = functions.runWith(QUICK).https.onCall(async (data, con
     }
     await requireIn(context);
 
-    const { token, platform } = data;
+    const { token } = data;
     const userId = context.auth.uid;
 
     if (!okDeviceToken(token)) {
@@ -389,7 +396,7 @@ exports.saveDeviceToken = functions.runWith(QUICK).https.onCall(async (data, con
     // Store the device token
     await db.collection('users').doc(userId).collection('device_tokens').doc('current').set({
         token: token,
-        platform: String(platform || 'ios').slice(0, 20),
+        platform: 'ios',
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
 
@@ -1767,21 +1774,13 @@ async function generateWeeklyReviewForUser(userRef, apiKey, { force = false, sen
     // the user is already in the app looking at the result.
     if (sendPush) {
         try {
-            const subSnap = await userRef.collection('push_subscriptions').doc('current').get();
-            const sub = subSnap.exists ? subSnap.data().subscription : null;
-            if (sub) {
-                ensureVapidConfigured();
-                await sendWebPush(sub, JSON.stringify({
-                    title: 'Big Surf Fit',
-                    body: 'Your weekly training review is ready',
-                    icon: '/assets/brand/web-192.png',
-                    badge: '/assets/brand/badge-96.png',
-                    tag: 'weekly-review',
-                    // Tap deep-links to the review (service worker routes on
-                    // data.url) instead of dumping the user on the dashboard.
-                    data: { url: '/?open=weekly-review' },
-                }));
-            }
+            await sendToPhone(userRef, {
+                title: 'Big Surf Fit',
+                body: 'Your weekly training review is ready',
+                tag: 'weekly-review',
+                // Tap deep-links to the review instead of dumping the user on Home.
+                data: { url: '/?open=weekly-review' },
+            });
         } catch (pushErr) {
             console.log(`weeklyCoachReview push skipped for ${userRef.id}:`, describePushError(pushErr));
         }
@@ -1911,19 +1910,12 @@ async function generateReportCardForUser(userRef, apiKey, { force = false, sendP
 
     if (sendPush) {
         try {
-            const subSnap = await userRef.collection('push_subscriptions').doc('current').get();
-            const sub = subSnap.exists ? subSnap.data().subscription : null;
-            if (sub) {
-                ensureVapidConfigured();
-                await sendWebPush(sub, JSON.stringify({
-                    title: 'Big Surf Fit',
-                    body: "Your week's report card is ready",
-                    icon: '/assets/brand/web-192.png',
-                    badge: '/assets/brand/badge-96.png',
-                    tag: 'report-card',
-                    data: { url: `/?open=report-card&week=${built.week.weekKey}` },
-                }));
-            }
+            await sendToPhone(userRef, {
+                title: 'Big Surf Fit',
+                body: "Your week's report card is ready",
+                tag: 'report-card',
+                data: { url: `/?open=report-card&week=${built.week.weekKey}` },
+            });
         } catch (pushErr) {
             console.log(`reportCard push skipped for ${userRef.id}:`, describePushError(pushErr));
         }
@@ -2338,19 +2330,12 @@ exports.watchBackups = functions.runWith({
         severity: 'error',
     });
     try {
-        const snap = await db.collection('users').doc(ADMIN_UID).collection('push_subscriptions').doc('current').get();
-        const sub = snap.exists ? snap.data().subscription : null;
-        if (sub) {
-            ensureVapidConfigured();
-            await sendWebPush(sub, JSON.stringify({
-                title: 'Backups need a look',
-                body: problem,
-                icon: '/assets/brand/web-192.png',
-                badge: '/assets/brand/badge-96.png',
-                tag: 'backups',
-                data: { url: '/' },
-            }));
-        }
+        await sendToPhone(db.collection('users').doc(ADMIN_UID), {
+            title: 'Backups need a look',
+            body: problem,
+            tag: 'backups',
+            data: { url: '/' },
+        });
     } catch (pushErr) {
         console.error('watchBackups: notification not sent:', pushErr.message);
     }
@@ -2386,15 +2371,7 @@ exports.askToJoin = functions.runWith({
     const { status, alert } = await askToJoin(db, { uid, name: token.name, email: token.email });
     if (alert) {
         try {
-            const snap = await db.collection('users').doc(ADMIN_UID).collection('push_subscriptions').doc('current').get();
-            if (snap.exists) {
-                ensureVapidConfigured();
-                await sendWebPush(snap.data().subscription, JSON.stringify({
-                    ...alertFor(alert),
-                    icon: '/assets/brand/web-192.png',
-                    badge: '/assets/brand/badge-96.png',
-                }));
-            }
+            await sendToPhone(db.collection('users').doc(ADMIN_UID), alertFor(alert));
         } catch (e) {
             // They're on the list either way.
             console.error('❌ askToJoin: alert not sent:', describePushError(e));

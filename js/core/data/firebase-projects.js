@@ -15,7 +15,7 @@ export const LIVE_CONFIG = {
     appId: '1:111958991290:web:23e1014ab2ba27df6ebd83',
 };
 
-// Where live runs. The phone app is https://localhost or a protocol of its own.
+// Where live runs. The phone app is capacitor://localhost.
 const LIVE_HOSTS = ['bigsurf.fit', 'www.bigsurf.fit', 'workout-tracker-b94b6.web.app', 'workout-tracker-b94b6.firebaseapp.com', 'localhost'];
 
 /**
@@ -26,6 +26,8 @@ const LIVE_HOSTS = ['bigsurf.fit', 'www.bigsurf.fit', 'workout-tracker-b94b6.web
 export function isTestAddress({ protocol = '', hostname = '' } = {}, copy = TEST_COPY) {
     if (!copy) return false;
     if (protocol === 'http:') return true;
+    // The phone app carries its files itself; build-web.mjs --test gives it the test copy's name.
+    if (protocol === 'capacitor:') return hostname === copy.domain;
     return protocol === 'https:' && !LIVE_HOSTS.includes(hostname) && !/^workout-tracker-b94b6--[\w-]+\.web\.app$/.test(hostname);
 }
 

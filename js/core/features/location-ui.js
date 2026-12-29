@@ -6,6 +6,7 @@ import { machinesListed, onlyYouSee } from './gym-list.js';
 import { machinesAtGym } from './machines-list.js';
 import { sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { Config } from '../utils/config.js';
+import { mapTiles } from '../ui/map-tiles.js';
 import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { AppState } from '../utils/app-state.js';
@@ -260,9 +261,7 @@ function initAddLocationMap() {
         container.innerHTML = '';
         addLocationMap = L.map(container).setView([defaultLat, defaultLon], 15);
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap',
-        }).addTo(addLocationMap);
+        mapTiles(L, { attribution: '&copy; OpenStreetMap' }).addTo(addLocationMap);
 
         // Add draggable marker
         addLocationMarker = L.marker([defaultLat, defaultLon], { draggable: true }).addTo(addLocationMap);
@@ -614,9 +613,7 @@ function initLocationDetailMiniMap(lat, lon) {
         attributionControl: false,
     }).setView([lat, lon], 15);
 
-    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-    }).addTo(map);
+    mapTiles(window.L, { maxZoom: 19 }).addTo(map);
 
     window.L.marker([lat, lon]).addTo(map);
 }

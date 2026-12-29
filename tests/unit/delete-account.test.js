@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../../js/core/data/firebase-config.js', () => ({
     db: { name: 'db' },
+    auth: {},
     functions: { name: 'functions' },
     httpsCallable: h.httpsCallable,
 }));

@@ -31,9 +31,9 @@ export function appFiles() {
     const js = under('js', /\.js$/);
     const cdn = new Set([`${CDN}/fa-solid-900.woff2`, `${CDN}/fa-regular-400.woff2`, `${CDN}/fa-brands-400.woff2`]);
     for (const f of [...js, '/index.html']) {
-        for (const [url] of readFileSync(join(root, f), 'utf8').matchAll(/https:\/\/(?:www\.gstatic\.com\/firebasejs|cdnjs\.cloudflare\.com|unpkg\.com)\/[^'"`\s)]+\.(?:js|css)/g)) cdn.add(url);
+        for (const [url] of readFileSync(join(root, f), 'utf8').matchAll(/https:\/\/(?:www\.gstatic\.com\/firebasejs|cdnjs\.cloudflare\.com)\/[^'"`\s)]+\.(?:js|css)/g)) cdn.add(url);
     }
-    return ['/index.html', '/manifest.json', '/data/exercises.json', ...js, ...under('styles', /\.css$/), ...under('assets/fonts', /\.woff2$/), ...cdn];
+    return ['/index.html', '/manifest.json', '/data/exercises.json', ...js, ...under('styles', /\.css$/), ...under('assets/fonts', /\.woff2$/), ...under('assets/leaflet', /\.(js|css)$/), ...cdn];
 }
 const files = appFiles();
 writeFileSync(new URL('../app-files.json', import.meta.url), JSON.stringify({ builtAt, files }) + '\n');

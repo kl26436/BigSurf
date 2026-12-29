@@ -1,0 +1,154 @@
+# The iPhone app, built on GitHub's Macs, so nobody here needs one. phone/README.md
+# explains it and lists the secrets.
+#
+#   push to a branch named iphone-…   builds it and opens it on a simulated iPhone
+#   by hand (Actions → iPhone app)    builds it for real and sends it to TestFlight
+name: iPhone app
+
+on:
+  push:
+    branches: ['iphone-*']
+  workflow_dispatch:
+    inputs:
+      data:
+        description: Which data the app opens
+        type: choice
+        options: [live, test copy]
+        default: live
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    if: github.event_name == 'push'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Put the web app in
+        working-directory: phone
+        run: npm ci --legacy-peer-deps && npm run sync
+      # A made-up one: Firebase stops an app that has none.
+      - name: Stand-in for the Firebase file
+        run: |
+          plist=phone/ios/App/App/GoogleService-Info.plist
+          plutil -create xml1 "$plist"
+          put() { plutil -insert "$1" -string "$2" "$plist"; }
+          put API_KEY "AIza$(printf 'x%.0s' {1..35})"
+          put GCM_SENDER_ID 123456789012
+          put GOOGLE_APP_ID 1:123456789012:ios:0123456789abcdef012345
+          put PROJECT_ID stand-in
+          put BUNDLE_ID fit.bigsurf.app
+          put CLIENT_ID 123456789012-standin.apps.googleusercontent.com
+          put REVERSED_CLIENT_ID com.googleusercontent.apps.123456789012-standin
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project phone/ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
+            GOOGLE_URL_SCHEME=com.googleusercontent.apps.123456789012-standin \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E 'error:|warning: .*App/App/|BUILD' || { tail -60 build.log; exit 1; }
+      # The store build, up to the point where Apple's account is needed.
+      - name: Build it the way the store wants it
+        run: |
+          set -o pipefail
+          xcodebuild archive -project phone/ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build -archivePath App.xcarchive \
+            GOOGLE_URL_SCHEME=com.googleusercontent.apps.123456789012-standin \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER= AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            > store.log || { grep -E 'error:' store.log; tail -40 store.log; exit 1; }
+          app=App.xcarchive/Products/Applications/App.app
+          codesign -d --entitlements - "$app" | tee entitlements.txt
+          grep -q applesignin entitlements.txt
+          ls "$app/PrivacyInfo.xcprivacy" "$app/public/index.html"
+      - name: Open it on a simulated iPhone
+        timeout-minutes: 15
+        run: |
+          set -x
+          phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone .*Pro Max"))] | last.udid')
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
+          mkdir -p shots
+          xcrun simctl launch "$phone" fit.bigsurf.app
+          sleep 40
+          xcrun simctl io "$phone" screenshot shots/open.png
+          xcrun simctl spawn "$phone" launchctl list | grep fit.bigsurf.app
+          # Reads the picture: a white page or an error would be "open" too.
+          swift phone/read-screen.swift shots/open.png | tee shots/words.txt
+          grep -q 'Sign in with Apple' shots/words.txt
+          grep -q 'Sign in with Google' shots/words.txt
+          xcrun simctl spawn "$phone" log show --last 3m --predicate 'process == "App"' --style compact > shots/log.txt || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulated-iphone
+          path: |
+            shots
+            build.log
+          retention-days: 7
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    environment: app-store
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Put the web app in
+        working-directory: phone
+        env:
+          DATA: ${{ inputs.data }}
+        run: |
+          npm ci --legacy-peer-deps
+          node build-web.mjs $([ "$DATA" = 'test copy' ] && echo --test)
+          npx cap sync ios
+      - name: Keys
+        env:
+          FIREBASE_FILE: ${{ inputs.data == 'live' && secrets.GOOGLE_SERVICE_INFO || secrets.GOOGLE_SERVICE_INFO_TEST }}
+          KEY: ${{ secrets.APP_STORE_KEY }}
+        run: |
+          umask 077
+          printf '%s' "$FIREBASE_FILE" > phone/ios/App/App/GoogleService-Info.plist
+          plutil -lint phone/ios/App/App/GoogleService-Info.plist
+          printf '%s' "$KEY" > "$RUNNER_TEMP/key.p8"
+          echo "SCHEME=$(plutil -extract REVERSED_CLIENT_ID raw phone/ios/App/App/GoogleService-Info.plist)" >> "$GITHUB_ENV"
+      # Signed for real only at the export, where Apple holds the certificate, so no
+      # run leaves a new one behind.
+      - name: Build
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild archive -project phone/ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            GOOGLE_URL_SCHEME="$SCHEME" CURRENT_PROJECT_VERSION=${{ github.run_number }} DEVELOPMENT_TEAM="$TEAM" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER= AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            > "$RUNNER_TEMP/build.log" || { grep -E 'error:' "$RUNNER_TEMP/build.log"; exit 1; }
+          codesign -d --entitlements - "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" 2>&1 | grep -q applesignin
+      - name: Send to TestFlight
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_ISSUER_ID }}
+        run: |
+          options="$RUNNER_TEMP/export.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string upload "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$TEAM" "$options"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$options" \
+            -exportPath "$RUNNER_TEMP/out" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8" phone/ios/App/App/GoogleService-Info.plist

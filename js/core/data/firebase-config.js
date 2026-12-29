@@ -29,8 +29,13 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import {
     getAuth,
+    initializeAuth,
+    indexedDBLocalPersistence,
     onAuthStateChanged,
     GoogleAuthProvider,
+    OAuthProvider,
+    signInWithCredential,
+    updateProfile,
     signInWithPopup,
     signInWithRedirect,
     getRedirectResult,
@@ -43,6 +48,7 @@ import {
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js';
 import { attempt, commitWrite, failSlowRequests } from './offline.js';
 import { firebaseConfigFor, markTestCopy } from './firebase-projects.js';
+import { phoneApp } from '../utils/phone-app.js';
 
 // Live or the test copy, by the page's address
 const app = initializeApp(firebaseConfigFor());
@@ -100,7 +106,9 @@ export async function openStraightToServer() {
 export const firestoreCacheMode = firestoreInit.cacheMode;
 // Signed in before: don't wait a minute for a server that isn't answering.
 const signedInOrNot = failSlowRequests(/(identitytoolkit|securetoken)\.googleapis\.com/);
-export const auth = getAuth(app);
+// The phone app signs in with the phone's own windows. getAuth would also load Google's
+// web window, which can't run there and holds up the launch.
+export const auth = phoneApp() ? initializeAuth(app, { persistence: indexedDBLocalPersistence }) : getAuth(app);
 onAuthStateChanged(auth, signedInOrNot);
 export const functions = getFunctions(app);
 
@@ -109,11 +117,11 @@ export const functions = getFunctions(app);
 export const messaging = null;
 
 // Set auth persistence to LOCAL (survives browser restarts and redirects)
-setPersistence(auth, browserLocalPersistence)
-    .then(() => {})
-    .catch((error) => {
+if (!phoneApp()) {
+    setPersistence(auth, browserLocalPersistence).catch((error) => {
         console.error('❌ Error setting auth persistence:', error);
     });
+}
 
 export const provider = new GoogleAuthProvider();
 
@@ -167,6 +175,10 @@ export {
     runTransaction,
     serverTimestamp,
     onAuthStateChanged,
+    GoogleAuthProvider,
+    OAuthProvider,
+    signInWithCredential,
+    updateProfile,
     signInWithPopup,
     signInWithRedirect,
     getRedirectResult,

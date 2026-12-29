@@ -4,6 +4,7 @@
 // a machine should use. The active workout's viewer and cog menu use both.
 
 import { AppState } from '../utils/app-state.js';
+import { phoneApp, WEBSITE } from '../utils/phone-app.js';
 import { escapeAttr, escapeHtml } from '../ui/ui-helpers.js';
 
 /** The site a link belongs to, as the user knows it. */
@@ -71,7 +72,8 @@ export function videoSource(url) {
 export function videoPlayerHtml(url, title) {
     const v = videoSource(url);
     if (!v) return '';
-    const src = escapeAttr(v.src);
+    // In the iPhone app a player needs a page of ours around it (clip/index.html).
+    const src = escapeAttr(v.kind === 'embed' && phoneApp() ? `${WEBSITE}/clip/?v=${encodeURIComponent(v.src)}` : v.src);
     const name = escapeAttr(title || 'Form video');
     const player = {
         embed: () => `<iframe src="${src}" title="${name}"

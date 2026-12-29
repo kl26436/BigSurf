@@ -10,6 +10,7 @@
 
 import { dropAllCopies } from '../data/workout-copies.js';
 import { db, functions, httpsCallable } from '../data/firebase-config.js';
+import { unlinkApple } from './phone-sign-in.js';
 import { AppState } from '../utils/app-state.js';
 import { showNotification } from './ui-helpers.js';
 import { confirmSheet, promptSheet } from './confirm-sheet.js';
@@ -136,6 +137,7 @@ export async function confirmDeleteAccount({ clearCache = clearDeviceCache, relo
     }
 
     inFlight = true;
+    await unlinkApple();
     const uid = AppState.currentUser?.uid;
     await showProgress();
     const unfreeze = await freeze();

@@ -6,13 +6,14 @@
 // alerts and never knew why. Android and computers don't need any of this.
 
 import { AppState } from '../utils/app-state.js';
+import { phoneApp } from '../utils/phone-app.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { homeRowHtml } from './home-ui.js';
 
 const SHEET = 'home-screen-steps';
 
 /** Opened from its own icon, not in a browser tab. */
-export const isInstalled = () => Boolean(window.matchMedia?.('(display-mode: standalone)').matches) || navigator.standalone === true;
+export const isInstalled = () => Boolean(phoneApp()) || Boolean(window.matchMedia?.('(display-mode: standalone)').matches) || navigator.standalone === true;
 
 /** An iPad says it's a Mac, but a Mac has no touch screen. */
 export const isAppleMobile = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

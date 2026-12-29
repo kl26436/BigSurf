@@ -210,6 +210,18 @@ dialog[open] > .modal-content {
 .loading-signin-prompt {
     margin-top: var(--space-24);
 }
+/* Only in the iPhone app. White with black, as Apple asks for on a dark page. */
+.signin-apple {
+    background: var(--text-on-color);
+    margin-bottom: var(--space-12);
+}
+.signin-apple,
+.signin-apple ~ .btn {
+    display: flex;
+    width: 100%;
+    max-width: 320px;
+    margin-inline: auto;
+}
 .loading-signin-prompt__title {
     font-family: var(--font-face-display);
     font-size: var(--font-xl);

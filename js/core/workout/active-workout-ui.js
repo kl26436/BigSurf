@@ -1,6 +1,7 @@
 // Active Workout V2 — Wizard-style one-exercise-at-a-time UI
 // Main controller: header, pills, hero, equipment, last session, set rows, footer
 
+import { phoneApp } from '../utils/phone-app.js';
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, formatSet, escapeJsArg } from '../ui/ui-helpers.js';
 import { formatRelative } from '../utils/date-helpers.js';
@@ -306,7 +307,9 @@ function renderRestAlertAsk() {
     if (!restTimerActive || AppState.settings?.restAlertAsked) return '';
     // An iPhone in a browser tab can't be asked: the app has to be on its Home Screen first.
     const steps = offerHomeScreen();
-    if (!steps && (isAppleMobile() && !isInstalled() || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'default')) return '';
+    if (phoneApp()) {
+        if (phoneApp().alerts() !== 'prompt') return '';
+    } else if (!steps && (isAppleMobile() && !isInstalled() || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'default')) return '';
     return `
         <div class="aw-gym-ask" id="aw-rest-ask" role="group" aria-label="Rest alert">
             <i class="fas fa-bell" aria-hidden="true"></i>
@@ -319,7 +322,7 @@ function renderRestAlertAsk() {
 export async function awAnswerRestAlert(yes) {
     document.getElementById('aw-rest-ask')?.remove();
     // The browser's own question must open from this tap (iPhone), so ask before anything else.
-    const allowed = yes ? await Notification.requestPermission() : null;
+    const allowed = yes ? await (phoneApp() ? phoneApp().askForAlerts() : Notification.requestPermission()) : null;
     const { updateSetting } = await import('../ui/settings-ui.js');
     updateSetting('restAlertAsked', true);
     if (allowed !== 'granted') return;

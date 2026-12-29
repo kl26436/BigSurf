@@ -1,6 +1,7 @@
 // Location Service Module
 // Handles GPS location detection and gym location management
 
+import { phoneApp } from '../utils/phone-app.js';
 import { Config, debugLog } from '../utils/config.js';
 
 // Default radius in meters for location matching
@@ -32,6 +33,7 @@ const _lastGeoWarn = {};
 /** What to tell the person when their phone gave no position. */
 export function geoErrorText(label) {
     if (label === 'permission-denied') {
+        if (phoneApp()) return 'Your location is off for Big Surf Fit. Turn it on in your iPhone’s Settings, under Apps → Big Surf Fit → Location.'; // copy-ok: the iPhone's own setting names
         return /iPhone|iPad/.test(navigator.userAgent || '')
             ? 'Your iPhone is blocking your location. In its Settings, allow it under Privacy & Security → Location Services → Safari Websites, and under Apps → Safari → Location.' // copy-ok: the iPhone's own setting names
             : 'Your location is blocked. Allow it for this site in your browser settings.';
@@ -42,7 +44,7 @@ export function geoErrorText(label) {
     return "Couldn't find where you are.";
 }
 
-const askPhone = (options) => new Promise((resolve, reject) => {
+const askPhone = (options) => phoneApp() ? phoneApp().position(options) : new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, options);
 });
 

@@ -16,6 +16,7 @@ import { GoogleAuthProvider } from 'https://www.gstatic.com/firebasejs/10.7.1/fi
 import { signsInBySameTab, signsInHere, insideAnotherApp } from './data/firebase-projects.js';
 import { AppState } from './utils/app-state.js';
 import { debugLog, perfMark } from './utils/config.js';
+import { phoneApp } from './utils/phone-app.js';
 import { showNotification, setTodayDisplay, initModalScrollLock, closeModal } from './ui/ui-helpers.js';
 import { loadWorkoutPlans } from './data/data-manager.js'; // ADD loadWorkoutData here
 import { getExerciseLibrary } from './data/exercise-library.js';
@@ -91,6 +92,7 @@ export function showSignInPrompt() {
             signIn();
         };
     }
+    if (phoneApp()) import('./ui/phone-sign-in.js').then((m) => m.addAppleButton(() => signIn('apple')));
     explainSignIn();
 }
 
@@ -402,6 +404,7 @@ export function initializeWorkoutApp() {
 
 let signalAtLaunch = Promise.resolve(true); // offline.js#checkSignal
 let signingIn = false; // Prevent multiple simultaneous sign-in attempts
+let followsAlerts = false;
 let manualSignOut = false; // Track manual sign-out to prevent auth listener interference
 
 const LEFT_FOR_GOOGLE = 'bigsurf-left-for-google'; // this tab went to Google and hasn't come back signed in
@@ -426,6 +429,7 @@ function cameBackFromGoogle() {
 export function whySignInFailed(code) {
     if (code === 'auth/network-request-failed') return 'No connection, so you’re not signed in yet. Check your signal and try again.';
     if (code === 'auth/popup-blocked') return 'Your browser stopped the Google window from opening. Allow pop-ups for this site and try again.';
+    if (code === 'auth/account-exists-with-different-credential') return 'You already have an account with that email. Sign in with Google to open it.';
     if (code === 'auth/user-disabled') return 'This account is turned off. Try another Google account.';
     return 'Sign-in didn’t finish. Nothing is lost.';
 }
@@ -447,7 +451,8 @@ function signInNote(text, tried = Boolean(text)) {
     }
     note.textContent = text;
     note.hidden = !text;
-    button.lastChild.textContent = tried ? ' Try again' : ' Sign in with Google';
+    // The iPhone app has two buttons, and Apple and Google both want theirs to keep its words.
+    button.lastChild.textContent = tried && !phoneApp() ? ' Try again' : ' Sign in with Google';
 }
 
 /** The sign-in screen is up. Say why, if they just tried, or that this browser can't. */
@@ -455,7 +460,7 @@ function explainSignIn() {
     const left = cameBackFromGoogle();
     if (document.getElementById('signin-note')?.textContent) return; // Firebase already said why
     if (left) signInNote(whySignInFailed());
-    else if (insideAnotherApp()) signInNote('Google sign-in doesn’t work inside other apps. Open this page in Safari or Chrome instead.', false);
+    else if (!phoneApp() && insideAnotherApp()) signInNote('Google sign-in doesn’t work inside other apps. Open this page in Safari or Chrome instead.', false);
 }
 
 // Back button from Google: the phone can show the page exactly as it was left, still waiting.
@@ -465,7 +470,8 @@ window.addEventListener('pageshow', (event) => {
     explainSignIn();
 });
 
-export async function signIn() {
+/** @param {'google'|'apple'} [how] - Apple only in the iPhone app */
+export async function signIn(how = 'google') {
     // Prevent multiple popups from opening
     if (signingIn) {
         return;
@@ -481,14 +487,17 @@ export async function signIn() {
         });
 
         signInNote('');
-        if (signsInBySameTab()) {
+        if (!phoneApp() && signsInBySameTab()) {
             await leaveForGoogle(signInProvider);
             return;
         }
         try {
-            await signInWithPopup(auth, signInProvider);
+            if (phoneApp()) {
+                const { signInOnPhone } = await import('./ui/phone-sign-in.js');
+                if (!(await signInOnPhone(how))) return;
+            } else await signInWithPopup(auth, signInProvider);
         } catch (error) {
-            if (error.code !== 'auth/popup-blocked' || !signsInHere()) throw error;
+            if (phoneApp() || error.code !== 'auth/popup-blocked' || !signsInHere()) throw error;
             await leaveForGoogle(signInProvider);
             return;
         }
@@ -577,6 +586,7 @@ export async function signOutUser({ deleted = false, reload = reloadPage } = {})
         ['withings_pending_code', 'withings_pending_origin'].forEach(k => sessionStorage.removeItem(k));
 
         await signOut(auth);
+        await atMost(2000, phoneApp()?.signOut());
         AppState.currentUser = null; // nothing still running can save from here on
         reload();
     } catch (error) {
@@ -675,8 +685,8 @@ function retryLibraryIfFellBack() {
 }
 
 export function setupAuthenticationListener() {
-    // Handle redirect result (user coming back from Google sign-in)
-    getRedirectResult(auth)
+    // Handle redirect result (user coming back from Google sign-in). Never in the iPhone app.
+    if (!phoneApp()) getRedirectResult(auth)
         .then((result) => {
             // Handled by onAuthStateChanged
         })
@@ -803,6 +813,7 @@ export function setupAuthenticationListener() {
                     } catch (e) {
                         console.error('❌ Asking for the terms failed:', e);
                     }
+                    if (phoneApp() && !(await (await import('./ui/phone-age.js')).askAge())) return;
                     checkOnboarding();
 
                     // Notification deep link (cold start): the weekly-review
@@ -810,24 +821,16 @@ export function setupAuthenticationListener() {
                     // auth + dashboard so the coach page has data to render.
                     try {
                         const params = new URLSearchParams(window.location.search);
-                        if (params.get('open') === 'requests') {
-                            window.history.replaceState(null, '', window.location.pathname);
-                            (await import('./ui/access-list-ui.js')).openAccessList();
-                        } else if (params.get('open') === 'report-card') {
-                            const week = params.get('week');
-                            params.delete('open');
-                            params.delete('week');
+                        if (params.has('open')) {
+                            const url = window.location.search;
+                            ['open', 'week'].forEach((k) => params.delete(k));
                             const qs = params.toString();
                             window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
-                            const { openReportCard } = await import('./ui/report-card-ui.js');
-                            openReportCard(week);
-                        } else if (params.get('open') === 'weekly-review') {
-                            params.delete('open');
-                            const qs = params.toString();
-                            window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
-                            const { openLatestWeeklyReview } = await import('./features/ai-coach-ui.js');
-                            openLatestWeeklyReview();
+                            await openFromAlert(url);
                         }
+                        // The iPhone app hands over the alert it was opened with.
+                        if (!followsAlerts) phoneApp()?.onAlertTap(openFromAlert);
+                        followsAlerts = true;
                     } catch (deepLinkErr) {
                         console.error('❌ Notification deep link failed:', deepLinkErr);
                     }
@@ -1123,20 +1126,23 @@ export function startApplication() {
 // SERVICE WORKER REGISTRATION
 // ===================================================================
 
+/** What a tapped notification is about, from its address (/?open=…). */
+export async function openFromAlert(address) {
+    const params = new URLSearchParams(String(address || '').split('?')[1] || '');
+    const open = params.get('open');
+    if (open === 'requests') (await import('./ui/access-list-ui.js')).openAccessList();
+    else if (open === 'report-card') {
+        const week = params.get('week');
+        (await import('./ui/report-card-ui.js')).openReportCard(/^\d{4}-\d{2}-\d{2}$/.test(week || '') ? week : null);
+    } else if (open === 'weekly-review') (await import('./features/ai-coach-ui.js')).openLatestWeeklyReview();
+}
+
 function registerServiceWorker() {
-    if ('serviceWorker' in navigator) {
+    if (!phoneApp() && 'serviceWorker' in navigator) {
         // Notification taps while the app is open: the service worker focuses
         // this window and posts the target instead of navigating a fresh one.
         navigator.serviceWorker.addEventListener('message', (event) => {
-            const url = String(event.data?.url || '');
-            if (event.data?.type === 'notification-click' && url.includes('open=weekly-review')) {
-                import('./features/ai-coach-ui.js').then((m) => m.openLatestWeeklyReview?.());
-            } else if (event.data?.type === 'notification-click' && url.includes('open=requests')) {
-                import('./ui/access-list-ui.js').then((m) => m.openAccessList());
-            } else if (event.data?.type === 'notification-click' && url.includes('open=report-card')) {
-                const week = (url.match(/week=(\d{4}-\d{2}-\d{2})/) || [])[1] || null;
-                import('./ui/report-card-ui.js').then((m) => m.openReportCard?.(week));
-            }
+            if (event.data?.type === 'notification-click') openFromAlert(event.data.url);
         });
         window.addEventListener('load', () => {
             navigator.serviceWorker

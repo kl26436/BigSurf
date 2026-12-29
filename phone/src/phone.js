@@ -1,0 +1,99 @@
+// What the iPhone app can do that a web page can't, as one object: window.phoneApp.
+// The web code asks for it through js/core/utils/phone-app.js and gets null in a
+// browser, so nothing in js/ knows about Capacitor. build-web.mjs bundles this file.
+
+import { registerPlugin } from '@capacitor/core';
+import { CapacitorHttp } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import { FirebaseMessaging } from '@capacitor-firebase/messaging';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Geolocation } from '@capacitor/geolocation';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { Share } from '@capacitor/share';
+
+const Surf = registerPlugin('Surf'); // ios/App/App/SurfPlugin.swift
+const REST = 1; // one rest alert at a time
+
+/** What a location error looks like in a browser: 1 refused, 2 can't tell, 3 too slow. */
+const placeError = (e) => {
+    const code = /denied|permission|0003|0007|0008/i.test(`${e?.code} ${e?.message}`) ? 1 : /time|0010/i.test(`${e?.code} ${e?.message}`) ? 3 : 2;
+    return Object.assign(new Error(e?.message || 'No position'), { code });
+};
+
+let alerts = 'prompt'; // 'granted' | 'denied' | 'prompt', kept so a screen can ask without waiting
+const alertState = async () => {
+    const { display } = await LocalNotifications.checkPermissions();
+    alerts = display === 'granted' || display === 'denied' ? display : 'prompt';
+    return alerts;
+};
+alertState().catch(() => {});
+
+window.phoneApp = {
+    /** @param {'google'|'apple'} how */
+    async signIn(how) {
+        const { credential, user } = how === 'apple'
+            ? await FirebaseAuthentication.signInWithApple({ scopes: ['email', 'name'] })
+            : await FirebaseAuthentication.signInWithGoogle();
+        return { idToken: credential?.idToken, accessToken: credential?.accessToken, nonce: credential?.nonce, code: credential?.authorizationCode, name: user?.displayName || '' };
+    },
+    /** So the next person picks an account instead of getting the last one. */
+    signOut: () => FirebaseAuthentication.signOut(),
+
+    alerts: () => alerts,
+    checkAlerts: alertState,
+    async askForAlerts() {
+        await LocalNotifications.requestPermissions();
+        return alertState();
+    },
+    /** The rest alert comes from the phone itself: on time, and without signal. */
+    async restAlert(seconds, body) {
+        await LocalNotifications.schedule({
+            notifications: [{ id: REST, title: 'Rest is over', body, schedule: { at: new Date(Date.now() + seconds * 1000) } }],
+        });
+    },
+    cancelRestAlert: () => LocalNotifications.cancel({ notifications: [{ id: REST }] }),
+    /** This phone's address for messages from the server. */
+    messageToken: async () => (await FirebaseMessaging.getToken()).token,
+    onNewToken: (fn) => FirebaseMessaging.addListener('tokenReceived', ({ token }) => fn(token)),
+    dropToken: () => FirebaseMessaging.deleteToken(),
+    onAlertTap: (fn) => FirebaseMessaging.addListener('notificationActionPerformed', ({ notification }) => fn(String(notification?.data?.url || ''))),
+
+    async position(options) {
+        try {
+            return await Geolocation.getCurrentPosition(options);
+        } catch (e) {
+            throw placeError(e);
+        }
+    },
+
+    buzz(type) {
+        const done = { success: NotificationType.Success, complete: NotificationType.Success, pr: NotificationType.Success, warning: NotificationType.Warning, countdown: NotificationType.Warning }[type];
+        return done ? Haptics.notification({ type: done }) : Haptics.impact({ style: ImpactStyle.Light });
+    },
+
+    /** Save or send a file: the phone's own share sheet. */
+    async shareFile(name, text) {
+        const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+        try {
+            await Share.share({ files: [uri] });
+        } catch (e) {
+            if (!/cancel/i.test(e?.message || '')) throw e;
+        } finally {
+            await Filesystem.deleteFile({ path: name, directory: Directory.Cache }).catch(() => {});
+        }
+    },
+
+    /** A picture from a server that wants to know who's asking (map tiles), as a data: address. */
+    async picture(url) {
+        const res = await CapacitorHttp.get({ url, responseType: 'blob', headers: { Referer: 'https://bigsurf.fit/', 'User-Agent': 'BigSurfFit/1.0 (+https://bigsurf.fit/support)' } });
+        if (res.status !== 200) throw new Error(`Picture ${res.status}`);
+        return `data:image/png;base64,${res.data}`;
+    },
+
+    /** Someone else's sign-in page (Withings), in the phone's own sheet. Gives the address it ended on, or null. */
+    signInPage: async (url) => (await Surf.signInPage({ url, scheme: 'fitbigsurf' })).url || null,
+
+    /** 'adult' | 'under' | 'unknown': what Apple says about this person's age, if they share it. */
+    age: async () => (await Surf.age({ from: 18 })).age,
+};

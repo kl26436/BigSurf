@@ -9,6 +9,7 @@ import { functions, auth, httpsCallable } from '../data/firebase-config.js';
 import { testCopy } from '../data/firebase-projects.js';
 import { debugLog } from './config.js';
 import { AppState } from './app-state.js';
+import { phoneApp } from './phone-app.js';
 
 // Push subscription for this device
 let pushSubscription = null;
@@ -70,6 +71,7 @@ export async function ensureSubscription(pushManager, keyBytes) {
  *   asked before seeing the app. The rest timer asks, when there's a reason to say yes.
  */
 export async function initializeFCM({ ask = true } = {}) {
+    if (phoneApp()) return connectPhone(ask);
     debugLog('🔔 Initializing push notifications...');
 
     // Check if Push API is supported
@@ -158,6 +160,38 @@ export async function initializeFCM({ ask = true } = {}) {
     }
 }
 
+// The iPhone app: rest alerts come from the phone itself, so they need no signal. What
+// the server sends (weekly review, report card) goes to this phone's token.
+const TOKEN_KEY = 'bigsurf-phone-token';
+let _followsToken = false;
+
+async function connectPhone(ask) {
+    const phone = phoneApp();
+    let allowed = await phone.checkAlerts();
+    if (allowed === 'prompt' && ask) allowed = await phone.askForAlerts();
+    if (allowed !== 'granted') return false;
+    if (!_followsToken) {
+        _followsToken = true;
+        phone.onNewToken((token) => savePhoneToken(token));
+    }
+    // Not waited for: without signal there's no token yet, and rest alerts work anyway.
+    phone.messageToken().then(savePhoneToken).catch((e) => console.warn('⚠️ No address for messages yet:', e));
+    return true;
+}
+
+async function savePhoneToken(token) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !token) return;
+    const mine = `${uid}:${token}`;
+    try {
+        if (localStorage.getItem(TOKEN_KEY) === mine) return;
+        await httpsCallable(functions, 'saveDeviceToken')({ token, platform: 'ios' });
+        localStorage.setItem(TOKEN_KEY, mine);
+    } catch (e) {
+        console.error('❌ Saving this phone for messages failed:', e);
+    }
+}
+
 /**
  * Save push subscription to server for scheduled notifications
  */
@@ -189,6 +223,12 @@ export async function scheduleRestNotification(delaySeconds, exerciseName) {
     _cancelled = false;
     return inTurn(async () => {
         if (mine !== _restTurn) return null; // skipped, or the next set was ticked, before its turn
+        if (phoneApp()) {
+            const wait = (endsAt - Date.now()) / 1000;
+            if (wait <= 0 || phoneApp().alerts() !== 'granted') return null;
+            await phoneApp().restAlert(wait, `Time for ${exerciseName}`); // replaces the one before it
+            return 'rest';
+        }
         // Lazy-recover: if the in-memory pushSubscription went missing (PWA reload
         // before initializeFCM completed, SW update, etc.) try to pull it from the
         // SW registration before giving up. This closes a class of "no lock-screen
@@ -270,6 +310,7 @@ function saveScheduled(ids) {
 
 /** Cancel what this person has scheduled. One that can't be reached stays listed for the next try. */
 async function cancelScheduled() {
+    if (phoneApp()) return phoneApp().cancelRestAlert();
     const uid = auth.currentUser?.uid;
     if (!uid) return;
     for (const id of scheduledIds().filter(i => String(i).startsWith(`rest_${uid}_`))) {
@@ -299,6 +340,10 @@ if (typeof window !== 'undefined') {
 
 /** Signing out: this device gets no more messages for them. Signing in makes a new subscription. */
 export async function unsubscribeThisDevice() {
+    if (phoneApp()) {
+        try { localStorage.removeItem(TOKEN_KEY); } catch { /* storage blocked: nothing was kept */ }
+        return phoneApp().dropToken();
+    }
     // getRegistration, not ready: with no service worker, ready never answers.
     const reg = swRegistration || await navigator.serviceWorker?.getRegistration?.();
     const existing = await reg?.pushManager?.getSubscription();
@@ -310,7 +355,7 @@ export async function unsubscribeThisDevice() {
  * Check if push notifications are available and initialized
  */
 export function isFCMAvailable() {
-    return !!pushSubscription;
+    return phoneApp() ? phoneApp().alerts() === 'granted' : !!pushSubscription;
 }
 
 /**

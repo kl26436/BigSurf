@@ -1,6 +1,7 @@
 // Settings UI Module - core/ui/settings-ui.js
 // User-configurable settings with Firestore persistence
 
+import { phoneApp } from '../utils/phone-app.js';
 import { isAppleMobile, isInstalled } from './home-screen.js';
 import { AppState } from '../utils/app-state.js';
 import { answerCoach, coachAnswer, loadAgreements, termsAnswer } from '../data/agreements.js';
@@ -281,9 +282,9 @@ export function toggleManualDeload(btn) {
 /**
  * Helper: build a toggle button HTML string.
  */
-/** iPhones don't let web apps vibrate, so the vibration switch would do nothing there. */
+/** iPhones don't let web apps vibrate, so the vibration switch would do nothing there. The iPhone app can. */
 function canVibrate() {
-    return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+    return Boolean(phoneApp()) || typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 }
 
 function toggleBtn(settingKey, isOn, label) {
@@ -1457,7 +1458,28 @@ function statusRow(iconClass, iconTint, name, desc, statusText, statusTone) {
     `;
 }
 
+/** In the iPhone app there's one question: may it send alerts? */
+function phoneAlertRows() {
+    const allowed = phoneApp().alerts();
+    const row = (icon, name, desc, action) => `
+        <div class="srow srow--clickable" onclick="${action}()">
+            <div class="srow-icon ic-primary"><i class="fas ${icon}"></i></div>
+            <div class="srow-info">
+                <div class="srow-name">${name}</div>
+                <div class="srow-desc">${desc}</div>
+            </div>
+            <i class="fas fa-chevron-right srow-chev"></i>
+        </div>`;
+    if (allowed === 'granted') {
+        return statusRow('fa-bell', 'ic-primary', 'Alerts', 'When your rest is over, and when your week’s review is ready', 'On', 'ok')
+            + row('fa-paper-plane', 'Try it', 'Lock your phone, an alert comes in 10 seconds', 'notifDiagTest');
+    }
+    if (allowed === 'denied') return statusRow('fa-bell', 'ic-muted', 'Alerts', 'Turn them on in your iPhone’s Settings, under Apps → Big Surf Fit → Notifications', 'Off', 'warn'); // copy-ok: the iPhone's own setting names
+    return row('fa-bell', 'Turn on alerts', 'When your rest is over, and when your week’s review is ready', 'notifDiagEnable');
+}
+
 export function renderNotificationDiagnostics() {
+    if (phoneApp()) return phoneAlertRows();
     const d = getNotificationDiagnostics();
 
     const rows = [];
@@ -1544,7 +1566,7 @@ export async function notifDiagEnable() {
     const ok = await initializeFCM();
     if (ok) {
         showNotification('Notifications enabled', 'success');
-    } else {
+    } else if (!phoneApp()) {
         showNotification('Could not enable — check browser permission', 'error');
     }
     // Re-render so diagnostics reflect new state

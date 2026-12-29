@@ -1,6 +1,7 @@
 // Data Export & Import — Phase 13, full export (launch blocker 11c)
 // CSV export, full JSON export ("download my data"), JSON import/restore
 
+import { phoneApp } from '../utils/phone-app.js';
 import {
     db,
     doc,
@@ -334,7 +335,9 @@ export function normalizeImportData(data) {
 // DOWNLOAD HELPER
 // ===================================================================
 
-function downloadFile(content, mimeType, filename) {
+/** Save a file: a download in a browser, the share sheet in the iPhone app. */
+export async function downloadFile(content, mimeType, filename) {
+    if (phoneApp()) return phoneApp().shareFile(filename, content);
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -421,7 +424,7 @@ export async function exportAllUserData(state = AppState) {
             errors,
         });
 
-        downloadFile(
+        await downloadFile(
             JSON.stringify(exportDoc, null, 2),
             'application/json',
             `bigsurf-export-${getDateString(new Date())}.json`
@@ -471,7 +474,7 @@ export async function exportWorkoutDataAsCSV() {
         }
 
         const csv = generateCSV(workouts);
-        downloadFile(csv, 'text/csv;charset=utf-8;', `bigsurf-workouts-${getDateString(new Date())}.csv`);
+        await downloadFile(csv, 'text/csv;charset=utf-8;', `bigsurf-workouts-${getDateString(new Date())}.csv`);
 
         showNotification(`Exported ${workouts.length} workouts as CSV`, 'success', 2000);
     } catch (error) {
@@ -491,7 +494,7 @@ export function exportSessionAsCSV() {
     }
     const date = savedData.date || getDateString(new Date());
     const name = (savedData.workoutType || 'workout').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workout';
-    downloadFile(generateCSV([{ ...savedData, date, exercises }]), 'text/csv;charset=utf-8;', `bigsurf-${name}-${date}.csv`);
+    return downloadFile(generateCSV([{ ...savedData, date, exercises }]), 'text/csv;charset=utf-8;', `bigsurf-${name}-${date}.csv`);
 }
 
 // ===================================================================

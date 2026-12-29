@@ -1,0 +1,9 @@
+node_modules/
+www/
+GoogleService-Info.plist
+*.p8
+*.p12
+*.mobileprovision
+*.ipa
+*.xcarchive
+ios/App/CapApp-SPM/symlinks/

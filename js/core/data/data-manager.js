@@ -25,7 +25,7 @@ import { showNotification, convertWeight, escapeHtml, formatSet } from '../ui/ui
 import { validateWorkoutData } from '../utils/validation.js';
 import { plateRelativeWeight } from '../utils/weight-calculations.js';
 import { getDateString } from '../utils/date-helpers.js';
-import { exportAllUserData } from './data-export-import.js';
+import { downloadFile, exportAllUserData } from './data-export-import.js';
 import { confidentEquipmentId } from './equipment-id-resolver.js';
 import { isRecoveryWorkout } from '../features/session-intent.js';
 import { AppState } from '../utils/app-state.js';
@@ -1485,16 +1485,7 @@ export async function exportDataForAI(state) {
             equipment,
         };
 
-        const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        const today = getDateString(new Date());
-        a.download = `bigsurf-chatgpt-${today}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        await downloadFile(JSON.stringify(bundle, null, 2), 'application/json', `bigsurf-chatgpt-${getDateString(new Date())}.json`);
 
         showNotification(`Exported ${workouts.length} workouts + body data`, 'success', 2500);
     } catch (error) {

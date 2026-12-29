@@ -12,6 +12,11 @@
         <script>
             (function () {
                 var at = window.location;
+                // Withings answers the iPhone app through here: hand it on.
+                if (/[?&]state=phone\./.test(at.search) && !window.phoneApp) {
+                    at.replace('fitbigsurf://withings' + at.search);
+                    return;
+                }
                 var installed = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true || window.Capacitor;
                 if (installed || at.pathname !== '/' || at.search || at.hash || navigator.onLine === false) return;
                 if (!window.indexedDB || !indexedDB.databases) return;
@@ -98,11 +103,11 @@
 
         <!-- Stylesheets -->
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+        <link rel="stylesheet" href="assets/leaflet/leaflet.css" />
         <link rel="stylesheet" href="styles/index.css" />
 
-        <!-- Leaflet for maps -->
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <!-- Leaflet 1.9.4 for maps: our own copy, so no other server runs code in the app -->
+        <script src="assets/leaflet/leaflet.js"></script>
 
         <!-- PF-4: the static module graph, fetched in parallel. Generated — run `npm run build:preload`. -->
         <!-- modulepreload:start -->
@@ -111,6 +116,7 @@
         <link rel="modulepreload" href="js/core/data/offline.js">
         <link rel="modulepreload" href="js/core/data/test-copy.js">
         <link rel="modulepreload" href="js/core/data/firebase-projects.js">
+        <link rel="modulepreload" href="js/core/utils/phone-app.js">
         <link rel="modulepreload" href="js/core/data/firebase-config.js">
         <link rel="modulepreload" href="js/core/features/week-targets.js">
         <link rel="modulepreload" href="js/core/features/plain-language.js">
@@ -168,6 +174,7 @@
         <link rel="modulepreload" href="js/core/ui/home-ui.js">
         <link rel="modulepreload" href="js/core/ui/home-screen.js">
         <link rel="modulepreload" href="js/core/utils/app-update.js">
+        <link rel="modulepreload" href="js/core/ui/phone-sign-in.js">
         <link rel="modulepreload" href="js/core/ui/delete-account.js">
         <link rel="modulepreload" href="js/core/features/progress-scoreboard.js">
         <link rel="modulepreload" href="js/core/features/gym-profile.js">
@@ -220,6 +227,7 @@
         <link rel="modulepreload" href="js/core/data/equipment-catalog.js">
         <link rel="modulepreload" href="js/core/data/equipment-catalog-firestore.js">
         <link rel="modulepreload" href="js/core/features/gym-list.js">
+        <link rel="modulepreload" href="js/core/ui/map-tiles.js">
         <link rel="modulepreload" href="js/core/ui/shared-gym-ui.js">
         <link rel="modulepreload" href="js/core/features/location-ui.js">
         <link rel="modulepreload" href="js/core/features/geocoding.js">

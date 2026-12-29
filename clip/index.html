@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<!-- A form video, for the iPhone app. YouTube and the others only play on a page with a
+     web address of its own, and the app's pages don't have one, so the app shows this
+     page: /clip/?v=<the player's address>. js/core/workout/form-video.js builds it. -->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Form video — Big Surf Fit</title>
+    <style>
+        html, body { margin: 0; height: 100%; background: #050F1C; }
+        iframe { border: 0; width: 100%; height: 100%; display: block; }
+    </style>
+</head>
+<body>
+    <script>
+        (function () {
+            var PLAYERS = /^https:\/\/(www\.youtube\.com\/embed\/|player\.vimeo\.com\/video\/|www\.instagram\.com\/|www\.tiktok\.com\/player\/)/;
+            var src = new URLSearchParams(location.search).get('v') || '';
+            if (!PLAYERS.test(src)) return;
+            var frame = document.createElement('iframe');
+            frame.title = 'Form video';
+            frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+            frame.allowFullscreen = true;
+            frame.src = src;
+            document.body.append(frame);
+        })();
+    </script>
+</body>
+</html>
