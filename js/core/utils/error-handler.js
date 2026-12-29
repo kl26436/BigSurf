@@ -290,7 +290,7 @@ export async function loadPersistedErrors() {
         const q = query(logsRef, orderBy('timestamp', 'desc'), limit(MAX_FIRESTORE_LOGS));
         const snapshot = await getDocs(q);
 
-        return snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        return snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
     } catch {
         return [];
     }

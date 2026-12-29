@@ -174,10 +174,11 @@ function renderErrorLogContent() {
         return;
     }
 
-    list.innerHTML = errors.map(renderErrorEntry).join('');
+    list.innerHTML = errors.map((entry, i) => renderErrorEntry(entry, `e${i}`)).join('');
 }
 
-function renderErrorEntry(entry) {
+/** @param {string} key - names the row on the page; the entry's own id never goes in the markup */
+function renderErrorEntry(entry, key) {
     const time = new Date(entry.timestamp);
     const timeStr = formatErrorTime(time);
     const severityClass = entry.severity === 'error' ? 'error-severity-error'
@@ -202,7 +203,7 @@ function renderErrorEntry(entry) {
             : '';
 
         detailsHtml = `
-            <div class="error-details hidden" id="error-detail-${entry.id}">
+            <div class="error-details hidden" id="error-detail-${key}">
                 ${stackHtml}
                 ${contextHtml}
             </div>
@@ -210,7 +211,7 @@ function renderErrorEntry(entry) {
     }
 
     const expandBtn = hasDetails
-        ? `<button class="error-expand-btn" onclick="toggleErrorDetail('${entry.id}')" aria-label="Show details"><i class="fas fa-chevron-down"></i></button>`
+        ? `<button class="error-expand-btn" onclick="toggleErrorDetail('${key}')" aria-label="Show details"><i class="fas fa-chevron-down"></i></button>`
         : '';
 
     const shownIcon = entry.shownToUser
