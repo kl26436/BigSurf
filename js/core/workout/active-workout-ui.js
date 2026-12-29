@@ -2899,6 +2899,7 @@ export async function awSkipEquipment(exerciseIdx) {
         equipment: row?.equipment || null,
         equipmentId: row?.equipmentId || null,
         equipmentExplicitNone: row?.equipmentExplicitNone,
+        equipmentPicked: row?.equipmentPicked,
     });
     const before = { exercise: keep(exercise), saved: keep(saved) };
     const exName = getExerciseName(exercise);
@@ -2916,6 +2917,7 @@ export async function awSkipEquipment(exerciseIdx) {
                 exercise.equipmentId = before.exercise.equipmentId;
                 Object.assign(row, before.saved);
                 if (!before.saved.equipmentExplicitNone) delete row.equipmentExplicitNone;
+                if (!before.saved.equipmentPicked) delete row.equipmentPicked;
                 debouncedSaveWorkoutData(AppState);
                 renderAll();
                 loadAutofillForExercise(idx, { reseed: true, trigger: 'equipment' });
@@ -3963,6 +3965,7 @@ export async function putMachine(exerciseIdx, equipName, equipId = null) {
     const resolvedId = equipId || (equipName ? (getEquipmentDoc(equipName)?.id || null) : null);
 
     AppState.savedData.exercises[key].equipment = equipName || null;
+    AppState.savedData.exercises[key].equipmentPicked = !!equipName; // chosen here, not filled in from the plan
     // D5 — "None" is a choice: autofill must not re-adopt last session's
     // machine onto an exercise the user deliberately cleared.
     if (equipName) delete AppState.savedData.exercises[key].equipmentExplicitNone;

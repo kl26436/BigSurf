@@ -65,8 +65,9 @@
     display: block;
     margin-top: var(--space-2);
     font-size: var(--font-xs);
-    color: var(--warning);
+    color: var(--text-muted);
 }
+.machine-line__note--doubt { color: var(--warning); }
 .machine-list__foot {
     margin: var(--space-12) var(--space-4);
     font-size: var(--font-xs);

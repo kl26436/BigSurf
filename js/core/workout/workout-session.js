@@ -728,6 +728,7 @@ async function completeWorkoutNow() {
     // Where the lift screen was is in-progress state — a finished doc doesn't keep it.
     delete AppState.savedData.currentExerciseIdx;
     delete AppState.savedData.gymAsk;
+    for (const ex of Object.values(AppState.savedData.exercises || {})) delete ex?.equipmentPicked;
 
     // Fire-and-forget save — don't block UI on Firebase write
     saveWorkoutData(AppState).catch(err => {
@@ -2358,7 +2359,8 @@ export async function confirmWorkoutLocationChange() {
         if (AppState.currentWorkout) refreshWorkoutForGym();
 
         // Equipment already used this session was associated with the old gym.
-        // Add the corrected gym to those equipment docs (idempotent). The old
+        // Add the corrected gym to the ones they picked here (idempotent); one
+        // filled in from the plan may only be at their usual gym. The old
         // association is left alone — it may be a real one from past sessions;
         // the equipment library is the place to prune it.
         try {
@@ -2367,7 +2369,7 @@ export async function confirmWorkoutLocationChange() {
             const usedNames = new Set();
             for (const key of Object.keys(exercises)) {
                 const ex = exercises[key];
-                if (ex?.equipment && (ex.sets || []).some((s) => s.completed)) {
+                if (ex?.equipment && ex.equipmentPicked && (ex.sets || []).some((s) => s.completed)) {
                     usedNames.add(ex.equipment.toLowerCase());
                 }
             }

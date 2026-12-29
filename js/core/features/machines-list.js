@@ -119,7 +119,7 @@ export function groupMachines(machines, { sortOf, by = 'part', pick = { part: ''
         // Two with one name and maker: the line is what tells them apart.
         const line = atGym || sameName.get(name(m)) > 1 ? m.line : '';
         const gym = atGym ? '' : gyms.length > 1 ? `${gyms.length} gyms` : gyms[0];
-        const row = { id: m.id, name: machineName(m), about: [by === 'maker' ? '' : makerOf(m), line, gym].filter(Boolean).join(', '), ...(m.note ? { note: m.note } : {}), ...(m.listing ? { shared: true } : {}) };
+        const row = { id: m.id, name: machineName(m), about: [by === 'maker' ? '' : makerOf(m), line, gym].filter(Boolean).join(', '), ...(m.note ? { note: m.note, doubted: !!m.doubted } : {}), ...(m.listing ? { shared: true } : {}) };
         for (const title of titlesOf(m, exercises)) groups.set(title, [...(groups.get(title) || []), row]);
         count++;
     }

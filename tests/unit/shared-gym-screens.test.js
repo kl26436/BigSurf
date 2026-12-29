@@ -125,6 +125,16 @@ describe('sharing a gym', () => {
         tap('Yes, use');
         await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: true, sharedGymId: null, shareAnswer: { gymId: 'S' } }));
     });
+    it('a machine the plan filled in is not said to be here, unless there is only one gym it could be at', () => {
+        const gym = { id: 'g', name: 'Iron Hall', shared: true, ...AT };
+        const workout = { location: 'Iron Hall', exercises: { exercise_0: { equipment: 'Row', equipmentId: 'e', sets: [{ reps: 8 }] } } };
+        const used = (machine, ...more) => data.machinesUsed(workout, { locations: [gym, ...more], equipment: [{ id: 'e', name: 'Row', ...machine }] }).length;
+        expect(used({ locationIds: ['g'] }, { id: 'h' })).toBe(1);
+        expect(used({ locationIds: ['h'] }, { id: 'h' })).toBe(0);
+        expect(used({ locations: ['Harbor'] })).toBe(0);
+        expect(used({}, { id: 'h' })).toBe(0);
+        expect(used({})).toBe(1);
+    });
     it('a machine copied from another gym is not counted as one that goes up', async () => {
         AppState._cachedEquipment = [{ id: 'e', locationIds: ['g'] }, { id: 'f', locationIds: ['g'], copiedTo: ['g'] }];
         await ui.askToShare(saved());
@@ -247,6 +257,15 @@ describe('the list at a gym', () => {
         expect(gymDoc().hiddenMachines).toEqual([listing().id]);
         expect(calls).toEqual([['reportMachine', { locationId: 'g', machineId: listing().id, said: 'gone' }]]);
     });
+    it('Undo shows it again and takes the answer back', async () => {
+        const o = open(listing());
+        tap('Not here');
+        await vi.waitFor(() => expect(document.querySelector('.app-toast__undo')).toBeTruthy());
+        document.querySelector('.app-toast__undo').click();
+        await vi.waitFor(() => expect(calls.at(-1)).toEqual(['reportMachine', { locationId: 'g', machineId: listing().id, said: 'undo' }]));
+        expect(gymDoc().hiddenMachines).toEqual([]);
+        expect(o.onChange.mock.calls.length).toBeGreaterThan(1);
+    });
     it('without sharing you can use a machine but not answer about it', () => {
         open(listing(), { gym: saved({ shared: false, sharedGymId: 'S' }) });
         expect(text()).toContain('Use this machine');
@@ -310,6 +329,24 @@ describe("the owner's list", () => {
             { action: 'settleListing', id: 'S', machineId: 'm', there: false },
             { action: 'settleListing', id: 'S', machineId: 'm', there: true },
             { action: 'approveGym', id: 'q' },
+        ]);
+    });
+    it('new machines from others can go, and one that left can come back', async () => {
+        const facts = { maker: 'Oakline', name: 'Pat Press' };
+        store.set('catalogSuggestions/machine__x', { kind: 'machine', machineId: 'x', facts, status: 'new', on: '2999-01-01' });
+        store.set('catalogSuggestions/machine__y', { kind: 'machine', machineId: 'y', facts: { maker: 'Oakline', name: 'My Own' }, status: 'new', byOwner: true, on: '2999-01-01' });
+        store.set('catalogSuggestions/left__S__z', { kind: 'left', gymId: 'S', gym: 'Iron Hall', machineId: 'z', facts: { maker: 'Oakline', name: 'Row' }, on: '2999-01-01' });
+        AppState.currentUser = { uid: Config.ADMIN_UID };
+        await owners.openSharedLists();
+        expect(text()).toMatch(/Left a list this week 1.*Oakline Row, Iron Hall.*New machines from others 1.*Oakline Pat Press/);
+        expect(text()).not.toContain('My Own');
+        tap('Put it back');
+        await vi.waitFor(() => expect(text()).toContain('Back on the list'));
+        tap('Take it off');
+        await vi.waitFor(() => expect(text()).toContain('Off the shared lists'));
+        expect(calls.map(([, d]) => d)).toEqual([
+            { action: 'settleListing', id: 'S', machineId: 'z', there: true },
+            { action: 'settleMachine', id: 'x', hidden: true },
         ]);
     });
     it('has every shared gym, and clears one\'s machines after asking', async () => {

@@ -70,16 +70,22 @@ export const newListingId = (m) => ['new', slug(m.maker), slug(m.name), slug(m.l
 /** Letters or digits enough to make an id from? */
 export const canBeListed = (m) => !!slug(m?.maker) && !!slug(m?.name);
 
+// The type is picked from a list in the app. Anything else was put there by hand, and isn't shown to strangers.
+const LOADS = ['Plate-Loaded', 'Selectorized', 'Machine', 'Cable', 'Barbell', 'Dumbbell', 'Kettlebell', 'Bench', 'Rack', 'Band', 'Cardio', 'Bodyweight', 'Other'];
+
 /** A saved machine in the shared lists' words. */
 export const asListed = (eq) => sharedMachine({
     maker: eq?.brand === 'Unknown' ? '' : eq?.brand,
-    line: eq?.line, name: eq?.function || eq?.name, model: eq?.model, loads: eq?.equipmentType, maxLoad: eq?.maxLoad,
+    line: eq?.line, name: eq?.function || eq?.name, model: eq?.model, 
+    loads: LOADS.includes(eq?.equipmentType) ? eq.equipmentType : null,
+    maxLoad: eq?.maxLoad > 0 && eq.maxLoad < 10000 ? Number(eq.maxLoad) : null,
 });
 
 /** Can this name be shown to strangers? Links, contact details and rude words can't. */
 export function nameIsFit(name) {
     const s = String(name || '').trim();
     if (s.length < 2 || s.length > 80) return false;
+    if (/[<>\p{Cc}\p{Cf}]/u.test(s)) return false; // markup, and characters that can't be seen
     if (/https?:|www\.|\.(com|net|org|io)\b|@/i.test(s)) return false;
     if (s.replace(/[\s().+-]/g, '').match(/\d{7,}/)) return false;
     return !/\b(fuck\w*|shit\w*|cunt\w*|bitch\w*|nigg\w*|fag\w*|asshole\w*|dick(head)?s?)\b/i.test(s);
@@ -140,8 +146,9 @@ function newestEach(reports) {
 
 /**
  * @param {Array<{uid: string, said: 'used'|'here'|'gone', on: string}>} reports - on: YYYY-MM-DD
- * @param {{addedBy?: string, wasGone?: boolean, owner?: {said: 'here'|'gone', on: string}|null}} [about]
- *   wasGone: it left the list before and came back · owner: the app owner's own answer
+ *   onlyAdded: it came with their whole gym, nobody was asked. That only counters a "Not here" from before it.
+ * @param {{addedBy?: string, wasGone?: boolean|string, owner?: {said: 'here'|'gone', on: string}|null}} [about]
+ *   wasGone: it left the list before; the day it did, when known. Only something from that day on brings it back · owner: the app owner's own answer
  * @returns {'listed'|'doubted'|'gone'|'disputed'} doubted: "Someone couldn't find this" · disputed: stays listed, the owner decides
  */
 export function machineAtGym(reports, { addedBy = null, wasGone = false, owner = null } = {}) {
@@ -151,8 +158,11 @@ export function machineAtGym(reports, { addedBy = null, wasGone = false, owner =
     if (owner?.said === 'gone' && !lastUsed) return 'gone';
     const since = rs.filter(r => r.on > lastUsed);
     const gone = since.filter(r => r.said === 'gone');
-    const doubts = gone.length - since.filter(r => r.said === 'here').length;
-    if (doubts >= 2) return wasGone ? 'disputed' : 'gone';
+    const doubts = gone.length - since.filter(r => r.said === 'here' && (!r.onlyAdded || gone.some(g => g.on < r.on))).length;
+    if (doubts >= 2) {
+        const back = wasGone === true || (!!wasGone && ([...all, ...(owner ? [owner] : [])].some(r => r.said !== 'gone' && !r.onlyAdded && r.on >= wasGone)));
+        return back ? 'disputed' : 'gone';
+    }
     if (gone.some(r => r.uid === addedBy) && !all.some(r => r.uid !== addedBy && r.said !== 'gone')) return 'gone';
     return doubts > 0 ? 'doubted' : 'listed';
 }
@@ -207,6 +217,10 @@ export function startingWeightOffer(readings, published = null) {
     const backing = (o) => o.people + (o.url ? 1 : 0);
     offers.sort((a, b) => backing(b) - backing(a));
     const [first, second] = offers;
+    // Reading one arm, or kilograms, is a slip many people make: it can't outvote the maker's own page.
+    const maker = offers.find(o => o.url);
+    const slip = maker && maker !== first ? whyDiffer(first.lb, maker.lb) : null;
+    if (slip === 'arms' || slip === 'kg') return { state: 'differ', offers: [maker, first], why: slip };
     if (backing(first) >= 2 && (!second || backing(first) > backing(second))) return { state: 'checked', offers: [first], why: null };
     if (!second) return { state: 'one', offers, why: null };
     return { state: 'differ', offers: offers.slice(0, 2), why: whyDiffer(first.lb, second.lb) };

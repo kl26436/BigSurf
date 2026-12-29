@@ -296,7 +296,7 @@ A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but no
 
 ### Shared gyms and machines
 
-The rules are `features/shared-gyms.js` (mirrored), and `functions/shared-library.js` is the only thing that writes `sharedGyms`, `gymReports` and `catalogSuggestions`. It reads the person's own saved gym and machines and never trusts what the phone sends. A shared doc never holds a uid, a date or a home gym. `functions/machine-lookup.js` looks new machines up in the background; its spending limits are at the top of the file.
+The rules are `features/shared-gyms.js` (mirrored), and `functions/shared-library.js` is the only thing that writes `sharedGyms`, `gymReports` and `catalogSuggestions`. It reads the person's own saved gym and machines and never trusts what the phone sends. A shared doc never holds a uid, a date or a home gym. `functions/machine-lookup.js` looks new machines up in the background; its spending limits are at the top of the file. `tests/unit/shared-gym-people.test.js` plays out what several people do at one gym, phone code against server code: run it after any change to these rules, and add new situations there.
 
 ### Backups
 

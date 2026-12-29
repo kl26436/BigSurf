@@ -6,9 +6,13 @@ import { asListed, canBeListed, catalogListingId, nameIsFit, newListingId } from
 /** The ids one of your machines could have on a shared list. */
 const idsOf = (m) => [...(m.catalogRef ? [catalogListingId(m.catalogRef)] : []), newListingId(asListed(m))];
 
-/** What a row says about how sure the list is. '' when there's nothing to say. */
+/** People said "Not here" about it. */
+export const isDoubted = (l) => l?.state === 'doubted' || l?.state === 'disputed';
+
+/** The one thing a row says about how sure the list is, the biggest doubt first. '' when there's nothing to say. */
 export function listingNote(l) {
-    if (l?.state === 'doubted' || l?.state === 'disputed') return "Someone couldn't find this";
+    if (isDoubted(l)) return "Someone couldn't find this";
+    if (l?.proven === false) return 'Added by one person';
     return l && !l.checked ? 'Not checked yet' : '';
 }
 
@@ -24,12 +28,13 @@ export function machinesListed(mine, listings, { hidden = [], exercisesOf }) {
     const own = mine.map((m) => {
         const l = idsOf(m).map((id) => byId.get(id)).find(Boolean);
         if (l) byId.delete(l.id);
-        const note = l && l.state !== 'listed' ? listingNote(l) : '';
-        return note ? { ...m, note } : m;
+        // You know your own machine, so "Not checked yet" isn't for you.
+        const note = isDoubted(l) || l?.proven === false ? listingNote(l) : '';
+        return note ? { ...m, note, doubted: isDoubted(l) } : m;
     });
     const others = [...byId.values()].filter((l) => !hidden.includes(l.id)).map((l) => ({
         id: l.id, name: [l.maker, l.name].join(' '), brand: l.maker, line: l.line, function: l.name,
-        equipmentType: l.loads, exerciseTypes: exercisesOf(l), note: listingNote(l), listing: l,
+        equipmentType: l.loads, exerciseTypes: exercisesOf(l), note: listingNote(l), doubted: isDoubted(l), listing: l,
     }));
     return [...own, ...others];
 }
@@ -61,7 +66,9 @@ export const whyChecked = (s) => ({
  * The owner's list: what only they can settle, and what went in by itself lately.
  * @param {object[]} suggestions - catalogSuggestions docs with their ids
  * @param {string} since - YYYY-MM-DD
- * @returns {{disputes, gyms, lately, takenOff}} takenOff: what they took off, to put back
+ * @returns {{disputes, gyms, lately, fresh, left, takenOff}} left: what two people
+ *   took off a list lately · fresh: machines other people added that nothing has
+ *   confirmed, newest first, so a bad name can go · takenOff: what they took off, to put back
  */
 export function ownersList(suggestions, since) {
     const gyms = suggestions.filter((s) => s.kind === 'gym');
@@ -75,6 +82,10 @@ export function ownersList(suggestions, since) {
             ...gyms.filter((s) => s.status === 'public' && s.on >= since && !removed.has(s.gymId))
                 .map((s) => ({ kind: 'gym', id: s.gymId, name: s.name, why: 'Listed as a public gym', page: null, on: s.on })),
         ].sort((a, b) => b.on.localeCompare(a.on) || a.name.localeCompare(b.name)),
+        fresh: suggestions.filter((s) => s.kind === 'machine' && s.status === 'new' && !s.hidden && !s.checked && !s.byOwner)
+            .map((s) => ({ kind: 'machine', id: s.machineId, name: `${s.facts.maker} ${s.facts.name}`, on: s.on || '' }))
+            .sort((a, b) => b.on.localeCompare(a.on) || a.name.localeCompare(b.name)),
+        left: suggestions.filter((s) => s.kind === 'left' && s.on >= since).sort((a, b) => b.on.localeCompare(a.on)),
         takenOff: [
             ...suggestions.filter((s) => s.kind === 'removed-gym').map((s) => ({ kind: 'gym', id: s.id.replace('removed__', ''), name: s.gym?.name || 'A gym' })),
             ...suggestions.filter((s) => s.kind === 'machine' && s.hidden).map((s) => ({ kind: 'machine', id: s.machineId, name: `${s.facts.maker} ${s.facts.name}` })),

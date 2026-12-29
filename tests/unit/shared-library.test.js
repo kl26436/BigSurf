@@ -65,6 +65,13 @@ describe('what never leaves the account', () => {
         expect(t.gyms()[0][1]).toEqual({ name: 'Iron Hall', ...AT, town: 'Springfield, OH' });
         expect(t.line(NEW_ID)).toMatchObject({ maker: 'Oakline', name: 'Belt Squat', loads: 'Plate-Loaded', exercises: ['Belt Squat'] });
     });
+    it('words put in the type or the weight limit by hand', async () => {
+        const t = setup({ [OWNER]: { gear: { b: belt({ equipmentType: 'Call me on 555', maxLoad: 'x'.repeat(5000) }), c: belt({ function: '<b>Row</b>' }), d: belt({ function: 'Ro\u202ew' }) } } });
+        expect(await share(t, OWNER)).toMatchObject({ added: 1, keptPrivate: 2 });
+        const [[, line]] = t.lists();
+        expect(line).not.toHaveProperty('loads');
+        expect(line).not.toHaveProperty('maxLoad');
+    });
     it('a machine with no maker, or a name strangers shouldn’t see', async () => {
         const t = setup({ [OWNER]: { gear: { a: belt({ brand: 'Unknown' }), b: belt({ function: 'call 555 123 4567' }), c: belt({ locationIds: ['other'] }) } } });
         expect(await share(t, OWNER)).toMatchObject({ added: 0, keptPrivate: 2 });
@@ -227,6 +234,26 @@ describe('is it still there?', () => {
         await say(t, 'ann', 'used', { equipmentId: 'a' });
         expect(await say(t, 'ann', 'gone', { machineId: CATALOG_ID })).toEqual({ state: 'listed' });
     });
+    it('a "Not here" taken back leaves everything as it was, also after it left the list', async () => {
+        const t = await shared({ ann: { gear: { a: linked() } }, bob: {} });
+        const before = JSON.stringify([t.line(CATALOG_ID), t.db._docs.get(`gymReports/${t.gyms()[0][0].split('/')[1]}__${CATALOG_ID}__ann`)]);
+        const now = () => JSON.stringify([t.line(CATALOG_ID), t.db._docs.get(`gymReports/${t.gyms()[0][0].split('/')[1]}__${CATALOG_ID}__ann`)]);
+        t.on('2027-01-06');
+        await say(t, 'ann', 'gone', { machineId: CATALOG_ID });
+        await say(t, 'ann', 'gone', { machineId: CATALOG_ID });
+        await say(t, 'bob', 'gone', { machineId: CATALOG_ID });
+        expect(t.line(CATALOG_ID)).toBeUndefined();
+        expect(await say(t, 'bob', 'undo', { machineId: CATALOG_ID })).toEqual({ state: 'doubted' });
+        expect(await say(t, 'ann', 'undo', { machineId: CATALOG_ID })).toEqual({ state: 'listed' });
+        const [line, answer] = JSON.parse(now());
+        expect([line, answer]).toMatchObject([JSON.parse(before)[0], { said: 'here', on: '2027-01-05' }]);
+        expect(await say(t, 'ann', 'undo', { machineId: CATALOG_ID })).toEqual({ state: 'listed' }); // nothing left to take back
+    });
+    it('a machine kept at another gym is never put here by using it', async () => {
+        const t = await shared({ ann: { gear: { b: belt({ function: 'Row', locationIds: ['usual'] }) } } });
+        expect(await say(t, 'ann', 'used', { equipmentId: 'b' })).toEqual({ state: 'elsewhere' });
+        expect(t.lists()).toHaveLength(2);
+    });
     it('nobody can answer about a machine that isn’t listed', async () => {
         const t = await shared(people);
         await expect(say(t, 'ann', 'gone', { machineId: 'new--x--y--z' })).rejects.toThrow('list');
@@ -321,8 +348,27 @@ describe('stopping', () => {
         expect(await t.lib.leaveGym(OWNER, { locationId: 'g' })).toEqual({ state: 'removed' });
         expect(t.under('sharedGyms/')).toEqual([]);
         expect(t.under('gymReports/')).toEqual([]);
+        t.db._docs.get(`users/${OWNER}/locations/g`).shared = true; // the app saves this first
         expect(await share(t, OWNER)).toMatchObject({ state: 'shared', added: 2 });
         expect(t.lists()).toHaveLength(2);
+    });
+    it.each([0, 1, 12, 18])('while it is still going up, after %i answers: nothing stays behind', async (after) => {
+        const gear = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`m${i}`, belt({ function: `Machine ${'abcdefghijklmnopqrstuvwxyzäöüß'[i]}x`, line: `L${i}`, brand: `Maker ${String.fromCharCode(65 + (i % 26))}${i > 25 ? 'q' : ''}` })]));
+        const t = setup({ [OWNER]: { gear } });
+        const run = t.db.runTransaction;
+        t.db.runTransaction = async (fn) => { await new Promise((r) => setTimeout(r, 1)); return run(fn); };
+        const answers = () => t.under('gymReports/').length;
+        const going = share(t, OWNER).catch((e) => e.message);
+        while (answers() < after) await new Promise((r) => setTimeout(r, 0));
+        await t.lib.leaveGym(OWNER, { locationId: 'g' });
+        expect(await going).toMatch(/stopped/);
+        expect(t.under('gymReports/')).toEqual([]);
+        expect(t.under('sharedGyms/')).toEqual([]);
+        // Shared again, the whole list is there.
+        t.db._docs.get(`users/${OWNER}/locations/g`).shared = true;
+        const { added } = await share(t, OWNER);
+        expect(added).toBe(30);
+        expect(t.lists()).toHaveLength(30);
     });
     it('works for one marked a home since', async () => {
         const t = await shared();
@@ -338,6 +384,15 @@ describe('stopping', () => {
         const who = [...t.db._docs].filter(([k]) => k.startsWith('gymReports/')).map(([, r]) => r.userId);
         expect(who).toContain(OWNER);
         expect(who).not.toContain('ann'); // what ann said is erased
+    });
+    it('the owner cleared the list, then stops: the gym stays for the others there, and goes when there are none', async () => {
+        for (const [others, state] of [[{ ann: { gear: { b: belt() } } }, 'stays'], [{}, 'removed']]) {
+            const t = await shared(others);
+            await t.lib.decideShared(OWNER, { action: 'emptyGym', id: t.gyms()[0][0].split('/')[1] });
+            await say(t, OWNER, 'used', { equipmentId: 'a' });
+            expect(await t.lib.leaveGym(OWNER, { locationId: 'g' })).toEqual({ state });
+            expect(t.gyms()).toHaveLength(state === 'stays' ? 1 : 0);
+        }
     });
     it('takes back a gym still waiting for a check', async () => {
         const t = setup({ ann: { gear: { b: belt() } } });

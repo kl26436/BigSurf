@@ -2207,7 +2207,10 @@ const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 300, memor
     try {
         return await run(context.auth.uid, data || {});
     } catch (error) {
-        if (error instanceof ShareError) throw new functions.https.HttpsError(error.code, error.message);
+        if (error instanceof ShareError) {
+            console.log(`↩️ ${what} turned down: ${error.message}`); // the reason only, never who or where
+            throw new functions.https.HttpsError(error.code, error.message);
+        }
         console.error(`❌ ${what} failed:`, error);
         throw new functions.https.HttpsError('internal', 'That didn\'t save. Try again.');
     }

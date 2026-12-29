@@ -47,7 +47,7 @@ const offAndOn = ({ kind, id }, offLabel, onLabel) => ({
 });
 
 /** Each choice, what it says once done, and the choice that takes it back. */
-function toRows({ disputes, gyms, lately, takenOff }, shared) {
+function toRows({ disputes, gyms, lately, fresh, left, takenOff }, shared) {
     const settle = (d, there) => ({ action: 'settleListing', id: d.gymId, machineId: d.machineId, there });
     const line = (kind, id, choices, words) => ({ key: `${kind}:${id}`, choices, ...words });
     return [
@@ -69,6 +69,11 @@ function toRows({ disputes, gyms, lately, takenOff }, shared) {
             });
         }),
         ...lately.map((l) => line(l.kind, l.id, offAndOn(l, 'Undo', null), { part: 'lately', name: l.name, page: l.page, more: `${l.why}, ${formatRelative(l.on)}` })),
+        ...left.map((l) => line('left', l.id, {
+            yes: { label: 'Put it back', does: settle(l, true), done: 'Back on the list', back: 'no' },
+            no: { does: settle(l, false), done: 'Off the list', back: 'yes' },
+        }, { part: 'left', name: `${l.facts.maker} ${l.facts.name}, ${l.gym}`, more: `Two people said "Not here", ${formatRelative(l.on)}` })),
+        ...fresh.map((m) => line(m.kind, m.id, offAndOn(m, 'Take it off', null), { part: 'fresh', name: m.name, more: `Not checked yet${m.on ? `, added ${formatRelative(m.on)}` : ''}` })),
         ...shared.sort((a, b) => a.name.localeCompare(b.name)).map((g) => {
             const { off, on } = offAndOn({ kind: 'gym', id: g.id }, 'Take gym off', null);
             const n = `${g.count} machine${g.count === 1 ? '' : 's'}`;
@@ -108,7 +113,7 @@ function paint() {
         return n ? `<div class="sec-head"><h4>${title} <span class="count">${n}</span></h4></div>${html}` : '';
     };
     sheetById(LIST_ID)?.setBody(rows.length
-        ? section('Needs you', 'needs') + section('Went in by itself this week', 'lately') + section('Shared gyms', 'shared') + section('Taken off', 'off')
+        ? section('Needs you', 'needs') + section('Went in by itself this week', 'lately') + section('Left a list this week', 'left') + section('New machines from others', 'fresh') + section('Shared gyms', 'shared') + section('Taken off', 'off')
         : `<div class="empty-state-compact"><p>Nothing needs you</p><p class="empty-state-hint">New gyms and machines show up here when people share them.</p></div>`);
 }
 

@@ -1064,6 +1064,23 @@ function gymItems() {
         ? machinesListed(mine, gymListings, { hidden: savedGym()?.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
 }
 
+/** "Not here" hides a machine for you. This shows them all again, and what you told the others stays. */
+export async function showHiddenMachines() {
+    const gym = savedGym();
+    if (!gym) return;
+    try {
+        await getManager().updateLocation(gym.id, { hiddenMachines: [] });
+        gym.hiddenMachines = [];
+        const cached = (AppState._cachedLocations || []).find((l) => l.id === gym.id);
+        if (cached) cached.hiddenMachines = [];
+        renderGymMachines();
+    } catch (error) {
+        console.error('❌ Showing hidden machines failed:', error);
+        showNotification("Couldn't save that — try again", 'error');
+    }
+}
+if (typeof window !== 'undefined') window.showHiddenMachines = showHiddenMachines;
+
 /** From Gym details: this gym's own page. */
 export function openGymMachines(locationId) {
     if (currentGymDetail?.id !== locationId) {
@@ -1168,7 +1185,9 @@ function renderGymMachines() {
     const found = searchMachines(items, gymSearchTerm);
     const { groups, count } = groupMachines(found, { sortOf, by: machineSort(), pick: gymPick, atGym: true });
     const top = gymPick.part || gymSearchTerm.trim() ? `<div class="machine-list__top">${machineCountText(count, gymPick)}</div>` : '';
-    const foot = gymListings.length ? '<p class="machine-list__foot">Only the ones you use go in your own library.</p>' : '';
+    const hid = gymListings.filter((l) => savedGym()?.hiddenMachines?.includes(l.id)).length;
+    const foot = gymListings.length ? `<p class="machine-list__foot">Only the ones you use go in your own library.</p>
+        ${hid ? `<button type="button" class="btn-text" onclick="showHiddenMachines()">Show the ${hid === 1 ? 'one' : hid} you hid</button>` : ''}` : '';
     list.innerHTML = count ? top + machineGroupsHTML(groups) + foot : `
         <div class="empty-state-compact"><p>No machines match</p><p class="empty-state-hint">Try the maker, or part of the name.</p></div>`;
 }
@@ -1235,7 +1254,7 @@ function machineGroupsHTML(groups) {
                 <span class="row-card__content">
                     <span class="row-card__title">${escapeHtml(m.name)}</span>
                     ${m.about ? `<span class="row-card__subtitle">${escapeHtml(m.about)}</span>` : ''}
-                    ${m.note ? `<span class="machine-line__note">${escapeHtml(m.note)}</span>` : ''}
+                    ${m.note ? `<span class="machine-line__note${m.doubted ? ' machine-line__note--doubt' : ''}">${escapeHtml(m.note)}</span>` : ''}
                 </span>
                 <i class="fas fa-chevron-right" aria-hidden="true"></i>
             </button>`).join('')}

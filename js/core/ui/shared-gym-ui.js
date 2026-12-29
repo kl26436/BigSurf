@@ -239,7 +239,7 @@ const join = (gym, answer, onDone) => once('share-gym', async () => {
         if (isOfflineError(error)) {
             await save(gym, { sharedGymId: null }).catch(() => {});
             showNotification("Saved. It goes up when you're back online", 'info');
-        } else {
+        } else if (gym.shared === true) { // else they stopped sharing while it was going up
             console.error('❌ Sharing a gym failed:', error);
             await save(gym, { shared: false, sharedGymId: null }).catch(() => {});
             showNotification("Couldn't share the gym — try again", 'error');
@@ -301,8 +301,9 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
     const doubted = l.state === 'doubted' || l.state === 'disputed';
     const about = doubted
         ? ["Someone couldn't find this", 'It may have moved or gone.']
+        : l.proven === false ? ['Added by one person', `Nobody has logged a set on it here yet. If you find it, use it like any other machine.`]
         : l.checked ? null
-            : ['Not checked yet', `We haven't found it on ${l.maker}'s page, and only one person has used it. You can use it like any other machine.`];
+            : ['Not checked yet', `We haven't found it on ${l.maker}'s page, and only one person has added or used it. You can use it like any other machine.`];
     const row = (label, value) => (value ? `<div class="srow"><div class="srow-info"><div class="srow-name">${label}</div></div><span class="srow-value">${escapeHtml(value)}</span></div>` : '');
     // Answers need sharing on; using the machine doesn't.
     const answers = helpsFillLists() && gym.shared === true;
@@ -323,16 +324,30 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
             ${Config.PROBLEM_REPORTS_ENABLED ? '<button type="button" class="btn-text" data-share="wrong">Something\'s wrong with this</button>' : ''}
         </div>`,
     });
+    const undo = { label: 'Undo', onClick: () => once('shared-machine', async () => {
+        try {
+            await save(gym, { hiddenMachines: (gym.hiddenMachines || []).filter((id) => id !== l.id) });
+            onChange();
+            await reportMachine({ locationId: gym.id, machineId: l.id, said: 'undo' });
+            showNotification(`${name} is back`, 'success');
+        } catch (error) {
+            if (!isOfflineError(error)) console.error('❌ Taking back an answer failed:', error);
+            showNotification("You see it again. We couldn't tell the others", 'info');
+        }
+        onChange();
+    }) };
     const say = (said, done) => once('shared-machine', async () => {
         closeSheet(MACHINE_ID);
+        const back = said === 'gone' ? undo : null;
         try {
             if (said === 'gone') await save(gym, { hiddenMachines: [...new Set([...(gym.hiddenMachines || []), l.id])] });
+            else if (gym.hiddenMachines?.includes(l.id)) await save(gym, { hiddenMachines: gym.hiddenMachines.filter((id) => id !== l.id) });
             const { state } = await reportMachine({ locationId: gym.id, machineId: l.id, said });
-            showNotification(state === 'gone' ? `${name} is off the list` : done, 'success');
+            showNotification(state === 'gone' ? `${name} is off the list` : done, 'success', 4000, back);
         } catch (error) {
             const offline = isOfflineError(error);
             if (!offline) console.error('❌ Answer about a machine failed:', error);
-            showNotification(said === 'gone' ? "Hidden for you. We couldn't tell the others" : "Couldn't save that — try again", offline ? 'info' : 'error');
+            showNotification(said === 'gone' ? "Hidden for you. We couldn't tell the others" : "Couldn't save that — try again", offline || back ? 'info' : 'error', 4000, back);
         }
         onChange();
     });

@@ -77,6 +77,13 @@ function keepWaiting(rows) {
 }
 const sameRow = (a, b) => a.locationId === b.locationId && a.equipmentId === b.equipmentId;
 
+/**
+ * A plan fills in the machine from their usual gym by itself. Picking one here
+ * tags it with this gym. One with no gym at all is here only if there's no other gym it could be at.
+ */
+const isHere = (m, gym, gyms) => (m.locationIds?.length ? m.locationIds.includes(gym.id)
+    : m.locations?.length ? m.locations.includes(gym.name) : gyms.length === 1);
+
 /** The machines a finished workout used at a gym that's shared. Pure. */
 export function machinesUsed(workout, { locations = [], equipment = [] }) {
     const gym = locations.find((l) => l.name === workout?.location);
@@ -85,9 +92,11 @@ export function machinesUsed(workout, { locations = [], equipment = [] }) {
     for (const ex of Object.values(workout.exercises || {})) {
         if (!(ex.sets || []).some((s) => s.completed || s.reps)) continue;
         const machine = machineOf(ex.equipment, ex.equipmentId, equipment);
-        if (machine) ids.add(machine.id);
+        if (machine && isHere(machine, gym, locations)) ids.add(machine.id);
     }
-    return [...ids].map((equipmentId) => ({ locationId: gym.id, equipmentId }));
+    // The server counts in UTC days, like completedAt.
+    const on = String(workout.completedAt || workout.date || '').slice(0, 10);
+    return [...ids].map((equipmentId) => ({ locationId: gym.id, equipmentId, ...(on ? { on } : {}) }));
 }
 
 /** After a workout. Never in the way: whatever fails is tried again after the next one. */
@@ -95,9 +104,11 @@ export async function workoutLogged(workout) {
     if (!helpsFillLists() || !AppState.currentUser) return;
     const used = machinesUsed(workout, { locations: AppState._cachedLocations || [], equipment: AppState._cachedEquipment || [] });
     const before = waiting();
-    keepWaiting([...before, ...used.filter((u) => !before.some((b) => sameRow(b, u)))]);
+    keepWaiting([...before.filter((b) => !used.some((u) => sameRow(b, u))), ...used]);
     await sendWaiting();
 }
+
+const TRIES = 5; // after that it isn't a bad moment, it's a no
 
 let sending = false;
 export async function sendWaiting() {
@@ -113,9 +124,15 @@ export async function sendWaiting() {
                 gym.sharedGymId = gymId;
             }
             try {
-                await reportMachine({ ...row, said: 'used' });
+                await reportMachine({ locationId: row.locationId, equipmentId: row.equipmentId, said: 'used', ...(row.on ? { on: row.on } : {}) });
             } catch (error) {
                 if (isOfflineError(error)) throw error;
+                // Too busy or broken: kept for next time. Any other answer is a no.
+                const tries = (row.tries || 0) + 1;
+                if (/resource-exhausted|internal|aborted|deadline-exceeded/.test(error?.code || '') && tries < TRIES) {
+                    keepWaiting(waiting().map((r) => (sameRow(r, row) ? { ...r, tries } : r)));
+                    continue;
+                }
             }
             keepWaiting(waiting().filter((r) => !sameRow(r, row)));
         }
