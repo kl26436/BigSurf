@@ -115,8 +115,22 @@ export async function prepareGuides(exerciseNames) {
     return read.every(r => r.status === 'fulfilled');
 }
 
+const asked = new Set(); // once each per launch
+
+/** Fetch the pictures of these exercises once; service-worker.js keeps them for when there's no signal. */
+export async function keepPictures(exerciseNames) {
+    if (!globalThis.Image || !(await loadGuideIndex())) return;
+    const guides = new Set(exerciseNames.map(guideFor).filter(Boolean));
+    for (const src of [...guides].flatMap(g => [g.thumb, g.still])) {
+        if (!src || asked.has(src)) continue;
+        asked.add(src);
+        new globalThis.Image().src = src;
+    }
+}
+
 export function clearGuideCache() {
     cache.clear();
     index = null;
     muscles = {};
+    asked.clear();
 }

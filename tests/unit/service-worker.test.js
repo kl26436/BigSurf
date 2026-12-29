@@ -27,6 +27,9 @@ function loadWorker({ cached = {}, network = {} } = {}) {
             if (url.startsWith('/') && !fs.existsSync(path.join(ROOT, url))) throw new Error(`404 ${url}`);
         },
         put: async (req, res) => { store.set(keyOf(req), res); },
+        match: async (req) => store.get(keyOf(req)),
+        keys: async () => [...store.keys()],
+        delete: async (req) => store.delete(keyOf(req)),
     };
     const self = {
         location: { origin: 'https://bigsurf.fit' },
@@ -56,9 +59,9 @@ function loadWorker({ cached = {}, network = {} } = {}) {
     return {
         listeners, fetched, added, store,
         get skipped() { return skipped; },
-        async request(url, mode = 'no-cors') {
+        async request(url, mode = 'no-cors', destination = '') {
             let responded = null;
-            listeners.fetch({ request: { url, method: 'GET', mode }, respondWith: (p) => { responded = p; } });
+            listeners.fetch({ request: { url, method: 'GET', mode, destination }, respondWith: (p) => { responded = p; } });
             return responded ? responded : 'browser-default';
         },
     };
@@ -115,5 +118,23 @@ describe('service worker — precache list', () => {
             .map((m) => '/styles/' + m[1].replace(/^\.\//, ''));
         const precached = list.filter((p) => p.startsWith('/styles/') && p !== '/styles/index.css');
         expect(precached).toEqual(imports);
+    });
+});
+
+describe('service worker — the exercises’ pictures', () => {
+    const at = (name) => `https://firebasestorage.googleapis.com/v0/b/x/o/exercise-media%2F${name}?alt=media&token=t`;
+    it('are kept the first time, and show without a signal', async () => {
+        const network = { [at('a.webp')]: { type: 'image/webp' } };
+        const sw = loadWorker({ network });
+        await sw.request(at('a.webp'), 'no-cors', 'image');
+        await new Promise(r => setTimeout(r, 0));
+        delete network[at('a.webp')];
+        expect((await sw.request(at('a.webp'), 'no-cors', 'image')).body.type).toBe('image/webp');
+        expect(sw.fetched).toEqual([at('a.webp')]);
+    });
+    it('clips and other files in Storage are left alone', async () => {
+        const sw = loadWorker();
+        expect(await sw.request(at('a.mp4'), 'no-cors', 'video')).toBe('browser-default');
+        expect(await sw.request('https://firebasestorage.googleapis.com/v0/b/x/o/users%2Fa.webp?alt=media', 'no-cors', 'image')).toBe('browser-default');
     });
 });

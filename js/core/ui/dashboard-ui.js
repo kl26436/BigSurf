@@ -5,7 +5,7 @@ import { showNotification, setHeaderMode, escapeHtml, convertWeight, displayWeig
 import { once } from './busy.js';
 import { setBottomNavVisible, updateBottomNavActive } from './navigation.js';
 import { PRTracker } from '../features/pr-tracker.js';
-import { prepareGuides } from '../features/exercise-guides.js';
+import { keepPictures, prepareGuides } from '../features/exercise-guides.js';
 import { AppState } from '../utils/app-state.js';
 import { getDateString, getDayName } from '../utils/date-helpers.js';
 import { debugLog, perfMark, perfReport } from '../utils/config.js';
@@ -140,6 +140,10 @@ export async function renderDashboard() {
         if (firstPaint) playEntrance(container);
         perfMark('dashboard:painted');
         perfReport();
+
+        // The whole plan's, not only today's: the gym may have no signal on any day.
+        const inPlan = new Set(planTemplateIds(AppState._weekPlan));
+        keepPictures(AppState.templates.filter(t => inPlan.has(t.id)).flatMap(t => (t.exercises || []).map(e => e.name || e.machine))).catch(() => {});
 
         showFirstUseTip('more-menu');
     } catch (error) {
