@@ -72,8 +72,7 @@ functions/            Cloud Functions: coach, weekly jobs, notifications, integr
 firestore.rules       Who can read and write what (storage.rules for files)
 scripts/              Deploys, backups, data loading and code checks
 tests/                Unit tests, shared test data and coach evaluations
-docs/                 Design notes and plans, listed in docs/README.md
-specs/, mockups/      Earlier specs and HTML mockups
+docs/                 Guides, open work and legal texts, listed in docs/README.md
 ```
 
 `npm run files` lists every module with one line on what it does. `npm run files -- plan` shows only those that mention "plan".
@@ -139,7 +138,7 @@ npx serve -l 8080
 ## More documentation
 
 - [CLAUDE.md](CLAUDE.md): architecture, conventions and design rules. The most detailed and current guide to the code.
-- [docs/README.md](docs/README.md): which documents are current and which are history.
+- [docs/README.md](docs/README.md): the other documents, and how to read the older plans.
 - [styles/components/README.md](styles/components/README.md): the shared interface pieces.
 
 ## License

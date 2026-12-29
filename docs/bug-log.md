@@ -2,7 +2,7 @@
 
 One entry per thing that looked wrong at the gym, newest first. The point is
 that every report arrives with data: which build, which path, and the trace
-the app already recorded. See `docs/action-plan-2026-10.md` §5.
+the app already recorded.
 
 **Where the data comes from**
 
@@ -44,7 +44,7 @@ week's `coachTraces`; move anything surprising in here.
 - Ruled out: "the 11/11 fix wasn't live". Prod has served d4ee2f1 since 11/12 13:21Z (7:21 am Central) — the served files match the commit byte for byte (checked 11/17).
 - **Confirmed from the data (backup 11/18 04:36Z):** the two extra sets were the plan. `programs/program_1793024243091` ("Strength + muscle — 6 weeks", coach-built 10/26) has week 3 = `setDelta: 2`, and every session 11/09–11/12 carries `sessionIntent.setDelta: 2`. Core Focus is saved at 3, so 5 was 3 + 2 — and Lat Pulldown 4 → 6 on 11/11 was the same week. There is no week override (`weekOverride: null`), so cause 1 above never happened to this account; the guard stays as a guard. No saved workout has a grown count (Leg Day 4/4/3/3, Push 4/3/3/3/3, Pull 3/4/3/3/3). The plan's remaining weeks: week 4 (11/16–11/22) +1 set, week 5 none, week 6 −2 sets and 35% lighter.
 - **Found in the same data:** on 11/16 every "+1" row was swiped away (the session rows read planned 4, week +1, logged 4). `awRemoveSet` lowered the count but left `_weekSetDelta`, so "Update workout" would have saved 4 as 3. Removing a set now turns the week's change down first, adding one turns a lighter week's cut up first (`set-seeding.js#weekDeltaAfterSetTap`); only taps beyond the week's change move the plan.
-- **Decided 11/17:** the screen says it. The lift screen's set line reads "5 sets (4 + 1 this week)" (`set-seeding.js#setCountLabel`, 9841912). The coach saying it when it proposes a plan is queue row 20a.
+- **Decided 11/17:** the screen says it. The lift screen's set line reads "5 sets (4 + 1 this week)" (`set-seeding.js#setCountLabel`, 9841912). The coach saying it when it proposes a plan is in [open-work.md](open-work.md).
 - Status: fixed (11/17) — the guard, the plates, the set-tap rule. The "two over" itself was the plan as written.
 
 ### 2026-11-17 · shell · Home's logo moves after a workout, and sits fuzzy under the status bar

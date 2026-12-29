@@ -1,6 +1,6 @@
 # Agent Field Guide — learning to build agents, with the Big Surf coach as the case study
 
-*Started 2026-10-23. A living document: one lesson per concept, each tied to the AP-n phases in `docs/action-plan-2026-10.md` so learning and shipping happen together. Lesson 1 is written out; the rest are outlines to be filled in as each phase lands. Written for an engineer who is not a developer — the code is the evidence, not the point.*
+*Started 2026-10-23. A living document: one lesson per concept, each tied to a phase of building the coach (the AP numbers, from the October 2026 plan) so learning and shipping happen together. Lesson 1 is written out; the rest are outlines to be filled in as each phase lands. Written for an engineer who is not a developer — the code is the evidence, not the point.*
 
 **How to use it:** read a lesson, then do its *Check* before implementing the mapped phase. The check is always something you can observe in your own app, not a quiz. When the phase ships, come back and write two lines under *What changed* — what you expected, what actually happened. That log is how you build taste.
 

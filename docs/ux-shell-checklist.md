@@ -1,6 +1,6 @@
 # Shell checklist — run on the phone before every prod promote
 
-Standalone (home-screen) app, `?debug` on, build = what you're promoting. Takes ~5 minutes. (SH-5, `docs/action-plan-2026-10.md` §7.)
+Standalone (home-screen) app, `?debug` on, build = what you're promoting. Takes ~5 minutes.
 
 1. **Back is tappable** on three random pages, first try with the thumb — the HUD's `snap` shows each back/close rect; none under the status bar, none under 44 px.
 2. **Equipment sheet + keyboard:** type in the search — the list scrolls inside the sheet, the page behind never moves, ≥ 5 rows visible above the keyboard.

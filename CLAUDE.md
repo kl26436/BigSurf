@@ -18,7 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Backend**: Firebase (Firestore for data, Firebase Auth for authentication)
 - **Testing**: Vitest (`npm test` to run, `npm run test:watch` for watch mode)
 - **No build process**: Direct ES6 module imports in browser
-- **CDN**: Firebase SDK 10.7.1, Font Awesome 6.0.0, Leaflet 1.9.4. No chart library — every chart is hand-rolled inline SVG in `js/core/features/charts/` (Chart.js was removed in UD-6)
+- **CDN**: Firebase SDK 10.7.1, Font Awesome 6.0.0, Leaflet 1.9.4. No chart library — every chart is hand-rolled inline SVG in `js/core/features/charts/`
 
 ## Application Architecture
 
@@ -56,7 +56,7 @@ The live machine catalog (`equipmentCatalog/`) holds more than `equipment-catalo
 2. **One muscle** (`renderMusclePage`, same file) →
 3. **One exercise** (`exercise-detail-ui.js`): How, Progress, Equipment
 
-Body weight and body composition have their own (`metric-detail-ui.js`, `composition-detail-ui.js`). Home has no stats beyond one progress line. Math comes from `js/core/features/metrics/aggregators.js` and `js/core/features/exercise-trends.js`; all charts are the SVG primitives in `js/core/features/charts/` — NOT Chart.js. Back navigation uses the navStack in navigation.js.
+Body weight and body composition have their own (`metric-detail-ui.js`, `composition-detail-ui.js`). Home has no stats beyond one progress line. Math comes from `js/core/features/metrics/aggregators.js` and `js/core/features/exercise-trends.js`; all charts are the SVG primitives in `js/core/features/charts/`. Back navigation uses the navStack in navigation.js.
 
 ### CSS Architecture
 
@@ -67,7 +67,7 @@ Body weight and body composition have their own (`metric-detail-ui.js`, `composi
 
 ### Test Structure
 
-Tests use Vitest and IMPORT THE REAL SOURCE MODULES — do not re-implement logic in tests. Conventions (2026-07 conversion):
+Tests use Vitest and IMPORT THE REAL SOURCE MODULES — do not re-implement logic in tests. Conventions:
 - Pure modules (config.js, streak-tracker, training-insights, ui-helpers math) import directly.
 - Modules whose import graph pulls Firebase use `vi.mock('../../js/core/data/firebase-config.js', ...)` backed by the shared in-memory factory in [tests/fixtures/firestore-mock.js](tests/fixtures/firestore-mock.js) (supports doc/collection/getDocs/setDoc/query/where/orderBy). Mock `ui-helpers.js` when the graph touches the DOM at import time.
 - Server code (`functions/*.js`) gets [tests/fixtures/admin-db-mock.js](tests/fixtures/admin-db-mock.js) — an Admin-SDK fake (set/merge, where `== != >= <= > < in`, orderBy, limit, `snap.ref`) that records every write in `db.writes`.
@@ -76,7 +76,7 @@ Tests use Vitest and IMPORT THE REAL SOURCE MODULES — do not re-implement logi
 - A few tests still mirror logic that only exists inline in render functions (or in deliberately-unexported active-workout functions). Those carry a `// MIRRORS: <file>#<function> (lines N-M)` header — keep them in sync when touching the source, or better, extract+export the function and convert the test.
 - Adding `export` to an existing internal function purely for testability is allowed (zero runtime impact — nothing in the app imports it).
 - [window-wiring.test.js](tests/unit/window-wiring.test.js) statically verifies every inline `onclick` handler (index.html + JS template strings) resolves to a `window.*` assignment — it will fail your PR if you render a handler without wiring it.
-- `npm run test:coverage` reports real coverage over js/core/** (baseline 2026-07: ~5% statements — UI render code dominates the denominator; data/feature modules are the tested surface).
+- `npm run test:coverage` reports real coverage over js/core/**.
 
 Tests are in `tests/unit/`, one file per module or concern; shared mocks and data are in `tests/fixtures/`.
 
@@ -216,10 +216,7 @@ Settings stored in Firestore: `users/{userId}/preferences/settings`
 
 ### In-Progress Workout Detection
 
-On app load, checks for incomplete workouts:
-- 3-hour timeout: Resume banner only shows for workouts < 3 hours old
-- Auto-complete: Workouts > 3h with exercises done are auto-completed
-- Auto-delete: Workouts > 3h with no exercises are deleted
+On launch, `checkForInProgressWorkoutEnhanced` looks for an unfinished workout dated today, however old, and Home offers to resume it. Nothing closes one left open on an earlier day (docs/open-work.md).
 
 ## Common Development Tasks
 
@@ -227,7 +224,7 @@ On app load, checks for incomplete workouts:
 
 1. Update exercise objects in `AppState.exerciseDatabase`
 2. Modify save logic in [data-manager.js](js/core/data/data-manager.js) (look at `saveWorkoutData`'s normalizedData mapping)
-3. Update UI in [active-workout-ui.js](js/core/workout/active-workout-ui.js) (V2 wizard — the only lift screen; the v1 cards were deleted in UD-6)
+3. Update UI in [active-workout-ui.js](js/core/workout/active-workout-ui.js) (the only lift screen)
 4. Update the exercise's sheet in [template-selection.js](js/core/ui/template-selection.js) (`exerciseSheetHTML`)
 5. Update manual workout form in [manual-workout.js](js/core/features/manual-workout.js)
 
@@ -240,12 +237,12 @@ On app load, checks for incomplete workouts:
 
 ### Editing a template / creating a new workout
 
-Phase 3b (2026-07): the editor lives on its **own page** (`#workout-editor-section`), not inline in the list. The workout-selector list is read-first — tapping a row opens the editor page. All flows route through `showWorkoutEditor(templateId)` (template-selection.js), which sets `activeEditorTemplateId` and `navigateTo('workout-editor')`; `renderActiveWorkoutEditor()` is self-sufficient (loads gym context + history + rebuilds `loadedTemplates`).
+The editor lives on its **own page** (`#workout-editor-section`), not inline in the list. The workout-selector list is read-first — tapping a row opens the editor page. All flows route through `showWorkoutEditor(templateId)` (template-selection.js), which sets `activeEditorTemplateId` and `navigateTo('workout-editor')`; `renderActiveWorkoutEditor()` is self-sufficient (loads gym context + history + rebuilds `loadedTemplates`).
 - `editTemplate(templateId)` → `expandTemplateInSelector(templateId)` → `showWorkoutEditor(templateId)` (opens the editor page)
 - `createNewTemplate()` → prompts for name → saves blank template to Firestore → refreshes `AppState.workoutPlans` → opens the editor page on the new id
 - `saveWorkoutAsTemplate(workoutData)` → prompts for name → converts via `normalizeWorkoutToTemplate` → saves → opens the editor page
 
-The editor page (in `template-selection.js`: `renderWorkoutEditorPage`) reuses the same machinery as before — rename, sets/reps/weight steppers, equipment picker, notes, last-session meta, `schedulePendingTemplateEdit` autosave. A row (`.te-row`) is a picture and one line; tapping it opens `workout-exercise-sheet`, which holds the steppers, similar exercises, move and remove (both with Undo). Day, type, copy, archive and delete are in the "…" sheet; edit handlers re-render via `refreshEditorOrList()` (editor page if open, else the list). The old inline-accordion path (`.template-editor`, `renderTemplateDetailsAccordion`, `detailsOpenForTemplate`, `expandedTemplateId`) was removed. Back button = `closeWorkoutEditor()` (flushes pending edits, then `navigateBack`). Don't reintroduce inline-in-list expansion.
+The editor page (in `template-selection.js`: `renderWorkoutEditorPage`) has rename, sets/reps/weight steppers, equipment picker, notes, last-session meta, `schedulePendingTemplateEdit` autosave. A row (`.te-row`) is a picture and one line; tapping it opens `workout-exercise-sheet`, which holds the steppers, similar exercises, move and remove (both with Undo). Day, type, copy, archive and delete are in the "…" sheet; edit handlers re-render via `refreshEditorOrList()` (editor page if open, else the list). Back button = `closeWorkoutEditor()` (flushes pending edits, then `navigateBack`). Don't reintroduce inline-in-list expansion.
 
 ### Ready-made workouts
 
@@ -265,7 +262,7 @@ The rules and exercise lists are in [ready-workouts.js](js/core/features/ready-w
 
 ### Adding a bottom sheet
 
-**Every sheet uses the primitive** (SH-3 migrated them all, 2026-10; the legacy `aw-sheet` chrome is deleted — don't rebuild it): `openSheet({ id, title | titleHTML, titleColor, subtitle, bodyHTML, footerHTML | actions, search, size, dismissible, onClose, className, bodyId, bodyClass, keepFooter })` from [sheet.js](js/core/ui/sheet.js) → `{ el, body, search, close, setBody, setFooter }`; also `closeSheet(id)`, `sheetById(id)`. It owns keyboard inset, safe areas, the pinned search field, page lock, `inert` behind, focus, Escape, swipe-down, stacking, the open-time backdrop guard (iOS phantom click) and the system-back step — don't re-implement any of those.
+**Every sheet uses the primitive:** `openSheet({ id, title | titleHTML, titleColor, subtitle, bodyHTML, footerHTML | actions, search, size, dismissible, onClose, className, bodyId, bodyClass, keepFooter })` from [sheet.js](js/core/ui/sheet.js) → `{ el, body, search, close, setBody, setFooter }`; also `closeSheet(id)`, `sheetById(id)`. It owns keyboard inset, safe areas, the pinned search field, page lock, `inert` behind, focus, Escape, swipe-down, stacking, the open-time backdrop guard (iOS phantom click) and the system-back step — don't re-implement any of those.
 
 ```js
 openSheet({
@@ -280,7 +277,7 @@ openSheet({
 });
 ```
 
-- Re-opening the same `id` replaces the sheet in place (silently — no `onClose`), so re-render by calling `openSheet` again or `setBody`. (Until 2026-10-26 that path leaked `inert`: after the last close the whole app ignored taps until a reload — sheet.test.js now covers it; don't hand-roll `inert` anywhere else.)
+- Re-opening the same `id` replaces the sheet in place (silently — no `onClose`), so re-render by calling `openSheet` again or `setBody`. Never set `inert` by hand: a leak makes the whole app ignore taps.
 - Footer labels name the action (`Close`, `Keep current`, `Start workout`), never `Cancel`; dismiss buttons stay neutral (no `danger`).
 - `navigateTo()` closes every open sheet (`closeAllSheets`), firing each `onClose`.
 - The page lock ([page-lock.js](js/core/ui/page-lock.js)) is derived from the DOM: a new overlay root that isn't a `.sheet`/`dialog` must be added to its `OVERLAY_SELECTOR`, and never write `body.style.overflow`.
@@ -291,29 +288,29 @@ For add-exercise / equipment / similar shared flows, prefer the parameterized he
 
 ### Handlers that write: one run per tap
 
-Writes are local-first and can take up to 5 s to resolve on bad signal (`commitWrite`), so a second tap during the wait runs the handler again — that's how the Goals page added a goal twice. Any handler that writes (save, create, add, apply, delete) runs through `once(key, fn, { button, label: 'Saving…' })` from [busy.js](js/core/ui/busy.js): re-entry while `key` runs is ignored, the button is disabled and says what's happening, and it's restored even on error. After a save, repaint from the state you already hold instead of reloading every collection. Older handlers with ad-hoc flags (`inFlight`, `saving`, `btn.disabled`) migrate to it as they're touched — queue row 14.
+Writes are local-first and can take up to 5 s to resolve on bad signal (`commitWrite`), so a second tap during the wait runs the handler again. Any handler that writes (save, create, add, apply, delete) runs through `once(key, fn, { button, label: 'Saving…' })` from [busy.js](js/core/ui/busy.js): re-entry while `key` runs is ignored, the button is disabled and says what's happening, and it's restored even on error. After a save, repaint from the state you already hold instead of reloading every collection. Older handlers with ad-hoc flags (`inFlight`, `saving`, `btn.disabled`) migrate to it as they're touched.
 
-### Problem reports (Dec 2026)
+### Problem reports
 
-"Report a problem or idea" (megaphone on the lift screen, first row of More, Report in the error log) is `features/problem-reports.js` + `ui/problem-report-ui.js`. A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but NO `timestamp`, so the error log's `orderBy('timestamp')` neither lists nor trims it; anything that deletes from `errorLogs` must skip that kind. Only `Config.ADMIN_UID` sees the list; `node scripts/pull-reports.mjs [days]` saves it to `backups/problem-reports/`. `Config.PROBLEM_REPORTS_ENABLED: false` takes the feature off the screen.
+A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but no `timestamp`, so the error log neither lists nor trims it. Anything that deletes from `errorLogs` must skip that kind. Reading them and switching the feature off: [docs/running-big-surf.md](docs/running-big-surf.md).
 
-### Backups (Dec 2026)
+### Backups
 
-Google backs up the whole Firestore database daily and keeps each backup 14 weeks; point-in-time recovery covers the last 7 days to the minute. Both are switched on in the project, not in this repo. `node scripts/backups.mjs` shows they work and brings one person, everyone, or the shared lists back from a copy (rules in `scripts/lib/person-restore.mjs`, steps in `scripts/README-backup.md`). `watchBackups` (functions/backup-watch.js) warns the admin daily when the newest backup is over 48 hours old. Firebase sign-in accounts and Storage are not in the backups; nothing uploads to Storage today (`dexa-scan.js` sends the PDF straight to the function). If that changes, Storage needs its own backup.
+Google backs up Firestore every day; `watchBackups` (functions/backup-watch.js) warns when that stops. Sign-in accounts and Storage are not in the backups. Nothing uploads to Storage today; if that changes, it needs its own backup. How to check and restore: [docs/running-big-surf.md](docs/running-big-surf.md).
 
-### Asking before anything goes to Anthropic (Dec 2026)
+### Asking before anything goes to Anthropic
 
 Every function that calls Anthropic asks `requireCoachYes` / `saidYesToCoach` (functions/coach-yes.js) before the daily limit and the call; the Monday review and the report card do too. No answer means no. `coach-yes.test.js` fails for a new call that doesn't ask. Never log what someone wrote or scanned, or an answer's text: its length is enough.
 
 On the phone: `coachAnswer()` (data/agreements.js) is true, false, null (never asked) or undefined (not known yet), and only `true` may send. Ask with `openCoachAsk('coach' | 'photo' | 'scan')` (ui/coach-ask.js). After a no, hide the coach's buttons and hints; everything else still works. The coach panel shows the question in place of the box to type in.
 
-### Terms, privacy and support (Dec 2026)
+### Terms, privacy and support
 
-`features/legal.js` is the one place for who runs Big Surf, the support address, the start date and the page addresses. `START_DATE` null: the live app asks nothing and shows no links, the dev site and localhost show them to try out. A new date asks everyone to agree again (`ui/agree-ui.js`, before setup), so change it when the owner's name or the terms change. The four addresses skip the service worker (`PLAIN_PAGES`), or the app would open instead.
+`features/legal.js` is the one place for who runs Big Surf, the support address, the start date and the page addresses. A new `START_DATE` asks everyone to agree again (`ui/agree-ui.js`, before setup), so change it when the owner's name or the terms change. The four addresses skip the service worker (`PLAIN_PAGES`), or the app would open instead.
 
-The text is in docs/legal/*.md. `node scripts/build-legal-pages.mjs` writes `terms/index.html` and the other three, and refuses while a [bracket] is open; `--start YYYY-MM-DD` saves the day they go live and writes them, `--draft <folder>` to look at them first. When the owner, date or text changes, run it again: `legal-pages.test.js` fails if the pages and the text differ.
+The text is in docs/legal/*.md, never in the built pages. After changing the text, the owner or the date, run `node scripts/build-legal-pages.mjs`; `legal-pages.test.js` fails if they differ. The steps: [docs/running-big-surf.md](docs/running-big-surf.md).
 
-### Asking to join, and what the coach may cost (Dec 2026)
+### Asking to join, and what the coach may cost
 
 While Big Surf is being tested, new people ask and Kevin answers in More, Requests to join. `appSettings/access.askFirst` is the switch, `access/{uid}` the answer; functions/access.js has the story. The database rules (`isIn()`) and every callable (`requireIn`) enforce it, so a new callable needs `await requireIn(context)` right after the sign-in check (`access.test.js` fails otherwise). A new collection rule uses `isIn()` or `isOwner()`, never just `request.auth != null`.
 
@@ -342,7 +339,7 @@ Server-only (not mirrored): `functions/coach-routing.js` — model routing per t
 ### Touching active-workout code
 
 Active workout is the most user-critical surface. Two safety patterns:
-- When changing the equipment picker or add-exercise sheet, prefer adding a parallel `openShared*` API rather than refactoring `awOpenEquipmentSheet` / `awAddExercise` directly. Yes, this means some duplication — it's a deliberate tradeoff.
+- When changing the equipment picker or add-exercise sheet, prefer adding a parallel `openShared*` API rather than refactoring `awOpenEquipmentSheet` / `awAddExercise` directly. The duplication is deliberate.
 - Every equipment doc is written by `FirebaseWorkoutManager#getOrCreateEquipment` (pass `knownEquipment` = the warm cache); typed names go through `planInlineEquipment` first. Don't add a create path that calls `saveEquipment` directly. Exercises a person picked go in `exerciseTypes`; ones the app worked out go in `suggestedExercises`, which never land next to links a machine already has.
 - After any change, verify: change-equipment, replace-exercise, add-exercise from menu, and complete-workout flows. The auto-save path is `debouncedSaveWorkoutData` — confirm it still fires.
 - Render pads blank rows before autofill lands. Any path that changes what an exercise slot IS (exercise, equipment, intent) must call `loadAutofillForExercise(idx, { reseed: true, trigger })` so untouched rows refill (`mergeSeededSets`); start/resume use fill-only-if-blank so program adjustments aren't undone. Every autofill emits a quiet `autofill_trace` (Error Log page, session-only); `?debug` adds an overlay line on the last-session card and an `autofill_mismatch` warning when untouched rows don't match the card.
@@ -586,9 +583,9 @@ The page picks its project by its address (`js/core/data/firebase-projects.js`):
 
 **Google sign-in stays on the app's own address** in a browser tab (`SIGN_IN_ADDRESSES` in the same file), in the same tab on an iPhone. A new address needs `https://<address>/__/auth/handler` on the Google web client first (Google Cloud, Clients, Authorized redirect URIs), or nobody can sign in there. Opened from its Home Screen icon, sign-in still goes through firebaseapp.com. The service worker must leave `/__/` alone.
 
-- `prod` → `workout-tracker-b94b6` — **`no-cache` on JS/CSS + `index.html`** (changed 2026-07 from 1-year `max-age`). With no build step / content-hashed filenames, the old 1-year cache pinned stale modules on users' devices after every deploy (each module caches independently; only `index.html` was fresh), so a shipped fix could silently not reach users until a hard-refresh. `no-cache` means "revalidate before use" — the browser sends a conditional request and gets a cheap `304` when unchanged, so deploys propagate immediately at the cost of a small revalidation round-trip per file per cold load.
+Hosting serves JS, CSS and `index.html` with `no-cache` (check with the server before use). There are no hashed file names, so a longer cache would leave people on old files after a deploy.
 
-**Always deploy to `dev` first, never directly to `prod`.** Note: switching to `no-cache` only affects *future* fetches — files a user already has under the old 1-year `max-age` stay pinned until that entry expires or they hard-refresh once.
+**Always deploy to `dev` first, never directly to `prod`.**
 
 ```bash
 # Regenerate the modulepreload block first (a test fails if it's stale)
@@ -629,51 +626,36 @@ After meaningful changes, run the relevant subset before saying a task is comple
 | Sheets, overlays, headers, back/close buttons | `npm run audit:shell:strict` (budgets in scripts/shell-audit.js only go down) |
 | Coach prompt, tool, context or loop change | `npm run eval:coach` (needs `ANTHROPIC_API_KEY`; `EVAL_ONLY=id1,id2` to iterate) — no new regressions vs tests/coach-eval/baseline.json; then `EVAL_UPDATE_BASELINE=1` and commit the baseline. `npm run eval:coach:check` (also the pre-push hook — `npm run hooks:install`) fails while the coach is newer than the baseline |
 
-**One command:** `npm run check` = lint + `audit:design:strict` (tokens, copy, buttons, chips, jargon, shell, UX budgets from `scripts/ux-audit.js`) + the modulepreload check + the test suite. The rules under "One way to do each thing" are counted by [scripts/standards-audit.js](scripts/standards-audit.js) (run it alone to see every hit). `npm run audit:design:strict` is the must-pass variant. Lint baseline: 11 warnings, 0 errors — `npm run lint` enforces this with `--max-warnings 11` (ratchet: if you fix warnings, lower the number in package.json; never raise it). Pre-existing failures on `main` are noted but not fixed as part of unrelated work.
+**One command:** `npm run check` = lint + `audit:design:strict` (tokens, copy, buttons, chips, jargon, shell, UX budgets from `scripts/ux-audit.js`) + the modulepreload check + the test suite. The rules under "One way to do each thing" are counted by [scripts/standards-audit.js](scripts/standards-audit.js) (run it alone to see every hit). `npm run audit:design:strict` is the must-pass variant. `npm run lint` allows 11 warnings and no errors: if you fix one, lower `--max-warnings` in package.json; never raise it. Pre-existing failures on `main` are noted but not fixed as part of unrelated work.
 
 ## Important Notes
 
-- **No bundler/transpiler**: All code must be ES6 module compatible
 - **Firebase SDK version**: Locked to 10.7.1
-- **CSS uses native @import**: `styles/index.css` imports modular files — no CSS bundler needed
-- **Authentication required**: Most features require signed-in user
-- **Local storage not used**: All state in memory or Firebase (Firestore's own IndexedDB cache is the SDK's, not app state)
-- **Mobile-first**: UI designed for phone use at the gym
+- **State lives in memory and Firestore.** `localStorage` and `sessionStorage` hold only what belongs to one device: a copy of the workout being saved (`workout-copies.js`), small flags. Don't keep anything there that people would miss on another phone
 - **Pages, sheets, confirm sheets**: features are routed pages (`navigateTo` / `enterSection`), bottom sheets (`openSheet`) and `confirmSheet`; `dialog.modal` remains only for a few legacy overlays
-- **Offline-first Firestore (11a)**: `firebase-config.js` turns on the persistent IndexedDB cache (memory fallback) and exports LOCAL-FIRST `setDoc`/`updateDoc`/`deleteDoc`/`writeBatch().commit` — they resolve once the write is on the device (`'synced'`, or `'queued'` offline / after 5 s with no ack; see [offline.js](js/core/data/offline.js) `commitWrite`) and still reject real refusals. Don't wrap writes in retry loops (the SDK retries queued writes itself) and don't import write functions from the SDK directly. Reads that must survive no signal use `readWithCacheFallback` (data-manager / firebase-workout-manager `readDocs`); `getDocsFromServer` throws offline, so never call it bare. Network-only features (coach, AI tools) check `isOnline()` / `isOfflineError()` and show `NEEDS_CONNECTION_COPY`
+- **Offline-first Firestore**: `firebase-config.js` turns on the persistent IndexedDB cache (memory fallback) and exports LOCAL-FIRST `setDoc`/`updateDoc`/`deleteDoc`/`writeBatch().commit` — they resolve once the write is on the device (`'synced'`, or `'queued'` offline / after 5 s with no ack; see [offline.js](js/core/data/offline.js) `commitWrite`) and still reject real refusals. Don't wrap writes in retry loops (the SDK retries queued writes itself) and don't import write functions from the SDK directly. Reads that must survive no signal use `readWithCacheFallback` (data-manager / firebase-workout-manager `readDocs`); `getDocsFromServer` throws offline, so never call it bare. Network-only features (coach, AI tools) check `isOnline()` / `isOfflineError()` and show `NEEDS_CONNECTION_COPY`
 - **Exercise history cached**: `getLastSessionDefaults()` uses session-level Map cache; cleared on workout start/complete
 
 ## Key Technical Patterns
 
-1. **Deep Clone for Templates**: Use `JSON.parse(JSON.stringify())` to prevent template mutation
-2. **Cross-Module Callbacks**: Use `window` flags for modal communication
-3. **Query by Date Field**: Use `date` not `completedAt` for workout queries (edited workouts update `completedAt`)
-4. **Unique Day Counting**: Use Set to count workout days, not total workouts
-5. **SVG Progress Rings**: stroke-dasharray/offset for circular progress indicators
-6. **Form Video Resolution**: 3-tier priority: equipment-specific video > equipment general > exercise default > null (see `resolveFormVideo()` in form-video.js)
-7. **Equipment Reassignment**: Batch updates across workouts + templates when moving equipment to a different exercise (see `reassignEquipment()` in data-manager.js)
-8. **Streak Delegation**: `stats-tracker.js` delegates to `streak-tracker.js` as canonical implementation — don't reimplement streak logic
+1. **Copy templates before changing them**: `JSON.parse(JSON.stringify())`
+2. **Cross-module callbacks**: `window` flags for modal communication
+3. **Count workout days with a Set**, not the number of workouts
+4. **Form video**: machine and exercise > machine > exercise > none (`resolveFormVideo()` in form-video.js)
+5. **Moving a machine to another exercise** updates workouts and templates in one batch (`reassignEquipment()` in data-manager.js)
+6. **Streaks**: `streak-tracker.js` is the one implementation; `stats-tracker.js` calls it
 
-## Roadmap & Implementation Status
+## Open work
 
-Open work is the queue in [docs/action-plan-2026-10.md](docs/action-plan-2026-10.md). [ROADMAP.md](ROADMAP.md) and [DESIGN-BACKLOG.md](DESIGN-BACKLOG.md) are history: don't take rules or open items from them. Social features are on hold. Shared gym and machine lists (once "Phase 19") are being designed.
+What's still open, and what was decided against, is in [docs/open-work.md](docs/open-work.md). New open items go there, not in a new plan file. Social features are on hold. Shared gym and machine lists are being designed.
 
-### Performance work (2026-04)
+## Speed
 
-- `loadAllWorkouts` has a 5-min TTL cache (module-private) keyed by uid. Invalidate via `clearAllWorkoutsCache()` from data-manager.js — wired into `completeWorkout` (workout-session.js) and `deleteWorkout` (workout-history.js).
-- The same array comes back until the cache expires or is cleared, so anything keyed on that array (a WeakMap) can be reused safely.
-
-### Launch + dashboard speed (PF, 2026-10)
-
+- `loadAllWorkouts` keeps its answer for 5 minutes per person; `clearAllWorkoutsCache()` drops it. The same array comes back until then, so anything keyed on that array (a WeakMap) can be reused.
 - **Measure with `?debug`:** `perfMark('label')` (config.js) at each step; `perfReport()` (also `window.perfReport`) prints the timing table. Launch and `renderDashboard` are already marked.
 - **Launch is one parallel batch** (`setupAuthenticationListener`): settings ∥ plans ∥ PR doc ∥ today's workout, with `loadAllWorkouts` warming the cache. Anything a user can't see (migrations, push registration) runs AFTER the dashboard paints; whole-collection migrations are flag-gated on settings (`schemaV3Checked`, `equipmentBaseWeightChecked`). Don't put a new await in front of `hideLoadingScreen()`.
 - **Dashboard reads are one `Promise.all`**, each session-cached (`makeSessionCache` for weigh-ins, scans, the report-card row; `loadPRData()` returns the loaded doc — pass `{ force: true }` to re-read). Every write to a cached collection clears its cache (`clearBodyWeightCache`, `clearDexaCache`). The skeleton shows only before the first paint (`#dashboard-content[data-rendered]`).
 - **`loadAllWorkouts` answers from the device first** (`getDocsFromCache`), then one single-flight server read refreshes it and dispatches `bigsurf:data-changed` (`{ what }`) when the fingerprint changed; the dashboard repaints on that event. `{ fresh: true }` waits for the server.
 - **`modulepreload`:** `index.html` lists the static import graph between `<!-- modulepreload:start/end -->`. Adding or removing a static import changes it — run `npm run build:preload` (perf-launch.test.js fails while it's stale).
-
-### Ongoing tech-debt notes
-
-- ESLint config has browser globals enabled now (Phase 9 cleanup); `npm run lint` reports 0 errors, 11 warnings (2026-07 sweeps cut it from 131, 10/26 to 17, UD-6 dead-code removal to 11; the rest are load-bearing destructuring omissions, unused function params, and no-useless-assignment cases needing per-site judgment). The `--max-warnings 11` ratchet in package.json blocks regressions.
-- workout-history.js's calendar uses in-memory month iteration over currentHistory (~1ms for 1000 workouts; not a real bottleneck).
-- Recent workouts list in history is paginated but not virtual-scrolled. Becomes DOM-stress past ~500 visible items.
-- `firebase-workout-manager.js#getUserWorkouts` uses `getDocsFromServer` deliberately (delete consistency); has its own un-shared cost.
+- Recent workouts in History load in pages but aren't virtual-scrolled: slow past about 500 on screen.
+- `firebase-workout-manager.js#getUserWorkouts` reads from the server on purpose, so deletes show.
