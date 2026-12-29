@@ -384,7 +384,7 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
     const cell = w?.days?.[cellIdx];
     if (!cell || !_ctx) return;
     const saved = (_ctx.templates || []).find(t => t.id === cell.templateId);
-    const just = cell.status === 'today' ? todaysVersion(saved, AppState.settings, _ctx.today) : null;
+    const just = ['today', 'upcoming'].includes(cell.status) ? todaysVersion(saved, AppState.settings, cell.date) : null;
     const template = just ? { ...saved, exercises: just.rows } : saved;
     const program = w.programId ? (_ctx.programs || []).find(p => p.id === w.programId) : null;
     const rows = w.projected
@@ -421,7 +421,7 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
         id: BLOCK_SESSION_SHEET_ID,
         title: cell.name,
         subtitle: `${w.label} · ${status}${trip ? ` · ${trip.name}` : ''}`,
-        bodyHTML: (just ? '<p class="own-plan__just">Just for today. Next time it’s back to normal.</p>' : '') + (rows.length ? rows.map(r => `
+        bodyHTML: (just ? `<p class="own-plan__just">${cell.status === 'today' ? 'Just for today. Next time it’s' : 'Just this once. After that it’s'} back to normal.</p>` : '') + (rows.length ? rows.map(r => `
                 <div class="js-row">
                     <div class="js-row__info">
                         <div class="js-row__name">${escapeHtml(r.name)}${r.primary ? ' <span class="block-session__main">Main lift</span>' : ''}</div>

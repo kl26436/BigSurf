@@ -156,7 +156,7 @@ export function ownScreen({ plan, answers, openDay = null, picked = null, where,
     };
 }
 
-const BECAME = { today: 'They took it, just for today.', always: 'They took it, from now on.', no: 'They said no.', over: 'You offered something else after.' };
+const BECAME = { today: 'They took it, just for today.', once: 'They took it, for that day once.', always: 'They took it, from now on.', no: 'They said no.', over: 'You offered something else after.' };
 
 /** The talk as the trainer reads it, with what became of each offer. @param {Array} talk - end: 'today'|'always'|'no'|'over', none while it's open */
 export function ownTurns(talk, words) {

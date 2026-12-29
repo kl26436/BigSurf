@@ -14,7 +14,7 @@ import { firstMark, setMarks } from './coach-marks.js';
 import { rememberFind } from './gear-note.js';
 import { ownPlan, whereNow, withOffer, marked, ownScreen, ownTurns } from '../features/own-plan.js';
 import { takeOffer, undoOffer } from '../features/take-offer.js';
-import { keepForToday, todaysVersion } from '../features/just-today.js';
+import { keepForLater, keepForToday, nextTime, todaysVersion } from '../features/just-today.js';
 import { otherGyms } from '../features/machine-switch.js';
 import { workoutRunning } from '../features/plan-use.js';
 import { currentWeekPlan, loadWeekPlan } from '../features/week-plan.js';
@@ -102,6 +102,15 @@ function marksOf({ now, offer }) {
     });
 }
 
+/** A change to one other day can be for that day once: "just this Thursday" (Kevin, Dec 29, 2026). */
+function onceFor({ plan, where, today }, offer) {
+    if (offer.today || offer.canToday || !offer.canAlways || offer.days.length !== 1) return null;
+    const { key } = offer.days[0];
+    if (key === where.today && where.state === 'todo') return null;
+    const next = nextTime(plan, key, today);
+    return next && { key, ...next };
+}
+
 /** Between the page's header and the panel, unless it's there already. The panel has its new height once it's drawn. */
 function showMark() {
     requestAnimationFrame(() => {
@@ -170,8 +179,8 @@ function page(s, { on, atPlan }) {
         readNow(s);
         return s.now;
     };
-    const setToday = async (value) => {
-        (await import('./settings-ui.js')).updateSetting('justToday', value);
+    const setJust = async (key, value) => {
+        (await import('./settings-ui.js')).updateSetting(key, value);
         const now = refresh();
         tell();
         return now;
@@ -193,6 +202,7 @@ function page(s, { on, atPlan }) {
             const undo = card.finds && card.locationId ? rememberGear(card) : null;
             if (!card.days?.length) return undo ? { gear: { after: s.now, undo } } : null;
             const offer = { today: card.today === true, days: card.days, lines: card.lines || [], canToday: card.canToday === true, canAlways: card.canAlways === true, notHere: card.notHere || [], on: s.now };
+            offer.once = onceFor(s.now, offer);
             return withOffer(baseOf(s.now, offer), offer) ? { offer } : null;
         },
 
@@ -209,8 +219,15 @@ function page(s, { on, atPlan }) {
             if (how === 'today') {
                 if (workoutRunning() || AppState.getTodayDateString() !== today) { refresh(); return { problem: 'That workout has already started, so it stays as it is.' }; }
                 const before = AppState.settings?.justToday || null;
-                const after = await setToday(keepForToday({ date: today, template, rows: next.days.find(d => d.key === day.key).exercises, lines: offer.lines }));
-                return { said: `Done, just for today. Next ${dayWord(day.name)} is back to normal.`, after, undo: () => setToday(before) };
+                const after = await setJust('justToday', keepForToday({ date: today, template, rows: next.days.find(d => d.key === day.key).exercises, lines: offer.lines }));
+                return { said: `Done, just for today. Next ${dayWord(day.name)} is back to normal.`, after, undo: () => setJust('justToday', before) };
+            }
+            if (how === 'once') {
+                const { key, date, name } = offer.once;
+                const its = templates().find(t => t.id === plan.days.find(d => d.key === key).templateId);
+                const before = AppState.settings?.justLater || null;
+                const after = await setJust('justLater', keepForLater(AppState.settings, { date, today, template: its, rows: next.days.find(d => d.key === key).exercises, lines: offer.lines }));
+                return { said: `Done, just for this ${name}. After that it’s back to normal.`, after, undo: () => setJust('justLater', before) };
             }
             const gym = (await import('../features/gym-profile.js')).usualGym(s.workouts, { today });
             const r = await takeOffer(plan, next, { notHere: offer.notHere, otherGyms: otherGyms(s.workouts, gym, { today }) });

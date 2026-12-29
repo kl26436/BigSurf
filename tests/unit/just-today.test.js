@@ -1,7 +1,7 @@
 // "Just today": today's version of a workout. It's kept beside the plan, used
 // when that workout starts today, and never gets into the saved workout.
 import { describe, it, expect } from 'vitest';
-import { keepForToday, todaysVersion, sessionMarks } from '../../js/core/features/just-today.js';
+import { keepForLater, keepForToday, nextTime, todaysVersion, sessionMarks } from '../../js/core/features/just-today.js';
 
 const row = (name, sets, reps, more = {}) => ({ name, machine: name, sets, reps, ...more });
 const LEGS = [row('Leg Press', 4, 8, { equipment: 'Linear Leg Press', equipmentId: 'e1', weight: 300 }), row('Machine Squat', 3, 10), row('Leg Extension', 3, 12, { equipment: 'LF Extension', equipmentId: 'e3' }), row('Calf Raise', 3, 15)];
@@ -50,5 +50,35 @@ describe('what the session’s rows are, seen from the plan', () => {
     });
     it('left out or in another order needs no mark', () => {
         expect(sessionMarks(LEGS, [LEGS[2], LEGS[0]])).toEqual([null, null]);
+    });
+});
+
+describe('just this Thursday', () => {
+    const plan = { order: ['rest', 'a', 'rest', 'b', 'rest', 'c', 'c'], dayNames: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] };
+    it('is the next one, never today', () => {
+        expect(nextTime(plan, 'b', '2026-12-29')).toEqual({ date: '2026-12-31', name: 'Thursday' });
+        expect(nextTime(plan, 'a', '2026-12-29')).toEqual({ date: '2027-01-05', name: 'Tuesday' });
+        expect(nextTime(plan, 'c', '2026-12-29')).toBeNull(); // on two days
+        expect(nextTime({ order: ['b'] }, 'b', '2026-12-29')).toBeNull(); // days in order have no weekday
+    });
+
+    const later = (settings, rows, more = {}) => ({ ...settings, justLater: keepForLater(settings, { date: '2026-12-31', today: '2026-12-29', template: legs, rows, lines: ['x'], ...more }) });
+    it('goes with that week’s workout, a day early or late', () => {
+        const s = later({}, LEGS.slice(0, 2));
+        for (const d of ['2026-12-30', '2026-12-31', '2027-01-06']) expect(names(todaysVersion(legs, s, d).rows), d).toEqual(names(LEGS.slice(0, 2)));
+        for (const d of ['2026-12-28', '2027-01-07']) expect(todaysVersion(legs, s, d), d).toBeNull();
+    });
+    it('a second change adds to the first, and old ones go', () => {
+        const one = later({}, LEGS.filter((_, i) => i !== 1));
+        const two = later(one, LEGS.map((r, i) => (i ? r : { ...r, sets: 9 })));
+        expect(two.justLater).toHaveLength(1);
+        const { rows } = todaysVersion(legs, two, '2026-12-31');
+        expect(names(rows)).toEqual(names(LEGS.filter((_, i) => i !== 1)));
+        expect(rows[0].sets).toBe(9);
+        expect(later(two, LEGS.slice(0, 2), { date: '2027-02-04', today: '2027-02-02' }).justLater).toHaveLength(1);
+    });
+    it('what they agreed today for today goes first', () => {
+        const s = { ...later({}, LEGS.slice(0, 2)), ...kept(LEGS.slice(0, 1), { date: '2026-12-31' }) };
+        expect(todaysVersion(legs, s, '2026-12-31').rows).toHaveLength(1);
     });
 });

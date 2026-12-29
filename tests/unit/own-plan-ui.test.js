@@ -248,14 +248,41 @@ describe('what the trainer would change', () => {
         await until(() => expect(h.AppState.settings.justToday).toBeNull());
         expect(rows()).toEqual(LEGS.map(e => e.name));
     });
-    it('about another day there’s one button, and it’s marked under that day', async () => {
+    const PUSH_OFFER = [row('Seated Chest Press', 4), row('Cable Lateral Raise')];
+    const pushOffer = () => offer(PUSH_OFFER, { days: [{ key: 'day1', name: 'Push', exercises: PUSH_OFFER }], canToday: false });
+    it('another day can be changed for that day once (Kevin, Dec 29: Thursday, asked on a rest day)', async () => {
+        await offered(pushOffer());
+        tap('Just this Monday');
+        await until(() => expect(words()).toContain('Done, just for this Monday. After that it’s back to normal.'));
+        expect(saved('push')).toEqual(PUSH.map(e => e.name));
+        const push = h.AppState.workoutPlans.find(t => t.id === 'push');
+        const on = (date) => todaysVersion(push, h.AppState.settings, date)?.rows.map(e => e.name) || null;
+        expect(on('2027-01-11')).toEqual(PUSH_OFFER.map(e => e.name)); // Monday
+        expect(on('2027-01-12')).toEqual(PUSH_OFFER.map(e => e.name)); // a day late
+        expect(on('2027-01-18')).toBeNull();                           // the Monday after
+        h.reply = () => stream([{ type: 'done', fullText: 'Good.' }]);
+        say('Thanks');
+        await until(() => expect(words()).toContain('Good.'));
+        expect(h.sent[1].messages[1].content).toContain('They took it, for that day once.');
+        tap('Undo');
+        await until(() => expect(h.AppState.settings.justLater).toBeNull());
+        expect(on('2027-01-11')).toBeNull();
+    });
+    it('not when that workout is on two days: it wouldn’t be clear which', async () => {
+        h.AppState._weekPlan = { days: { mon: 'push', wed: 'legs', fri: 'push' }, restDays: ['sun'] };
+        startOver();
+        await open();
+        await offered(pushOffer());
+        expect(words()).not.toContain('Just this');
+        expect(button('Change my plan')).toBeTruthy();
+    });
+    it('about another day it’s marked under that day, and it’s marked under that day', async () => {
         await offered(offer([row('Seated Chest Press', 4), row('Cable Lateral Raise')], { days: [{ key: 'day1', name: 'Push', exercises: [row('Seated Chest Press', 4), row('Cable Lateral Raise')] }], canToday: false }));
         expect(rows()).toEqual(LEGS.map(e => e.name));
         expect(pushRows()).toEqual(['Seated Chest Press | Would change', 'Triceps Pushdown | Would go']);
         expect(tidy(document.getElementById('page'))).toContain('4 sets of 10, was 3 sets of 10');
         expect(button('Just today')).toBeUndefined();
-        expect(button('From now on')).toBeUndefined();
-        tap('Change my plan');
+        tap('From now on');
         await until(() => expect(words()).toContain('Done. Your plan is like this from now on.'));
         expect(saved('push')).toEqual(['Seated Chest Press', 'Cable Lateral Raise']);
     });

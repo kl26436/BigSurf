@@ -67,7 +67,7 @@ const uid = () => AppState.currentUser?.uid || null;
 
 /**
  * msgs: { who, text, at, on, via, status, lines, undo, undone, failed, remembered, offer, end, said, did, changed, node, page }
- * end: what became of an offer: 'today' | 'always' | 'no' | 'over', none while it's open
+ * end: what became of an offer: 'today' | 'once' | 'always' | 'no' | 'over', none while it's open
  * node: drawn by the page that answered, instead of from the words
  */
 function talk() {
@@ -481,7 +481,7 @@ async function undo() {
     keep(t);
 }
 
-/** @param {'no'|'today'|'always'} how */
+/** @param {'no'|'today'|'once'|'always'} how */
 async function answerOffer(how) {
     const t = _talk;
     const m = openOffer(t);
@@ -519,7 +519,7 @@ function offerHTML(m, canUndo) {
     if (!m?.offer || m.end === 'over') return '';
     if (m.end) return didHTML(m.end === 'no' ? 'Left as it was.' : m.undone ? PUT_BACK : m.said, canUndo);
     if (_dock) return ''; // it's for the plan they're on, and this sheet shows another one
-    const { lines, today: only, canToday, canAlways } = m.offer;
+    const { lines, today: only, canToday, canAlways, once } = m.offer;
     const wait = _talk.stop || _talk.saving ? 'disabled' : '';
     const button = (how, label, main) => `<button type="button" class="btn ${main ? 'btn-primary' : 'btn-secondary'} btn-sm" data-do="offer-${how}" ${wait}>${label}</button>`;
     return `
@@ -529,7 +529,8 @@ function offerHTML(m, canUndo) {
             <div class="coach-panel__card-actions">
                 ${button('no', 'Leave it')}
                 ${canToday ? button('today', 'Just today', only || !canAlways) : ''}
-                ${canAlways ? button('always', canToday ? 'From now on' : 'Change my plan', !only || !canToday) : ''}
+                ${once ? button('once', `Just this ${escapeHtml(once.name)}`, false) : ''}
+                ${canAlways ? button('always', canToday || once ? 'From now on' : 'Change my plan', !only || !canToday) : ''}
             </div>
         </div>`;
 }

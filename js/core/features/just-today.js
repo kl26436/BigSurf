@@ -4,6 +4,10 @@
 //
 //   { date, templateId, was: [the workout then, short], rows: [today's], lines }
 //
+// The same for one coming day ("Just this Thursday"), in settings.justLater, a
+// list: { from, until, ... } in place of the date. It goes with that week's
+// workout, so it still counts when they do it a day early or late.
+//
 // Pure. ui/own-plan-ui.js saves it, workout-session.js starts from it.
 
 import { rowName } from './exercise-pool.js';
@@ -21,13 +25,46 @@ export const keepForToday = ({ date, template, rows, lines }) => JSON.parse(JSON
     date, templateId: template.id, was: rowsOf(template).map(filled).map(short), rows, lines,
 }));
 
+const plusDays = (date, n) => {
+    const d = new Date(`${date}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+};
+
+/**
+ * The next time a day of the plan comes round, when it's one that can be changed
+ * for once: a plan by weekday, with that workout on it a single time.
+ * @param {{order: string[], dayNames?: string[]}} plan - own-plan.js#ownPlan
+ * @returns {{date: string, name: string}|null}
+ */
+export function nextTime(plan, key, today) {
+    const at = plan.order.indexOf(key);
+    if (at < 0 || !plan.dayNames || plan.order.lastIndexOf(key) !== at) return null;
+    const weekday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday is 0
+    return { date: plusDays(today, ((at - weekday + 6) % 7) + 1), name: plan.dayNames[at] };
+}
+
+/** Add one for a coming day to settings.justLater. What was agreed for that workout before stays in it. @returns {Array} the new list */
+export function keepForLater(settings, { date, today, template, rows, lines }) {
+    const list = (settings?.justLater || []).filter(k => k.until >= today);
+    const had = list.find(k => k.templateId === template.id);
+    const now = rowsOf(template).map(filled);
+    const both = had ? carryInto(carryInto(had.rows, had.was, now), now, rows) : rows;
+    const { date: _date, ...kept } = keepForToday({ date, template, rows: both, lines: [...(had?.lines || []), ...lines] });
+    const from = plusDays(date, -6);
+    return [...list.filter(k => k !== had), { ...kept, from: from > today ? from : today, until: plusDays(date, 6) }];
+}
+
 /**
  * @param {object} template - the saved workout, as it is now
  * @returns {{rows: Array, lines: string[]}|null} null when today is like any other day
  */
 export function todaysVersion(template, settings, today) {
-    const kept = settings?.justToday;
-    if (!kept?.rows?.length || kept.date !== today || !template?.id || kept.templateId !== template.id) return null;
+    if (!template?.id) return null;
+    const its = (k) => k?.rows?.length && k.templateId === template.id;
+    const day = settings?.justToday;
+    const kept = its(day) && day.date === today ? day : (settings?.justLater || []).find(k => its(k) && k.from <= today && today <= k.until);
+    if (!kept) return null;
     // The plan may have changed since: that's in today's workout too.
     const now = rowsOf(template).map(filled);
     const rows = carryInto(kept.rows, kept.was || now, now);
