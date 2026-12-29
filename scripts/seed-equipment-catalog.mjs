@@ -5,7 +5,6 @@
  *
  * Auth: reuses the Firebase CLI's OAuth refresh token (already on disk after
  * `firebase login`) — no service account JSON or gcloud install required.
- * Same pattern as `scripts/archive/audit-weights.js`.
  *
  * Each brand becomes one Firestore document. Brand doc shape:
  *   {
