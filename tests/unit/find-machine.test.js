@@ -5,7 +5,7 @@ import { findListed, findMakers, findOwn, hasQuestion, makersIn, makersOf, onlyA
 const m = (id, name, over = {}) => ({ id, name, bodyPart: 'Back', ...over });
 const CATALOG = [
     { name: 'Hammer Strength', lines: [
-        { name: 'Plate-Loaded', type: 'Plate-Loaded', machines: [m('h1', 'Iso-Lateral Front Lat Pulldown', { startingWeight: { lb: 2 } }), m('h2', 'Iso-Lateral Wide Pulldown'), m('h3', 'Iso-Lateral Incline Press'), m('h4', 'Linear Leg Press')] },
+        { name: 'Plate-Loaded', type: 'Plate-Loaded', machines: [m('h1', 'Iso-Lateral Front Lat Pulldown', { startingWeight: { lb: 2 }, videos: ['https://v.test/1'] }), m('h2', 'Iso-Lateral Wide Pulldown', { videos: ['https://v.test/2'] }), m('h3', 'Iso-Lateral Incline Press'), m('h4', 'Linear Leg Press')] },
         { name: 'Select', type: 'Selectorized', machines: [m('h5', 'Lat Pulldown')] }] },
     { name: 'Hoist', lines: [{ name: 'ROC-IT', type: 'Selectorized', machines: [m('o1', 'Chest Press')] }] },
     { name: 'Glutebuilder', lines: [{ name: '', type: 'Plate-Loaded', machines: [m('g1', 'Hip Thrust')] }] },

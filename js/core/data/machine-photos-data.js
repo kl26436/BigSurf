@@ -2,6 +2,7 @@
 
 import { db, deleteDoc, deleteField, doc, getDoc, setDoc, updateDoc } from './firebase-config.js';
 import { AppState } from '../utils/app-state.js';
+import { isHomeGym } from '../features/shared-gyms.js';
 import { sharePhoto, sharesAt, unsharePhoto } from './shared-gyms-data.js';
 
 const mine = (kind, id) => doc(db, 'users', AppState.currentUser.uid, kind, id);
@@ -13,6 +14,18 @@ const onMachine = (equipment, fields) => { for (const e of new Set([equipment, c
  * shared and it's the one they're at, so nothing photographed at home does.
  */
 export const photoIsForAll = (gym, sessionGym) => sharesAt(gym) && !!sessionGym && gym.name === sessionGym;
+
+/**
+ * Why a photo taken now is theirs alone, in words: at a public gym people
+ * expect it to be shared, so say what would do that.
+ * @param {object[]} gyms - the gyms the machine is at
+ */
+export function whyOnlyYou(gyms, sessionGym) {
+    const shared = gyms.find(sharesAt);
+    if (shared && shared.name !== sessionGym) return `Only you see it. Take it while you're at ${shared.name} to share it there`;
+    const unsaid = gyms.find((g) => g && !isHomeGym(g) && g.shared === undefined);
+    return unsaid ? `Only you see it, until you say if ${unsaid.name} is a public gym` : 'Only you see it';
+}
 
 /**
  * @param {object} equipment

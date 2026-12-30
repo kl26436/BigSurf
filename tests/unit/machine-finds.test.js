@@ -13,7 +13,7 @@ import { Config } from '../../js/core/utils/config.js';
 import { normalizeFirestoreBrand } from '../../js/core/data/equipment-catalog-helpers.js';
 import { FirebaseWorkoutManager } from '../../js/core/data/firebase-workout-manager.js';
 import { openEquipmentDetail } from '../../js/core/ui/equipment-library-ui.js';
-import { findsLine, likelyExercises, listMatches, nameWords, newMachineFields, twinOf, weightFor } from '../../js/core/features/machine-finds.js';
+import { findsLine, likelyExercises, listedRef, listMatches, nameWords, newMachineFields, toAsk, twinOf, weightFor } from '../../js/core/features/machine-finds.js';
 
 const V = (n) => `https://vimeo.com/${n}`;
 const m = (line, slug, name, over = {}) => ({ id: `hammer-strength/${line}/${slug}`, slug, name, uses: [{ exercise: 'Lat Pulldown', basis: 'maker' }], ...over });
@@ -44,6 +44,28 @@ describe('which machine it is', () => {
         expect(listMatches(iso({ function: 'iso lateral high row' }), CATALOG).sure.catalogRef).toBe('hammer-strength/plate-loaded/high-row');
         const { sure, fits } = listMatches(iso({ function: 'High Row' }), CATALOG);
         expect([sure, fits.length]).toEqual([null, 1]);
+    });
+    it('a name said in full is that machine, though a longer one fits too', () => {
+        const list = (...machines) => [normalizeFirestoreBrand({ slug: 'hs', name: 'Hammer Strength', lines: [{ name: 'Plate-Loaded', slug: 'p', type: 'Plate-Loaded', machines }] })];
+        const both = list({ id: 'hs/p/v', slug: 'v', name: 'V-Squat' }, { id: 'hs/p/r', slug: 'r', name: 'Reverse V-Squat' });
+        const mine = iso({ function: 'V-Squat' });
+        expect([listedRef(mine, both), toAsk(mine, both).fits]).toEqual(['hs/p/v', []]);
+        expect(listedRef({ ...mine, findsNo: ['list'] }, both)).toBe('');
+        expect(toAsk({ ...mine, findsNo: ['unsure'] }, both).fits.map((f) => f.machine.name)).toEqual(['V-Squat']);
+        const stack = [{ ...both[0], lines: [...both[0].lines, { id: 's', slug: 's', name: 'Select', type: 'Selectorized', machines: [{ id: 'hs/s/v', slug: 'v', name: 'Seated V-Squat' }] }] }];
+        expect(listedRef({ ...mine, equipmentType: 'Machine' }, stack)).toBe(''); // nobody said how it loads
+    });
+    it('only asks when the answer changes something, and there is something to see it by', () => {
+        const [a, b] = ['Insignia Series', 'Signature Series'];
+        const list = (...over) => [normalizeFirestoreBrand({ slug: 'lf', name: 'Life Fitness', lines: [a, b].map((name, i) => ({ name, slug: `l${i}`, type: 'Selectorized', machines: [{ id: `lf/l${i}/x`, slug: 'x', name: 'Leg Extension', uses: [{ exercise: 'Leg Extension' }], ...over[i] }] })) })];
+        const mine = (over) => iso({ brand: 'Life Fitness', function: 'Leg Extension', equipmentType: 'Selectorized', ...over });
+        const asked = (catalog, over) => toAsk(mine(over), catalog).fits.length;
+        expect(asked(list({}, {}))).toBe(0); // the same thing twice
+        expect(asked(list({ startingWeight: { lb: 5 } }, {}))).toBe(0); // it matters, but nobody could tell
+        expect(asked(list({ startingWeight: { lb: 5 }, tell: 'A knob for the weight' }, {}))).toBe(2);
+        expect(asked(list({ videos: [V(1)] }, { videos: [V(2)] }))).toBe(2);
+        expect(asked(list({ videos: [V(1)] }, { videos: [V(2)] }), { video: V(3) })).toBe(0); // it has one
+        expect(listedRef(mine({ line: b }), list({}, {}))).toBe('lf/l1/x'); // "Series" is no reason to offer the other one
     });
     it('never guesses across makers, without one, or for free weights', () => {
         for (const over of [{ brand: 'Matrix' }, { brand: null }, { brand: 'Unknown' }, { equipmentType: 'Barbell' }, { function: 'Iso Leg Press' }, { function: 'Machine' }]) expect(names(iso(over))).toEqual([]);

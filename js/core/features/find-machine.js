@@ -4,7 +4,7 @@
 
 import { equipNameKey, findMachines, makerKey } from '../data/catalog-search.js';
 import { parseEquipmentName } from '../data/equipment-create.js';
-import { listMatches, MACHINE_TYPES } from './machine-finds.js';
+import { MACHINE_TYPES, toAsk } from './machine-finds.js';
 
 /** Lower case, and one way to write the words labels write three ways: "Iso-Lateral Pull Down" → "iso pulldown". */
 const plain = (s) => equipNameKey(s).replace(/\biso ?lateral\b/g, 'iso').replace(/\bpull down/g, 'pulldown').replace(/\bpush down/g, 'pushdown');
@@ -106,13 +106,13 @@ export function findOwn(typed, machines, { maker = '' } = {}) {
 
 const asked = new WeakMap(); // machine → what it said last time, for the same list
 
-/** Could this be one of the machines in the list, and has nobody said which? */
+/** Is there something to ask about it: which one in the list it is, where the answer helps? */
 export function hasQuestion(eq, catalog) {
     if (!catalog || !eq?.brand || eq.catalogRef || !MACHINE_TYPES.includes(eq.equipmentType) || eq.findsNo?.includes('list')) return false;
-    const key = [eq.brand, eq.line, eq.function, eq.name, eq.equipmentType].join('|');
+    const key = [eq.brand, eq.line, eq.function, eq.name, eq.equipmentType, eq.findsNo, eq.exerciseTypes, eq.baseWeight > 0].join('|');
     const had = asked.get(eq);
     if (had?.catalog === catalog && had.key === key) return had.is;
-    const is = listMatches(eq, catalog).fits.length > 0;
+    const is = toAsk(eq, catalog).fits.length > 0;
     asked.set(eq, { catalog, key, is });
     return is;
 }

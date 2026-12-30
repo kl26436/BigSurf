@@ -11,14 +11,14 @@ const words = (s) => String(s || '').toLowerCase().trim().replace(/\s+/g, ' ');
 
 /** The last groups: machines no exercise is linked to, and ones with no maker. */
 export const NO_EXERCISE = 'No exercise yet';
-export const NO_MAKER = 'No maker listed';
+export const NO_MAKER = 'No brand listed';
 /** An exercise the app can't place in one body part. */
 const SEVERAL = 'Multi-Use';
 
 /** The ways to sort them, in the order one tap goes through. */
 export const SORTS = [
     { key: 'part', label: 'By muscle' },
-    { key: 'maker', label: 'By maker' },
+    { key: 'maker', label: 'By brand' },
     { key: 'type', label: 'By exercise type' },
 ];
 export const nextSort = (key) => SORTS[(SORTS.findIndex((s) => s.key === key) + 1) % SORTS.length].key;

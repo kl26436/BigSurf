@@ -15,9 +15,9 @@ const { resetSessionGym } = await import('../../js/core/features/gym-session-con
 const service = await import('../../js/core/features/location-service.js');
 const { hasQuestion } = await import('../../js/core/features/find-machine.js');
 const { closeAllSheets, sheetById } = await import('../../js/core/ui/sheet.js');
-const { photoIsForAll, savePhoto, dropPhotoOf, removePhoto } = await import('../../js/core/data/machine-photos-data.js');
+const { photoIsForAll, whyOnlyYou, savePhoto, dropPhotoOf, removePhoto } = await import('../../js/core/data/machine-photos-data.js');
 const { addOwned, addTyped } = await import('../../js/core/data/machine-add.js');
-const { answerPhotoPeople, takePhoto } = await import('../../js/core/ui/machine-photo.js');
+const { answerPhoto, takePhoto } = await import('../../js/core/ui/machine-photo.js');
 const form = await import('../../js/core/ui/add-machine-ui.js');
 const find = await import('../../js/core/ui/find-machine-ui.js');
 const page = await import('../../js/core/ui/machines-page-ui.js');
@@ -104,7 +104,7 @@ describe('the form', () => {
 
     it('a picked machine says how it loads, and the others stay to choose from', () => {
         AppState.equipmentCatalog = [{ ...CATALOG[0], lines: [{ ...CATALOG[0].lines[0], machines: [...CATALOG[0].lines[0].machines,
-            ...['Chest', 'Bench', 'Wide', 'Leg', 'Shoulder'].map((n) => ({ ...m(n.toLowerCase(), `Iso-Lateral ${n} Press`, 0, []), type: n === 'Chest' ? 'Selectorized' : 'Plate-Loaded' }))] }] }];
+            ...['Chest', 'Bench', 'Wide', 'Leg', 'Shoulder'].map((n) => ({ ...m(n.toLowerCase(), `Iso-Lateral ${n} Press`, 0, [`${n} Press`]), type: n === 'Chest' ? 'Selectorized' : 'Plate-Loaded' }))] }] }];
         form.openAddMachine({ typed: 'hammer strength iso press', gym: 'Quiet Gym' });
         const rows = () => [...document.querySelectorAll('#add-machine-sheet .which-box__name')].map((e) => e.textContent);
         const before = rows();
@@ -113,7 +113,10 @@ describe('the form', () => {
         expect(document.querySelector('#add-machine-sheet [data-slot="loads"] .active').textContent).toBe('Weight stack');
         expect(rows()).toEqual(before);
         form.addMachineTyped('name', 'Iso wide press');
-        expect(rows()).toEqual(['Iso-Lateral Wide Press']);
+        expect(rows()).toEqual([]); // the name says it now, so it's told, not asked
+        expect(document.querySelector('.add-machine__known').textContent).toContain('Iso-Lateral Wide Press');
+        form.addMachineTap('unsure');
+        expect(document.querySelector('.add-machine__known')).toBeNull();
     });
 
     it('not sure: it is added all the same, and stays a question in the list until somebody says', async () => {
@@ -249,6 +252,14 @@ describe('photos', () => {
         expect(sent).toEqual([]);
     });
 
+    it('says why a photo stays theirs at a gym others use', () => {
+        const [iron, quiet, garage] = [gym('shared'), gym('mine'), gym('home')];
+        expect(whyOnlyYou([iron], null)).toBe("Only you see it. Take it while you're at Iron Hall to share it there");
+        expect(whyOnlyYou([quiet], 'Quiet Gym')).toBe('Only you see it, until you say if Quiet Gym is a public gym');
+        expect(whyOnlyYou([garage], 'Garage')).toBe('Only you see it');
+        expect(whyOnlyYou([{ ...quiet, shared: false }], 'Quiet Gym')).toBe('Only you see it');
+    });
+
     it('nobody said there is no one in it: it stays theirs, even at the shared gym', async () => {
         for (const nobody of [undefined, false]) {
             sent.length = 0;
@@ -259,7 +270,7 @@ describe('photos', () => {
         }
     });
 
-    describe('"Is anyone in it?"', () => {
+    describe('a look at the photo before others see it', () => {
         const ask = () => sheetById('photo-people-sheet');
         let cameras;
         const snap = async (opts) => {
@@ -281,31 +292,33 @@ describe('photos', () => {
         });
         afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-        it('is asked with the photo on show, and only a clear no shares it', async () => {
+        it('is on show first, and only "Use photo" uses it', async () => {
             const done = await snap({ gymName: 'Iron Hall' });
             expect(done).not.toHaveBeenCalled();
+            expect(ask().el.textContent).toContain("Make sure nobody's in the photo");
+            expect([...ask().el.querySelectorAll('.sheet__action')].map((b) => b.textContent.trim())).toEqual(['Retake', 'Use photo']);
             expect(ask().el.querySelector('img').src).toContain('CCCC');
-            answerPhotoPeople('nobody');
+            answerPhoto('use');
             await vi.waitFor(() => expect(done).toHaveBeenCalledWith(expect.objectContaining({ nobody: true })));
         });
 
-        it('"just for me", and closing it, keep it theirs', async () => {
-            for (const out of [() => answerPhotoPeople('me'), () => ask().close()]) {
-                const done = await snap({ gymName: 'Iron Hall' });
-                out();
-                await vi.waitFor(() => expect(done).toHaveBeenCalledWith(expect.objectContaining({ nobody: false })));
-            }
+        it('closing it means no photo', async () => {
+            const done = await snap({ gymName: 'Iron Hall' });
+            ask().close();
+            await settle();
+            expect(ask()).toBeFalsy();
+            expect(done).not.toHaveBeenCalled();
         });
 
-        it('"Take it again" opens the camera, drops the first one, and asks again', async () => {
+        it('"Retake" opens the camera, drops the first one, and shows the new one', async () => {
             const done = await snap({ gymName: 'Iron Hall' });
-            answerPhotoPeople('again');
+            answerPhoto('again');
             expect(cameras).toHaveLength(2);
             await settle();
             expect(done).not.toHaveBeenCalled();
             await shoot();
             expect(ask()).toBeTruthy();
-            answerPhotoPeople('nobody');
+            answerPhoto('use');
             await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
         });
 
@@ -347,14 +360,37 @@ describe('photos', () => {
     });
 });
 
+describe('looking before adding', () => {
+    beforeEach(() => { find.openFindMachine({ gym: 'Quiet Gym' }); find.showFindMachine(); find.findMachineTyped('incline'); });
+    const row = () => document.querySelector('#find-machine-content .machine-split');
+    const look = () => sheetById('machine-look-sheet');
+
+    it('a tap shows it and adds nothing, and its button adds it', async () => {
+
+        eval(row().querySelector('.machine-line').getAttribute('onclick'));
+        expect(look().el.textContent.replace(/\s+/g, ' ')).toMatch(/Hammer Strength.*View on Hammer Strength.*Incline Press.*Plates.*20 lb.*Add to Quiet Gym/);
+        await settle();
+        expect(machines()).toEqual([]);
+        await eval(look().el.querySelector('.sheet__action--primary').getAttribute('onclick'));
+        await vi.waitFor(() => expect(machines()).toHaveLength(1));
+        expect(look()).toBeFalsy();
+    });
+
+    it('"+" adds it straight away', async () => {
+        eval(row().querySelector('.machine-split__add').getAttribute('onclick'));
+        await vi.waitFor(() => expect(machines()).toHaveLength(1));
+        expect(machines()[0]).toMatchObject({ catalogRef: REF('incline'), locations: ['Quiet Gym'] });
+    });
+});
+
 describe('its page', () => {
-    it('is short, links to the maker, and shows only our own kind of picture', async () => {
+    it('is short, links to the brand on top, and shows only our own kind of picture', async () => {
         store.set('users/u1/equipment/e1', { name: 'Iso-Lateral Row', brand: 'Hammer Strength', function: 'Iso-Lateral Row', equipmentType: 'Plate-Loaded', catalogRef: REF('row'), baseWeight: 5, photo: 'https://tracker.test/x.jpg', locations: ['Quiet Gym'] });
         AppState._cachedEquipment = null;
         await lib.openEquipmentDetail('e1');
         const box = document.querySelector('.equipment-detail');
         expect(box.innerHTML).not.toContain('tracker.test');
-        expect(box.textContent.replace(/\s+/g, ' ')).toMatch(/Take a photo.*Starting weight 5 lb.*How it loads Plates.*Used for.*My notes.*See it on the maker's site/);
+        expect(box.textContent.replace(/\s+/g, ' ')).toMatch(/View on Hammer Strength.*Take a photo.*Starting weight 5 lb.*How it loads Plates.*Used for.*My notes/);
         const link = box.querySelector('a');
         expect([link.href, link.target, link.rel]).toEqual(['https://maker.test/x', '_blank', 'noopener noreferrer']);
     });

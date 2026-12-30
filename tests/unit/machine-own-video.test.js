@@ -93,7 +93,7 @@ describe('the machine\'s page', () => {
         const plays = [...page().querySelectorAll('[onclick*="awShowFormVideo"]')];
         expect(plays).toHaveLength(1);
         expect(plays[0].getAttribute('onclick')).toContain('yyC_u0jyTEs');
-        expect(plays[0].textContent).toContain('Shows Leg Press');
+        expect(plays[0].textContent).toContain('How-to video');
         expect(page().innerHTML).not.toContain('Q1b92Nhw6kw');
         openEquipmentExerciseSheet('page-1', 'Calf Raise Machine');
         expect(document.getElementById('equip-uf-sheet').innerHTML).not.toContain('Q1b92Nhw6kw');

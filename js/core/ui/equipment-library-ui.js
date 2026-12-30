@@ -24,7 +24,7 @@ import { getSessionLocation } from '../features/location-service.js';
 import { getExercisePRs, inLbs } from '../features/pr-tracker.js';
 import { findBestMatch } from '../features/fuzzy-match.js';
 import { machineTypeLabel } from '../features/machine-display.js';
-import { findsLine, likelyExercises, lineToSay, listMatches, loadFields, MACHINE_TYPES, twinOf, weightFor } from '../features/machine-finds.js';
+import { findsLine, likelyExercises, lineToSay, listedRef, loadFields, MACHINE_TYPES, toAsk, twinOf, weightFor } from '../features/machine-finds.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { catalogMachineFacts } from '../data/equipment-create.js';
 import { resolveLocationId } from '../data/location-id-resolver.js';
@@ -39,6 +39,7 @@ import { addFromList } from '../data/machine-add.js';
 import { dropPhotoOf, removePhoto } from '../data/machine-photos-data.js';
 import { loadLabel } from '../features/find-machine.js';
 import { fillMachineShot, machineShotHTML } from './machine-more-ui.js';
+import { lookHTML } from './machine-look.js';
 import { makerTagHTML, whichOneHTML } from './machine-row.js';
 import '../utils/phone-app.js';
 import { drawMachines, findMyGym, loadListings, settleGym } from './machines-page-ui.js';
@@ -961,7 +962,7 @@ function renderQuickAddBody() {
 
     let resultsHTML;
     if (totalResults === 0) {
-        resultsHTML = `<div class="qa-sheet__empty">No machines match. Try the maker or part of the name.</div>`;
+        resultsHTML = `<div class="qa-sheet__empty">No machines match. Try the brand or part of the name.</div>`;
     } else {
         resultsHTML = [...grouped.entries()].map(([bp, machines]) => `
             <div class="qa-sheet__group-header">
@@ -1334,12 +1335,13 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
             <div class="machine-fold__in">${inside}</div>
         </details>`;
     const weight = `${equipment.baseWeight || 0} ${unitLabel(equipment.baseWeightUnit || 'lbs')}`;
-    const site = listedAs(equipment)?.page || '';
-    const hasSite = site.startsWith('https:');
+    const inList = listedAs(equipment);
+    const video = machineVideos(equipment)[0]?.url || inList?.videos?.[0] || '';
 
     container.innerHTML = `
         <div class="equipment-detail" data-equipment-id="${escapeAttr(equipmentId)}">
             <p class="machine-by">${makerTagHTML(maker)}${equipment.line && equipment.line !== named ? ` <span>${escapeHtml(equipment.line)}</span>` : ''}</p>
+            ${lookHTML({ video, brand: maker, page: inList?.page, watch: `awShowFormVideo('${escapeJsArg(video)}', '${escapeJsArg(equipment.name || 'This machine')}')` })}
             ${machineShotHTML(equipment)}
             ${machineFindsHTML(equipment)}
             <div class="group">
@@ -1353,7 +1355,6 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
             </div>
             <div class="group"><div class="srow"><span class="srow-info"><span class="srow-name">Your sets on it</span>
                 <span class="srow-desc">${escapeHtml(setsLine(equipment))}</span></span></div></div>
-            ${hasSite ? `<a class="btn btn-secondary btn-block" href="${escapeAttr(site)}" target="_blank" rel="noopener noreferrer" onclick="openOver(event, this)">See it on the maker's site</a>` : ''}
         </div>
     `;
 
@@ -1432,8 +1433,9 @@ window.machineGymTap = (equipmentId, what, gym) => {
 // ── What we found out about it (machine-finds.js) ──
 
 /** "Not sure" keeps the question: it's what the "Which one?" mark in the list is about. */
-const matchesToAsk = (equipment) => (equipment.findsNo?.includes('list') ? [] : listMatches(equipment, getCatalogSync()).fits);
-const listedAs = (equipment) => resolveCatalogRef(equipment.catalogRef, getCatalogSync())?.machine || null;
+const matchesToAsk = (equipment) => toAsk(equipment, getCatalogSync()).fits;
+/** What the list says about it: picked, or its name says which one it is. */
+const listedAs = (equipment) => resolveCatalogRef(listedRef(equipment, getCatalogSync()), getCatalogSync())?.machine || null;
 const inMyUnit = (lb) => {
     const w = displayWeight(lb, 'lbs', AppState.globalUnit || 'lbs');
     return `${w.value} ${unitLabel(w.label)}`;
@@ -1454,7 +1456,7 @@ function machineFindsHTML(equipment) {
     const parts = [];
     if (ask.length) {
         parts.push(whichOneHTML({
-            fits: ask, has: new Set(allEquipment.map((e) => e.catalogRef).filter(Boolean)),
+            fits: ask, brand: equipment.brand, more: toAsk(equipment, getCatalogSync()).more, has: new Set(allEquipment.map((e) => e.catalogRef).filter(Boolean)),
             onPick: (ref) => `pickListMachine('${id}', '${escapeJsArg(ref)}')`,
             last: ask.length > 1 ? 'None of these' : 'No, another one', onLast: `sayNoToFind('${id}', 'list')`,
         }));
@@ -1473,7 +1475,7 @@ function machineFindsHTML(equipment) {
             <p class="field-helper">If it's the same machine, add this gym to the one you use and delete the other. If not, tap the cross.</p>`);
     }
     const weight = weightFor(equipment, listedAs(equipment));
-    const lookable = Config.ADMIN_UID === AppState.currentUser?.uid && !equipment.catalogRef && !ask.length && !equipment.lookup
+    const lookable = Config.ADMIN_UID === AppState.currentUser?.uid && !listedRef(equipment, getCatalogSync()) && !ask.length && !equipment.lookup
         && equipment.brand && equipment.brand !== 'Unknown'
         && (!machineVideos(equipment).length || (equipment.equipmentType === 'Plate-Loaded' && !(equipment.baseWeight > 0)));
     if (weight || lookable) {
@@ -1481,14 +1483,14 @@ function machineFindsHTML(equipment) {
             <div class="row-card row-card--static">
                 <div class="row-card__content" role="button" tabindex="0" onclick="takeFoundWeight('${id}')">
                     <div class="row-card__title">Use starting weight ${inMyUnit(weight.lb)}</div>
-                    <div class="row-card__subtitle">${weight.from === 'list' ? 'From the machine list' : "From the maker's page"}${weight.perArmStated ? '' : ", which doesn't say if that's one arm or both"}</div>
+                    <div class="row-card__subtitle">${weight.from === 'list' ? 'From the machine list' : `From ${escapeHtml(equipment.brand)}'s page`}${weight.perArmStated ? '' : ", which doesn't say if that's one arm or both"}</div>
                 </div>
                 ${no('weight', 'Leave the starting weight as it is')}
             </div>` : ''}${lookable ? `
             <button type="button" class="row-card" onclick="lookUpMachineOnline('${id}')">
                 <div class="row-card__content">
                     <div class="row-card__title">Look it up online</div>
-                    <div class="row-card__subtitle">It isn't in the machine list. We can search for a video, and for some makers the starting weight.</div>
+                    <div class="row-card__subtitle">It isn't in the machine list. We can search for a video, and for some brands the starting weight.</div>
                 </div>
                 <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
             </button>` : ''}</div>`);
@@ -1581,7 +1583,7 @@ window.moveMachineToExercise = (id) => moveMachineWorkouts({
     },
 });
 
-/** The machine's own footage: one opens at once, several unfold. '' when it has none. */
+/** Several videos of it unfold here. The first one is at the top of the page. */
 function machineVideosHTML(equipment, fold) {
     const videos = machineVideos(equipment);
     const watch = (v, label, about = '') => `
@@ -1590,7 +1592,7 @@ function machineVideosHTML(equipment, fold) {
             <span class="srow-right"><span class="srow-value">Watch</span> <i class="fas fa-play srow-chev" aria-hidden="true"></i></span>
         </button>`;
     const shows = (v) => (v.shows.length ? `Shows ${v.shows.join(', ')}` : '');
-    if (videos.length < 2) return videos.map((v) => watch(v, 'How-to video', shows(v))).join('');
+    if (videos.length < 2) return ''; // at the top of the page
     return fold('videos', 'How-to videos', String(videos.length), `<div class="group">${videos.map((v) => watch(v, 'This machine', shows(v))).join('')}</div>`);
 }
 
@@ -2205,7 +2207,7 @@ function computeFieldPickerScope() {
             options: getDetailBrandSuggestions(),
             currentValue: eq.brand && eq.brand !== 'Unknown' ? eq.brand : null,
             title: 'Select brand',
-            scopeLabel: 'All makers and your own',
+            scopeLabel: 'All brands and your own',
             scopeHint: null,
             placeholder: 'e.g., Hammer Strength',
         };
@@ -2249,7 +2251,7 @@ function computeFieldPickerScope() {
         scopeHint = `Brand "${brand}" isn't in the catalog — showing your custom entries only.`;
     } else {
         scopeLabel = 'No brand set';
-        scopeHint = 'Set the maker to see their machines.';
+        scopeHint = 'Set the brand to see its machines.';
     }
 
     return {

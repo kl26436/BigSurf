@@ -39,7 +39,7 @@ describe('the list', () => {
     });
     it('by maker, each is there once, A to Z, and the ones without a maker are last', () => {
         const by = groupMachines(ALL, { ...opts, by: 'maker' });
-        expect(shape(by)).toEqual([['Hoist', ['a']], ['Precor', ['b']], ['No maker listed', ['c', 'd']]]);
+        expect(shape(by)).toEqual([['Hoist', ['a']], ['Precor', ['b']], ['No brand listed', ['c', 'd']]]);
         expect(by.groups[0].rows[0].about).toBe('Westside');
     });
     it('by type, one that does several is under each and counts once', () => {
@@ -54,7 +54,7 @@ describe('the list', () => {
         const lib = { sortOf: exerciseSorter([...LIBRARY, { name: 'High Row', bodyPart: 'Back' }]) };
         const back = { part: 'Back', muscle: '' };
         expect(shape(groupMachines([high, pulldown, PRESS], { ...lib, pick: back }))).toEqual([['Lats', ['p']], ['Upper back', ['h']]]);
-        expect(shape(groupMachines([high, pulldown], { ...lib, pick: { ...back, muscle: 'lats' }, by: 'maker' }))).toEqual([['No maker listed', ['p']]]);
+        expect(shape(groupMachines([high, pulldown], { ...lib, pick: { ...back, muscle: 'lats' }, by: 'maker' }))).toEqual([['No brand listed', ['p']]]);
         const here = musclesHere([high, pulldown], lib.sortOf);
         expect([here.parts, [...here.muscles]]).toEqual([['Back'], ['upper-back', 'lats']]);
     });
@@ -161,11 +161,11 @@ describe('on the page', () => {
         page.openGymDetail(null, 'Downtown');
         const heads = () => [...document.querySelectorAll('.machine-group .group-label__name')].map(e => e.textContent);
         page.sortMachines();
-        await vi.waitFor(() => expect(heads()).toEqual(['Precor', 'No maker listed']));
+        await vi.waitFor(() => expect(heads()).toEqual(['Precor', 'No brand listed']));
         expect(AppState.settings.machineSort).toBe('maker');
         page.showAllMachines();
-        expect($('.sort-link').textContent).toContain('By maker');
-        expect(heads()).toEqual(['Hoist', 'Precor', 'No maker listed']);
+        expect($('.sort-link').textContent).toContain('By brand');
+        expect(heads()).toEqual(['Hoist', 'Precor', 'No brand listed']);
         AppState.settings.machineSort = 'part';
     });
 });

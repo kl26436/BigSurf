@@ -1,4 +1,4 @@
-// Taking a photo of a machine: opens the camera and draws it again, small, without the place and time a phone writes in the file. One that others will see is only shared once somebody says there's nobody in it - core/ui/machine-photo.js
+// Taking a photo of a machine: opens the camera and draws it again, small, without the place and time a phone writes in the file. One that others will see is only used once they've looked at it and tapped "Use photo" - core/ui/machine-photo.js
 
 import { closeSheet, openSheet } from './sheet.js';
 import { escapeAttr } from './ui-helpers.js';
@@ -46,39 +46,33 @@ export async function shrinkPhoto(file) {
     }
 }
 
-let answer = null; // while the question is open: what to do with "nobody", "me" or "again"
+let answer = null; // while the photo is on show: what to do with "use" or "again"
 
-/** "Is anyone in it?" Any way out but "Nobody's in it" keeps the photo theirs. */
-function askWhoIsInIt(photo, gymName, done, again) {
-    let said = 'me';
+/** The photo, before anybody else sees it. Closing it means no photo. */
+function lookAtIt(photo, done, again) {
     answer = (what) => {
-        said = what;
         closeSheet(ASK, { immediate: what === 'again' });
         // The camera only opens from the tap itself.
         if (what === 'again') again();
+        if (what === 'use') done({ ...photo, nobody: true });
     };
     openSheet({
         id: ASK,
-        title: 'Is anyone in it?',
-        subtitle: `People at ${gymName} will see this photo`,
-        bodyHTML: `<img class="machine-shot" src="${escapeAttr(photo.full)}" alt="The photo you took">
-            <p class="field-helper">Look at the background and the mirrors too. If you can see a person, take it again or keep it to yourself.</p>
-            <p class="field-helper">Shared, it goes on the gym's list and stays there, without your name.</p>
-            <button type="button" class="btn btn-secondary btn-block" onclick="answerPhotoPeople('again')">Take it again</button>
-            <button type="button" class="btn-text find-more" onclick="answerPhotoPeople('me')">Keep it just for me</button>`,
-        actions: [{ label: "Nobody's in it, share it", onClick: "answerPhotoPeople('nobody')", primary: true }],
-        onClose: () => {
-            answer = null;
-            if (said !== 'again') done({ ...photo, nobody: said === 'nobody' });
-        },
+        title: "Make sure nobody's in the photo",
+        bodyHTML: `<img class="machine-shot" src="${escapeAttr(photo.full)}" alt="The photo you took">`,
+        actions: [
+            { label: 'Retake', onClick: "answerPhoto('again')" },
+            { label: 'Use photo', onClick: "answerPhoto('use')", primary: true },
+        ],
+        onClose: () => { answer = null; },
     });
 }
-export const answerPhotoPeople = (what) => answer?.(what);
+export const answerPhoto = (what) => answer?.(what);
 
 /**
  * Opens the camera. Call it from the tap.
- * @param {(photo: {thumb: string, full: string, nobody?: boolean}|null) => void} done - null: it couldn't be read · nobody: they said there's no one in it
- * @param {{gymName?: string}} [o] - the shared gym whose people would see it: then it asks first
+ * @param {(photo: {thumb: string, full: string, nobody?: boolean}|null) => void} done - null: it couldn't be read · nobody: they looked, and used it with "Make sure nobody's in the photo" above it. Not called when they close it
+ * @param {{gymName?: string}} [o] - the shared gym whose people would see it: then they look at it first
  */
 export function takePhoto(done, { gymName = '' } = {}) {
     // A new field each time: iOS doesn't say so when the same file is picked twice.
@@ -92,11 +86,11 @@ export function takePhoto(done, { gymName = '' } = {}) {
         input.remove();
         if (!file) return;
         const photo = await shrinkPhoto(file).catch((error) => { console.error('❌ Reading a photo failed:', error); return null; });
-        if (photo && gymName) askWhoIsInIt(photo, gymName, done, () => takePhoto(done, { gymName }));
+        if (photo && gymName) lookAtIt(photo, done, () => takePhoto(done, { gymName }));
         else done(photo);
     };
     document.body.appendChild(input);
     input.click();
 }
 
-if (typeof window !== 'undefined') window.answerPhotoPeople = answerPhotoPeople;
+if (typeof window !== 'undefined') window.answerPhoto = answerPhoto;

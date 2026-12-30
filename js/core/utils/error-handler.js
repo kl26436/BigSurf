@@ -3,7 +3,7 @@
 
 import { showNotification } from '../ui/ui-helpers.js';
 import { AppState } from './app-state.js';
-import { isOfflineError, isStorageError, reportStorageFailure, isOnline as deviceOnline, onQueuedWriteRejected, onStorageFailure, markServerReachable, onServerUnreachable } from '../data/offline.js';
+import { isOfflineError, isStorageError, reportStorageFailure, isOnline as deviceOnline, onQueuedWriteRejected, onStorageFailure, markServerReachable, onServerUnreachable, reallyNoSignal } from '../data/offline.js';
 
 // ===================================================================
 // IN-MEMORY ERROR LOG (ring buffer)
@@ -351,7 +351,7 @@ let lastOfflineNotice = 0;
 const OFFLINE_NOTICE_EVERY_MS = 10 * 60 * 1000;
 function showOfflineNotice() {
     lastOfflineNotice = Date.now();
-    showNotification("No signal. Your sets are saved on this phone and upload when it's back.", 'warning', undefined,
+    showNotification(`No signal. ${AppState.currentWorkout ? 'Your sets are saved on this phone and upload' : 'What you change is saved on this phone and uploads'} when it's back.`, 'warning', undefined,
         { label: 'Got it', onClick: () => {} });
 }
 
@@ -383,8 +383,9 @@ function initializeConnectivityNotices() {
 
     // Connected, but nothing answers: the browser never says 'offline'. Not on
     // every hiccup — signal at a gym comes and goes.
-    onServerUnreachable(() => {
-        if (deviceOnline() && Date.now() - lastOfflineNotice > OFFLINE_NOTICE_EVERY_MS) showOfflineNotice();
+    onServerUnreachable(async () => {
+        if (!deviceOnline() || Date.now() - lastOfflineNotice <= OFFLINE_NOTICE_EVERY_MS) return;
+        if (await reallyNoSignal() && deviceOnline() && Date.now() - lastOfflineNotice > OFFLINE_NOTICE_EVERY_MS) showOfflineNotice();
     });
 
     // Opened at the gym with no signal: no 'offline' event fires, so say it once.

@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({ known: true }));
 vi.mock('../../js/core/data/firebase-config.js', () => ({
     db: 'db', doc: (...p) => p.join('/'), getDocFromCache: async () => { if (!h.known) throw new Error('not cached'); return { exists: () => true }; },
 }));
-import { checkSignal, failSlowRequests, markServerReachable, onServerUnreachable, readWithCacheFallback, serverLooksReachable } from '../../js/core/data/offline.js';
+import { checkSignal, reallyNoSignal, failSlowRequests, markServerReachable, onServerUnreachable, readWithCacheFallback, serverLooksReachable } from '../../js/core/data/offline.js';
 import { openFromPhone } from '../../js/core/data/no-signal-launch.js';
 
 const never = () => new Promise(() => {});
@@ -35,6 +35,11 @@ describe('no answer', () => {
         await checkSignal({ timeoutMs: 5, ask: never });
         await checkSignal({ timeoutMs: 5, ask: never });
         expect(tell).toHaveBeenCalledTimes(1);
+    });
+    it('one slow answer is not "no signal": asked again, an answer settles it', async () => {
+        const answers = async () => ({ ok: true });
+        expect(await reallyNoSignal({ timeoutMs: 5, ask: answers })).toBe(false);
+        expect(await reallyNoSignal({ timeoutMs: 5, ask: never })).toBe(true);
     });
     it('sign-in requests fail quickly, others are left alone, and it can be undone', async () => {
         const real = vi.fn(never); const scope = { fetch: real };

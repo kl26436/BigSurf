@@ -58,7 +58,7 @@ export function onlyYouSee(mine, listings, gymId) {
 
 /** "Two people use it", and so on: why a machine has no mark. */
 export const whyChecked = (s) => ({
-    maker: `Found on ${s.facts?.maker || 'the maker'}'s page`,
+    maker: `Found on ${s.facts?.maker || 'the brand'}'s page`,
     people: 'Two people use it',
 }[s.checked] || '');
 

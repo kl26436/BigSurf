@@ -33,7 +33,16 @@
     line-height: 1.5;
 }
 .maker-tag--none { background: none; padding: 0; color: var(--text-muted); font-weight: 400; }
-.machine-line__add { color: var(--primary); font-size: var(--font-md); }
+/* A tap looks at it, the "+" of its own adds it. */
+.machine-split { display: flex; align-items: center; }
+.machine-split > .row-card { flex: 1; min-width: 0; padding: var(--space-10) 0 var(--space-10) var(--space-16); gap: var(--space-12); background: none; border: 0; border-radius: 0; font-family: inherit; text-align: left; }
+.machine-split__add { flex: none; width: 56px; height: 56px; color: var(--primary); font-size: var(--font-lg); }
+
+/* The how-to video and the brand's page, side by side. */
+.machine-look { display: flex; gap: var(--space-8); margin-bottom: var(--space-12); }
+.machine-look > .btn { flex: 1 1 auto; min-width: 0; padding-inline: var(--space-8); background: var(--bg-card-hi); font-size: var(--font-sm); text-decoration: none; }
+.machine-look__player { margin-bottom: var(--space-12); border-radius: var(--radius-md); overflow: hidden; }
+.machine-look__picture { display: block; width: 100%; max-height: 240px; border-radius: var(--radius-md); object-fit: contain; background: var(--bg-card-hi); }
 .machine-line__here { flex: none; font-size: var(--font-sm); }
 
 /* An open question stands out from everything that's just there. */
@@ -75,6 +84,11 @@
     font-size: var(--font-md);
     font-weight: 700;
 }
+/* Each choice is one block: pick it, or look at it first. */
+.which-box__one { border-top: 1px solid var(--warning-border); }
+.which-box__one .which-box__pick { border-top: 0; }
+.which-box__one .machine-look,
+.which-box__one .machine-look__player { margin: 0 var(--space-16) var(--space-12); }
 .which-box__pick {
     display: flex;
     align-items: center;
@@ -193,6 +207,12 @@ body:has(#find-machine-section:not(.hidden)) .app-toast { margin-bottom: 76px; }
 .add-machine__maker span:last-child { color: var(--primary); font-size: var(--font-sm); font-weight: 600; }
 .add-machine__weight { display: flex; align-items: center; gap: var(--space-10); }
 .add-machine__weight .field-input { width: 110px; }
+
+/* Known from its name: said, not asked. */
+.add-machine__known { margin-bottom: var(--space-16); }
+.add-machine__known .row-card__title,
+.add-machine__known .row-card__subtitle { display: block; }
+.add-machine__known .row-card { padding: var(--space-10) 0; border: 0; background: none; }
 
 /* ── One machine's page ── */
 .equipment-detail > .group { margin-bottom: var(--space-12); }

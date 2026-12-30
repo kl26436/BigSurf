@@ -10,6 +10,7 @@ import { guidesLoaded, loadGuideIndex } from '../features/exercise-guides.js';
 import { muscleKey } from '../features/muscle-map.js';
 import { openAddMachine, sayAdded } from './add-machine-ui.js';
 import { once } from './busy.js';
+import { closeMachineLook, openMachineLook } from './machine-look.js';
 import { machineRowHTML, ownRow, startsAt } from './machine-row.js';
 import { drawMuscleStrip, pickMuscle, pickPart } from './muscle-pictures.js';
 import { gymMachines, openGymMachine } from './machines-page-ui.js';
@@ -45,9 +46,9 @@ export function showFindMachine({ back = false } = {}) {
 function drawHead() {
     const slot = document.getElementById('find-machine-field');
     if (!slot) return;
-    const words = s.maker ? 'Find a machine' : 'Maker or machine';
+    const words = s.maker ? 'Find a machine' : 'Brand or machine';
     slot.innerHTML = `
-        ${s.maker ? `<button type="button" class="find-field__maker" onclick="findMachineMaker('')" aria-label="Search every maker again">
+        ${s.maker ? `<button type="button" class="find-field__maker" onclick="findMachineMaker('')" aria-label="Search every brand again">
             <span>${escapeHtml(s.maker)}</span><i class="fas fa-times" aria-hidden="true"></i></button>` : '<i class="fas fa-search" aria-hidden="true"></i>'}
         <div class="field-search"><input type="search" id="find-machine-input" aria-label="${words}" placeholder="${words}…" autocomplete="off" autocorrect="off" enterkeyhint="search"
             value="${escapeAttr(s.typed)}" oninput="findMachineTyped(this.value)"></div>
@@ -70,14 +71,14 @@ const hereRow = (m) => (m.listing
     ? machineRowHTML({ name: m.function, maker: m.brand, exercise: m.exerciseTypes?.[0], type: m.equipmentType, note: m.note, doubted: m.doubted, onclick: `openListedMachine('${escapeJsArg(m.id)}')` })
     : ownRow(m, { ask: hasQuestion(m, catalogNow()), note: m.note, doubted: m.doubted, onclick: `findMachineOpen('${escapeJsArg(m.id)}')` }));
 
-/** One from the big list: a tap adds it, or opens it when it's here already. */
+/** One from the big list: a tap shows what it is and "+" adds it. One that's here already opens. */
 function listRow(m, here) {
     const mine = here.get(m.id);
     return machineRowHTML({
         name: m.name, maker: s.maker ? null : m.maker, about: [m.line, startsAt(m.lb)].filter(Boolean).join(' · '),
-        exercise: m.machine.uses?.[0]?.exercise, type: m.type, end: mine ? 'here' : 'add',
-        onclick: mine ? `findMachineOpen('${escapeJsArg(mine)}')` : `findMachineAdd('${escapeJsArg(m.id)}')`,
-        label: mine ? `${m.name} by ${m.maker}, already here` : `Add ${m.name} by ${m.maker}`,
+        exercise: m.machine.uses?.[0]?.exercise, type: m.type, ...(mine ? { end: 'here' } : { add: `findMachineAdd('${escapeJsArg(m.id)}')` }),
+        onclick: mine ? `findMachineOpen('${escapeJsArg(mine)}')` : `findMachineLook('${escapeJsArg(m.id)}')`,
+        label: mine ? `${m.name} by ${m.maker}, already here` : `Look at ${m.name} by ${m.maker}`,
     });
 }
 
@@ -88,8 +89,8 @@ function startHTML(here) {
     const just = s.just.map((id) => owned().find((e) => e.id === id)).filter(Boolean);
     const known = new Map(makers().map((m) => [m.name, m]));
     return block('Added just now', just.map(hereRow))
-        + block(s.gym ? 'Makers at this gym' : 'Your makers', makersOf(here).map((name) => makerRow(known.get(name) || { name, machines: 0 })))
-        + block('Every maker', makers().map(makerRow))
+        + block(s.gym ? 'Brands at this gym' : 'Your brands', makersOf(here).map((name) => makerRow(known.get(name) || { name, machines: 0 })))
+        + block('Every brand', makers().map(makerRow))
         + (Config.MACHINE_ID_ENABLED ? '<button type="button" class="btn-text find-more" onclick="openMachineIdCamera()"><i class="fas fa-camera" aria-hidden="true"></i> No label? Name it from a photo</button>' : '');
 }
 
@@ -121,11 +122,11 @@ function typedHTML(here) {
     const justMaker = !s.maker && onlyAMaker(typed, makers());
     const hits = justMaker ? [] : findListed(typed, catalogNow(), { maker: s.maker }).filter((m) => !refs.has(m.id));
     const more = hits.length > MOST ? `<p class="machine-list__foot">The first ${MOST} of ${hits.length}. Add a word to narrow it down.</p>` : '';
-    const html = block('Maker', brands.map(makerRow))
+    const html = block('Brand', brands.map(makerRow))
         + block(s.gym ? 'At this gym' : 'Your machines', mine.map(hereRow))
-        + block('Your other machines', elsewhere.slice(0, MOST).map((m) => ownRow(m, { where: (m.locations || [])[0] || '', end: 'add', onclick: `findMachineAddMine('${escapeJsArg(m.id)}')` })))
-        + block(s.gym ? 'Tap to add it here' : 'Tap to add it', hits.slice(0, MOST).map((m) => listRow(m, hereByRef(here)))) + more;
-    return html || '<div class="empty-state-compact"><p>Nothing with that name</p><p class="empty-state-hint">Add it below. The maker and weight can wait.</p></div>';
+        + block('Your other machines', elsewhere.slice(0, MOST).map((m) => ownRow(m, { where: (m.locations || [])[0] || '', add: `findMachineAddMine('${escapeJsArg(m.id)}')`, onclick: `findMachineOpen('${escapeJsArg(m.id)}')` })))
+        + block('Tap to look, + to add', hits.slice(0, MOST).map((m) => listRow(m, hereByRef(here)))) + more;
+    return html || '<div class="empty-state-compact"><p>Nothing with that name</p><p class="empty-state-hint">Add it below. The brand and weight can wait.</p></div>';
 }
 
 function drawBody() {
@@ -194,6 +195,7 @@ export function findMachineAll(part) {
 
 /** It's in: said, on top of the page, and the words make room for the next one. */
 function done(added) {
+    closeMachineLook();
     if (added.isNew || added.newHere) s.just = [added.equipment.id, ...s.just.filter((id) => id !== added.equipment.id)];
     s.typed = '';
     drawHead();
@@ -207,6 +209,7 @@ const adding = (what) => once('find-machine-add', async () => {
     if (added) done(added);
     else showNotification("Couldn't add that machine — try again", 'error');
 });
+export const findMachineLook = (ref) => openMachineLook(ref, { gym: s.gym, onAdd: `findMachineAdd('${escapeJsArg(ref)}')` });
 export const findMachineAdd = (ref) => adding(() => addFromList(ref, { gym: s.gym, unit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs' }));
 export const findMachineAddMine = (id) => adding(async () => addOwned(owned().find((e) => e.id === id), s.gym));
 
@@ -222,6 +225,7 @@ if (typeof window !== 'undefined') {
     window.findMachineMaker = findMachineMaker;
     window.findMachinePart = findMachinePart;
     window.findMachineAll = findMachineAll;
+    window.findMachineLook = findMachineLook;
     window.findMachineAdd = findMachineAdd;
     window.findMachineAddMine = findMachineAddMine;
     window.findMachineNew = findMachineNew;

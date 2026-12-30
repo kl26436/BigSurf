@@ -2,7 +2,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { equipNameKey, makerKey } from '../data/catalog-search.js';
-import { photoIsForAll, savePhoto } from '../data/machine-photos-data.js';
+import { photoIsForAll, savePhoto, whyOnlyYou } from '../data/machine-photos-data.js';
 import { addFromList, addTyped, catalogNow, undoAdded } from '../data/machine-add.js';
 import { resolveCatalogRef } from '../data/equipment-catalog-firestore.js';
 import { findMakers, LOAD_CHOICES, makersIn, makersOf, splitTyped } from '../features/find-machine.js';
@@ -10,13 +10,15 @@ import { getSessionGym } from '../features/gym-session-context.js';
 import { listMatches, MACHINE_TYPES } from '../features/machine-finds.js';
 import { machinesAtGym } from '../features/machines-list.js';
 import { once } from './busy.js';
-import { machinePicHTML, whichOneHTML } from './machine-row.js';
+import { lookHTML } from './machine-look.js';
+import { machinePicHTML, startsAt, whichOneHTML } from './machine-row.js';
 import { takePhoto } from './machine-photo.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { displayWeight, escapeAttr, escapeHtml, escapeJsArg, showNotification, unitLabel } from './ui-helpers.js';
 
 const ID = 'add-machine-sheet';
 const CHIPS = 6;
+const NOTHING = { sure: null, ask: [], askMore: 0 };
 let form = null;
 
 const owned = () => AppState._cachedEquipment || [];
@@ -24,15 +26,14 @@ const myUnit = () => (AppState.globalUnit === 'kg' ? 'kg' : 'lbs');
 const savedGym = (name) => (AppState._cachedLocations || []).find((l) => l.name === name) || null;
 const slot = (name) => document.querySelector(`#${ID} [data-slot="${name}"]`);
 
-/** The machines in the list it could be, while they type. `sure`: only one fits, word for word. */
+/** The machines in the list it could be, while they type. `sure`: the name says which one, word for word. */
 function matches() {
-    if (!form.maker || form.name.trim().length < 2) return { sure: null, fits: [], more: 0 };
+    if (!form.maker || form.name.trim().length < 2) return NOTHING;
     // A type they tapped rules others out. One that came with a picked machine doesn't: the rows stay where they are.
     const type = form.saidType || 'Machine';
-    if (!MACHINE_TYPES.includes(type)) return { sure: null, fits: [], more: 0 };
+    if (!MACHINE_TYPES.includes(type)) return NOTHING;
     return listMatches({ brand: form.maker, function: form.name, name: form.name, equipmentType: type }, catalogNow());
 }
-const fits = () => { const { sure, fits: some } = matches(); return some.length ? some : sure ? [sure] : []; };
 
 const alreadyMine = () => {
     const key = equipNameKey(form.name);
@@ -44,7 +45,7 @@ function makerHTML() {
         return `<button type="button" class="field-input add-machine__maker" onclick="addMachineTap('noMaker')">
             <span>${escapeHtml(form.maker)}</span><span>Change</span></button>`;
     }
-    return `<input type="text" class="field-input" aria-label="Maker" placeholder="Type it, or tap one" autocomplete="off" enterkeyhint="done"
+    return `<input type="text" class="field-input" aria-label="Brand" placeholder="Type it, or tap one" autocomplete="off" enterkeyhint="done"
             value="${escapeAttr(form.makerTyped)}" oninput="addMachineTyped('maker', this.value)">
         <div class="chips chips--wrap" data-slot="makers">${makerChipsHTML()}</div>`;
 }
@@ -58,14 +59,28 @@ function makerChipsHTML() {
     return names.map((n) => chip(n)).join('') + (typed && !isOne ? chip(typed, `Use “${typed}”`) : '');
 }
 
+/** The name says which one it is, so there's nothing to ask: what it is, and what gets filled in. */
+function knownHTML({ machine, line }) {
+    return `<div class="add-machine__known">
+        <div class="row-card row-card--static">
+            ${machinePicHTML({ exercise: machine.uses?.[0]?.exercise, type: machine.type || line.type })}
+            <span class="row-card__content"><span class="row-card__title">${escapeHtml(machine.name)}</span>
+                <span class="row-card__subtitle">${escapeHtml([line.name, startsAt(machine.startingWeight?.lb), 'In the machine list'].filter(Boolean).join(' · '))}</span></span>
+        </div>
+        ${lookHTML({ video: machine.videos?.[0], brand: form.maker, page: machine.page })}
+        <button type="button" class="btn-text find-more" onclick="addMachineTap('unsure')">It's another one</button>
+    </div>`;
+}
+
 function askHTML() {
-    const found = form.unsure ? [] : fits();
-    if (!found.length) {
-        return form.unsure && fits().length
+    const { sure, ask, askMore } = matches();
+    if (sure && !form.unsure) return knownHTML(sure);
+    if (form.unsure || !ask.length) {
+        return form.unsure && (sure || ask.length)
             ? '<p class="field-helper">That\'s fine. It gets a “Which one?” mark in your list, for when you find out.</p>' : '';
     }
     return whichOneHTML({
-        fits: found, more: matches().more, picked: form.ref, has: new Set(owned().map((e) => e.catalogRef).filter(Boolean)),
+        fits: ask, brand: form.maker, more: askMore, picked: form.ref, has: new Set(owned().map((e) => e.catalogRef).filter(Boolean)),
         onPick: (ref) => `addMachineTap('pick', '${escapeJsArg(ref)}')`,
         last: 'None of these, or not sure', onLast: "addMachineTap('unsure')",
     });
@@ -77,7 +92,7 @@ function photoHTML() {
         ${form.photo ? machinePicHTML({ photo: form.photo.thumb }) : '<span class="machine-pic" aria-hidden="true"><i class="fas fa-camera"></i></span>'}
         <span class="row-card__content">
             <span class="row-card__title">${form.photo ? 'Photo added' : 'Take a photo'}</span>
-            <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? 'People at this gym will see it' : 'Only you see it'}. Tap to take it out` : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : 'Optional. Only you see it.'}</span>
+            <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? 'People at this gym will see it' : 'Only you see it'}. Tap to take it out` : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : `Optional. ${escapeHtml(whyOnlyYou([savedGym(form.gym)].filter(Boolean), getSessionGym()))}.`}</span>
         </span>
     </button>`;
 }
@@ -129,7 +144,7 @@ export function openAddMachine({ typed = '', maker = '', gym = null, unit = myUn
             <div class="field"><label class="field-label" for="add-machine-name">Name</label>
                 <input type="text" id="add-machine-name" class="field-input" autocomplete="off" enterkeyhint="done" placeholder="What the label says"
                     value="${escapeAttr(form.name)}" oninput="addMachineTyped('name', this.value)"></div>
-            <div class="field"><div class="field-label">Maker</div><div data-slot="maker">${makerHTML()}</div></div>
+            <div class="field"><div class="field-label">Brand</div><div data-slot="maker">${makerHTML()}</div></div>
             <div data-slot="ask">${askHTML()}</div>
             <div class="group" data-slot="photo">${photoHTML()}</div>
             <div class="field"><div class="field-label">How it loads</div><div class="segmented" role="group" aria-label="How it loads" data-slot="loads">${loadsHTML()}</div></div>
@@ -215,7 +230,7 @@ function addNow(button) {
         const added = await (f.ref
             // The list's own number isn't something they said.
             ? addFromList(f.ref, { ...common, lb: String(f.lb) === f.fromList ? null : lb })
-            : addTyped({ ...common, name, maker: f.maker, type: f.type, lb, unsure: f.unsure || !matches().sure && fits().length > 0 }))
+            : addTyped({ ...common, name, maker: f.maker, type: f.type, lb, unsure: f.unsure }))
             .catch((error) => { console.error('❌ Adding a machine failed:', error); return null; });
         if (!added) { showNotification("Couldn't add that machine — try again", 'error'); return; }
         mine.done = true;

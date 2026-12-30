@@ -2,7 +2,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { makerKey } from '../data/catalog-search.js';
-import { loadPhoto, photoIsForAll, removePhoto, savePhoto } from '../data/machine-photos-data.js';
+import { loadPhoto, photoIsForAll, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
 import { gymPhoto, gymPhotos, gymPhotosNow, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
 import { idsOf } from '../features/gym-list.js';
 import { getSessionGym } from '../features/gym-session-context.js';
@@ -11,7 +11,7 @@ import { confirmSheet } from './confirm-sheet.js';
 import { isPhoto, ownRow, rowsHTML } from './machine-row.js';
 import { takePhoto } from './machine-photo.js';
 import { closeSheet, openSheet } from './sheet.js';
-import { escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
+import { escapeAttr, escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
 
 const MORE = 'machine-more';
 const TWICE = 'machine-twice';
@@ -47,7 +47,7 @@ function shotHTML(m) {
         <button type="button" class="group srow srow--button srow--clickable machine-shoot" onclick="takeMachinePhoto('${escapeJsArg(m.id)}')">
             <i class="fas fa-camera" aria-hidden="true"></i>
             <span class="srow-info"><span class="srow-name">Take a photo</span>
-            <span class="srow-desc">${gymForAll(m) ? 'People at this gym see it too' : 'Only you see it'}</span></span>
+            <span class="srow-desc">${gymForAll(m) ? 'People at this gym see it too' : escapeHtml(whyOnlyYou(itsGyms(m), getSessionGym()))}</span></span>
         </button>`;
 }
 
@@ -81,7 +81,7 @@ export function takeMachinePhoto(id) {
         if (!photo) { showNotification("Couldn't read that photo. Try again", 'error'); return; }
         try {
             await savePhoto(m, photo, gym);
-            showNotification(gym && photo.nobody ? `Saved. People at ${gym.name} see it too` : 'Saved. Only you see it', 'success');
+            showNotification(gym && photo.nobody ? `Saved. People at ${gym.name} see it too` : `Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
         } catch (error) {
             console.error('❌ Saving a machine photo failed:', error);
             showNotification("Couldn't save the photo. Try again", 'error');
@@ -137,7 +137,7 @@ function choices(m, word) {
     return [
         ['photo', own ? 'Take a new photo' : 'Take a photo'],
         ...(own ? [['noPhoto', 'Remove the photo']] : othersPhoto(m) ? [['report', 'Report this photo']] : []),
-        ['edit', 'Change its name or maker'],
+        ['edit', 'Change its name or brand'],
         ['gyms', "Gyms it's at"],
         ...(itsGyms(m).some(sharesAt) ? [['twice', 'Listed twice? Tell us']] : []),
         ...(m.exerciseTypes?.length ? [['move', 'Move my sets to another exercise']] : []),

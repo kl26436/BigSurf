@@ -93,20 +93,27 @@ export function markServerUnreachable(now = Date.now()) {
     if (isNews) unreachableHandler?.();
 }
 
+const askSite = (signal) => fetch('/version.json?check', { cache: 'no-store', signal });
+
 /**
  * At launch: does anything answer? With a connection that goes nowhere, the
  * phone still says it's online and every first read waits out its 10 seconds.
  */
-export async function checkSignal({ timeoutMs = QUICK_READ_MS, ask = (signal) => fetch('/version.json?check', { cache: 'no-store', signal }) } = {}) {
+export async function checkSignal({ timeoutMs = QUICK_READ_MS, ask = askSite } = {}) {
+    if (!(await reallyNoSignal({ timeoutMs, ask }))) return true;
+    markServerUnreachable();
+    return false;
+}
+/** Before telling somebody they have no signal: one slow answer isn't that. Ask once more, with time to answer. */
+export async function reallyNoSignal({ timeoutMs = 6000, ask = askSite } = {}) {
     const stop = new AbortController();
     const timeout = deadline(timeoutMs);
     try {
         await Promise.race([ask(stop.signal), timeout.promise]);
-        return true;
+        return false;
     } catch {
         stop.abort();
-        markServerUnreachable();
-        return false;
+        return true;
     } finally {
         timeout.cancel();
     }
