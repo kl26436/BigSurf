@@ -369,11 +369,6 @@ dialog[open] > .modal-content {
 /* ===========================================
    44. MISC UTILITIES
    =========================================== */
-.error-message {
-    color: var(--danger);
-    font-size: var(--font-sm);
-    margin-top: var(--space-8);
-}
 /* Empty state styles consolidated in components/empty-states.css */
 .empty-state .btn {
     margin-top: var(--space-4);

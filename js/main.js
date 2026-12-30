@@ -155,50 +155,10 @@ import {
     deleteTemplate,
 } from './core/workout/workout-management-ui.js';
 
-// Inline historical edit (in-place edit on workout-detail-section, replacing
-// the active-workout takeover for the user-visible "Edit workout" button).
-import {
-    enterHistoricalEditMode,
-    saveHistoricalEdits,
-    discardHistoricalEdits,
-    requestExitEditMode,
-    isInEditMode,
-    wehTapSetField,
-    wehUpdateSetDraft,
-    wehCommitSet,
-    wehCancelSetEdit,
-    wehCycleSetType,
-    wehRemoveSet,
-    wehAddSet,
-    wehRemoveExercise,
-    wehAddExercise,
-    wehChangeEquipment,
-    wehSetUnit,
-    wehSaveNotes,
-} from './core/workout/edit-history-inline.js';
-
-// Manual workout functionality
-import {
-    showAddManualWorkoutModal,
-    closeAddManualWorkoutModal,
-    toggleManualWorkoutSource,
-    selectWorkoutForManual,
-    startCustomManualWorkout,
-    backToManualStep1,
-    updateManualSet,
-    addManualSet,
-    removeManualSet,
-    removeManualExercise,
-    openExercisePickerForManual,
-    addExerciseToManualWorkout,
-    addToManualWorkoutFromLibrary,
-    quickAddRecentExercise,
-    manualConfirmAutofill,
-    saveManualWorkout,
-    applyManualDate,
-    adjustManualDuration,
-    openEquipmentPickerForManual,
-} from './core/features/manual-workout.js';
+// Past workouts: adding one, its details, its exercises
+import './core/features/manual-workout.js';
+import './core/ui/past-workout-ui.js';
+import './core/ui/past-exercise-sheet.js';
 
 // Exercise manager functionality
 import {
@@ -409,23 +369,6 @@ window.discardInProgressWorkout = discardInProgressWorkout;
 window.discardEditedWorkout = discardEditedWorkout;
 window.editHistoricalWorkout = editHistoricalWorkout;
 
-window.enterHistoricalEditMode = enterHistoricalEditMode;
-window.saveHistoricalEdits = saveHistoricalEdits;
-window.discardHistoricalEdits = discardHistoricalEdits;
-window.__wehRequestExit = requestExitEditMode;
-window.__wehInEditMode = isInEditMode;
-window.wehTapSetField = wehTapSetField;
-window.wehUpdateSetDraft = wehUpdateSetDraft;
-window.wehCommitSet = wehCommitSet;
-window.wehCancelSetEdit = wehCancelSetEdit;
-window.wehCycleSetType = wehCycleSetType;
-window.wehRemoveSet = wehRemoveSet;
-window.wehAddSet = wehAddSet;
-window.wehRemoveExercise = wehRemoveExercise;
-window.wehAddExercise = wehAddExercise;
-window.wehChangeEquipment = wehChangeEquipment;
-window.wehSetUnit = wehSetUnit;
-window.wehSaveNotes = wehSaveNotes;
 window.saveActiveWorkoutAsTemplate = saveActiveWorkoutAsTemplate;
 window.toggleWorkoutOverflowMenu = toggleWorkoutOverflowMenu;
 window.closeWorkoutOverflowMenu = closeWorkoutOverflowMenu;
@@ -525,27 +468,6 @@ window.openPlateCalcPopover = async function (exerciseIndex) {
 // Video Functions
 
 // Unit Management
-
-// Manual Workout Functions
-window.showAddManualWorkoutModal = showAddManualWorkoutModal;
-window.closeAddManualWorkoutModal = closeAddManualWorkoutModal;
-window.toggleManualWorkoutSource = toggleManualWorkoutSource;
-window.selectWorkoutForManual = selectWorkoutForManual;
-window.startCustomManualWorkout = startCustomManualWorkout;
-window.backToManualStep1 = backToManualStep1;
-window.updateManualSet = updateManualSet;
-window.addManualSet = addManualSet;
-window.removeManualSet = removeManualSet;
-window.removeManualExercise = removeManualExercise;
-window.openExercisePickerForManual = openExercisePickerForManual;
-window.addExerciseToManualWorkout = addExerciseToManualWorkout;
-window.addToManualWorkoutFromLibrary = addToManualWorkoutFromLibrary;
-window.quickAddRecentExercise = quickAddRecentExercise;
-window.manualConfirmAutofill = manualConfirmAutofill;
-window.saveManualWorkout = saveManualWorkout;
-window.applyManualDate = applyManualDate;
-window.adjustManualDuration = adjustManualDuration;
-window.openEquipmentPickerForManual = openEquipmentPickerForManual;
 
 // Exercise Manager Functions
 window.openExerciseManager = openExerciseManager;
@@ -654,11 +576,6 @@ window.resumeWorkout = resumeWorkout;
 window.resumeWorkoutById = resumeWorkoutById; // Schema v3.0: accepts docId
 window.repeatWorkout = repeatWorkout;
 window.closeWorkoutDetailModal = function () {
-    // Guard against silent loss of unsaved inline edits — prompts when dirty.
-    if (window.__wehInEditMode?.() && window.__wehRequestExit) {
-        const ok = window.__wehRequestExit();
-        if (!ok) return;
-    }
     // UD-4 — a routed page: back to wherever it was opened from.
     window.workoutHistory?.closeWorkoutDetailModal();
 };

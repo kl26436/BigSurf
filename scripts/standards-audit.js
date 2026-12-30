@@ -28,19 +28,19 @@ const BUDGETS = {
     quietDangers: 0,
     // Buttons whose look is their own, with no shared class (.btn, .srow, .row-card, .chip…).
     // Home's Cancel was one, which is how it lost the warning red. Down only.
-    buttonsOfTheirOwn: 112,
+    buttonsOfTheirOwn: 99,
     // A search box says what it searches and ends in "…".
     searchPlaceholders: 0,
     // Empty-list looks outside empty-states.css. Target: .empty-state(-compact).
-    emptyClassesOutside: 16,
+    emptyClassesOutside: 14,
     // Files that draw a body part as a generic icon instead of its picture.
-    categoryIconFiles: 3,
+    categoryIconFiles: 2,
     // CSS classes that no JS or HTML names (Leaflet adds its own).
     cssClassesNobodyUses: 0,
     // Weights read "lb", never "lbs" (unitLabel in ui-helpers.js).
     lbsInUi: 0,
-    // A thing you train on is a "machine". "Equipment" is for kinds of it ("Equipment type"). Down only.
-    equipmentInUi: 1,
+    // A thing you train on is a "machine". "Equipment" is for kinds of it ("Equipment type").
+    equipmentInUi: 0,
     // Words from the code: what it means for the person goes there instead.
     codeWordsInUi: 0,
     // Files with .row-card rows that never put rows in one box (.group): every row its own pill.

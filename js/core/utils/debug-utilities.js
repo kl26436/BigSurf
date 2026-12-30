@@ -11,32 +11,6 @@ import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 // DEBUG FUNCTIONS
 // ===================================================================
 
-export function debugManualWorkoutDate() {
-    console.log('🔍 DEBUGGING MANUAL WORKOUT DATE ISSUE:');
-
-    // Get current manual workout from the manual workout module
-    import('../features/manual-workout.js').then((module) => {
-        const currentManualWorkout = module.getCurrentManualWorkout();
-        console.log('currentManualWorkout.date:', currentManualWorkout.date);
-    });
-
-    const dateInput = document.getElementById('manual-workout-date');
-    console.log('Date input value:', dateInput?.value);
-
-    const selectedDate = dateInput?.value;
-    if (selectedDate) {
-        console.log('Selected date string:', selectedDate);
-        console.log('Date object from string:', new Date(selectedDate));
-        console.log('ISO string:', new Date(selectedDate).toISOString());
-        console.log('Local date string:', new Date(selectedDate).toLocaleDateString());
-
-        // Check timezone offset
-        const date = new Date(selectedDate);
-        console.log('Timezone offset (minutes):', date.getTimezoneOffset());
-        console.log('UTC date:', date.toUTCString());
-    }
-}
-
 export async function debugFirebaseWorkoutDates() {
     if (!AppState.currentUser) {
         console.log('❌ No user signed in');
@@ -500,7 +474,6 @@ export function resetAppState() {
 // This makes it easy to see all debug functions at a glance
 export const DEBUG_FUNCTIONS = {
     // Core debug functions
-    debugManualWorkoutDate,
     debugFirebaseWorkoutDates,
     forceCheckHistoryData,
     testHistoryFilters,

@@ -17,7 +17,7 @@ const { AppState } = await import('../../js/core/utils/app-state.js');
 const { setRowEquipment, reconcileRowEquipment, machinesNamed } = await import('../../js/core/data/equipment-row.js');
 const { FirebaseWorkoutManager } = await import('../../js/core/data/firebase-workout-manager.js');
 const aw = await import('../../js/core/workout/active-workout-ui.js');
-const { __testing: history } = await import('../../js/core/workout/edit-history-inline.js');
+const { patchFor, rowsOf } = await import('../../js/core/features/past-workout.js');
 
 Element.prototype.scrollIntoView = () => {};
 
@@ -178,17 +178,16 @@ describe('the history editor keeps ids', () => {
     };
 
     it('loads the id with the exercise and writes it back in both places', () => {
-        const state = history.buildEditStateFromWorkout('w1', workout);
-        expect(state.exercises.exercise_0.equipmentId).toBe(B.id);
-        const patch = history.deriveSavePayload(state);
+        const rows = rowsOf(workout);
+        expect(rows[0].ex.equipmentId).toBe(B.id);
+        const patch = patchFor(workout, rows);
         expect(patch.exercises.exercise_0.equipmentId).toBe(B.id);
         expect(patch.originalWorkout.exercises[0]).toMatchObject({ equipment: B.name, equipmentId: B.id });
     });
 
     it('an exercise with no machine saves no id', () => {
         const bare = { ...workout, exercises: { exercise_0: { name: 'Lat Pulldown', sets: [] } }, originalWorkout: null };
-        const state = history.buildEditStateFromWorkout('w2', bare);
-        const patch = history.deriveSavePayload(state);
+        const patch = patchFor(bare, rowsOf(bare));
         expect(patch.exercises.exercise_0).not.toHaveProperty('equipmentId');
     });
 });

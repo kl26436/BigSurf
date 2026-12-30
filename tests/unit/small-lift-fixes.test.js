@@ -16,7 +16,7 @@ vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), 
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const { FirebaseWorkoutManager } = await import('../../js/core/data/firebase-workout-manager.js');
 const { exportSessionAsCSV, generateCSV } = await import('../../js/core/data/data-export-import.js');
-const history = await import('../../js/core/workout/edit-history-inline.js');
+const past = await import('../fixtures/past-workout-page.js');
 const library = await import('../../js/core/ui/exercise-manager-ui.js');
 
 const set = (weight, completed = true) => ({ reps: 5, weight, originalUnit: 'lbs', completed });
@@ -68,20 +68,22 @@ describe('exporting a workout', () => {
 });
 
 describe('the lb | kg switch on a past workout', () => {
-    const shown = () => [...document.querySelectorAll('.weh-unit__opt')].map(b => b.getAttribute('aria-pressed'));
+    const shown = () => past.$$('[data-unit]').map((b) => b.getAttribute('aria-pressed'));
 
-    it('does nothing when the lit side is tapped', async () => {
-        document.body.innerHTML = '<div id="workout-detail-title"></div><div id="workout-detail-content"></div>';
-        store.set('users/u1/workouts/w', { date: '2026-12-01', workoutType: 'Push', completedAt: 'x', exerciseNames: { exercise_0: 'Bench Press' }, exercises: { exercise_0: { sets: [set(100)] } } });
-        await history.enterHistoricalEditMode('w');
+    it('does nothing when the lit side is tapped, and switching alone changes no set', async () => {
+        const w = { date: '2026-12-01', workoutType: 'Push', completedAt: 'x', exerciseNames: { exercise_0: 'Bench Press' }, exercises: { exercise_0: { sets: [set(100)] } } };
+        store.set('users/u1/workouts/w1', w);
+        past.openPage(w);
+        past.openExercise();
         expect(shown()).toEqual(['true', 'false']);
-        const [lb, kg] = [...document.querySelectorAll('.weh-unit__opt')].map(b => b.getAttribute('onclick'));
-        expect([lb, kg]).toEqual(["wehSetUnit('exercise_0', 'lbs')", "wehSetUnit('exercise_0', 'kg')"]);
-        history.wehSetUnit('exercise_0', 'lbs');
+        past.tap('[data-unit="lbs"]');
         expect(shown()).toEqual(['true', 'false']);
-        history.wehSetUnit('exercise_0', 'kg');
-        history.wehSetUnit('exercise_0', 'kg');
+        past.tap('[data-unit="kg"]');
+        past.tap('[data-unit="kg"]');
         expect(shown()).toEqual(['false', 'true']);
+        expect(past.box(0, 'weight').value).toBe('45.4');
+        await past.done();
+        expect(store.get('users/u1/workouts/w1')).toEqual(w);
     });
 });
 

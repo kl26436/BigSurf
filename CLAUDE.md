@@ -226,7 +226,7 @@ On launch, `checkForInProgressWorkoutEnhanced` looks for an unfinished workout d
 2. Modify save logic in [data-manager.js](js/core/data/data-manager.js) (look at `saveWorkoutData`'s normalizedData mapping)
 3. Update UI in [active-workout-ui.js](js/core/workout/active-workout-ui.js) (the only lift screen)
 4. Update the exercise's sheet in [template-selection.js](js/core/ui/template-selection.js) (`exerciseSheetHTML`)
-5. Update manual workout form in [manual-workout.js](js/core/features/manual-workout.js)
+5. Check that changing a past workout keeps it: [past-workout.js](js/core/features/past-workout.js)
 
 ### Adding a new top-level page / section
 

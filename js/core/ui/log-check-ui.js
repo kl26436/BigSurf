@@ -225,11 +225,11 @@ async function takeOffGym(p) {
     }
 }
 
-/** A machine or a set: open that workout ready to edit. */
+/** A machine or a set: open that exercise in its workout. */
 async function editWorkout(p) {
     closeSheet(SHEET_ID, { immediate: true });
     await window.viewWorkout?.(p.docId);
-    await window.enterHistoricalEditMode?.(p.docId);
+    window.openPastExercise?.(p.exercise);
 }
 
 function askWhichIsWrong(p) {

@@ -313,58 +313,6 @@ dialog.modal:not([open]) {
     padding: 0 var(--pad-page);
 }
 /* ===========================================
-   25. MANUAL WORKOUT (legacy modal styles removed — see pages/manual-workout.css)
-   =========================================== */
-.workout-source-option {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    margin-bottom: var(--space-12);
-    overflow: hidden;
-}
-.source-header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    padding: var(--pad-card-y);
-    cursor: pointer;
-}
-.source-header i:first-child {
-    color: var(--primary);
-}
-.source-header span {
-    flex: 1;
-    font-weight: 500;
-}
-.toggle-icon {
-    color: var(--text-muted);
-    transition: transform 0.2s;
-}
-.source-content {
-    padding: 0 var(--pad-card-y) var(--pad-card-y);
-}
-.source-content.hidden {
-    display: none;
-}
-
-.manual-exercises-container {
-    margin-bottom: var(--space-16);
-}
-.manual-add-exercise-section {
-    margin-bottom: var(--space-16);
-}
-.library-loading {
-    text-align: center;
-    padding: var(--space-20);
-    color: var(--text-muted);
-}
-
-/* Manual-workout styles moved to pages/manual-workout.css.
-   Dead classes removed: .manual-exercise-header, .manual-exercise-title-row,
-   .manual-exercise-equipment, .manual-set-row, .manual-sets-grid.
-   */
-
-/* ===========================================
    MODAL ENTRANCE/EXIT ANIMATIONS
    Override generic .hidden (display:none) for modals
    so CSS transitions can animate opacity & slide

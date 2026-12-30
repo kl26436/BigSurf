@@ -13,6 +13,7 @@ import {
     bestLine, betterLine, effortLine, exercisesOf, logCheckTitle, newBests, setsLine, weeksOfHistory, workoutType,
 } from '../features/history-view.js';
 import { setsIn } from '../features/home-day.js';
+import { noteOf, placeOf } from '../features/past-workout.js';
 
 const WEEKS = 4;
 const idOf = (w) => w?.docId || w?.id || w?.date;
@@ -34,6 +35,7 @@ export function getWorkoutHistory(appState) {
     // workoutType; last resort "Workout".
     function resolveWorkoutDisplayName(workout) {
         const raw = (workout?.workoutType || '').trim();
+        if (workout?.renamed && raw) return raw; // named by hand
         const plans = appState?.workoutPlans || [];
         const byId = workout?.templateId ? plans.find((p) => p.id === workout.templateId) : null;
         if (byId) return byId.name || byId.day || raw || 'Workout';
@@ -75,15 +77,7 @@ export function getWorkoutHistory(appState) {
                         );
                         break;
                     case 'editWorkout':
-                        // Inline edit lives in edit-history-inline.js; the old
-                        // editHistoricalWorkout (active-workout takeover) is
-                        // kept on window as a fallback for any caller we
-                        // haven't migrated.
-                        if (typeof window.enterHistoricalEditMode === 'function') {
-                            window.enterHistoricalEditMode(docId);
-                        } else {
-                            window.editHistoricalWorkout(docId);
-                        }
+                        window.openPastDetails();
                         break;
                     case 'deleteWorkout':
                         window.deleteWorkoutById(docId);
@@ -355,7 +349,7 @@ export function getWorkoutHistory(appState) {
          * the sets, and what went up. Do it again / Edit in the footer, Save as
          * workout / Delete behind ⋯.
          */
-        showFixedWorkoutModal(workout) {
+        showFixedWorkoutModal(workout, { replace = false } = {}) {
             const section = document.getElementById('workout-detail-section');
             const content = document.getElementById('workout-detail-content');
             if (!section || !content || !workout) return;
@@ -367,7 +361,6 @@ export function getWorkoutHistory(appState) {
             this.paintDetail(content, workout);
             if (!guidesLoaded()) {
                 loadGuideIndex().then((ok) => {
-                    // Edit mode paints in the same place.
                     if (ok && this._detailWorkout === workout && content.querySelector('.ex-grid')) this.paintDetail(content, workout);
                 }).catch(() => { /* the pictures are an extra */ });
             }
@@ -386,14 +379,29 @@ export function getWorkoutHistory(appState) {
             document.getElementById('workout-detail-more')?.classList.remove('hidden');
 
             content.scrollTop = 0;
-            enterSection('workout-detail-section');
+            enterSection('workout-detail-section', { replace });
+        },
+
+        /** The workout changed: every list has it now, and its page when that's the one open. */
+        showChanged(workout) {
+            const id = idOf(workout);
+            const swap = (list) => (list || []).map((w) => (idOf(w) === id ? { ...workout, id: w.id || id } : w));
+            this.currentHistory = swap(this.currentHistory);
+            if (this._detailDocId !== id) return;
+            this._detailWorkout = workout;
+            const content = document.getElementById('workout-detail-content');
+            if (!content?.querySelector('.wd-add')) return;
+            const top = content.scrollTop;
+            this.setDetailHeader(resolveWorkoutDisplayName(workout), longDate(workout.date));
+            this.paintDetail(content, workout);
+            content.scrollTop = top;
         },
 
         paintDetail(content, workout) {
             const status = this.getWorkoutStatus(workout);
             const min = Math.round(this.getWorkoutDuration(workout) / 60000);
             const sets = setsIn(workout);
-            const place = typeof workout.location === 'object' ? workout.location?.name : workout.location;
+            const place = placeOf(workout);
             const about = [min > 0 ? `${min} min` : '', sets ? plural(sets, 'set') : '', place || ''].filter(Boolean).join(', ');
             const list = this.detailExercises(workout);
             const bests = new Set((newBests(this.allWorkouts(), unitNow()).get(idOf(workout)) || []).map((b) => b.name));
@@ -401,9 +409,11 @@ export function getWorkoutHistory(appState) {
                 ${status === 'completed' || status === 'partial' ? '' : `<div class="wd-status wd-status--${escapeAttr(status)}">${status === 'incomplete' ? 'Not finished' : escapeHtml(formatStatus(status))}</div>`}
                 ${about ? `<p class="wd-about">${escapeHtml(about)}</p>` : ''}
                 ${workout.sessionLabel ? `<p class="wd-about">${escapeHtml(workout.sessionLabel)}${workout.basedOn ? ', from your plan' : ''}</p>` : ''}
-                ${workout.manualNotes ? `<p class="wd-note">${escapeHtml(workout.manualNotes)}</p>` : ''}
+                ${noteOf(workout) ? `<p class="wd-note">${escapeHtml(noteOf(workout))}</p>` : ''}
+                ${list.some((e) => e.ex) ? '<p class="wd-about">Tap an exercise to fix its sets.</p>' : ''}
                 ${holdHintHtml(list.map((e) => e.name))}
-                ${exerciseGridHtml(list.map((e) => this.detailTileHtml(workout, e, bests))) || '<p class="wd-about">No exercises were saved with this workout.</p>'}`;
+                ${exerciseGridHtml(list.map((e) => this.detailTileHtml(workout, e, bests))) || '<p class="wd-about">No exercises were saved with this workout.</p>'}
+                <button type="button" class="btn btn-secondary btn-block wd-add" onclick="addPastExercise()"><i class="fas fa-plus" aria-hidden="true"></i> Add exercise</button>`;
         },
 
         /** What was logged, and what was planned but skipped. */
@@ -416,12 +426,12 @@ export function getWorkoutHistory(appState) {
             return [...logged, ...planned].sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
         },
 
-        detailTileHtml(workout, { name, ex }, bests) {
+        detailTileHtml(workout, { key, name, ex }, bests) {
             const better = bests.has(name) ? 'New best' : betterLine(workout, name, ex, this.allWorkouts(), unitNow());
             const effort = effortLine(ex);
             return exerciseTileHtml(name, {
                 line: setsLine(ex, unitNow()) || 'Skipped',
-                attrs: `onclick="showExerciseDetail('${escapeJsArg(name)}')"`,
+                attrs: `onclick="openPastExercise('${escapeJsArg(key)}')"`,
                 more: `${better ? `<span class="ex-tile__line ex-tile__line--best">${escapeHtml(better)}</span>` : ''}
                     ${effort ? `<span class="ex-tile__line">${escapeHtml(effort)}</span>` : ''}
                     ${ex?.notes ? `<span class="ex-tile__line ex-tile__line--note">${escapeHtml(ex.notes)}</span>` : ''}`,

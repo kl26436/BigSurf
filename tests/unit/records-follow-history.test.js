@@ -107,7 +107,7 @@ describe('a rebuild never loses records', () => {
 describe('every way to change a past workout', () => {
     it.each([
         ['js/core/workout/workout-history.js', 1],
-        ['js/core/features/manual-workout.js', 1],
+        ['js/core/workout/past-workout-save.js', 2],
         ['js/core/ui/equipment-library-ui.js', 2],
     ])('%s brings the records along', (file, times) => {
         expect(readFileSync(file, 'utf8').match(/await pastWorkoutsChanged\(/g)?.length).toBe(times);

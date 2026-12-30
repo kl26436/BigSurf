@@ -5,7 +5,7 @@ import { muscleNameMatches } from '../features/muscle-map.js';
 
 export function getExerciseLibrary(appState) {
     let isOpen = false;
-    let currentContext = null; // 'template', 'workout-add', 'manual-workout'
+    let currentContext = null; // 'template', 'workout-add'
     let currentExercises = [];
     let filteredExercises = [];
     let recentExercises = [];
@@ -51,23 +51,6 @@ export function getExerciseLibrary(appState) {
 
         isFavorite(exerciseName) {
             return favoriteExercises.includes(exerciseName);
-        },
-
-        async openForManualWorkout() {
-            if (!appState.currentUser) {
-                showNotification('Sign in to add exercises', 'warning');
-                return;
-            }
-
-            currentContext = 'manual-workout';
-
-            const modalTitle = document.querySelector('#exercise-library-section .modal-title');
-
-            if (modalTitle) {
-                modalTitle.textContent = 'Add exercise to manual workout';
-            }
-
-            await this.loadAndShow();
         },
 
         async openForTemplate(template) {
@@ -236,11 +219,6 @@ export function getExerciseLibrary(appState) {
 
         handleExerciseSelection(exercise) {
             switch (currentContext) {
-                case 'manual-workout':
-                    if (window.addToManualWorkoutFromLibrary) {
-                        window.addToManualWorkoutFromLibrary(exercise);
-                    }
-                    break;
                 case 'template':
                     if (window.addExerciseToTemplateFromLibrary) {
                         window.addExerciseToTemplateFromLibrary(exercise);
@@ -267,14 +245,6 @@ export function getExerciseLibrary(appState) {
             let actionButton = '';
 
             switch (currentContext) {
-                case 'manual-workout':
-                    actionButton = `
-                        <button class="btn btn-primary btn-small exercise-add-btn" data-index="${index}">
-                            <i class="fas fa-plus"></i> Add exercise
-                        </button>
-                    `;
-                    break;
-
                 case 'template':
                     actionButton = `
                         <button class="btn btn-primary btn-small exercise-add-btn" data-index="${index}">

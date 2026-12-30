@@ -96,7 +96,7 @@ export function showNotification(message, type = 'info', _duration, action = nul
     }
 
     // Eight seconds is a long time to cover Save or Next set: sit above the page's own buttons.
-    const bar = action && [...document.querySelectorAll('.weh-foot, .aw-footer, .we-start-bar')].find(el => el.getClientRects().length);
+    const bar = action && [...document.querySelectorAll('.wd-footer, .aw-footer, .we-start-bar, .sheet:not(.sheet--closing) .sheet__footer')].findLast(el => el.getClientRects().length);
     if (bar) notification.style.setProperty('--toast-bottom', `${Math.round(window.innerHeight - bar.getBoundingClientRect().top + 8)}px`);
 
     document.body.appendChild(notification);

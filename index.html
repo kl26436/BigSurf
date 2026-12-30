@@ -204,6 +204,7 @@
         <link rel="modulepreload" href="js/core/features/home-day.js">
         <link rel="modulepreload" href="js/core/features/history-view.js">
         <link rel="modulepreload" href="js/core/ui/workout-type-picture.js">
+        <link rel="modulepreload" href="js/core/features/past-workout.js">
         <link rel="modulepreload" href="js/core/workout/workout-history.js">
         <link rel="modulepreload" href="js/core/data/location-id-resolver.js">
         <link rel="modulepreload" href="js/core/utils/equipment-name.js">
@@ -284,8 +285,6 @@
         <link rel="modulepreload" href="js/core/features/workouts-list.js">
         <link rel="modulepreload" href="js/core/ui/template-selection.js">
         <link rel="modulepreload" href="js/core/ui/workout-history-ui.js">
-        <link rel="modulepreload" href="js/core/workout/edit-history-inline.js">
-        <link rel="modulepreload" href="js/core/features/manual-workout.js">
         <link rel="modulepreload" href="js/core/ui/add-to-workout.js">
         <link rel="modulepreload" href="js/core/ui/exercise-manager-ui.js">
         <link rel="modulepreload" href="js/core/features/body-measurements-ui.js">
@@ -325,6 +324,10 @@
         <link rel="modulepreload" href="js/core/ui/report-card-ui.js">
         <link rel="modulepreload" href="js/core/ui/library-switcher.js">
         <link rel="modulepreload" href="js/core/ui/history-search-ui.js">
+        <link rel="modulepreload" href="js/core/workout/past-workout-save.js">
+        <link rel="modulepreload" href="js/core/ui/past-exercise-sheet.js">
+        <link rel="modulepreload" href="js/core/features/manual-workout.js">
+        <link rel="modulepreload" href="js/core/ui/past-workout-ui.js">
         <link rel="modulepreload" href="js/core/ui/problem-report-ui.js">
         <link rel="modulepreload" href="js/core/ui/shared-lists-ui.js">
         <link rel="modulepreload" href="js/main.js">
@@ -713,7 +716,7 @@
                 <!-- Workout Details (Full-Page Section) -->
                 <!-- UD-4 — a routed page (navigation.js case 'workout-detail'):
                      title = the workout, subtitle = date · gym · duration;
-                     footer = Repeat / Edit; ⋯ = Save as workout / Delete. -->
+                     footer = Do it again / Edit; ⋯ = Save as workout / Delete. -->
                 <section id="workout-detail-section" class="full-page-section hidden">
                     <div class="page-header">
                         <div class="page-header__left">
@@ -869,141 +872,22 @@
 
         <!-- Manual Workout Entry (full-page, Phase F §3 rewrite) -->
         <section id="manual-workout-section" class="content-section pinned-header hidden">
-            <!-- Step 1: Date + source picker -->
-            <div id="manual-step-1" class="manual-step">
-                <div class="page-header">
-                    <div class="page-header__left">
-                        <button class="page-header__back" onclick="closeAddManualWorkoutModal()" aria-label="Back">
-                            <i class="fas fa-chevron-left"></i>
-                        </button>
-                        <div class="page-header__title">Add past workout</div>
-                    </div>
-                </div>
-                <div class="content-section-body">
-                    <div class="field">
-                        <div class="field-label">When did you work out?</div>
-                        <input type="date" id="manual-workout-date" class="field-input" required />
-                    </div>
-
-                    <div class="sec-head"><h3>Choose your workout</h3></div>
-
-                    <!-- Option: Select from Library -->
-                    <div class="workout-source-option" id="source-library-option">
-                        <div class="source-header" onclick="toggleManualWorkoutSource('library')">
-                            <i class="fas fa-list"></i>
-                            <span>Select from your workouts</span>
-                            <i class="fas fa-chevron-down toggle-icon"></i>
-                        </div>
-                        <div id="manual-library-list" class="source-content hidden">
-                            <div class="library-loading">Loading workouts…</div>
-                        </div>
-                    </div>
-
-                    <!-- Option: Create Custom -->
-                    <div class="workout-source-option" id="source-custom-option">
-                        <div class="source-header" onclick="toggleManualWorkoutSource('custom')">
-                            <i class="fas fa-plus-circle"></i>
-                            <span>Create custom workout</span>
-                            <i class="fas fa-chevron-down toggle-icon"></i>
-                        </div>
-                        <div id="manual-custom-form" class="source-content hidden">
-                            <div class="field">
-                                <div class="field-label">Workout name</div>
-                                <input type="text" id="manual-workout-name" class="field-input" placeholder="e.g., Chest & Triceps" />
-                            </div>
-                            <div class="field">
-                                <div class="field-label">Category</div>
-                                <select id="manual-workout-category" class="field-input">
-                                    <option value="">Select category…</option>
-                                    <option value="Push">Push</option>
-                                    <option value="Pull">Pull</option>
-                                    <option value="Legs">Legs</option>
-                                    <option value="Cardio">Cardio</option>
-                                    <option value="Other">Other</option>
-                                </select>
-                            </div>
-                            <button type="button" class="btn btn-primary" onclick="startCustomManualWorkout()">
-                                <i class="fas fa-arrow-right"></i> Continue
-                            </button>
-                        </div>
-                    </div>
+            <div class="page-header">
+                <div class="page-header__left">
+                    <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <div class="page-header__title">Add past workout</div>
                 </div>
             </div>
-
-            <!-- Step 2: Enter Exercise Data -->
-            <div id="manual-step-2" class="manual-step hidden">
-                <div class="page-header">
-                    <div class="page-header__left">
-                        <button class="page-header__back" onclick="backToManualStep1()" aria-label="Back"><i class="fas fa-chevron-left"></i></button>
-                        <div class="page-header__title-group">
-                            <div class="page-header__eyebrow">Past workout</div>
-                            <div class="page-header__title" id="manual-workout-title-display">Your workout</div>
-                        </div>
-                    </div>
+            <div class="content-section-body">
+                <div class="field">
+                    <label class="field-label" for="manual-workout-date">When did you work out?</label>
+                    <input type="date" id="manual-workout-date" class="field-input" required />
                 </div>
-                <div class="content-section-body">
-                    <!-- Inline date + duration editors (no prompt). The date chip uses
-                         an overlapping native <input type="date"> so tapping it opens
-                         the OS picker and updates the visible label on change. -->
-                    <div class="manual-meta-chips">
-                        <label class="chip chip--input" for="manual-workout-date-step2">
-                            <i class="far fa-calendar"></i>
-                            <span id="manual-workout-date-display">Date</span>
-                            <input type="date" id="manual-workout-date-step2" class="chip__hidden-input"
-                                   onchange="applyManualDate(this.value)">
-                        </label>
-                        <div class="chip chip--stepper">
-                            <button type="button" class="chip-stepper__btn" onclick="adjustManualDuration(-5)" aria-label="Subtract 5 minutes">−</button>
-                            <span class="chip-stepper__val"><i class="far fa-clock"></i> <span id="manual-workout-duration-chip">60</span> min</span>
-                            <button type="button" class="chip-stepper__btn" onclick="adjustManualDuration(5)" aria-label="Add 5 minutes">+</button>
-                        </div>
-                    </div>
-
-                    <!-- Location Selector -->
-                    <div class="field">
-                        <div class="field-label"><i class="fas fa-map-marker-alt"></i> Gym</div>
-                        <select id="manual-workout-location" class="field-input">
-                            <option value="">Pick a gym…</option>
-                            <!-- Populated dynamically -->
-                        </select>
-                    </div>
-
-                    <!-- Exercise List -->
-                    <div id="manual-exercises-container" class="manual-exercises-container">
-                        <!-- Exercises rendered here -->
-                    </div>
-
-                    <!-- Add Exercise Button (for custom workouts) -->
-                    <div id="manual-add-exercise-section" class="manual-add-exercise-section hidden">
-                        <button class="btn btn-primary" onclick="openExercisePickerForManual()">
-                            <i class="fas fa-plus"></i> Add exercise
-                        </button>
-                    </div>
-
-                    <!-- Final details -->
-                    <div class="sec-head"><h3>Details</h3></div>
-                    <div class="field">
-                        <div class="field-label">Status</div>
-                        <select id="manual-workout-status" class="field-input">
-                            <option value="completed">Completed</option>
-                            <option value="partial">Partial</option>
-                        </select>
-                    </div>
-                    <div class="field">
-                        <div class="field-label">Notes <span class="field-label__hint">(optional)</span></div>
-                        <textarea id="manual-workout-notes" class="field-input" rows="2"
-                                  placeholder="Any notes about this workout…"></textarea>
-                    </div>
-
-                    <!-- Hidden duration input kept for save-handler compatibility;
-                         mirrors the stepper chip value. -->
-                    <input type="hidden" id="manual-workout-duration" value="60">
-                </div>
-                <div class="page-footer">
-                    <button type="button" class="btn btn-primary" onclick="saveManualWorkout()">
-                        <i class="fas fa-check"></i> Save workout
-                    </button>
-                </div>
+                <div class="sec-head"><h3>Which workout?</h3></div>
+                <div id="manual-workout-list"></div>
+                <button type="button" class="btn btn-secondary btn-block" onclick="addBlankPastWorkout()">Something else</button>
             </div>
         </section>
 

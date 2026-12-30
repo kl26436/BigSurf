@@ -35,7 +35,7 @@ const { safeToReload } = await import('../../js/core/utils/app-update.js');
 const { unfinishedWorkout } = await import('../../js/core/features/next-workout.js');
 const { getSetTotalWeight } = await import('../../js/core/utils/weight-calculations.js');
 const { createPendingEdit } = await import('../../js/core/ui/pending-edit.js');
-const history = await import('../../js/core/workout/edit-history-inline.js');
+const past = await import('../fixtures/past-workout-page.js');
 const lift = await import('../../js/core/workout/active-workout-ui.js');
 const session = await import('../../js/core/workout/workout-session.js');
 
@@ -256,25 +256,25 @@ describe('editing an old workout', () => {
         originalWorkout: { exercises: [{ machine: 'Bench', sets: 3, reps: 8, bodyPart: 'Chest', category: 'push' }, { machine: 'Row', sets: 4, reps: 12 }, { machine: 'Pull-Up', sets: 2, reps: 8, bodyPart: 'Back' }] },
     });
     const edit = async (key, i, field, value) => {
-        await history.enterHistoricalEditMode('w1');
-        history.wehTapSetField(key, i); history.wehUpdateSetDraft(field, value); history.wehCommitSet(key, i);
-        await history.saveHistoricalEdits(); await settle();
+        past.openPage(h.phone.get(PATH)); past.openExercise(key);
+        past.typeSet(i, field, value);
+        await past.done(); await settle();
         return h.phone.get(PATH);
     };
     it('changes that number and nothing else', async () => {
         h.phone.set(PATH, old());
-        const w = await edit('exercise_1', 1, 'reps', '7');
+        const w = await edit('exercise_2', 1, 'reps', '7');
         expect(w.exercises.exercise_0).toMatchObject({ group: 'A', sets: [{ rpe: 9, weight: 100 }] });
-        expect(w.exercises.exercise_1.sets[0]).toEqual({ ...pull[0], type: 'working' });
-        expect(w.exercises.exercise_1.sets[1]).toEqual({ ...pull[1], reps: 7, type: 'working' });
-        expect(w.exerciseUnits).toEqual({ 1: 'kg' });
-        // Each exercise keeps its own row of the plan, past the skipped one.
-        expect(w.originalWorkout.exercises).toMatchObject([{ machine: 'Bench', sets: 3, bodyPart: 'Chest', category: 'push' }, { machine: 'Pull-Up', sets: 2, reps: 8, bodyPart: 'Back' }]);
+        expect(w.exercises.exercise_2.sets[0]).toEqual({ ...pull[0], type: 'working' });
+        expect(w.exercises.exercise_2.sets[1]).toEqual({ ...pull[1], reps: 7, type: 'working' });
+        expect(w.exerciseUnits).toEqual({ 2: 'kg' });
+        // Each exercise keeps its own row of the plan, and the skipped one stays.
+        expect(w.originalWorkout.exercises).toMatchObject([{ machine: 'Bench', sets: 3, bodyPart: 'Chest', category: 'push' }, { machine: 'Row', sets: 4, reps: 12 }, { machine: 'Pull-Up', sets: 2, reps: 8, bodyPart: 'Back' }]);
     });
     it.each([['200', 20, 200], ['25', 25, 205], ['180', 0, 180], ['', 0, 180]])('a pull-up total changed to "%s" is %i added', async (typed, added, total) => {
         h.phone.set(PATH, old());
-        const w = await edit('exercise_1', 0, 'weight', typed);
-        expect(w.exercises.exercise_1.sets[0]).toMatchObject({ bodyWeight: 180, addedWeight: added, weight: total, rpe: 8 });
+        const w = await edit('exercise_2', 0, 'weight', typed);
+        expect(w.exercises.exercise_2.sets[0]).toMatchObject({ bodyWeight: 180, addedWeight: added, weight: total, rpe: 8 });
     });
     it('counts as a save, so an older copy on another phone cannot undo it', async () => {
         h.phone.set(PATH, old());

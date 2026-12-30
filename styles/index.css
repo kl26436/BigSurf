@@ -51,7 +51,7 @@
 @import url('pages/active-workout-v2.css');
 @import url('pages/templates.css');
 @import url('pages/history.css');
-@import url('pages/edit-history.css');
+@import url('pages/past-workout.css');
 @import url('pages/dashboard-v2.css');
 @import url('pages/detail-pages.css');
 @import url('pages/home.css');
@@ -59,7 +59,6 @@
 @import url('pages/exercise-lib.css');
 @import url('pages/equipment-library.css');
 @import url('pages/locations.css');
-@import url('pages/manual-workout.css');
 @import url('pages/settings.css');
 @import url('pages/plate-calculator.css');
 @import url('pages/body-measurements.css');

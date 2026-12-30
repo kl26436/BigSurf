@@ -1,0 +1,97 @@
+/* ============================================================================
+   PAST WORKOUT — changing one that's logged: an exercise's sets, picking the
+   exercise it really was, its details, and adding one nobody logged.
+   (The page itself is .wd-* in history.css.)
+   ============================================================================ */
+
+.wd-add { margin-top: var(--space-16); }
+
+/* One exercise. The set boxes line up with the head above them. */
+.past-ex > .group { flex: none; }
+.past-ex__head,
+.past-set {
+    display: grid;
+    grid-template-columns: 28px 1fr 1fr var(--tap);
+    align-items: center;
+    column-gap: var(--space-8);
+}
+.past-ex__head {
+    margin: var(--space-20) var(--space-4) var(--space-8) var(--space-12);
+    text-align: center;
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+}
+/* Wider than the ⋯ under it: it grows to the left. */
+.past-ex__head .segmented { justify-self: end; margin-right: var(--space-4); }
+.past-ex__head > :first-child { text-align: left; }
+.past-ex__sets { margin-bottom: var(--space-20); }
+.past-set {
+    padding: var(--space-8) var(--space-4) var(--space-8) var(--space-12);
+    border-bottom: 1px solid var(--border-subtle);
+}
+.past-set__n {
+    font-size: var(--font-md);
+    font-weight: 600;
+    color: var(--text-strong);
+}
+.past-set__n--warm { color: var(--warning); }
+.past-set__box {
+    min-width: 0;
+    text-align: center;
+    font-size: var(--font-md);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+}
+.past-set__box::-webkit-inner-spin-button,
+.past-set__box::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.past-set__said {
+    grid-column: 2 / -1;
+    padding-top: var(--space-4);
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+}
+.past-set__more {
+    grid-column: 1 / -1;
+    padding: var(--space-12) var(--space-8) var(--space-4) 0;
+}
+.past-set__more .segmented button { min-height: 36px; }
+.past-set__line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-10);
+    margin-top: var(--space-12);
+}
+.past-set__line .btn { margin-left: auto; padding: 0; }
+.past-set__effort {
+    font-size: var(--font-base);
+    color: var(--text-main);
+}
+.past-ex__add {
+    width: 100%;
+    min-height: var(--tap);
+    color: var(--primary);
+    font-size: var(--font-base);
+    font-weight: 600;
+}
+.past-ex > .btn-danger { margin-top: var(--space-12); }
+
+/* Which exercise was it? */
+.past-pick .chip { min-width: var(--tap); justify-content: center; }
+
+/* Its details. */
+.past-details__time {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+}
+.past-details__time .field-label { margin: 0; }
+.past-details__min {
+    margin-left: auto;
+    font-weight: 600;
+    color: var(--text-strong);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Add a past workout. */
+#manual-workout-list { margin-bottom: var(--space-12); }
