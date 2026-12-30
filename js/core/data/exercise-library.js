@@ -1,5 +1,5 @@
 // Enhanced Exercise Library Module - core/exercise-library.js
-import { showNotification, escapeHtml, openModal, closeModal } from '../ui/ui-helpers.js';
+import { showNotification, escapeHtml, openModal, closeModal, unitLabel } from '../ui/ui-helpers.js';
 import { nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { muscleNameMatches } from '../features/muscle-map.js';
 
@@ -313,7 +313,7 @@ export function getExerciseLibrary(appState) {
                     ${exercise.isCustom ? ' • Custom' : ''}
                 </div>
                 <div class="library-exercise-stats">
-                    ${exercise.sets || 3} sets × ${exercise.reps || 10} reps${(exercise.weight ?? 50) > 0 ? ` @ ${exercise.weight ?? 50} lbs` : ''}
+                    ${exercise.sets || 3} sets × ${exercise.reps || 10} reps${(exercise.weight ?? 50) > 0 ? ` @ ${exercise.weight ?? 50} ${unitLabel(appState.globalUnit)}` : ''}
                 </div>
                 <div class="library-exercise-actions">
                     ${actionButton}

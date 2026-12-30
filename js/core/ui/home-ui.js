@@ -197,7 +197,7 @@ export function openHomeChange(templateId = null) {
     openSheet({
         id: SHEET,
         title: 'Change today',
-        bodyHTML: `<div class="order-choices">
+        bodyHTML: `<div class="group">
             ${choice('Do a different workout', 'Pick from all your workouts.', "navigateTo('workout-selector')")}
             ${choice('Start empty', 'Add exercises as you go.', 'startFreestyleWorkout()')}
             ${t ? choice(`Edit ${escapeHtml(t.name || t.day)}`, 'Its exercises and its days.', `editTemplate('${escapeJsArg(templateId)}')`) : ''}

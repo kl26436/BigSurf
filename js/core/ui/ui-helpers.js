@@ -292,10 +292,11 @@ export function openModal(modal) {
     } else {
         modal.classList.remove('hidden');
     }
-    // Focus trapping: store previously focused element and focus first interactive child
+    // Focus trapping: keep where focus was, then start on the dialog itself.
+    // Focusing its first button drew a ring around the X on every pop-up.
     modal._previousFocus = document.activeElement;
-    const firstFocusable = modal.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-    if (firstFocusable) firstFocusable.focus();
+    if (!modal.hasAttribute('tabindex')) modal.setAttribute('tabindex', '-1');
+    modal.focus({ preventScroll: true });
     // Escape key handler
     if (!modal._escHandler) {
         modal._escHandler = (e) => {

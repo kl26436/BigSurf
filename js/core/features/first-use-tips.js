@@ -17,7 +17,7 @@ const TIPS = {
     },
     'more-menu': {
         target: '[data-tab="more"]',
-        text: 'Your plan, goals, equipment, gyms and settings are here',
+        text: 'Your plan, progress, gyms and settings are here',
         position: 'above',
     },
     // UD-2 — the one-time hint for swipe-to-remove (there's no Remove button).

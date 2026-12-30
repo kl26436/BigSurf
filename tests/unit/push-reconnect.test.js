@@ -14,24 +14,30 @@ vi.mock('../../js/core/utils/push-notification-manager.js', () => ({
 const { renderNotificationDiagnostics } = await import('../../js/core/ui/settings-ui.js');
 
 describe('notification rows', () => {
-    beforeEach(() => { push.on = false; });
+    beforeEach(() => {
+        push.on = false;
+        vi.stubGlobal('PushManager', class {});
+        Object.defineProperty(navigator, 'serviceWorker', { value: {}, configurable: true });
+    });
     const html = (permission) => { vi.stubGlobal('Notification', { permission }); return renderNotificationDiagnostics(); };
 
     it('allowed but not connected: a button to reconnect', () => {
-        expect(html('granted')).toContain('Reconnect notifications');
+        expect(html('granted')).toContain('Turn alerts back on');
         expect(html('granted')).toContain('notifDiagEnable()');
     });
-    it('not asked yet: Enable, as before', () => {
-        expect(html('default')).toContain('Enable notifications');
+    it('not asked yet: one row that asks', () => {
+        expect(html('default')).toContain('Turn on alerts');
+        expect(html('default')).toContain('notifDiagEnable()');
     });
     it('connected: the test button, no reconnect', () => {
         push.on = true;
-        expect(html('granted')).toContain('Send test');
-        expect(html('granted')).not.toContain('Reconnect');
+        expect(html('granted')).toContain('notifDiagTest()');
+        expect(html('granted')).not.toContain('notifDiagEnable()');
     });
-    it('turned off after connecting: Enable, not the test', () => {
+    it('blocked in the browser: says where to turn it on, no button that can’t work', () => {
         push.on = true;
-        expect(html('denied')).toContain('Enable notifications');
-        expect(html('denied')).not.toContain('Send test');
+        expect(html('denied')).toContain('browser’s settings');
+        expect(html('denied')).not.toContain('notifDiagEnable()');
+        expect(html('denied')).not.toContain('notifDiagTest()');
     });
 });

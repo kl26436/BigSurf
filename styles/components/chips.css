@@ -11,6 +11,9 @@
     -webkit-overflow-scrolling: touch;
 }
 
+/* A few choices: all of them in view, on as many lines as it takes. */
+.chips--wrap { flex-wrap: wrap; overflow: visible; margin-top: var(--space-12); }
+
 .chips::-webkit-scrollbar { display: none; }
 
 .chip {

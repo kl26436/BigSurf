@@ -176,10 +176,10 @@ function staysHTML(groups, ctx, { restOpen = false, names = [] } = {}) {
             <p class="plan-settings__hint">${escapeHtml(varietyLine(variety))}</p>
             ${list('Changing soon', groups.soon, true)}
             ${list('Staying, so you can see progress', groups.staying)}
-            <button class="row-card plan-settings__row" onclick="openPrimaryLiftsSheet()">
+            <div class="group plan-settings__row"><button type="button" class="row-card" onclick="openPrimaryLiftsSheet()">
                 <span class="row-card__content"><span class="row-card__title">Main lifts</span><span class="row-card__subtitle">Pick the two to four you want to see go up</span></span>
                 <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-            </button>
+            </button></div>
             ${list('Still improving, so left alone', groups.improving)}
             ${groups.rest.length ? `<details class="block-rationale__more plan-stays__rest" ${restOpen ? 'open' : ''}><summary>Not due yet (${groups.rest.length})</summary>${groups.rest.map(r => slotRow(r, false)).join('')}</details>` : ''}
             ${leftOutHTML(names)}

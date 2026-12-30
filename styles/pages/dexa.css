@@ -152,25 +152,6 @@
     padding: var(--space-8) var(--space-20);
 }
 
-/* ---- Supports pills (spec §7: .dexa-supports family) ---- */
-.dexa-supports {
-    display: flex;
-    gap: var(--space-8);
-    justify-content: center;
-    margin-bottom: var(--space-20);
-}
-.dexa-supports__pill {
-    background: var(--bg-card);
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius-pill);
-    padding: var(--space-6) var(--space-12);
-    font-size: var(--font-xs);
-    color: var(--text-secondary);
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-6);
-}
-
 /* ---- File Selected State ---- */
 .dexa-file-selected {
     display: flex;
@@ -374,14 +355,8 @@
 }
 
 /* ---- History ---- */
-.dexa-history-item {
-    justify-content: space-between;
-    padding: var(--space-12) var(--space-16);
-}
+.dexa-history-item { justify-content: space-between; }
 
-.dexa-history-item:active {
-    transform: scale(0.98);
-}
 
 .dexa-history-info {
     display: flex;

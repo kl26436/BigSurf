@@ -18,7 +18,7 @@ import { saveBodyWeight } from './body-measurements.js';
 /**
  * Render the full-page Body Measurements entry (Phase F §2).
  * Spec: page-header + hero bm-weight-card + bm-row family + segmented unit
- * toggle + import-sources group + sticky footer primary CTA.
+ * toggle + import-sources group + Save in the header.
  */
 // Per-entry unit override — the segmented lb/kg toggle on the entry page only
 // affects the entry being logged, not the app-wide unit setting. Reset on
@@ -82,17 +82,19 @@ export function showWeightEntryModal({ keepUnitOverride = false } = {}) {
 
             <!-- Body composition -->
             <div class="sec-head"><h3>Body composition <span class="count">(optional)</span></h3></div>
+            <div class="group">
             ${renderBmRow('body-fat-input', 'Body fat', 'fa-percent', '%')}
             ${renderBmRow('muscle-mass-input', 'Muscle mass', 'fa-fire', unitWord)}
+            </div>
 
             <!-- Height — stored on the user profile (not a dated entry).
                  Displayed and entered in ft/in; stored as cm. -->
             <div class="sec-head"><h3>Profile <span class="count">(saved to your profile, not this entry)</span></h3></div>
-            ${renderHeightRow(AppState.settings?.profileHeightCm)}
+            <div class="group">${renderHeightRow(AppState.settings?.profileHeightCm)}</div>
 
             <!-- Circumference -->
             <div class="sec-head"><h3>Circumference <span class="count">(optional)</span></h3></div>
-            ${circumFields.map(f => renderBmRow(`measure-${f.key}`, f.label, f.icon, circumUnit)).join('')}
+            <div class="group">${circumFields.map(f => renderBmRow(`measure-${f.key}`, f.label, f.icon, circumUnit)).join('')}</div>
 
             <!-- Import sources -->
             <div class="sec-head"><h3>Or import from</h3></div>
@@ -116,11 +118,6 @@ export function showWeightEntryModal({ keepUnitOverride = false } = {}) {
             </div>
         </div>
 
-        <div class="page-footer">
-            <button class="btn btn-primary" onclick="saveBodyWeightEntry()">
-                <i class="fas fa-check"></i> Save entry
-            </button>
-        </div>
     `;
 
     navigateTo('body-measurements-entry-section');

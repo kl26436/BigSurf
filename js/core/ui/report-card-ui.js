@@ -575,14 +575,13 @@ export async function reportCardEntryHTML() {
         const open = `onclick="openReportCard('${escapeJsArg(week.weekKey)}')"`;
         if (AppState.settings?.reportCardSeen === week.weekKey) {
             return { ...none, seen: `
-                <div class="row-card" ${open}>
-                    <div class="row-card__icon"><i class="fas fa-clipboard-check"></i></div>
+                <div class="group"><div class="row-card" ${open}>
                     <div class="row-card__content">
                         <div class="row-card__title">Report card</div>
                         <div class="row-card__subtitle">${escapeHtml(`${count}. ${story.line}`)}</div>
                     </div>
                     <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-                </div>` };
+                </div></div>` };
         }
         return { ...none, fresh: `
             <button type="button" class="rc-home" ${open}>

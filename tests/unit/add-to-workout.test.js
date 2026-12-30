@@ -27,8 +27,8 @@ const names = () => AppState.workoutPlans.find(w => w.id === 'push').exercises.m
 const button = (name) => document.querySelector(`[data-add-exercise="${name}"]`);
 const bar = () => document.getElementById('adding-bar').textContent.replace(/\s+/g, ' ').trim();
 const pick = async (label) => {
-    await vi.waitFor(() => expect(document.querySelector('.add-to-row')).toBeTruthy());
-    const i = [...document.querySelectorAll('.add-to-row')].findIndex(r => r.textContent.includes(label));
+    await vi.waitFor(() => expect(document.querySelector('[onclick^=pickWorkoutToAddTo]')).toBeTruthy());
+    const i = [...document.querySelectorAll('[onclick^=pickWorkoutToAddTo]')].findIndex(r => r.textContent.includes(label));
     await add.pickWorkoutToAddTo(i);
 };
 
@@ -102,7 +102,7 @@ describe('while a workout is going on', () => {
         await pick('doing now');
         AppState.currentWorkout = null;
         add.toggleInWorkout('Leg Press');
-        await vi.waitFor(() => expect(document.querySelector('.add-to-row')).toBeTruthy());
+        await vi.waitFor(() => expect(document.querySelector('[onclick^=pickWorkoutToAddTo]')).toBeTruthy());
         expect(h.live).toEqual(['Lat Pulldown']);
     });
 });

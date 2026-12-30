@@ -2,6 +2,7 @@
 // Greedy algorithm for calculating plates per side of a barbell,
 // plus standalone page UI and the plate sheet (openPlateCalcPopover).
 
+import { unitLabel } from '../ui/ui-helpers.js';
 import { AppState } from '../utils/app-state.js';
 import { openSheet, closeSheet } from '../ui/sheet.js';
 import { withBar } from './barbell.js';
@@ -94,7 +95,7 @@ export function initPlateCalculatorPage() {
 
     container.innerHTML = `
         <div class="plate-calc-section">
-            <label class="plate-calc-label">Target weight (${unit})</label>
+            <label class="plate-calc-label">Target weight (${unitLabel(unit)})</label>
             <input type="number" id="plate-calc-target" class="field-input plate-calc-input"
                    inputmode="decimal" placeholder="e.g. ${isKg ? '100' : '225'}" autocomplete="off">
         </div>
@@ -138,7 +139,7 @@ function getBarOptions(isKg, selectedBar) {
             <input type="number" id="plate-calc-bar-custom" class="field-input"
                    inputmode="decimal" placeholder="Custom"
                    value="${isCustom ? selectedBar : ''}">
-            <span>${unit}</span>
+            <span>${unitLabel(unit)}</span>
         </div>`;
 }
 
@@ -146,7 +147,7 @@ function getPlateCheckboxes(allPlates, activePlates, unit) {
     return allPlates.map(p =>
         `<label class="plate-calc-plate-toggle ${activePlates.includes(p) ? 'active' : ''}">
             <input type="checkbox" value="${p}" ${activePlates.includes(p) ? 'checked' : ''}>
-            <span>${p} ${unit}</span>
+            <span>${p} ${unitLabel(unit)}</span>
         </label>`
     ).join('');
 }
@@ -240,14 +241,14 @@ function runCalculation() {
         <div class="plate-calc-breakdown">
             <div class="plate-calc-total">
                 <span class="plate-calc-total-label">Total</span>
-                <span class="plate-calc-total-value">${target} ${unit}</span>
+                <span class="plate-calc-total-value">${target} ${unitLabel(unit)}</span>
             </div>
             <div class="plate-calc-per-side">
                 <span>Per side:</span> ${perSideText} ${result.plates.length ? unit : ''}
-                ${totalPerSide ? ` (${totalPerSide} ${unit})` : ''}
+                ${totalPerSide ? ` (${totalPerSide} ${unitLabel(unit)})` : ''}
             </div>
-            <div class="plate-calc-bar-label">Bar: ${barWeight} ${unit}</div>
-            ${result.remainder > 0 ? `<div class="plate-calc-remainder"><i class="fas fa-info-circle"></i> ${result.remainder} ${unit} can't be loaded with available plates</div>` : ''}
+            <div class="plate-calc-bar-label">Bar: ${barWeight} ${unitLabel(unit)}</div>
+            ${result.remainder > 0 ? `<div class="plate-calc-remainder"><i class="fas fa-info-circle"></i> ${result.remainder} ${unitLabel(unit)} can't be loaded with available plates</div>` : ''}
         </div>
     `;
 }
@@ -376,9 +377,9 @@ export async function openPlateCalcPopover(exerciseIndex) {
             <div class="plate-calc-popover-input-row">
                 <input type="number" id="popover-plate-target" class="field-input"
                        inputmode="decimal" value="${targetWeight || ''}" placeholder="Weight">
-                <span class="plate-calc-popover-unit">${unit}</span>
+                <span class="plate-calc-popover-unit">${unitLabel(unit)}</span>
             </div>
-            ${equipBarLabel ? `<div class="popover-equip-hint"><i class="fas fa-info-circle"></i> Base: ${barWeight} ${unit}${equipBarLabel}</div>` : ''}
+            ${equipBarLabel ? `<div class="popover-equip-hint"><i class="fas fa-info-circle"></i> Base: ${barWeight} ${unitLabel(unit)}${equipBarLabel}</div>` : ''}
             <div class="popover-bar-row">
                 <span class="popover-bar-label">Bar:</span>
                 ${barPresets.map(v => `<button class="popover-bar-btn ${v === barWeight ? 'active' : ''}" data-bar="${v}">${v === 0 ? 'None' : v}</button>`).join('')}
@@ -393,10 +394,10 @@ export async function openPlateCalcPopover(exerciseIndex) {
                 ${result && !result.error ? `
                     ${renderBarbellDiagram(result.plates, { sides: currentSides, hasBar: barWeight > 0 })}
                     <div class="plate-calc-per-side">
-                        ${currentSides === 1 ? 'Load' : 'Per side'}: ${result.plates.length ? result.plates.join(' + ') + ' ' + unit : (barWeight === 0 ? 'No plates' : 'Just the bar')}
+                        ${currentSides === 1 ? 'Load' : 'Per side'}: ${result.plates.length ? result.plates.join(' + ') + ' ' + unitLabel(unit) : (barWeight === 0 ? 'No plates' : 'Just the bar')}
                     </div>
-                    <div class="plate-calc-bar-label">${barWeight === 0 ? 'No bar · plates only' : `Bar: ${barWeight} ${unit}`}</div>
-                    ${result.remainder > 0 ? `<div class="plate-calc-remainder">${result.remainder} ${unit} remainder</div>` : ''}
+                    <div class="plate-calc-bar-label">${barWeight === 0 ? 'No bar · plates only' : `Bar: ${barWeight} ${unitLabel(unit)}`}</div>
+                    ${result.remainder > 0 ? `<div class="plate-calc-remainder">${result.remainder} ${unitLabel(unit)} remainder</div>` : ''}
                 ` : (result?.error ? `<div class="plate-calc-error">${result.error}</div>` : '<div class="plate-calc-empty">Enter weight</div>')}
             </div>
     `;
@@ -431,10 +432,10 @@ export async function openPlateCalcPopover(exerciseIndex) {
         container.innerHTML = `
             ${renderBarbellDiagram(r.plates, { sides: currentSides, hasBar: currentBar > 0 })}
             <div class="plate-calc-per-side">
-                ${currentSides === 1 ? 'Load' : 'Per side'}: ${r.plates.length ? r.plates.join(' + ') + ' ' + unit : (currentBar === 0 ? 'No plates' : 'Just the bar')}
+                ${currentSides === 1 ? 'Load' : 'Per side'}: ${r.plates.length ? r.plates.join(' + ') + ' ' + unitLabel(unit) : (currentBar === 0 ? 'No plates' : 'Just the bar')}
             </div>
-            <div class="plate-calc-bar-label">${currentBar === 0 ? 'No bar · plates only' : `Bar: ${currentBar} ${unit}`}</div>
-            ${r.remainder > 0 ? `<div class="plate-calc-remainder">${r.remainder} ${unit} remainder</div>` : ''}
+            <div class="plate-calc-bar-label">${currentBar === 0 ? 'No bar · plates only' : `Bar: ${currentBar} ${unitLabel(unit)}`}</div>
+            ${r.remainder > 0 ? `<div class="plate-calc-remainder">${r.remainder} ${unitLabel(unit)} remainder</div>` : ''}
         `;
     }
 

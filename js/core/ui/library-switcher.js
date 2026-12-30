@@ -7,7 +7,7 @@
 const PAGES = [
     { view: 'exercises', label: 'Exercises' },
     { view: 'progress', label: 'Progress' },
-    { view: 'equipment', label: 'Equipment' },
+    { view: 'equipment', label: 'Machines' },
 ];
 
 export const libraryTabsHTML = (current) => PAGES.map(({ view, label }) => `

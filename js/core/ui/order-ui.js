@@ -81,7 +81,7 @@ export function openOrderMenu() {
         openSheet({
             id: MENU,
             title: nameOf(t),
-            bodyHTML: `<div class="order-choices">
+            bodyHTML: `<div class="group">
                 ${choice('Rest today', 'It waits for you. Everything after it moves a day.', 'orderRestToday()')}
                 ${choice('Skip it this time', skipLine || 'It comes round again next time.', 'orderSkipToday()')}
                 ${choice('Do a different one first', 'This one stays next in line.', 'orderDoDifferent()')}

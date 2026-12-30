@@ -355,7 +355,7 @@ export function getTopInsights(recentWorkouts, allWorkouts, exerciseDatabase, { 
             type: 'trend',
             severity: 'success',
             icon: 'fa-arrow-trend-up',
-            message: `${top.exercise} up ${top.gain} lbs over your last ${top.sessions} sessions.`,
+            message: `${top.exercise} up ${top.gain} lb over your last ${top.sessions} sessions.`,
         });
     }
 

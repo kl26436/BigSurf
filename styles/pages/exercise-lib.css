@@ -10,17 +10,14 @@
 /* ===========================================
    13. LOCATION MANAGEMENT
    =========================================== */
-.location-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-}
-.location-name {
-    font-weight: 500;
-}
 /* Location Selector Modal */
 .location-status {
     margin: 0 0 var(--space-12);
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+}
+.location-option-name { flex: 1; }
+.location-option-visits {
     font-size: var(--font-sm);
     color: var(--text-muted);
 }
@@ -28,25 +25,12 @@
     display: flex;
     align-items: center;
     gap: var(--space-8);
-    padding: var(--space-16);
-    background: var(--bg-card);
-    border-radius: var(--radius-sm);
-    margin-bottom: var(--space-8);
+    min-height: 56px;
+    padding: var(--space-10) var(--space-16);
     cursor: pointer;
-    transition: background 0.2s;
 }
-.location-option-name { flex: 1; }
-.location-option-visits {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-}
-.location-option:hover {
-    background: var(--bg-card-hi);
-}
-.location-option.selected {
-    border: 2px solid var(--primary);
-    background: var(--primary-bg-subtle);
-}
+.location-option.selected { background: var(--primary-bg); }
+.location-option.selected .location-option-name { color: var(--primary); font-weight: 600; }
 
 /* ===========================================
    14. EQUIPMENT NAME / LOCATION TEXT
@@ -212,64 +196,9 @@
     flex-direction: column;
     gap: var(--space-10);
 }
-.edit-equipment-empty {
-    text-align: center;
-    padding: var(--space-16);
-    color: var(--text-muted);
-    font-size: var(--font-base);
-}
 
 /* Equipment item cards in edit exercise section */
-.edit-equipment-item {
-    justify-content: space-between;
-    padding: var(--space-12) var(--space-16);
-    border: 1px solid var(--border);
-    transition:
-        border-color 0.2s,
-        background 0.2s;
-}
-.edit-equipment-item:hover {
-    border-color: var(--primary);
-    background: var(--bg-card-hi);
-}
-.edit-equipment-item.selected {
-    border-color: var(--primary);
-    background: var(--primary-bg-subtle);
-}
-.edit-equipment-item-info {
-    flex: 1;
-    min-width: 0;
-}
-.edit-equipment-item-name {
-    font-weight: 600;
-    color: var(--text-strong);
-    margin-bottom: var(--space-2);
-}
-.edit-equipment-item-location {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-}
-.edit-equipment-item-edit {
-    width: var(--tap-sm);
-    height: var(--tap-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    cursor: pointer;
-    flex-shrink: 0;
-    margin-left: var(--space-12);
-    transition:
-        border-color 0.2s,
-        color 0.2s;
-}
-.edit-equipment-item-edit:hover {
-    border-color: var(--primary);
-    color: var(--primary);
-}
+.group > .edit-equipment-item.selected { background: var(--primary-bg-subtle); }
 .exlib-add-btn {
     padding: var(--space-12);
     background: var(--bg-card-hi);
@@ -586,12 +515,6 @@
    40. EQUIPMENT LOCATIONS EMPTY STATE
    (the legacy equipment-picker modal's styles went with it — AP-13)
    =========================================== */
-.equipment-locations-empty {
-    text-align: center;
-    padding: var(--space-16);
-    color: var(--text-muted);
-    font-size: var(--font-base);
-}
 
 /* ===========================================
    42. LIBRARY & WORKOUT ITEMS
@@ -608,14 +531,6 @@
 }
 .library-group-items {
     padding-left: var(--space-8);
-}
-.library-item-name {
-    font-weight: 500;
-    color: var(--text-strong);
-}
-.library-item-meta {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
 }
 /* ===========================================
    SECTION 9: EXERCISE LIBRARY POLISH

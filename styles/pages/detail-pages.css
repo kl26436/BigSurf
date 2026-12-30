@@ -8,16 +8,6 @@
     align-items: center;
     gap: 10px;
 }
-.d-header-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
 .d-title {
     font-size: var(--font-md);
     font-weight: 700;
@@ -33,16 +23,15 @@
 
 /* ===== RANGE FILTER ===== */
 /* Detail pages use the shared .range-filter widget (components/range-filter.css)
-   — this only insets it to the 14px gutter, since .d-content has no horizontal
-   padding of its own. */
+   — .app-container gives the page its side padding, so nothing in here adds any. */
 .d-range {
-    padding: 0 14px;
+    padding: 0;
     margin-top: 12px;
 }
 
 /* ===== HERO STATS ===== */
 .d-hero-stats {
-    padding: 0 14px;
+    padding: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
@@ -87,7 +76,7 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     padding: 14px;
-    margin: 0 14px 12px;
+    margin: 0 0 12px;
 }
 
 /* ===== MACHINE PICKER + LABELED TREND (UX-1) ===== */
@@ -95,7 +84,7 @@
     display: flex;
     gap: 6px;
     overflow-x: auto;
-    margin: 0 14px 10px;
+    margin: 0 0 10px;
     padding-bottom: 2px;
     -webkit-overflow-scrolling: touch;
 }
@@ -106,7 +95,7 @@
     align-items: center;
     gap: 6px;
     min-height: var(--tap-sm);
-    padding: 0 14px;
+    padding: 0;
     border-radius: var(--radius-pill);
     border: 1px solid var(--border-light);
     background: var(--bg-card);
@@ -179,7 +168,7 @@
 .d-pill-row {
     display: flex;
     gap: 8px;
-    padding: 0 14px;
+    padding: 0;
     margin-bottom: 12px;
 }
 .d-pill {
@@ -205,13 +194,7 @@
 .d-pill__delta--down { color: var(--text-muted); }
 
 /* ===== SESSION ROW (exercise detail) ===== */
-.d-session-row {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 10px 12px;
-    margin: 0 14px 6px;
-}
+.d-session-row { padding: var(--space-10) var(--space-16); }
 .d-session-row__head {
     display: flex;
     justify-content: space-between;
@@ -242,7 +225,7 @@
 
 /* ===== BEST SETS TABLE ===== */
 .d-best-table {
-    margin: 0 14px 12px;
+    margin: 0 0 12px;
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
@@ -283,20 +266,7 @@
 .d-best-1rm { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ===== SEE ALL BUTTON ===== */
-.d-see-all {
-    display: block;
-    width: calc(100% - 28px);
-    margin: 0 14px 12px;
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 10px;
-    color: var(--primary);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    text-align: center;
-    cursor: pointer;
-}
+.sec-more { margin-top: var(--space-10); }
 
 /* ============================================================================
    COMPOSITION DETAIL PAGE — extracted from composition-detail-ui inline styles
@@ -304,8 +274,7 @@
 
 .comp-skeleton { height: 200px; }
 
-/* 14px horizontal gutter + 14px bottom margin — shared "boxed card" spacing */
-.comp-boxed { margin: 0 14px 14px; }
+.comp-boxed { margin: 0 0 14px; }
 
 /* Clickable boxed card — routes to metric-detail for drill-down */
 .comp-boxed--clickable {
@@ -330,7 +299,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 16px 14px;
+    padding: 16px 0;
 }
 .comp-donut-legend { gap: 6px; }
 
@@ -338,7 +307,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
-    margin: 0 14px 14px;
+    margin: 0 0 14px;
 }
 
 /* Visceral fat — slightly larger stat val + color-coded status */
@@ -356,26 +325,13 @@
 }
 
 /* Action list at bottom of composition detail */
-.comp-actions-list {
-    padding: 8px 14px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-.comp-chev {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-}
 
 /* Dash-template-icon tint modifiers (replaces inline background/color styles) */
-.dash-template-icon--primary   { background: var(--primary-bg); color: var(--primary); }
-.dash-template-icon--gold      { background: var(--badge-gold-bg); color: var(--badge-gold); }
 
 /* ============================================================================
    METRIC DETAIL PAGE — extracted from metric-detail-ui inline styles
    ============================================================================ */
 
-.md-body { padding: 0 var(--pad-page); }
 .md-placeholder { padding: var(--pad-page); text-align: center; color: var(--text-muted); }
 .md-skel-tall { height: 300px; }
 .md-error { padding: var(--pad-page); color: var(--text-muted); }
@@ -412,25 +368,6 @@
 
 /* Exercise detail — "Done at" and "Machines that do this" (Pocket Inventory
    parity with Machine Detail's "At these gyms" / exercises sections). */
-.exd-places {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    padding: 0 var(--space-16);
-}
-.exd-place {
-    gap: var(--space-12);
-    padding: var(--space-10) var(--space-12);
-}
-.exd-place .row-card__icon {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-8);
-    background: var(--bg-card-hi);
-    color: var(--text-muted);
-    font-size: var(--font-sm);
-}
-.exd-place .row-card__icon.exd-place__icon--here { background: var(--primary-bg); color: var(--primary); }
 .exd-place__value {
     flex-shrink: 0;
     font-size: var(--font-xs);
@@ -452,7 +389,7 @@
 }
 
 /* ===== ONE EXERCISE ===== */
-.exd-tabs { margin: var(--space-12) var(--space-16) var(--space-16); }
+.exd-tabs { margin: 0 0 var(--space-16); }
 .exd-tabs button { min-height: 38px; }
 .exd-last {
     display: flex;

@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import standards from '../../scripts/standards-audit.js';
 import { describe as describeFile } from '../../scripts/list-files.mjs';
 
-const { audit, BUDGETS, textHits, badSearchPlaceholders, quietDangers, ownButtons, usedIn, classesIn, pathsNamed } = standards;
+const { audit, BUDGETS, textHits, badSearchPlaceholders, quietDangers, ownButtons, missingTokens, rowsWithoutABox, usedIn, classesIn, pathsNamed } = standards;
 
 describe('standards audit', () => {
     it('the repo is within every budget', () => {
@@ -17,6 +17,24 @@ describe('standards audit', () => {
         expect(textHits('Functional Trainer')).toEqual([]);
         expect(textHits('Only today')).toEqual(['justTodayVariants']);
         expect(textHits('Just today')).toEqual([]);
+    });
+
+    it('pounds are lb, machines are machines, and no words from the code', () => {
+        expect(textHits('Up 5 lbs')).toEqual(['lbsInUi']);
+        expect(textHits('Up 5 lb')).toEqual([]);
+        expect(textHits('Add equipment')).toEqual(['equipmentInUi']);
+        expect(textHits('Equipment type')).toEqual([]);
+        expect(textHits('Service worker: active')).toEqual(['codeWordsInUi']);
+    });
+
+    it('a token that does not exist, unless there is a fallback', () => {
+        expect(missingTokens('a { padding: var(--space-14); margin: var(--space-16); top: var(--gone, 0) }', new Set(['--space-16']))).toEqual(['--space-14']);
+    });
+
+    it('rows as separate pills', () => {
+        expect(rowsWithoutABox('<div class="row-card">a</div>')).toBe(true);
+        expect(rowsWithoutABox('<div class="group"><div class="row-card">a</div></div>')).toBe(false);
+        expect(rowsWithoutABox('<div class="row-card row-card--flat"><i class="row-card__icon"></i></div>')).toBe(false);
     });
 
     it('a button that throws something away is red, wherever it is', () => {

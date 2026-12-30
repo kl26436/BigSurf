@@ -247,7 +247,7 @@ export async function getRecentPRs(count = 5) {
                 equipment,
                 type: 'maxWeight',
                 label: 'PR',
-                value: `${prs.maxWeight.weight} lbs × ${prs.maxWeight.reps}`,
+                value: `${prs.maxWeight.weight} lb × ${prs.maxWeight.reps}`,
                 weight: prs.maxWeight.weight,
                 reps: prs.maxWeight.reps,
                 date: prs.maxWeight.date,

@@ -135,7 +135,7 @@ function renderMachineIdResult(useAlt = false) {
     setMachineIdActions([
         { label: 'Close', onClick: 'closeMachineIdSheet()' },
         ...(!match ? [{
-            label: gym ? `Add to ${escapeHtml(gym)}` : 'Add to equipment',
+            label: gym ? `Add to ${escapeHtml(gym)}` : 'Add to my machines',
             onClick: `addIdentifiedMachine(${useAlt ? 'true' : 'false'})`,
             primary: true,
         }] : []),

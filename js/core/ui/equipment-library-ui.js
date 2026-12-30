@@ -7,6 +7,7 @@ import { formatRelative } from '../utils/date-helpers.js';
 import { exerciseSorter, groupMachines, machinesAtGym, isFor, musclesHere, musclesOf, searchMachines, SORTS } from '../features/machines-list.js';
 import { muscleKey, muscleName } from '../features/muscle-map.js';
 import { drawMuscleStrip, pickMuscle, pickPart } from './muscle-pictures.js';
+import { moveMachineWorkouts, pickExerciseFor } from './move-exercise-sheet.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
 import { navigateBack, isGoingBack } from './navigation.js';
@@ -418,7 +419,7 @@ function renderScanReview() {
                 </div>`
             : `<div class="scan-review-row__exercises scan-review-row__exercises--empty">
                     <i class="fas fa-question-circle"></i>
-                    <span>No exercise name recorded for this equipment in any session</span>
+                    <span>No exercise name recorded for this machine in any workout</span>
                 </div>`;
 
         // Sample sets from the most recent session help concretize the
@@ -479,7 +480,7 @@ function renderScanReview() {
     container.innerHTML = `
         <div class="scan-review">
             <div class="scan-review__hint">
-                These equipment names appear in your workout history but aren't in your library.
+                These machine names appear in your workout history but aren't in your library.
                 <strong>Link</strong> joins a name from your history to a machine you have and updates past sessions. <strong>Add</strong> creates a new entry. <strong>Skip</strong> ignores it for this session.
             </div>
             <div class="scan-review__list">${rowsHTML}</div>
@@ -753,7 +754,7 @@ async function addUnlinkedEquipmentNow(name) {
         }
     } catch (err) {
         console.error('❌ Failed to add unlinked equipment:', err);
-        showNotification("Couldn't add equipment", 'error');
+        showNotification("Couldn't add that machine", 'error');
     }
 }
 
@@ -779,7 +780,7 @@ export async function deleteOrphanFromHistory(orphanName) {
     const sessionCount = unlinkedEquipment?.get(orphanName)?.count || 0;
     const confirmed = await confirmSheet({
         title: `Delete "${orphanName}" from ${sessionCount} workout session${sessionCount !== 1 ? 's' : ''}?`,
-        message: 'This clears the equipment label only — your sets and reps stay intact.',
+        message: 'This only clears which machine it was. Your sets and reps stay.',
         confirmLabel: 'Delete label',
         cancelLabel: 'Keep label',
         destructive: true,
@@ -981,7 +982,7 @@ function renderGymDetail(container) {
                     <div class="page-header__subtitle">${escapeHtml(subtitle)}</div>
                 </div>
             </div>
-            <button class="page-header__save" onclick="openQuickAddSheet('${escapeJsArg(name)}')" aria-label="Add equipment from catalog">
+            <button class="page-header__save" onclick="openQuickAddSheet('${escapeJsArg(name)}')" aria-label="Add a machine">
                 <i class="fas fa-plus"></i> Add from catalog
             </button>
         `;
@@ -989,23 +990,23 @@ function renderGymDetail(container) {
     }
 
     const detailsHTML = id ? `
-        <button type="button" class="row-card eq-gym-details" onclick="openGymDetails('${escapeJsArg(id)}')">
-            <div class="row-card__icon"><i class="fas fa-location-dot"></i></div>
+        <div class="group eq-gym-details">
+        <button type="button" class="row-card" onclick="openGymDetails('${escapeJsArg(id)}')">
             <div class="row-card__content">
                 <div class="row-card__title">Gym details</div>
                 <div class="row-card__subtitle">Name, map, size and who sees it</div>
             </div>
-            <i class="fas fa-chevron-right eq-discover__chev"></i>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
         </button>
         ${canOfferSharing(savedGym()) ? `
-        <button type="button" class="row-card eq-gym-details" onclick="shareThisGym()">
-            <div class="row-card__icon"><i class="fas fa-users"></i></div>
+        <button type="button" class="row-card" onclick="shareThisGym()">
             <div class="row-card__content">
                 <div class="row-card__title">Share this gym's machines</div>
                 <div class="row-card__subtitle">See what others found here, and add yours</div>
             </div>
-            <i class="fas fa-chevron-right eq-discover__chev"></i>
-        </button>` : ''}` : '';
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button>` : ''}
+        </div>` : '';
 
     // The blank slate is the make-or-break moment for a new gym — give it real
     // starting points (catalog quick-add, clone another gym), not a bare hint.
@@ -1023,7 +1024,7 @@ function renderGymDetail(container) {
         container.innerHTML = detailsHTML + `
             <div class="empty-state-compact">
                 <i class="fas fa-wrench"></i>
-                <p>No equipment yet</p>
+                <p>No machines yet</p>
                 <p class="empty-state-hint">Add machines as you use them, or start from another gym.</p>
                 <div class="empty-state-actions">
                     <button class="btn btn-primary btn-small" onclick="openQuickAddSheet('${escapeJsArg(name)}')">
@@ -1583,7 +1584,7 @@ export async function openCatalogMachine(catalogRef) {
             </div>`,
         actions: [
             { label: 'Close', onClick: 'closeCatalogMachineSheet()' },
-            { label: gym ? `Add at ${escapeHtml(gym)}` : 'Add to my equipment', onClick: `addCatalogMachine('${ref}', ${gymArg})`, primary: true },
+            { label: gym ? `Add at ${escapeHtml(gym)}` : 'Add to my machines', onClick: `addCatalogMachine('${ref}', ${gymArg})`, primary: true },
         ],
     });
 }
@@ -1768,7 +1769,7 @@ function renderQuickAddSheet() {
     openSheet({
         id: 'qa-sheet',
         keepFooter: true, // the Add button carries the selection count
-        title: quickAddState.onDone ? 'Browse by body part' : 'Add equipment',
+        title: quickAddState.onDone ? 'Browse by body part' : 'Add a machine',
         subtitle: quickAddState.onDone ? 'Tap the one you use' : `at ${quickAddState.gymName}`,
         size: 'tall',
         bodyId: 'qa-sheet-body',
@@ -1832,12 +1833,12 @@ function renderQuickAddBody() {
     const customHTML = pickerCallback ? '' : customOpen
         ? `
         <div class="qa-custom">
-            <div class="qa-custom__title">Add custom equipment</div>
+            <div class="qa-custom__title">Add your own</div>
             <!-- DS-1 — the same fields, chips and buttons as the active workout's add-machine form. -->
             <div class="field">
                 <div class="field-label">Name</div>
                 <input type="text" id="qa-custom-name" class="field-input" autocomplete="off" enterkeyhint="done"
-                       placeholder="Equipment name" value="${escapeAttr(customName)}"
+                       placeholder="Name on the machine" value="${escapeAttr(customName)}"
                        oninput="setQuickAddCustomName(this.value)">
             </div>
             <div class="field">
@@ -1855,7 +1856,7 @@ function renderQuickAddBody() {
                 <button type="button" class="btn btn-primary" onclick="commitQuickAddCustom()">Add ${escapeHtml(customType)}</button>
             </div>
         </div>`
-        : `<button class="qa-custom__open" onclick="toggleQuickAddCustom()"><i class="fas fa-plus"></i> Can't find it? Add custom equipment</button>`;
+        : `<button class="qa-custom__open" onclick="toggleQuickAddCustom()"><i class="fas fa-plus"></i> Can't find it? Add your own</button>`;
 
     return '<div class="muscle-row" id="qa-muscles" role="group" aria-label="Muscle"></div>' + countHTML + resultsHTML + customHTML;
 }
@@ -2214,7 +2215,7 @@ function renderBrandCatalog(container) {
                     </div>
                     <div class="equip-row__info">
                         <div class="equip-row__name">${escapeHtml(m.name)}</div>
-                        <div class="equip-row__meta">${owned ? 'In your equipment' : escapeHtml(m.bodyPart || 'Multi-Use')}</div>
+                        <div class="equip-row__meta">${owned ? 'In your machines' : escapeHtml(m.bodyPart || 'Multi-Use')}</div>
                     </div>
                     <span class="equip-row__type-pill ${typeColorClass}">${escapeHtml(type)}</span>
                     <i class="fas ${owned ? 'fa-pen' : 'fa-chevron-right'} equip-row__last" aria-hidden="true" title="${owned ? 'Owned — edit' : 'Open / add to library'}"></i>
@@ -2292,11 +2293,11 @@ export function openCopyFromGymSheet(targetGym) {
     if (!targetGym) return;
     const sources = gymsWithEquipment(targetGym);
     if (sources.length === 0) {
-        showNotification('No other gym has equipment to copy', 'info');
+        showNotification('No other gym has machines to copy', 'info');
         return;
     }
     openGymPickerSheet({
-        title: 'Copy equipment',
+        title: 'Copy machines',
         subtitle: `Every machine at the gym you pick is added to ${targetGym}`,
         gyms: sources,
         currentGym: null,
@@ -2375,14 +2376,10 @@ export function openGymPickerSheet({ title, subtitle, gyms, currentGym, allLabel
     const rowsHTML = [...(allLabel ? [''] : []), ...sorted].map((g) => {
         const isHere = !!g && g === currentGym;
         return `
-            <div class="qa-row${isHere ? ' is-checked' : ''}" onclick="commitGymPick('${escapeJsArg(g)}')" role="button">
-                <span></span>
-                <span class="qa-row__icon equip-row__icon--machine"><i class="fas fa-map-marker-alt"></i></span>
-                <div class="qa-row__info">
-                    <div class="qa-row__name">${escapeHtml(g || allLabel)}${isHere ? '<span class="gym-card__here-pill">Here</span>' : ''}</div>
-                </div>
-                <i class="fas fa-chevron-right" aria-hidden="true"></i>
-            </div>
+            <button type="button" class="srow srow--button srow--clickable" onclick="commitGymPick('${escapeJsArg(g)}')">
+                <span class="srow-info"><span class="srow-name">${escapeHtml(g || allLabel)}${isHere ? '<span class="gym-card__here-pill">Here</span>' : ''}</span></span>
+                <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
+            </button>
         `;
     }).join('');
 
@@ -2390,7 +2387,7 @@ export function openGymPickerSheet({ title, subtitle, gyms, currentGym, allLabel
         id: 'gp-sheet',
         title: title || 'Pick a gym',
         subtitle: subtitle || '',
-        bodyHTML: rowsHTML,
+        bodyHTML: `<div class="group">${rowsHTML}</div>`,
         actions: [{ label: 'Close', onClick: 'closeGymPickerSheet()' }],
         onClose: () => { gymPickerOnSelect = null; },
     });
@@ -2419,7 +2416,7 @@ function renderCompactTabs() {
         { id: 'catalog', label: 'Catalog', count: formatCount(totalCatalog) },
     ];
     return `
-        <div class="compact-tabs" role="tablist" aria-label="Equipment library tabs">
+        <div class="compact-tabs" role="tablist" aria-label="Gyms and machines">
             ${tabs.map((t) => `
                 <button class="compact-tabs__tab${currentTab === t.id ? ' is-active' : ''}"
                         role="tab" aria-selected="${currentTab === t.id}"
@@ -2544,7 +2541,7 @@ function renderMyGymsTab() {
         <div class="gym-card-list">
             ${current ? renderGymHero(current) : ''}
             ${label}
-            ${others.map(renderGymCard).join('')}
+            ${others.length ? `<div class="group">${others.map(renderGymCard).join('')}</div>` : ''}
         </div>
         ${addGymBtn}
     `;
@@ -2815,15 +2812,14 @@ function renderTidyUp() {
         <details class="eq-tidy">
             <summary>Tidy up (${loose.length})</summary>
             <p class="eq-tidy__hint">${loose.length === 1 ? 'This machine has' : 'These machines have'} no exercise yet, so workouts can't offer ${loose.length === 1 ? 'it' : 'them'}. Tap one to link an exercise.</p>
-            ${loose.map((u) => `
+            <div class="group">${loose.map((u) => `
                 <div class="row-card" onclick="discoveryOpenUnmapped('${escapeJsArg(u.id)}')" role="button" tabindex="0">
-                    <div class="row-card__icon"><i class="fas fa-cog"></i></div>
                     <div class="row-card__content">
                         <div class="row-card__title">${u.name ? escapeHtml(u.name) : 'Unnamed machine'}</div>
                         <div class="row-card__subtitle">${u.reason === 'no name' ? 'No name' : 'No exercise yet'}</div>
                     </div>
-                    <i class="fas fa-chevron-right eq-discover__chev"></i>
-                </div>`).join('')}
+                    <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+                </div>`).join('')}</div>
         </details>
     `;
 }
@@ -2916,7 +2912,7 @@ function renderCatalogSearchResults(catalog, term) {
                         </div>
                         <div class="equip-row__info">
                             <div class="equip-row__name">${escapeHtml(m.machine.name)}</div>
-                            <div class="equip-row__meta">${owned ? 'In your equipment' : `${escapeHtml(m.brand.name)} · ${escapeHtml(m.line.name)}`}</div>
+                            <div class="equip-row__meta">${owned ? 'In your machines' : `${escapeHtml(m.brand.name)} · ${escapeHtml(m.line.name)}`}</div>
                         </div>
                         <span class="equip-row__type-pill ${typeColorClass}">${escapeHtml(m.type)}</span>
                         <i class="fas ${owned ? 'fa-pen' : 'fa-chevron-right'} equip-row__last" aria-hidden="true" title="${owned ? 'Owned — edit' : 'Open / add to library'}"></i>
@@ -3168,7 +3164,7 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     if (!equipment) {
         // Land on the list, not on whatever was (or wasn't) painted — a
         // skeleton or an empty container read as "a blank page" (9/29).
-        showNotification('Equipment not found', 'error');
+        showNotification('That machine is gone', 'error');
         restoreEquipmentLibraryListView();
         return;
     }
@@ -3201,7 +3197,7 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                 <button class="page-header__back" onclick="backToEquipmentList()" aria-label="Back">
                     <i class="fas fa-chevron-left"></i>
                 </button>
-                <div class="page-header__title">Equipment</div>
+                <div class="page-header__title">${gearWord(equipment, true)}</div>
             </div>
         `;
         staticHeader.dataset.mutated = '1';
@@ -3246,16 +3242,16 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                         <div class="equip-detail-hero__chips">
                             <span class="equip-detail-hero__type-pill ${heroTypeClass}"><i class="fas ${typeInfo.icon}" aria-hidden="true"></i> ${escapeHtml(currentType)}</span>
                             ${BASE_WEIGHT_TYPES.includes(currentType) ? `
-                            <button class="equip-detail-hero__bw-chip"
+                            <button class="chip chip--sm"
                                     onclick="openEquipmentBaseWeightSheet('${escapeJsArg(equipmentId)}')"
                                     aria-haspopup="dialog" aria-label="Edit starting weight">
-                                Starting weight ${equipment.baseWeight || 0} ${equipment.baseWeightUnit || 'lbs'}
+                                Starting weight ${equipment.baseWeight || 0} ${unitLabel(equipment.baseWeightUnit || 'lbs')}
                             </button>` : ''}
                         </div>
                     </div>
-                    <button class="equip-detail-hero__edit-btn"
+                    <button class="btn btn-sm btn-secondary"
                             onclick="openEquipmentIdentitySheet('${escapeJsArg(equipmentId)}')"
-                            aria-haspopup="dialog" aria-label="Edit equipment identity">Edit</button>
+                            aria-haspopup="dialog" aria-label="Edit its name and kind">Edit</button>
                 </div>
 
                 <!-- 2. STAT STRIP — Sessions / PR / Last used -->
@@ -3280,21 +3276,16 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                     <h4>Gyms <span class="count">${locations.length}</span></h4>
                     <button class="sec-head__action" onclick="addEquipmentLocation('${escapeJsArg(equipmentId)}')">+ Add</button>
                 </div>
-                ${locations.map((loc) => `
+                ${locations.length ? `<div class="group">${locations.map((loc) => `
                     <div class="row-card row-card--static">
-                        <i class="fas fa-map-marker-alt equip-loc-row__pin" aria-hidden="true"></i>
-                        <div class="row-card__content">
-                            <div class="row-card__title">${escapeHtml(loc)}</div>
-                        </div>
+                        <div class="row-card__content"><div class="row-card__title">${escapeHtml(loc)}</div></div>
                         ${sessionGym === loc ? '<span class="gym-card__here-pill">Here</span>' : ''}
-                        <button class="equip-loc-row__remove"
+                        <button type="button" class="btn-icon"
                                 onclick="removeEquipmentLocation('${escapeJsArg(equipmentId)}', '${escapeJsArg(loc)}')"
                                 aria-label="Remove from ${escapeAttr(loc)}">
-                            <i class="fas fa-times"></i>
+                            <i class="fas fa-times" aria-hidden="true"></i>
                         </button>
-                    </div>
-                `).join('')}
-                ${locations.length === 0 ? '<div class="equip-locations-empty">Not at a gym yet</div>' : ''}
+                    </div>`).join('')}</div>` : '<div class="empty-state-compact"><p>Not at a gym yet</p></div>'}
 
                 <!-- 4. THIS MACHINE — its own footage only -->
                 ${machineVideosHTML(equipment)}
@@ -3304,8 +3295,9 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                      isn't offered here: it can show a different machine. -->
                 <div class="sec-head">
                     <h4>Used for <span class="count">${exercises.length} exercise${exercises.length !== 1 ? 's' : ''}</span></h4>
-                    <button class="sec-head__action" onclick="assignExerciseToEquipment('${escapeJsArg(equipmentId)}')">+ Assign</button>
+                    <button class="sec-head__action" onclick="assignExerciseToEquipment('${escapeJsArg(equipmentId)}')">+ Add</button>
                 </div>
+                ${exercises.length || listed ? `<div class="group">
                 ${exercises.map(ex => `
                     <div class="row-card" role="button" tabindex="0"
                          onclick="openEquipmentExerciseSheet('${escapeJsArg(equipmentId)}', '${escapeJsArg(ex.name)}')" aria-haspopup="dialog">
@@ -3314,28 +3306,26 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                             <div class="row-card__title">${escapeHtml(ex.name)}</div>
                             ${ex.labels ? `<div class="row-card__subtitle">${escapeHtml(ex.labels)}</div>` : ''}
                         </div>
-                        <div class="equip-rc-trail">
-                            <i class="fas fa-chevron-right" aria-hidden="true"></i>
-                        </div>
+                        <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
                     </div>
                 `).join('')}
                 ${listed ? `
-                <button type="button" class="row-card eq-move" onclick="addListedExercises('${escapeJsArg(equipmentId)}')">
-                    <div class="row-card__icon"><i class="fas fa-plus" aria-hidden="true"></i></div>
+                <button type="button" class="row-card" onclick="addListedExercises('${escapeJsArg(equipmentId)}')">
                     <div class="row-card__content">
                         <div class="row-card__title">Add ${escapeHtml(listed.exerciseTypes.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</div>
                         <div class="row-card__subtitle">What this machine is for, from the machine list</div>
                     </div>
+                    <i class="fas fa-plus row-card__action" aria-hidden="true"></i>
                 </button>` : ''}
-                ${exercises.length === 0 ? (listed ? '' : '<div class="equip-locations-empty">No exercises yet — tap Assign to link one.</div>') : `
-                <button type="button" class="row-card eq-move" onclick="moveMachineToExercise('${escapeJsArg(equipmentId)}')">
-                    <div class="row-card__icon"><i class="fas fa-right-left" aria-hidden="true"></i></div>
+                ${exercises.length ? `
+                <button type="button" class="row-card" onclick="moveMachineToExercise('${escapeJsArg(equipmentId)}')">
                     <div class="row-card__content">
                         <div class="row-card__title">Move to a different exercise</div>
                         <div class="row-card__subtitle">If you logged the wrong exercise on it</div>
                     </div>
-                    <i class="fas fa-chevron-right" aria-hidden="true"></i>
-                </button>`}
+                    <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+                </button>` : ''}
+                </div>` : '<div class="empty-state-compact"><p>No exercises yet. Tap “Add” to say what it\'s for.</p></div>'}
 
                 <!-- 6. NOTES — inline (the one edit-often field on the page) -->
                 <div class="sec-head"><h4>Notes</h4></div>
@@ -3343,13 +3333,11 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                           placeholder="Setting 5 for chest fly, setting 8 for pushdown"
                           oninput="saveEquipmentNotes('${escapeJsArg(equipmentId)}', this.value)">${escapeHtml(notes)}</textarea>
 
-                <!-- 7. DANGER — bordered card, honest consequence copy -->
-                <div class="equip-danger-card">
-                    <button class="btn btn-danger btn-block"
-                            onclick="deleteEquipmentFromLibrary('${escapeJsArg(equipmentId)}')">
-                        <i class="fas fa-trash"></i> Delete equipment
-                    </button>
-                    <div class="equip-danger-card__sub">Your workout history keeps its records — they'll just show as unlinked.</div>
+                <!-- 7. DELETE — red words, like everything that throws something away -->
+                <div class="equip-delete">
+                    <button type="button" class="btn btn-danger btn-block"
+                            onclick="deleteEquipmentFromLibrary('${escapeJsArg(equipmentId)}')">Delete ${gearWord(equipment)}</button>
+                    <p>The workouts you logged on it stay in your history.</p>
                 </div>
             </div>
         </div>
@@ -3360,7 +3348,14 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
 }
 
 /** "Move to a different exercise" on the machine's page. */
-window.moveMachineToExercise = (id) => window.showReassignEquipment?.({ equipment: allEquipment.find((e) => e.id === id) });
+window.moveMachineToExercise = (id) => moveMachineWorkouts({
+    equipment: allEquipment.find((e) => e.id === id),
+    // Its list of exercises changed on the server: read it again before redrawing.
+    onDone: async () => {
+        allEquipment = await getManager().getUserEquipment();
+        if (document.querySelector('.equipment-detail')?.dataset.equipmentId === id) openEquipmentDetail(id);
+    },
+});
 
 /** The machine's own footage, one row per video. '' when it has none. */
 function machineVideosHTML(equipment) {
@@ -3368,14 +3363,14 @@ function machineVideosHTML(equipment) {
     if (!videos.length) return '';
     return `
         <div class="sec-head"><h4>This machine</h4></div>
-        ${videos.map(v => `
-            <button class="row-card equip-video-row" onclick="awShowFormVideo('${escapeJsArg(v.url)}', '${escapeJsArg(equipment.name || 'This machine')}')">
+        <div class="group">${videos.map(v => `
+            <button type="button" class="row-card" onclick="awShowFormVideo('${escapeJsArg(v.url)}', '${escapeJsArg(equipment.name || 'This machine')}')">
                 <div class="row-card__content">
                     <div class="row-card__title">Watch this machine</div>
                     ${v.shows.length ? `<div class="row-card__subtitle">Shows ${escapeHtml(v.shows.join(', '))}</div>` : ''}
                 </div>
-                <span class="equip-rc-trail"><span class="equip-rc-trail__play" aria-hidden="true"><i class="fas fa-play"></i></span></span>
-            </button>`).join('')}`;
+                <i class="fas fa-play row-card__action" aria-hidden="true"></i>
+            </button>`).join('')}</div>`;
 }
 
 /** First page of a session: the pictures may land after it was drawn. */
@@ -3402,20 +3397,13 @@ function renderIdentitySheetBody(equipment) {
                    onchange="saveEquipmentField('${escapeJsArg(id)}', 'name', this.value)">
         </div>
         <div class="field-label">Details</div>
-        <button class="row-card equip-id-row" onclick="identitySheetPickField('${escapeJsArg(id)}', 'brand')">
-            <span class="equip-id-row__k">Brand</span>
-            <span class="equip-id-row__v">${escapeHtml(brandLabel)} <i class="fas fa-chevron-right"></i></span>
-        </button>
-        <button class="row-card equip-id-row" onclick="identitySheetPickField('${escapeJsArg(id)}', 'line')">
-            <span class="equip-id-row__k">Line</span>
-            <span class="equip-id-row__v">${escapeHtml(lineLabel)} <i class="fas fa-chevron-right"></i></span>
-        </button>
-        <button class="row-card equip-id-row" onclick="identitySheetPickField('${escapeJsArg(id)}', 'function')">
-            <span class="equip-id-row__k">Function</span>
-            <span class="equip-id-row__v">${escapeHtml(funcLabel)} <i class="fas fa-chevron-right"></i></span>
-        </button>
+        <div class="group">${[['brand', 'Brand', brandLabel], ['line', 'Line', lineLabel], ['function', 'What it is', funcLabel]].map(([field, label, value]) => `
+            <button type="button" class="srow srow--button srow--clickable" onclick="identitySheetPickField('${escapeJsArg(id)}', '${field}')">
+                <span class="srow-info"><span class="srow-name">${label}</span></span>
+                <span class="srow-right"><span class="srow-value">${escapeHtml(value)}</span> <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i></span>
+            </button>`).join('')}</div>
         <div class="field-label">Type</div>
-        <div class="chips">
+        <div class="chips chips--wrap">
             ${EQUIPMENT_TYPES_LIST.map(t => `
                 <div class="chip ${currentType === t ? 'active' : ''}"
                      onclick="identitySheetSetType('${escapeJsArg(id)}', '${t}')">${t}</div>
@@ -3428,8 +3416,7 @@ export function openEquipmentIdentitySheet(equipmentId) {
     const equipment = allEquipment.find(e => e.id === equipmentId);
     if (!equipment) return;
     mountEquipSheet('equip-identity', {
-        title: 'Edit equipment',
-        subtitle: 'Identity — everything else stays on the page',
+        title: `Edit ${gearWord(equipment)}`,
         body: `<div id="equip-identity-body">${renderIdentitySheetBody(equipment)}</div>`,
         actions: [{ label: 'Done', onClick: `closeEquipmentIdentitySheet(true, '${escapeJsArg(equipmentId)}')`, primary: true }],
         // Done, backdrop, Escape and swipe all land back on a fresh detail page.
@@ -3526,8 +3513,10 @@ export function openEquipmentExerciseSheet(equipmentId, exerciseName) {
                        value="${escapeAttr(own)}"
                        onchange="saveEquipmentExerciseVideoFromLib('${escapeJsArg(equipmentId)}', '${escapeJsArg(exerciseName)}', this.value)">
             </div>
-            ${own ? `<button class="row-card equip-sheet-row" onclick="awShowFormVideo('${escapeJsArg(own)}', '${escapeJsArg(equipment.name || exerciseName)}')"><i class="fas fa-circle-play"></i> Play video</button>` : ''}
-            <button class="row-card equip-sheet-row equip-sheet-row--danger" onclick="removeExerciseFromEquipSheet('${escapeJsArg(equipmentId)}', '${escapeJsArg(exerciseName)}')"><i class="fas fa-trash"></i> Remove from this equipment</button>
+            <div class="group">
+                ${own ? `<button type="button" class="srow srow--button srow--clickable" onclick="awShowFormVideo('${escapeJsArg(own)}', '${escapeJsArg(equipment.name || exerciseName)}')"><span class="srow-info"><span class="srow-name">Play video</span></span><i class="fas fa-play srow-chev" aria-hidden="true"></i></button>` : ''}
+                <button type="button" class="srow srow--button srow--clickable srow--danger" onclick="removeExerciseFromEquipSheet('${escapeJsArg(equipmentId)}', '${escapeJsArg(exerciseName)}')"><span class="srow-info"><span class="srow-name">Take it off this ${gearWord(equipment)}</span></span></button>
+            </div>
         `,
         actions: [{ label: 'Done', onClick: `closeEquipmentExerciseSheet('${escapeJsArg(equipmentId)}')`, primary: true }],
         onDismiss: () => openEquipmentDetail(equipmentId),
@@ -3553,7 +3542,7 @@ export function closeEquipmentExerciseSheet(equipmentId) {
 // Escape, swipe) — a silent dismiss skips it, for the paths that hand off to
 // something else (a field picker, the remove confirm).
 
-const EQUIP_SHEET_BASES = ['equip-identity', 'equip-bw', 'equip-uf', 'equip-assign'];
+const EQUIP_SHEET_BASES = ['equip-identity', 'equip-bw', 'equip-uf'];
 const equipSheetDismiss = new Map(); // sheet id → onDismiss
 
 function mountEquipSheet(idBase, { title, subtitle, body, actions, onDismiss = null, search = null, size = 'auto', bodyId = '' }) {
@@ -3631,107 +3620,31 @@ export async function saveEquipmentNotes(equipmentId, notes) {
     }, 800);
 }
 
-let assigningToEquipmentId = null;
 
+/** "+ Add" under Used for. */
 export function assignExerciseToEquipment(equipmentId) {
-    assigningToEquipmentId = equipmentId;
     const equipment = allEquipment.find(e => e.id === equipmentId);
-    const existing = new Set(equipment?.exerciseTypes || []);
-
-    const exercises = (AppState.exerciseDatabase || [])
-        .map(ex => ({ name: ex.name || ex.machine, bodyPart: ex.bodyPart || ex.category || '' }))
-        .filter(ex => ex.name && !existing.has(ex.name))
-        .sort((a, b) => a.name.localeCompare(b.name));
-
-    // Group by body part
-    const groups = new Map();
-    exercises.forEach(ex => {
-        const group = ex.bodyPart || 'Other';
-        if (!groups.has(group)) groups.set(group, []);
-        groups.get(group).push(ex);
-    });
-
-    let listHTML = '';
-    for (const [group, items] of groups) {
-        listHTML += `<div class="equip-assign-group">`;
-        listHTML += `<div class="group-label group-label--band"><div class="group-label__name"><span>${escapeHtml(group)}</span></div><span class="group-label__count">${items.length}</span></div>`;
-        listHTML += items.map(ex => `
-            <div class="equip-detail-ex-row" role="button" tabindex="0" onclick="confirmAssignExercise('${escapeJsArg(ex.name)}')">
-                <div class="equip-detail-ex-row__name">${escapeHtml(ex.name)}</div>
-                <div class="row-card__action"><i class="fas fa-plus" aria-hidden="true"></i></div>
-            </div>
-        `).join('');
-        listHTML += `</div>`;
-    }
-
-    // SH-3b — a sheet over the detail page (like identity / base weight /
-    // used for), not a full-page swap: the page stays put underneath.
-    mountEquipSheet('equip-assign', {
-        title: 'Assign exercise',
-        subtitle: equipment?.name || '',
-        size: 'tall',
-        bodyId: 'assign-exercise-list',
-        search: exercises.length === 0 ? null : {
-            placeholder: 'Search exercises…',
-            autofocus: false,
-            onInput: (value) => filterAssignList(value),
-        },
-        body: exercises.length === 0
-            ? '<div class="empty-state-compact"><p>Every exercise is already assigned</p></div>'
-            : `${listHTML}<div class="empty-state-compact equip-assign-empty" hidden><p>No exercises match</p></div>`,
-        actions: [{ label: 'Close', onClick: 'closeAssignExerciseSheet()' }],
-        onDismiss: () => { assigningToEquipmentId = null; },
+    if (!equipment) return;
+    pickExerciseFor({
+        title: 'What is it for?',
+        subtitle: equipment.name || '',
+        machine: equipment,
+        exclude: equipment.exerciseTypes || [],
+        onPick: (name) => assignExercise(equipment, name),
     });
 }
 
-export function closeAssignExerciseSheet() {
-    dismissEquipSheet('equip-assign'); // onDismiss clears assigningToEquipmentId
-}
-
-export function filterAssignList(term) {
-    const lower = (term || '').trim().toLowerCase();
-    const list = document.getElementById('assign-exercise-list');
-    if (!list) return;
-    let shown = 0;
-    list.querySelectorAll('.equip-assign-group').forEach(group => {
-        let groupShown = 0;
-        group.querySelectorAll('.equip-detail-ex-row').forEach(row => {
-            const name = row.querySelector('.equip-detail-ex-row__name')?.textContent.toLowerCase() || '';
-            const match = !lower || name.includes(lower);
-            row.hidden = !match;
-            if (match) groupShown++;
-        });
-        group.hidden = groupShown === 0;
-        shown += groupShown;
-    });
-    const empty = list.querySelector('.equip-assign-empty');
-    if (empty) empty.hidden = shown > 0;
-}
-
-export async function confirmAssignExercise(exerciseName) {
-    if (!assigningToEquipmentId) return;
-    const equipmentId = assigningToEquipmentId;
-
+async function assignExercise(equipment, exerciseName) {
     try {
-        const userId = AppState.currentUser.uid;
-        await updateDoc(doc(db, 'users', userId, 'equipment', equipmentId), {
+        await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'equipment', equipment.id), {
             exerciseTypes: arrayUnion(exerciseName),
         });
-
-        // Update cache
-        const equipment = allEquipment.find(e => e.id === equipmentId);
-        if (equipment) {
-            if (!equipment.exerciseTypes) equipment.exerciseTypes = [];
-            equipment.exerciseTypes.push(exerciseName);
-        }
-
-        showNotification(`Assigned "${exerciseName}"`, 'success', 1500);
-        assigningToEquipmentId = null;
-        dismissEquipSheet('equip-assign', { silent: true });
-        openEquipmentDetail(equipmentId);
+        equipment.exerciseTypes = [...(equipment.exerciseTypes || []), exerciseName];
+        showNotification(`Added ${exerciseName}`, 'success', 1500);
+        openEquipmentDetail(equipment.id);
     } catch (error) {
-        console.error('Error assigning exercise:', error);
-        showNotification("Couldn't assign exercise", 'error');
+        console.error('Error adding an exercise to a machine:', error);
+        showNotification("Couldn't add it. Try again", 'error');
     }
 }
 
@@ -3775,7 +3688,7 @@ export function addListedExercises(equipmentId) {
 
 export async function unassignExercise(equipmentId, exerciseName) {
     const confirmed = await confirmSheet({
-        title: `Remove "${exerciseName}" from this equipment?`,
+        title: `Remove "${exerciseName}" from this machine?`,
         message: "Past workouts won't be affected.",
         confirmLabel: 'Remove exercise',
         cancelLabel: 'Keep exercise',
@@ -3841,10 +3754,10 @@ export function deleteEquipmentFromLibrary(...args) {
 async function deleteEquipmentFromLibraryNow(equipmentId) {
     const equipment = allEquipment.find(e => e.id === equipmentId);
     const confirmed = await confirmSheet({
-        title: `Delete "${equipment?.name || 'this equipment'}"?`,
+        title: `Delete "${equipment?.name || 'this machine'}"?`,
         message: "This can't be undone.",
-        confirmLabel: 'Delete equipment',
-        cancelLabel: 'Keep equipment',
+        confirmLabel: 'Delete machine',
+        cancelLabel: 'Keep it',
         destructive: true,
     });
     if (!confirmed) return;
@@ -3853,11 +3766,11 @@ async function deleteEquipmentFromLibraryNow(equipmentId) {
         await getManager().deleteEquipment(equipmentId);
         allEquipment = allEquipment.filter(e => e.id !== equipmentId);
 
-        showNotification('Equipment deleted', 'success', 1500);
+        showNotification('Deleted', 'success', 1500);
         backToEquipmentList();
     } catch (error) {
         console.error('Error deleting equipment:', error);
-        showNotification("Couldn't delete equipment", 'error');
+        showNotification("Couldn't delete that machine", 'error');
     }
 }
 
@@ -3884,6 +3797,11 @@ const EQUIPMENT_TYPES_LIST = [
 ];
 
 /** Equipment types that have a meaningful base/bar weight */
+/** What to call it: "machine", or "equipment" for a bar, a bench and the like. */
+function gearWord(equipment, title = false) {
+    const word = ['Barbell', 'Dumbbell', 'Bench', 'Rack', 'Bodyweight', 'Other'].includes(equipment?.equipmentType) ? 'equipment' : 'machine';
+    return title ? word[0].toUpperCase() + word.slice(1) : word;
+}
 const BASE_WEIGHT_TYPES = ['Plate-Loaded', 'Machine', 'Barbell', 'Cable', 'Bench', 'Rack'];
 
 /** Suggested default base weights when switching type */
@@ -4098,7 +4016,7 @@ function computeFieldPickerScope() {
             options: getDetailBrandSuggestions(),
             currentValue: eq.brand && eq.brand !== 'Unknown' ? eq.brand : null,
             title: 'Select brand',
-            scopeLabel: 'Catalog + your equipment',
+            scopeLabel: 'All makers and your own',
             scopeHint: null,
             placeholder: 'e.g., Hammer Strength',
         };
@@ -4142,7 +4060,7 @@ function computeFieldPickerScope() {
         scopeHint = `Brand "${brand}" isn't in the catalog — showing your custom entries only.`;
     } else {
         scopeLabel = 'No brand set';
-        scopeHint = 'Set a brand on this equipment to see catalog machines.';
+        scopeHint = 'Set the maker to see their machines.';
     }
 
     return {
@@ -4173,7 +4091,7 @@ function renderFieldPicker() {
             <button class="function-picker__row ${opt.name === currentValue ? 'is-current' : ''}"
                     onclick="selectFieldValue('${escapeJsArg(equipmentId)}', '${escapeJsArg(field)}', '${escapeJsArg(opt.name)}')">
                 <span class="function-picker__row-name">${escapeHtml(opt.name)}</span>
-                ${opt.source === 'user' ? '<span class="function-picker__row-source">your equipment</span>' : ''}
+                ${opt.source === 'user' ? '<span class="function-picker__row-source">yours</span>' : ''}
                 ${opt.name === currentValue ? '<i class="fas fa-check function-picker__row-check"></i>' : ''}
             </button>
         `).join('')
@@ -4247,7 +4165,7 @@ function renderFieldPickerList() {
             <button class="function-picker__row ${opt.name === currentValue ? 'is-current' : ''}"
                     onclick="selectFieldValue('${escapeJsArg(equipmentId)}', '${escapeJsArg(field)}', '${escapeJsArg(opt.name)}')">
                 <span class="function-picker__row-name">${escapeHtml(opt.name)}</span>
-                ${opt.source === 'user' ? '<span class="function-picker__row-source">your equipment</span>' : ''}
+                ${opt.source === 'user' ? '<span class="function-picker__row-source">yours</span>' : ''}
                 ${opt.name === currentValue ? '<i class="fas fa-check function-picker__row-check"></i>' : ''}
             </button>
         `).join('')
@@ -4430,7 +4348,7 @@ function renderAddFlow() {
                 <button class="page-header__back" onclick="backToEquipmentList()" aria-label="Back">
                     <i class="fas fa-chevron-left"></i>
                 </button>
-                <div class="page-header__title">Add equipment</div>
+                <div class="page-header__title">Add a machine</div>
             </div>
         `;
         staticHeader.dataset.mutated = '1';
@@ -4442,7 +4360,7 @@ function renderAddFlow() {
 
     container.innerHTML = `
         <div class="add-flow">
-            <div class="add-step__label">New equipment</div>
+            <div class="add-step__label">New machine</div>
             <div class="add-step__hint">Pick a brand, its product line, then the specific machine.</div>
 
             <div class="field">
@@ -4497,7 +4415,7 @@ function renderAddFlow() {
 
             <div class="add-step__actions">
                 <button class="btn btn-primary" onclick="confirmAddEquipment()">
-                    <i class="fas fa-plus"></i> Add equipment
+                    <i class="fas fa-plus"></i> Add machine
                 </button>
                 ${line ? `
                     <button class="btn btn-secondary" onclick="confirmAddEquipment(true)">
@@ -4565,7 +4483,7 @@ async function confirmAddEquipmentNow(addAnother = false) {
             assignTo,
         );
         if (!result) {
-            showNotification("Couldn't add equipment", 'error');
+            showNotification("Couldn't add that machine", 'error');
             return;
         }
         allEquipment = await getManager().getUserEquipment();
@@ -4582,7 +4500,7 @@ async function confirmAddEquipmentNow(addAnother = false) {
                 document.getElementById('add-flow-func')?.focus();
             }, 30);
         } else {
-            showNotification('Equipment added', 'success', 1500);
+            showNotification('Added', 'success', 1500);
             if (_detailFromElsewhere) {
                 // Back to the calling page (SH-6); reset the library to its
                 // list so a future standalone open isn't stuck on this form.
@@ -4594,7 +4512,7 @@ async function confirmAddEquipmentNow(addAnother = false) {
         }
     } catch (error) {
         console.error('Error adding equipment:', error);
-        showNotification("Couldn't add equipment", 'error');
+        showNotification("Couldn't add that machine", 'error');
     }
 }
 
@@ -4780,7 +4698,6 @@ window.closeEquipmentBaseWeightSheet = closeEquipmentBaseWeightSheet;
 window.openEquipmentExerciseSheet = openEquipmentExerciseSheet;
 window.closeEquipmentExerciseSheet = closeEquipmentExerciseSheet;
 window.removeExerciseFromEquipSheet = removeExerciseFromEquipSheet;
-window.closeAssignExerciseSheet = closeAssignExerciseSheet;
 window.addGymPrompt = addGymPrompt;
 window.retryFindMyGym = retryFindMyGym;
 window.refreshGymsPage = refreshGymsPage;

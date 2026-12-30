@@ -5,13 +5,15 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: var(--space-16);
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-surface);
+    /* The same head as a sheet (sheet.css): the title, no band, no line. */
+    padding: var(--space-12) var(--space-6) var(--space-4) var(--space-16);
 }
-.modal-title {
-    font-size: var(--font-md);
-    font-weight: 600;
+.modal-title,
+.modal-header h3 {
+    margin: 0;
+    font-size: var(--font-lg);
+    font-weight: 700;
+    color: var(--text-strong);
 }
 .modal-close,
 .close-btn {
@@ -254,11 +256,12 @@ dialog.modal:not([open]) {
 }
 .modal-actions {
     display: flex;
-    flex-wrap: wrap;
     gap: var(--space-10);
-    justify-content: center;
     margin-top: var(--space-16);
 }
+
+/* The same foot as a sheet: the buttons share the width. */
+.modal-actions > .btn { flex: 1; }
 /* Full-screen modals (no dead space at top) */
 #add-exercise-modal {
     align-items: stretch;
@@ -286,145 +289,10 @@ dialog.modal:not([open]) {
     z-index: 1150;
 }
 
-/* Equipment Reassignment Modal */
-.reassign-modal {
-    max-height: 85vh; /* fallback */
-    max-height: 85dvh;
-}
-.reassign-header-info {
-    margin-bottom: var(--space-8);
-    padding: 0 var(--space-16);
-}
-.reassign-search {
-    margin: var(--space-8) var(--space-16) 0;
-}
-.reassign-exercise-list {
-    padding: var(--space-8) var(--space-16) var(--space-16);
-    overflow-y: auto;
-    overscroll-behavior: contain; /* SH-2a — never chain to the page */
-    max-height: 50vh; /* fallback */
-    max-height: 50dvh;
-}
-.reassign-actions {
-    padding: 0 var(--space-16) var(--space-16);
-    display: flex;
-    gap: var(--space-8);
-}
-.reassign-actions__btn {
-    flex: 1;
-}
-.reassign-current {
-    margin-bottom: var(--space-6);
-    font-size: var(--font-base);
-}
-.reassign-current .text-muted {
-    margin-right: var(--space-4);
-}
-.reassign-preview {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-4);
-    padding: var(--space-12);
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    margin-top: var(--space-8);
-}
-.reassign-exercise-option {
-    padding: var(--space-12);
-    background: var(--bg-card);
-    border-radius: var(--radius-sm);
-    margin-bottom: var(--space-6);
-    cursor: pointer;
-    border: 2px solid transparent;
-    transition: border-color 0.15s ease;
-}
-.reassign-exercise-option:active {
-    transform: scale(0.98);
-}
-.reassign-exercise-option.selected {
-    border-color: var(--primary);
-    background: var(--border-subtle);
-}
-.reassign-exercise-name {
-    font-weight: 600;
-    font-size: var(--font-base);
-}
-.reassign-exercise-meta {
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: var(--space-2);
-}
-.reassign-impact {
-    padding: var(--space-16);
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    margin-bottom: var(--space-16);
-}
-.reassign-impact p {
-    margin: 0;
-    font-size: var(--font-base);
-}
-.reassign-progress {
-    height: 6px;
-    background: var(--border-light);
-    border-radius: var(--radius-xs);
-    overflow: hidden;
-    margin-bottom: var(--space-12);
-    position: relative;
-}
-.reassign-progress-bar {
-    height: 100%;
-    background: var(--primary);
-    border-radius: var(--radius-xs);
-    transition: width 0.3s ease;
-    width: var(--progress, 0%);
-}
-/* Preview header + icons + copy */
-.reassign-preview__arrow {
-    color: var(--primary);
-    margin: 0 var(--space-8);
-}
-.reassign-preview__title {
-    margin: 0 0 var(--space-12);
-}
-.reassign-impact__hint {
-    font-size: var(--font-sm);
-    margin-top: var(--space-8);
-}
-/* Loading state while scanning */
-.reassign-loading {
-    text-align: center;
-    padding: var(--space-24);
-    color: var(--text-muted);
-}
-/* Source-exercise picker buttons stack vertically with gap */
-.reassign-source-btn { margin-bottom: var(--space-8); }
-.reassign-progress-text {
-    display: block;
-    text-align: center;
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    margin-top: var(--space-4);
-}
-.reassign-confirm-actions {
-    display: flex;
-    gap: var(--space-8);
-    margin-top: var(--space-16);
-}
-.reassign-confirm-actions .btn {
-    flex: 1;
-}
 
 /* Equipment exercise videos list */
 .equipment-exercise-videos-list {
     margin-bottom: var(--space-8);
-}
-.equipment-video-row {
-    justify-content: space-between;
-    padding: var(--space-10) var(--space-12);
-    border-radius: var(--radius-sm);
-    margin-bottom: var(--space-6);
 }
 .equipment-video-info {
     flex: 1;
@@ -443,10 +311,6 @@ dialog.modal:not([open]) {
 
 .equip-lib-list {
     padding: 0 var(--pad-page);
-}
-/* Equipment detail page */
-.equipment-detail {
-    padding: var(--pad-page);
 }
 /* ===========================================
    25. MANUAL WORKOUT (legacy modal styles removed — see pages/manual-workout.css)
@@ -498,7 +362,7 @@ dialog.modal:not([open]) {
 /* Manual-workout styles moved to pages/manual-workout.css.
    Dead classes removed: .manual-exercise-header, .manual-exercise-title-row,
    .manual-exercise-equipment, .manual-set-row, .manual-sets-grid.
-   .manual-library-item kept below in manual-workout.css. */
+   */
 
 /* ===========================================
    MODAL ENTRANCE/EXIT ANIMATIONS
@@ -530,20 +394,4 @@ dialog.modal[open] {
 .modal:not(.hidden) .modal-content,
 dialog.modal[open] .modal-content {
     transform: translateY(0);
-}
-
-/* ============================================================================
-   EQUIPMENT DETAIL PAGE — §9a polish. Classes added during Phase F.
-   ============================================================================ */
-
-.equip-detail-body {
-    padding: var(--space-12) var(--space-16) var(--nav-clearance);
-}
-.equip-locations-empty {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-}
-.equip-notes {
-    resize: none;
-    min-height: 60px;
 }

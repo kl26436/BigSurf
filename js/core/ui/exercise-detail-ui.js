@@ -31,7 +31,7 @@ let _expandedSessionsFor = null;
 let _equipmentFilterFor = null;   // the exercise name the filter belongs to
 let _equipmentFilter = null;      // null | '' | machine name
 
-const TABS = [['how', 'How to do it'], ['progress', 'Progress'], ['gear', 'Equipment']];
+const TABS = [['how', 'How to do it'], ['progress', 'Progress'], ['gear', 'Machines']];
 
 export function renderExerciseDetail(exerciseName) {
     const container = document.getElementById('exercise-detail-content');
@@ -75,7 +75,7 @@ function howHtml(exerciseName) {
     const last = log.get(exerciseName.trim().toLowerCase());
     const similar = similarExercises(exerciseName, library, { done: namesDone(AppState.workouts) });
     return `
-        <div class="guide-section">
+        <div>
             <div id="exd-clip"></div>
             ${last?.sets.length ? `
             <button type="button" class="exd-last" onclick="setExerciseTab('progress')">
@@ -160,7 +160,7 @@ function progressHtml(exerciseName) {
             ${renderTrendCard(s, color, activeMachine, equipCounts)}
 
             ${s.topSets.length > 0 ? `
-                <div class="sec-head sec-head--inset"><h3>Best sets${activeMachine ? ` — ${escapeHtml(activeMachine)}` : ''}</h3></div>
+                <div class="sec-head"><h3>Best sets${activeMachine ? ` — ${escapeHtml(activeMachine)}` : ''}</h3></div>
                 <div class="d-best-table">
                     ${s.topSets.map((set, i) => {
                         // Meta line: date + gym + machine (only what we have).
@@ -187,15 +187,15 @@ function progressHtml(exerciseName) {
                 const expanded = _expandedSessionsFor === exerciseName;
                 const shown = expanded ? s.sessions : s.sessions.slice(0, SESSIONS_COLLAPSED_LIMIT);
                 const overflowBtn = s.sessions.length > SESSIONS_COLLAPSED_LIMIT
-                    ? `<button class="d-see-all" onclick="toggleAllSessions('${escapeJsArg(exerciseName)}')">${
+                    ? `<button class="btn btn-secondary btn-sm btn-block sec-more" onclick="toggleAllSessions('${escapeJsArg(exerciseName)}')">${
                         expanded
                             ? `Show recent only`
                             : `See all ${s.sessions.length} sessions`
                     }</button>`
                     : '';
                 return `
-                    <div class="sec-head sec-head--inset"><h3>${expanded ? 'All' : 'Recent'} sessions ${activeMachine ? '' : '<span class="sec-head__meta">equipment shown</span>'}</h3></div>
-                    ${shown.map(sess => renderSessionRow(sess, activeMachine)).join('')}
+                    <div class="sec-head"><h3>${expanded ? 'All' : 'Recent'} sessions ${activeMachine ? '' : ''}</h3></div>
+                    <div class="group">${shown.map(sess => renderSessionRow(sess, activeMachine)).join('')}</div>
                     ${overflowBtn}
                 `;
             })() : ''}
@@ -232,19 +232,17 @@ async function hydratePlaces(exerciseName) {
     if (!el || seq !== _placesSeq) return;
 
     const gymRows = [...gyms.entries()].sort((a, b) => b[1] - a[1]).map(([gym, n]) => `
-        <div class="row-card row-card--static exd-place">
-            <div class="row-card__icon${gym === here ? ' exd-place__icon--here' : ''}"><i class="fas fa-location-dot" aria-hidden="true"></i></div>
+        <div class="row-card row-card--static">
             <div class="row-card__content">
                 <div class="row-card__title">${escapeHtml(gym)}${gym === here ? ' <span class="exd-here-badge">Here</span>' : ''}</div>
             </div>
             <span class="exd-place__value">${n} session${n === 1 ? '' : 's'}</span>
         </div>`).join('');
     const machineRows = machines.map(eq => {
-        const sub = [eq.brand && eq.brand !== 'Unknown' ? eq.brand : null, eq.line, eq.equipmentType].filter(Boolean).join(' · ');
+        const sub = [...new Set([eq.brand && eq.brand !== 'Unknown' ? eq.brand : null, eq.line, eq.equipmentType])].filter(Boolean).join(' · ');
         const atHere = here && (eq.locations || []).includes(here);
         return `
-        <div class="row-card exd-place" onclick="openMachineFromExercise('${escapeJsArg(eq.id)}')" role="button" tabindex="0">
-            <div class="row-card__icon"><i class="fas fa-cog" aria-hidden="true"></i></div>
+        <div class="row-card" onclick="openMachineFromExercise('${escapeJsArg(eq.id)}')" role="button" tabindex="0">
             <div class="row-card__content">
                 <div class="row-card__title">${escapeHtml(eq.function || eq.name || 'Machine')}${atHere ? ' <span class="exd-here-badge">Here</span>' : ''}</div>
                 ${sub ? `<div class="row-card__subtitle">${escapeHtml(sub)}</div>` : ''}
@@ -254,12 +252,12 @@ async function hydratePlaces(exerciseName) {
     }).join('');
 
     if (!gymRows && !machineRows) {
-        el.innerHTML = '<p class="guide-section guide-note">Nothing here yet. Pick a machine while you lift and it shows up here, with the gym.</p>';
+        el.innerHTML = '<p class="guide-note">Nothing here yet. Pick a machine while you lift and it shows up here, with the gym.</p>';
         return;
     }
     el.innerHTML = `
-        ${gymRows ? `<div class="sec-head sec-head--inset"><h3>Done at</h3></div><div class="exd-places">${gymRows}</div>` : ''}
-        ${machineRows ? `<div class="sec-head sec-head--inset"><h3>Machines that do this <span class="sec-head__meta">${machines.length}</span></h3></div><div class="exd-places">${machineRows}</div>` : ''}
+        ${gymRows ? `<div class="sec-head"><h3>Done at</h3></div><div class="group">${gymRows}</div>` : ''}
+        ${machineRows ? `<div class="sec-head"><h3>Machines that do this <span class="sec-head__meta">${machines.length}</span></h3></div><div class="group">${machineRows}</div>` : ''}
     `;
 }
 

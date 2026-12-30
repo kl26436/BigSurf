@@ -19,6 +19,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
 });
 vi.mock('../../js/core/ui/ui-helpers.js', () => ({
     showNotification: vi.fn(),
+    unitLabel: (u) => (u === 'kg' ? 'kg' : 'lb'),
     setHeaderMode: vi.fn(),
     escapeHtml: (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     escapeAttr: (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
@@ -142,7 +143,7 @@ describe('the editor sets the labels (LB-4)', () => {
         const card = (weight) => getExerciseLibrary(AppState)
             .createExerciseCard({ name: 'Plank', sets: 3, reps: 30, weight }, 0).querySelector('.library-exercise-stats').textContent.trim();
         expect(card(0)).toBe('3 sets × 30 reps');
-        expect(card(25)).toBe('3 sets × 30 reps @ 25 lbs');
+        expect(card(25)).toBe('3 sets × 30 reps @ 25 lb');
     });
 
     it('labelFieldsForSave: no pick saves pattern null (inferred later), legacy parts fold', () => {

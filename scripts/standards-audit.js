@@ -28,15 +28,27 @@ const BUDGETS = {
     quietDangers: 0,
     // Buttons whose look is their own, with no shared class (.btn, .srow, .row-card, .chip…).
     // Home's Cancel was one, which is how it lost the warning red. Down only.
-    buttonsOfTheirOwn: 121,
+    buttonsOfTheirOwn: 112,
     // A search box says what it searches and ends in "…".
     searchPlaceholders: 0,
     // Empty-list looks outside empty-states.css. Target: .empty-state(-compact).
-    emptyClassesOutside: 21,
+    emptyClassesOutside: 16,
     // Files that draw a body part as a generic icon instead of its picture.
     categoryIconFiles: 3,
     // CSS classes that no JS or HTML names (Leaflet adds its own).
     cssClassesNobodyUses: 0,
+    // Weights read "lb", never "lbs" (unitLabel in ui-helpers.js).
+    lbsInUi: 0,
+    // A thing you train on is a "machine". "Equipment" is for kinds of it ("Equipment type"). Down only.
+    equipmentInUi: 1,
+    // Words from the code: what it means for the person goes there instead.
+    codeWordsInUi: 0,
+    // Files with .row-card rows that never put rows in one box (.group): every row its own pill.
+    rowsWithoutABox: 0,
+    // var(--name) with no such token: the browser drops the whole line without a word.
+    tokensThatDontExist: 0,
+    // <dialog>s in index.html. New ones are sheets (openSheet). Down only.
+    oldPopups: 6,
     // Files and links CLAUDE.md and the components README name that don't exist.
     docsNameMissingFiles: 0,
 };
@@ -50,8 +62,18 @@ function textHits(text) {
     const out = [];
     if (/\btrainers?\b/i.test(text.replace(/(functional|basic|cable) trainers?/gi, ''))) out.push('trainerInUi');
     if (/\b(only today|just this time|this time only|only this time|from here on|from today on)\b/i.test(text)) out.push('justTodayVariants');
+    if (/\blbs\b/i.test(text)) out.push('lbsInUi');
+    if (/\bequipment\b/i.test(text.replace(/\b(equipment type|no equipment)\b/gi, ''))) out.push('equipmentInUi');
+    if (/\b(PWA|service worker|JSON|propose-only|push subscription|localStorage|Firestore)\b/i.test(text)) out.push('codeWordsInUi');
     return out;
 }
+
+/** Tokens a stylesheet or template asks for, with no fallback, that `defined` doesn't have. */
+const missingTokens = (src, defined) => [...new Set([...noComments(src).matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map((m) => m[1]))]
+    .filter((t) => !defined.has(t));
+
+/** Rows as cards, and no box around them anywhere in the file. */
+const rowsWithoutABox = (src) => /class="[^"]*(?<![\w-])row-card(?![\w-])(?![^"]*row-card--flat)/.test(src) && !/class="(?:[^"]* )?group[ "]/.test(src);
 
 /** Search boxes in this markup whose placeholder doesn't end in "…". */
 const badSearchPlaceholders = (src) => [...src.matchAll(/placeholder="((?:Search|Find)\b[^"]*)"/g)]
@@ -125,6 +147,10 @@ function audit(root = ROOT) {
         }
     };
     const own = new Map();
+    const defined = new Set();
+    for (const f of [...jsFiles, ...fs.readdirSync(path.join(root, 'styles'), { recursive: true }).filter((n) => n.endsWith('.css')).map((n) => path.join(root, 'styles', n))]) {
+        for (const m of read(f).matchAll(/(--[\w-]+)['"]?\s*[:,]/g)) defined.add(m[1]);
+    }
     let source = indexHtml;
     for (const f of jsFiles) {
         const r = rel(root, f);
@@ -133,13 +159,16 @@ function audit(root = ROOT) {
         for (const t of badSearchPlaceholders(src)) hits.searchPlaceholders.push(`${r}  ${t}`);
         for (const c of ownButtons(src)) own.set(c, r);
         for (const t of quietDangers(src)) hits.quietDangers.push(`${r}  ${t}`);
+        for (const t of missingTokens(src, defined)) hits.tokensThatDontExist.push(`${t}  (${r})`);
+        if (rowsWithoutABox(src)) hits.rowsWithoutABox.push(r);
         if (r !== 'js/core/utils/config.js' && /\b(getCategoryIcon|CATEGORY_ICONS)\b/.test(src)) hits.categoryIconFiles.push(r);
         if (NOT_COPY.test(r)) continue;
         const lines = src.split('\n');
         for (const lit of stringLiterals(src)) {
-            if (/copy-ok|console\.|debugLog\(|new Error\(/.test(lines[lit.line - 1] || '')) continue;
+            if (/copy-ok|querySelector|logError|console\.|debugLog\(|new Error\(/.test(lines[lit.line - 1] || '')) continue;
             const visible = visibleFromLiteral(lit);
-            if (visible) scan(r, lit.line, visible);
+            // One word with no spaces and a dot or slash in it is a file name or an address.
+            if (visible && !/^\S*[./]\S*$/.test(visible.replace(/\s*\u2063\s*/g, ''))) scan(r, lit.line, visible);
         }
     }
     htmlVisibleLines(indexHtml).forEach((visible, i) => scan('index.html', i + 1, visible));
@@ -148,9 +177,12 @@ function audit(root = ROOT) {
 
     for (const [c, r] of own) hits.buttonsOfTheirOwn.push(`.${c}  (${r})`);
 
+    for (const m of indexHtml.matchAll(/<dialog\b[^>]*id="([^"]+)"/g)) hits.oldPopups.push(`#${m[1]}`);
+
     const used = usedIn(source);
     for (const f of cssFiles) {
         const r = rel(root, f);
+        for (const t of missingTokens(read(f), defined)) hits.tokensThatDontExist.push(`${t}  (${r})`);
         for (const c of classesIn(read(f))) {
             if (!used(c) && !c.startsWith('leaflet-')) hits.cssClassesNobodyUses.push(`.${c}  (${r})`);
             // .is-empty is a state on something else, not a look of its own.
@@ -172,7 +204,7 @@ function audit(root = ROOT) {
     return { counts, hits };
 }
 
-module.exports = { BUDGETS, audit, textHits, badSearchPlaceholders, quietDangers, ownButtons, classesIn, usedIn, pathsNamed };
+module.exports = { BUDGETS, audit, textHits, badSearchPlaceholders, quietDangers, ownButtons, missingTokens, rowsWithoutABox, classesIn, usedIn, pathsNamed };
 
 if (require.main === module) {
     const { counts, hits } = audit();

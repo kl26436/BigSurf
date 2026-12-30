@@ -47,7 +47,7 @@
 .prog-link__line { flex: 1; min-width: 0; font-size: var(--font-sm); color: var(--text-secondary); text-align: right; }
 
 /* One muscle */
-.muscle-page__pic { flex: 0 0 72px; margin-left: auto; }
+.muscle-page__pic { flex: 0 0 var(--tap-sm); margin-left: auto; }
 .muscle-page__all { margin-top: var(--space-24); }
 .week-bars { display: flex; align-items: flex-end; gap: var(--space-8); height: 104px; border-bottom: 1px solid var(--border-subtle); }
 .week-bars__one { flex: 1; text-align: center; font-size: var(--font-sm); font-weight: 600; color: var(--text-muted); }

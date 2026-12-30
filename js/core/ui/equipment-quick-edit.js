@@ -51,7 +51,7 @@ export async function openEquipmentQuickEdit(equipmentName, { contextExercise = 
         } catch { /* fall through to the not-found notification */ }
     }
     if (!equipment?.id) {
-        showNotification('Equipment not found', 'error');
+        showNotification('That machine is gone', 'error');
         return;
     }
 
@@ -79,7 +79,7 @@ function renderSheet() {
     if (!state) return;
     openSheet({
         id: 'qe-sheet',
-        title: 'Edit equipment',
+        title: 'Edit machine',
         subtitle: state.original.name || '',
         bodyId: 'qe-sheet-body',
         bodyHTML: renderBody(),

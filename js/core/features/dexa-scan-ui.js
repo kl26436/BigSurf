@@ -4,7 +4,7 @@
 import { coachAnswer } from '../data/agreements.js';
 import { openCoachAsk } from '../ui/coach-ask.js';
 import { AppState } from '../utils/app-state.js';
-import { escapeHtml, escapeAttr, showNotification, convertWeight, escapeJsArg } from '../ui/ui-helpers.js';
+import { escapeHtml, escapeAttr, showNotification, convertWeight, escapeJsArg, unitLabel } from '../ui/ui-helpers.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { enterSection, navigateBack } from '../ui/navigation.js';
 import { formatRelativeDate } from '../utils/date-helpers.js';
@@ -59,12 +59,6 @@ export function showDexaUploadModal() {
                 </button>
             </div>
 
-            <!-- File format pills (spec §7: .dexa-supports family) -->
-            <div class="dexa-supports">
-                <div class="dexa-supports__pill"><i class="fas fa-file-pdf"></i> Supports PDF</div>
-                <div class="dexa-supports__pill"><i class="fas fa-file-csv"></i> CSV / Excel</div>
-            </div>
-
             <!-- Manual entry section -->
             <div class="sec-head"><h3>Or enter manually</h3></div>
 
@@ -89,7 +83,7 @@ export function showDexaUploadModal() {
                         ${!isLbs ? '<i class="fas fa-check"></i> ' : ''}kg / cm
                     </button>
                 </div>
-                <input type="hidden" id="dexa-unit" value="${unit}">
+                <input type="hidden" id="dexa-unit" value="${unitLabel(unit)}">
             </div>
         </div>
 
@@ -332,13 +326,13 @@ export function showDexaReviewForm(scanId, prefillData = {}, isManual = false) {
 
             <div class="dexa-form-row">
                 <div class="form-group ${lowConf('totalWeight')}">
-                    <label>Total weight (${unit}) ${reviewBadge('totalWeight')}</label>
+                    <label>Total weight (${unitLabel(unit)}) ${reviewBadge('totalWeight')}</label>
                     <input type="number" id="dexa-total-weight" class="field-input"
                            placeholder="0" step="0.1" min="0" max="999" inputmode="decimal"
                            value="${data.totalWeight ?? ''}">
                 </div>
                 <div class="form-group">
-                    <label>Lean mass (${unit})</label>
+                    <label>Lean mass (${unitLabel(unit)})</label>
                     <input type="number" id="dexa-total-lean" class="field-input"
                            placeholder="0" step="0.1" min="0" max="999" inputmode="decimal"
                            value="${data.totalLeanMass ?? ''}">
@@ -347,13 +341,13 @@ export function showDexaReviewForm(scanId, prefillData = {}, isManual = false) {
 
             <div class="dexa-form-row">
                 <div class="form-group">
-                    <label>Fat mass (${unit})</label>
+                    <label>Fat mass (${unitLabel(unit)})</label>
                     <input type="number" id="dexa-total-fat" class="field-input"
                            placeholder="0" step="0.1" min="0" max="999" inputmode="decimal"
                            value="${data.totalFatMass ?? ''}">
                 </div>
                 <div class="form-group">
-                    <label>Bone mass (${unit})</label>
+                    <label>Bone mass (${unitLabel(unit)})</label>
                     <input type="number" id="dexa-bone-mass" class="field-input"
                            placeholder="0" step="0.1" min="0" max="99" inputmode="decimal"
                            value="${data.boneMass ?? ''}">
@@ -407,7 +401,7 @@ export function showDexaReviewForm(scanId, prefillData = {}, isManual = false) {
 
             <!-- Supplemental (RMR, A/G, android/gynoid, BMC) -->
             <div class="dexa-regional-section">
-                <h4 class="dexa-regional-label">Supplemental <span class="optional-label">(optional)</span></h4>
+                <h4 class="dexa-regional-label">More from the report <span class="optional-label">(optional)</span></h4>
                 <div class="dexa-regional-grid">
                     <div class="dexa-regional-item">
                         <label>RMR (cal/day)</label>
@@ -434,7 +428,7 @@ export function showDexaReviewForm(scanId, prefillData = {}, isManual = false) {
                                value="${data.gynoidFatPct ?? ''}">
                     </div>
                     <div class="dexa-regional-item">
-                        <label>Bone mineral content (${unit})</label>
+                        <label>Bone mineral content (${unitLabel(unit)})</label>
                         <input type="number" id="dexa-total-bmc" class="field-input"
                                placeholder="e.g. 6.2" step="0.1" min="0" max="50" inputmode="decimal"
                                value="${data.totalBMC ?? ''}">
@@ -618,7 +612,7 @@ async function paintDexaHistory() {
             </div>
         `;
     } else {
-        historyHTML = scans.map((scan, i) => {
+        historyHTML = `<div class="group">${scans.map((scan, i) => {
             const dateStr = formatRelativeDate(scan.date);
             const prev = scans[i + 1]; // Next older scan
             let deltaStr = '';
@@ -644,7 +638,7 @@ async function paintDexaHistory() {
                     </div>
                 </div>
             `;
-        }).join('');
+        }).join('')}</div>`;
     }
 
     // Populate the full-page body content
@@ -715,9 +709,9 @@ export async function showDexaDetail(scanId) {
     // Summary — 2x2 stat card grid
     const statCards = [
         { label: 'Body fat', val: scan.totalBodyFat, unitStr: '%', delta: delta?.totalBodyFat, deltaUnit: '%', invertColor: true },
-        { label: 'Lean mass', val: scan.totalLeanMass, unitStr: unit, delta: delta?.totalLeanMass, deltaUnit: ` ${unit}`, invertColor: false },
-        { label: 'Fat mass', val: scan.totalFatMass, unitStr: unit, delta: delta?.totalFatMass, deltaUnit: ` ${unit}`, invertColor: true },
-        { label: 'Bone', val: scan.boneMass ?? scan.boneDensity?.tScore, unitStr: scan.boneMass != null ? unit : '', delta: null, deltaUnit: '', invertColor: false },
+        { label: 'Lean mass', val: scan.totalLeanMass, unitStr: unitLabel(unit), delta: delta?.totalLeanMass, deltaUnit: ` ${unitLabel(unit)}`, invertColor: false },
+        { label: 'Fat mass', val: scan.totalFatMass, unitStr: unitLabel(unit), delta: delta?.totalFatMass, deltaUnit: ` ${unitLabel(unit)}`, invertColor: true },
+        { label: 'Bone', val: scan.boneMass ?? scan.boneDensity?.tScore, unitStr: scan.boneMass != null ? unitLabel(unit) : '', delta: null, deltaUnit: '', invertColor: false },
     ];
 
     const summaryHTML = `
@@ -776,7 +770,7 @@ export async function showDexaDetail(scanId) {
                             <div class="regional-bar-track">
                                 <div class="regional-bar-fill" style="--bar-width:${r.pct}%;--bar-color:${r.color};"></div>
                             </div>
-                            <div class="regional-bar-value">${r.value.toFixed(1)} ${unit}</div>
+                            <div class="regional-bar-value">${r.value.toFixed(1)} ${unitLabel(unit)}</div>
                         </div>
                     `).join('')}
                     <div class="regional-bar-row">
@@ -815,7 +809,7 @@ export async function showDexaDetail(scanId) {
             <div class="stat-card">
                 <div class="vat-row">
                     <div class="vat-info">
-                        <div class="stat-val vat-val">${scan.vat}<span class="stat-unit">${unit}</span></div>
+                        <div class="stat-val vat-val">${scan.vat}<span class="stat-unit">${unitLabel(unit)}</span></div>
                         <div class="vat-status vat-status--${vatModifier}">${vatLevel} \u00B7 ${vatStatus}</div>
                     </div>
                     <svg class="vat-sparkline" width="80" height="40" viewBox="0 0 80 40">
@@ -833,7 +827,7 @@ export async function showDexaDetail(scanId) {
     if (scan.agRatio != null) supp.push(['fa-balance-scale', 'A/G ratio', `${scan.agRatio}${scan.agRatio < 1 ? ' · healthy (<1.0)' : ' · elevated'}`]);
     if (scan.androidFatPct != null) supp.push(['fa-dot-circle', 'Android (belly) fat', `${scan.androidFatPct}%`]);
     if (scan.gynoidFatPct != null) supp.push(['fa-dot-circle', 'Gynoid (hip) fat', `${scan.gynoidFatPct}%`]);
-    if (scan.totalBMC != null) supp.push(['fa-bone', 'Bone mineral content', `${scan.totalBMC} ${unit}`]);
+    if (scan.totalBMC != null) supp.push(['fa-bone', 'Bone mineral content', `${scan.totalBMC} ${unitLabel(unit)}`]);
     if (scan.vatVolume != null) supp.push(['fa-cube', 'VAT volume', `${scan.vatVolume} in³`]);
     if (supp.length > 0) {
         supplementalHTML = `<div class="sec-head"><h3>Metabolic &amp; distribution</h3></div>`
@@ -929,10 +923,10 @@ function renderStatCard({ label, val, unitStr, delta, deltaUnit, invertColor }) 
 function generateInsight(scan, delta, unit) {
     const parts = [];
     if (delta.totalLeanMass != null && delta.totalLeanMass > 0) {
-        parts.push(`added <strong>${delta.totalLeanMass} ${unit} of lean mass</strong>`);
+        parts.push(`added <strong>${delta.totalLeanMass} ${unitLabel(unit)} of lean mass</strong>`);
     }
     if (delta.totalFatMass != null && delta.totalFatMass < 0) {
-        parts.push(`lost <strong>${Math.abs(delta.totalFatMass)} ${unit} of fat</strong>`);
+        parts.push(`lost <strong>${Math.abs(delta.totalFatMass)} ${unitLabel(unit)} of fat</strong>`);
     }
 
     if (parts.length === 2) {

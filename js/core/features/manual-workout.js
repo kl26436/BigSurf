@@ -213,22 +213,16 @@ async function loadWorkoutLibraryForManual() {
             return;
         }
 
-        container.innerHTML = activeTemplates
+        container.innerHTML = `<div class="group">${activeTemplates
             .map(
                 (template, index) => `
-            <div class="row-card manual-library-item" onclick="selectWorkoutForManual(${index})">
-                <div class="library-item-name">
-                    <i class="fas fa-dumbbell"></i>
-                    ${escapeHtml(template.name || template.day)}
-                </div>
-                <div class="library-item-meta">
-                    ${template.exercises?.length || 0} exercises
-                </div>
-                <i class="fas fa-chevron-right"></i>
-            </div>
+            <button type="button" class="srow srow--button srow--clickable" onclick="selectWorkoutForManual(${index})">
+                <span class="srow-info"><span class="srow-name">${escapeHtml(template.name || template.day)}</span></span>
+                <span class="srow-right"><span class="srow-value">${template.exercises?.length || 0} exercises</span> <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i></span>
+            </button>
         `
             )
-            .join('');
+            .join('')}</div>`;
     } catch (error) {
         console.error('Error loading workout library:', error);
         container.innerHTML = '<div class="error-message">Error loading workouts</div>';

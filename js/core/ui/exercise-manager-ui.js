@@ -2,11 +2,12 @@
 // Handles the integrated exercise manager modal
 
 import { AppState } from '../utils/app-state.js';
-import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from './ui-helpers.js';
+import { showNotification, escapeHtml, escapeAttr, closeModal, escapeJsArg, unitLabel } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { once } from './busy.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { countReassignmentImpact, reassignEquipment, loadAllWorkouts } from '../data/data-manager.js';
+import { loadAllWorkouts } from '../data/data-manager.js';
+import { moveMachineWorkouts } from './move-exercise-sheet.js';
 import { setBottomNavVisible, updateBottomNavActive, enterSection, forgetPage, isGoingBack, navigateBack, showExerciseDetail } from './navigation.js';
 import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from './exercise-grid.js';
 import { addButtonHtml, doneAdding } from './add-to-workout.js';
@@ -620,7 +621,7 @@ function renderEditExerciseMarkup(title, v, showDelete) {
             </div>
 
             <div class="field">
-                <div class="field-label">Starting weight <span class="field-label__hint">(${AppState.globalUnit || 'lbs'})</span></div>
+                <div class="field-label">Starting weight <span class="field-label__hint">(${unitLabel(AppState.globalUnit)})</span></div>
                 <input id="edit-exercise-weight" class="field-input" type="number"
                        inputmode="decimal" min="0" max="1000" value="${v.weight}">
             </div>
@@ -642,8 +643,8 @@ function renderEditExerciseMarkup(title, v, showDelete) {
                 </div>
             </div>
 
-            <div class="sec-head"><h3>Your equipment <span class="count">(optional)</span></h3></div>
-            <div class="field-helper">Equipment you use for this specific exercise.</div>
+            <div class="sec-head"><h3>Your machines <span class="count">(optional)</span></h3></div>
+            <div class="field-helper">The ones you use for this exercise.</div>
 
             <div id="edit-selected-equipment" class="edit-selected-equipment hidden">
                 <i class="fas fa-check-circle"></i>
@@ -655,11 +656,11 @@ function renderEditExerciseMarkup(title, v, showDelete) {
 
             <h4 class="edit-subsection-title">Saved for this exercise</h4>
             <div id="edit-equipment-list" class="edit-equipment-list">
-                <div class="edit-equipment-empty">No equipment saved for this exercise</div>
+                <div class="empty-state-compact"><p>No machine saved for this exercise</p></div>
             </div>
 
             <button type="button" class="exlib-add-btn" onclick="addEquipmentForExerciseFromCatalog()">
-                <i class="fas fa-plus"></i> Add equipment
+                <i class="fas fa-plus"></i> Add a machine
             </button>
 
             <div id="delete-exercise-container" class="danger-action-row ${showDelete ? '' : 'hidden'}">
@@ -914,11 +915,11 @@ async function populateEquipmentListForSection(
         if (!listEl) return;
 
         if (exerciseEquipment.length === 0) {
-            listEl.innerHTML = '<div class="edit-equipment-empty">No equipment saved for this exercise</div>';
+            listEl.innerHTML = '<div class="empty-state-compact"><p>No machine saved for this exercise</p></div>';
             return;
         }
 
-        listEl.innerHTML = exerciseEquipment
+        listEl.innerHTML = `<div class="group">${exerciseEquipment
             .map((eq) => {
                 const locationsList = Array.isArray(eq.locations) ? eq.locations : [];
                 const locationDisplay = locationsList.length > 0 ? locationsList.join(', ') : '';
@@ -926,17 +927,17 @@ async function populateEquipmentListForSection(
                 return `
             <div class="row-card edit-equipment-item" data-equipment-id="${escapeAttr(eq.id)}" data-name="${escapeAttr(eq.name)}"
                  data-location="${escapeAttr(locationDisplay)}" data-equipment-json='${JSON.stringify(eq).replace(/'/g, '&#39;').replace(/</g, '&lt;')}'>
-                <div class="edit-equipment-item-info">
-                    <div class="edit-equipment-item-name">${escapeHtml(eq.name)}</div>
-                    ${locationDisplay ? `<div class="edit-equipment-item-location">${escapeHtml(locationDisplay)}</div>` : ''}
+                <div class="row-card__content">
+                    <div class="row-card__title">${escapeHtml(eq.name)}</div>
+                    ${locationDisplay ? `<div class="row-card__subtitle">${escapeHtml(locationDisplay)}</div>` : ''}
                 </div>
-                <button type="button" class="edit-equipment-item-edit" data-equipment-id="${escapeAttr(eq.id)}" title="Edit equipment" aria-label="Edit equipment">
-                    <i class="fas fa-pen"></i>
+                <button type="button" class="btn-icon edit-equipment-item-edit" data-equipment-id="${escapeAttr(eq.id)}" aria-label="Edit ${escapeAttr(eq.name)}">
+                    <i class="fas fa-pen" aria-hidden="true"></i>
                 </button>
             </div>
         `;
             })
-            .join('');
+            .join('')}</div>`;
 
         // Add click handlers for selection
         listEl.querySelectorAll('.edit-equipment-item').forEach((item) => {
@@ -981,7 +982,7 @@ async function populateEquipmentListForSection(
     } catch (error) {
         console.error('❌ Error populating equipment list:', error);
         if (listEl) {
-            listEl.innerHTML = '<div class="edit-equipment-empty">Error loading equipment</div>';
+            listEl.innerHTML = '<div class="empty-state-compact"><p>Couldn\'t load your machines</p></div>';
         }
     }
 }
@@ -1110,7 +1111,7 @@ async function addEquipmentToListNow() {
     const videoUrl = videoInput?.value.trim();
 
     if (!equipmentName) {
-        showNotification('Enter an equipment name', 'warning');
+        showNotification('Type a name first', 'warning');
         nameInput?.focus();
         return;
     }
@@ -1168,7 +1169,7 @@ async function addEquipmentToListNow() {
         // Silent success - equipment appears in list immediately
     } catch (error) {
         console.error('❌ Error adding equipment:', error);
-        showNotification('Error adding equipment', 'error');
+        showNotification('Couldn’t add that machine', 'error');
     }
 }
 
@@ -1535,7 +1536,7 @@ async function saveExerciseFromSectionNow() {
 export async function openEquipmentEditor(equipment) {
     if (!equipment || !equipment.id) {
         console.error('❌ openEquipmentEditor: Invalid equipment data', equipment);
-        showNotification("Can't edit this equipment", 'error');
+        showNotification("Can't edit this machine", 'error');
         return;
     }
 
@@ -1605,25 +1606,15 @@ function renderEquipmentEditorLocations() {
     if (!container) return;
 
     if (editingEquipmentLocations.length === 0) {
-        container.innerHTML = '<div class="equipment-locations-empty">No gyms yet</div>';
+        container.innerHTML = '<div class="empty-state-compact"><p>No gyms yet</p></div>';
         return;
     }
 
-    container.innerHTML = editingEquipmentLocations
-        .map(
-            (loc, index) => `
-        <div class="row-card row-card--static equipment-location-item">
-            <span class="location-name">
-                <i class="fas fa-map-marker-alt"></i>
-                ${escapeHtml(loc)}
-            </span>
-            <button type="button" class="remove-location-btn" onclick="removeLocationFromEquipmentEditor(${index})" title="Remove gym" aria-label="Remove gym">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-    `
-        )
-        .join('');
+    container.innerHTML = `<div class="group">${editingEquipmentLocations.map((loc, index) => `
+        <div class="row-card row-card--static">
+            <div class="row-card__content"><div class="row-card__title">${escapeHtml(loc)}</div></div>
+            <button type="button" class="btn-icon" onclick="removeLocationFromEquipmentEditor(${index})" aria-label="Remove ${escapeAttr(loc)}"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </div>`).join('')}</div>`;
 }
 
 /**
@@ -1638,11 +1629,11 @@ function renderEquipmentExerciseVideos() {
     const exerciseVideos = editingEquipmentData.exerciseVideos || {};
 
     if (exerciseTypes.length === 0) {
-        container.innerHTML = '<div class="equipment-locations-empty">No exercises linked yet</div>';
+        container.innerHTML = '<div class="empty-state-compact"><p>No exercises yet</p></div>';
         return;
     }
 
-    container.innerHTML = exerciseTypes.map(exName => {
+    container.innerHTML = `<div class="group">${exerciseTypes.map(exName => {
         const videoUrl = exerciseVideos[exName] || '';
         const safeExName = escapeAttr(exName);
         const jsExName = escapeJsArg(exName); // handler arguments — escapeAttr's &#39; decodes back to '
@@ -1662,7 +1653,7 @@ function renderEquipmentExerciseVideos() {
                 </button>` : ''}
             </div>
         `;
-    }).join('');
+    }).join('')}</div>`;
 }
 
 /**
@@ -1735,7 +1726,7 @@ export async function saveEquipmentFromEditor() {
     const video = videoInput?.value.trim();
 
     if (!name) {
-        showNotification('Enter equipment name', 'warning');
+        showNotification('Type a name first', 'warning');
         nameInput?.focus();
         return;
     }
@@ -1765,7 +1756,7 @@ export async function saveEquipmentFromEditor() {
         }
     } catch (error) {
         console.error('❌ Error saving equipment:', error);
-        showNotification('Error saving equipment', 'error');
+        showNotification('Couldn’t save that machine', 'error');
     }
 }
 
@@ -1774,7 +1765,7 @@ export async function saveEquipmentFromEditor() {
  */
 export async function deleteEquipmentFromEditor() {
     if (!editingEquipmentData || !editingEquipmentData.id) {
-        showNotification('No equipment selected to delete', 'warning');
+        showNotification('Pick a machine first', 'warning');
         return;
     }
 
@@ -1785,8 +1776,8 @@ export async function deleteEquipmentFromEditor() {
     const confirmed = await confirmSheet({
         title: `Delete "${equipmentName}"?`,
         message: "This can't be undone.",
-        confirmLabel: 'Delete equipment',
-        cancelLabel: 'Keep equipment',
+        confirmLabel: 'Delete machine',
+        cancelLabel: 'Keep it',
         destructive: true,
     });
     if (!confirmed) return;
@@ -1814,7 +1805,7 @@ export async function deleteEquipmentFromEditor() {
         }
     } catch (error) {
         console.error('❌ Error deleting equipment:', error);
-        showNotification('Error deleting equipment', 'error');
+        showNotification('Couldn’t delete that machine', 'error');
     }
 }
 
@@ -1831,309 +1822,8 @@ export function closeEquipmentEditor() {
 // EQUIPMENT REASSIGNMENT
 // ===================================================================
 
-let reassignmentState = {
-    equipmentId: null,
-    equipmentName: null,
-    oldExerciseName: null,
-    newExerciseName: null,
-    impactWorkouts: 0,
-    impactTemplates: 0,
-};
-
-/**
- * Move a machine's logged workouts to another exercise. From the machine's
- * page, or from Check your log, which knows the exercise already, and with
- * `to` the right one too: then only the last question is left.
- */
-export async function showReassignEquipment({ equipment = editingEquipmentData, exercise = null, to = null } = {}) {
-    if (!equipment) {
-        showNotification('No equipment selected', 'warning');
-        return;
-    }
-
-    const equipmentId = equipment.id;
-    const equipmentName = equipment.name;
-    const exerciseTypes = exercise ? [exercise] : equipment.exerciseTypes || [];
-
-    // We need to know which exercise this equipment is currently assigned to.
-    // If multiple, show a picker for the source exercise too.
-    // For simplicity, if there's only one exerciseType, use it directly.
-    let oldExerciseName;
-    if (exerciseTypes.length === 1) {
-        oldExerciseName = exerciseTypes[0];
-    } else if (exerciseTypes.length > 1) {
-        // Show a picker for which exercise to reassign FROM
-        oldExerciseName = await showSourceExercisePicker(exerciseTypes);
-        if (!oldExerciseName) return; // Cancelled
-    } else {
-        showNotification('No exercises on this machine yet', 'warning');
-        return;
-    }
-
-    reassignmentState = {
-        equipmentId,
-        equipmentName,
-        oldExerciseName,
-        newExerciseName: null,
-        impactWorkouts: 0,
-        impactTemplates: 0,
-    };
-
-    // Build exercise list for the target picker
-    const exercises = AppState.exerciseDatabase || [];
-    const exerciseList = exercises
-        .filter(ex => {
-            const name = ex.name || ex.machine;
-            return name && name !== oldExerciseName;
-        })
-        .sort((a, b) => (a.name || a.machine || '').localeCompare(b.name || b.machine || ''));
-
-    const modal = document.getElementById('reassign-equipment-modal');
-    const content = modal?.querySelector('.reassign-exercise-list');
-    const headerEl = modal?.querySelector('.reassign-header-info');
-
-    if (!modal || !content) return;
-    showReassignStep(modal, true);
-
-    // Set header
-    if (headerEl) {
-        headerEl.innerHTML = `
-            <div class="reassign-current">
-                <span class="text-muted">Equipment:</span>
-                <strong>${escapeHtml(equipmentName)}</strong>
-            </div>
-            <div class="reassign-current">
-                <span class="text-muted">Currently on:</span>
-                <strong>${escapeHtml(oldExerciseName)}</strong>
-            </div>
-        `;
-    }
-
-    // Build searchable exercise list
-    content.innerHTML = exerciseList.map(ex => {
-        const name = ex.name || ex.machine;
-        const bodyPart = ex.bodyPart || ex.category || '';
-        return `
-            <div class="reassign-exercise-option" data-exercise="${escapeAttr(name)}" data-aka="${escapeAttr((ex.aka || []).join('|'))}" data-action="selectReassignTarget">
-                <div class="reassign-exercise-name">${escapeHtml(name)}</div>
-                <div class="reassign-exercise-meta">${escapeHtml(bodyPart)}</div>
-            </div>
-        `;
-    }).join('');
-
-    // Setup search filter
-    const searchInput = modal.querySelector('#reassign-exercise-search');
-    if (searchInput) {
-        searchInput.value = '';
-        searchInput.oninput = () => {
-            const term = searchInput.value.toLowerCase();
-            content.querySelectorAll('.reassign-exercise-option').forEach(el => {
-                const named = nameMatches({ name: el.dataset.exercise, aka: el.dataset.aka.split('|').filter(Boolean) }, term);
-                const meta = el.querySelector('.reassign-exercise-meta')?.textContent.toLowerCase() || '';
-                el.style.display = (named || meta.includes(term) || muscleNameMatches({ name: el.dataset.exercise, bodyPart: meta }, term)) ? '' : 'none';
-            });
-        };
-    }
-
-    // Setup delegation for exercise selection
-    content.onclick = (e) => {
-        const option = e.target.closest('.reassign-exercise-option');
-        if (!option) return;
-        // Toggle selection
-        content.querySelectorAll('.reassign-exercise-option.selected').forEach(el => el.classList.remove('selected'));
-        option.classList.add('selected');
-        reassignmentState.newExerciseName = option.dataset.exercise;
-    };
-
-    // A top-layer <dialog> over the editor — the page stays where it is, so
-    // any way the dialog closes (button, Escape, system back) lands on it.
-    openModal(modal);
-    if (to) {
-        reassignmentState.newExerciseName = to;
-        await confirmReassignmentTarget();
-    }
-}
-
-/** The search and Next belong to picking an exercise, not to the step after or before it. */
-function showReassignStep(modal, picking) {
-    modal.querySelector('.reassign-search')?.classList.toggle('hidden', !picking);
-    modal.querySelector('.reassign-actions')?.classList.toggle('hidden', !picking);
-}
-
-/**
- * Prompt user to pick which exercise to reassign FROM (when equipment has multiple exerciseTypes).
- */
-function showSourceExercisePicker(exerciseTypes) {
-    return new Promise((resolve) => {
-        const choices = exerciseTypes.map(name =>
-            `<button class="btn btn-secondary btn-full reassign-source-btn" data-exercise="${escapeAttr(name)}">${escapeHtml(name)}</button>`
-        ).join('');
-
-        const modal = document.getElementById('reassign-equipment-modal');
-        if (!modal) { resolve(null); return; }
-
-        showReassignStep(modal, false);
-        const content = modal.querySelector('.reassign-exercise-list');
-        const headerEl = modal.querySelector('.reassign-header-info');
-        if (headerEl) {
-            headerEl.innerHTML = `<div class="reassign-current"><strong>Which exercise did you log by mistake?</strong></div>`;
-        }
-        if (content) {
-            content.innerHTML = choices;
-            content.onclick = (e) => {
-                const btn = e.target.closest('[data-exercise]');
-                if (btn) {
-                    closeModal(modal);
-                    resolve(btn.dataset.exercise);
-                }
-            };
-        }
-
-        // Show cancel button to close
-        const cancelBtn = modal.querySelector('[data-action="closeReassignModal"]');
-        if (cancelBtn) {
-            cancelBtn.onclick = () => { closeModal(modal); resolve(null); };
-        }
-
-        openModal(modal);
-    });
-}
-
-/**
- * User confirmed target exercise — now show impact preview before committing.
- */
-export async function confirmReassignmentTarget() {
-    if (!reassignmentState.newExerciseName) {
-        showNotification('Select an exercise first', 'warning');
-        return;
-    }
-
-    const modal = document.getElementById('reassign-equipment-modal');
-    const content = modal?.querySelector('.reassign-exercise-list');
-    const headerEl = modal?.querySelector('.reassign-header-info');
-    if (!content || !headerEl) return;
-
-    showReassignStep(modal, false);
-    // Show loading
-    content.innerHTML = `<div class="reassign-loading"><i class="fas fa-spinner fa-spin"></i> Scanning workouts…</div>`;
-
-    // Count impact
-    const impact = await countReassignmentImpact(reassignmentState.equipmentName, reassignmentState.oldExerciseName);
-    reassignmentState.impactWorkouts = impact.workouts;
-    reassignmentState.impactTemplates = impact.templates;
-
-    // Show confirmation preview
-    headerEl.innerHTML = `
-        <h3 class="reassign-preview__title">Move these workouts?</h3>
-        <div class="reassign-preview">
-            <div class="reassign-from">
-                <span class="text-muted">From:</span>
-                <strong>${escapeHtml(reassignmentState.oldExerciseName)}</strong>
-            </div>
-            <i class="fas fa-arrow-right reassign-preview__arrow"></i>
-            <div class="reassign-to">
-                <span class="text-muted">To:</span>
-                <strong>${escapeHtml(reassignmentState.newExerciseName)}</strong>
-            </div>
-        </div>
-    `;
-
-    content.innerHTML = `
-        <div class="reassign-impact">
-            <p>
-                <i class="fas fa-database"></i>
-                This changes <strong>${impact.workouts}</strong> logged workout${impact.workouts !== 1 ? 's' : ''}
-                and <strong>${impact.templates}</strong> saved workout${impact.templates !== 1 ? 's' : ''}.
-            </p>
-            <p class="text-muted reassign-impact__hint">
-                They stay on ${escapeHtml(reassignmentState.equipmentName)}, with the same sets and weights.
-            </p>
-        </div>
-        <div id="reassign-progress" class="reassign-progress hidden">
-            <div class="reassign-progress-bar"></div>
-            <span class="reassign-progress-text">Updating…</span>
-        </div>
-        <div class="reassign-confirm-actions">
-            <button class="btn btn-secondary" onclick="closeReassignModal()">Keep as logged</button>
-            <button class="btn btn-primary" id="reassign-commit-btn" onclick="commitReassignment()">
-                <i class="fas fa-check"></i> Move
-            </button>
-        </div>
-    `;
-}
-
-/**
- * Execute the equipment reassignment.
- */
-export async function commitReassignment() {
-    const { equipmentId, equipmentName, oldExerciseName, newExerciseName } = reassignmentState;
-    if (!equipmentId || !oldExerciseName || !newExerciseName) return;
-
-    const commitBtn = document.getElementById('reassign-commit-btn');
-    const progressEl = document.getElementById('reassign-progress');
-    const progressBar = progressEl?.querySelector('.reassign-progress-bar');
-    const progressText = progressEl?.querySelector('.reassign-progress-text');
-
-    // Disable button and show progress
-    if (commitBtn) commitBtn.disabled = true;
-    if (progressEl) progressEl.classList.remove('hidden');
-
-    try {
-        const result = await reassignEquipment(
-            equipmentId,
-            equipmentName,
-            oldExerciseName,
-            newExerciseName,
-            (done, total) => {
-                const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-                if (progressBar) progressBar.style.setProperty('--progress', `${pct}%`);
-                if (progressText) progressText.textContent = `Updating ${done} of ${total} sessions…`;
-            }
-        );
-
-        const extras = [];
-        if (result.prsMigrated) {
-            extras.push(result.prMergeConflicts
-                ? `PRs moved (${result.prMergeConflicts} merged)`
-                : 'PRs moved');
-        }
-        if (result.videoMigrated) extras.push('form video moved');
-        const tail = extras.length ? ` · ${extras.join(' · ')}` : '';
-
-        showNotification(
-            `Moved ${result.workouts} workout${result.workouts !== 1 ? 's' : ''} to ${newExerciseName}${tail}`,
-            'success',
-            3500
-        );
-
-        closeReassignModal();
-
-        // Refresh exercise library if open
-        if (AppState.exerciseDatabase) {
-            if (!workoutManager) workoutManager = new FirebaseWorkoutManager(AppState);
-            AppState.exerciseDatabase = await workoutManager.getExerciseLibrary();
-        }
-    } catch (error) {
-        console.error('❌ Equipment reassignment failed:', error);
-        showNotification("Couldn't move them. Try again", 'error');
-        if (commitBtn) commitBtn.disabled = false;
-    }
-}
-
-/**
- * Close the reassignment modal and return to equipment editor.
- */
-export function closeReassignModal() {
-    const modal = document.getElementById('reassign-equipment-modal');
-    if (modal) closeModal(modal);
-
-
-    reassignmentState = {
-        equipmentId: null, equipmentName: null,
-        oldExerciseName: null, newExerciseName: null,
-        impactWorkouts: 0, impactTemplates: 0,
-    };
-}
+/** "Move to a different exercise" in the equipment editor. */
+export const showReassignEquipment = (o = {}) => moveMachineWorkouts({ equipment: editingEquipmentData, ...o });
 
 // LB-3/LB-4 — handlers rendered only by this module's own templates (the
 // edit page's Focus / Movement chips, the library's Movement strip).

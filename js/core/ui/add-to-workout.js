@@ -133,7 +133,7 @@ async function openPicker() {
         ...saved.map(t => ({ id: t._id, name: t._name, title: t._name, exercises: t.exercises })),
     ];
     const row = (icon, title, sub, call) => `
-        <button type="button" class="row-card add-to-row" onclick="${call}">
+        <button type="button" class="row-card" onclick="${call}">
             <span class="row-card__icon"><i class="fas ${icon}" aria-hidden="true"></i></span>
             <span class="row-card__content">
                 <span class="row-card__title">${escapeHtml(title)}</span>
@@ -143,7 +143,7 @@ async function openPicker() {
     const count = (n) => (n === 0 ? 'No exercises yet' : `${n} exercise${n === 1 ? '' : 's'}`);
     openSheet({
         id: SHEET_ID, title: 'Add to which workout?', subtitle: waiting,
-        bodyHTML: `<div class="add-to-list">
+        bodyHTML: `<div class="group">
             ${choices.map((c, i) => row(c.id === null ? 'fa-stopwatch' : 'fa-dumbbell', c.title, count(c.exercises.length), `pickWorkoutToAddTo(${i})`)).join('')}
             ${row('fa-plus', 'New workout', '', 'newWorkoutToAddTo()')}
         </div>`,

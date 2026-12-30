@@ -630,10 +630,11 @@ const ONLY_YOU = {
 
 const machineRowHTML = (eq, note = '') => `
     <div class="row-card row-card--static link-row">
-        <div class="srow-icon ic-muted"><i class="fas fa-dumbbell"></i></div>
         <div class="link-row-info">${escapeHtml(eq.name)}${note ? `<div class="srow-desc">${escapeHtml(note)}</div>` : ''}</div>
         <button class="link-row-action" onclick="openEquipmentDetail('${escapeJsArg(eq.id)}')">View</button>
     </div>`;
+
+const machineListHTML = (rows) => (rows.length ? `<div class="group">${rows.join('')}</div>` : '');
 
 /**
  * The machines on a gym's details. At a shared gym that's what others listed too,
@@ -643,7 +644,7 @@ const machineRowHTML = (eq, note = '') => `
 function machinesHereHTML(gym, mine, listings = null, failed = false) {
     const head = (n) => `<div class="sec-head"><h4>Machines here <span class="count">${n}</span></h4></div>`;
     if (!onSharedList(gym)) {
-        return head(mine.length) + (mine.map((eq) => machineRowHTML(eq)).join('')
+        return head(mine.length) + (machineListHTML(mine.map((eq) => machineRowHTML(eq)))
             || '<div class="loc-equip-empty">No machines saved here yet — they\'re added as you log sets at this gym.</div>');
     }
     if (!listings) return head(mine.length || '') + `<div class="loc-equip-empty">${failed ? "Couldn't load the list others see. Open this page again to try." : 'Getting its machines…'}</div>`;
@@ -658,7 +659,7 @@ function machinesHereHTML(gym, mine, listings = null, failed = false) {
         <p class="loc-level-hint">Others see ${mine.length - alone.length} of your ${mine.length} machine${mine.length === 1 ? '' : 's'} here.</p>
         ${ready ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="addGymMachines('${escapeJsArg(gym.id)}')">Add ${ready} to the shared list</button>` : ''}
         <details class="block-rationale__more"><summary>The ${alone.length} only you see</summary>
-            ${alone.map(({ machine, why }) => machineRowHTML(machine, ONLY_YOU[why])).join('')}
+            ${machineListHTML(alone.map(({ machine, why }) => machineRowHTML(machine, ONLY_YOU[why])))}
         </details>` : ''}`;
 }
 
@@ -745,7 +746,7 @@ export async function deleteLocation(locationId) {
 
     const confirmed = await confirmSheet({
         title: `Delete "${location.name}"?`,
-        message: `${isShared(location) ? 'This also stops sharing it. It comes off the shared list, unless others have added to it. ' : ''}Equipment tagged here loses this gym. Workout history isn't affected.`,
+        message: `${isShared(location) ? 'This also stops sharing it. It comes off the shared list, unless others have added to it. ' : ''}Its machines stay in your list, and your past workouts don’t change.`,
         confirmLabel: 'Delete gym',
         cancelLabel: 'Keep gym',
         destructive: true,

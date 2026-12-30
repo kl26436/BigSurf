@@ -223,7 +223,6 @@ async function renderBodyWeightDetail(container, range) {
             const entryId = escapeJsArg(e.id || '');
             return `
                 <div class="row-card row-card--static detail-row">
-                    <div class="detail-weight-icon"><i class="fas fa-weight"></i></div>
                     <div class="detail-row__info">
                         <div class="detail-row__name">${dateLabel}</div>
                         <div class="detail-row__sub">${e.source || 'Manual'}</div>
@@ -298,7 +297,7 @@ async function renderBodyWeightDetail(container, range) {
                 },
             }),
             insight,
-            breakdown: recentEntries || '<div class="md-empty-line">No recent entries.</div>',
+            breakdown: (recentEntries && `<div class="group">${recentEntries}</div>`) || '<div class="md-empty-line">No recent entries.</div>',
             breakdownAction: LOG_WEIGHT_ACTION,
         });
     } catch (error) {

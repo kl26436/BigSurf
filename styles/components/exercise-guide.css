@@ -91,7 +91,6 @@ button.guide-thumb:active { opacity: 0.7; }
 .guide-clip__play[hidden] { display: none; }
 
 .guide-tabs { margin-bottom: 12px; }
-.guide-section { padding: 0 16px; }
 .guide-note { margin: 12px 0 0; font-size: var(--font-sm); color: var(--text-muted); }
 
 .guide-muscles { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 0; font-size: var(--font-sm); }

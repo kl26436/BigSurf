@@ -136,7 +136,7 @@ function listHTML(s) {
     if (s.failed) return '<p class="aw-swap-line">Couldn’t load suggestions. Search all exercises still works.</p>';
     if (!s.rules) return '<p class="aw-swap-line"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Finding what does the same job here</p>';
     if (!s.options.length) return '<p class="aw-swap-line">Nothing else here does the same job. Search all exercises to pick your own.</p>';
-    return s.options.map((o, i) => optionRow(s, o, i)).join('');
+    return `<div class="group">${s.options.map((o, i) => optionRow(s, o, i)).join('')}</div>`;
 }
 
 /** What happens to the plan, with the switch when it's theirs to choose. */

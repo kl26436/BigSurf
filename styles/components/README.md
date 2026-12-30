@@ -21,14 +21,14 @@
 | Icon-only button (non-destructive) | `.btn-icon` (44px) or `.btn-icon.btn-icon--filled` (on a card) | [buttons.css](buttons.css) |
 | 2-4 option exclusive segmented toggle | `.segmented` with `<button>` children (add `.active`) | [segmented-control.css](segmented-control.css) |
 | On/off toggle for a preference | `.toggle` with `.on` class for state | [fields.css](fields.css) |
-| Grouped list of interactive rows (settings, detail pages) | `.group` + `.srow` (icon + info + optional right) | [grouped-rows.css](grouped-rows.css) |
+| Any list of rows: one box, thin lines | `.group` around `.srow` (info + optional icon / right) or `.row-card` | [grouped-rows.css](grouped-rows.css) |
 | An empty page | `.empty-state` + `.empty-state-icon` / `-title` / `-description` / `-actions` | [empty-states.css](empty-states.css) |
 | An empty sheet or section | `.empty-state-compact` (+ `.empty-state-hint`) | [empty-states.css](empty-states.css) |
 | Something loading | `.skeleton`, `.skeleton-card` | [empty-states.css](empty-states.css) |
 | A button that throws something away | `.btn.btn-danger` (red words, no fill); `.btn-text.btn-danger` for a small one | [buttons.css](buttons.css) |
 | Picking a body part or muscle | `.muscle-row`, filled by `drawMuscleStrip` | [muscle-pictures.css](muscle-pictures.css) |
 | Exercises with pictures, two across | `.ex-grid` of `.ex-tile` (`exerciseGridHtml`) | [exercise-grid.css](exercise-grid.css) |
-| One exercise's animation, steps and muscles | `.guide-clip`, `.guide-section` | [exercise-guide.css](exercise-guide.css) |
+| One exercise's animation, steps and muscles | `.guide-clip` | [exercise-guide.css](exercise-guide.css) |
 | A bottom sheet | `openSheet()`, never your own markup | [sheet.css](sheet.css) |
 | An ask before something, or for a name | `confirmSheet()` / `promptSheet()` | [confirm-sheet.css](confirm-sheet.css) |
 | A message at the bottom, with Undo | `showNotification()` | [toast.css](toast.css) |
@@ -45,7 +45,7 @@
 These patterns have been consolidated — don't create new classes for them:
 
 - **Rows**: not `.recent-workout-item`-style compound classes; use `.row-card` + modifier
-- **Section headers**: `.sec-head` (`h3` + optional `.sec-head__meta` / link / `.sec-head__action`; `--compact` on Home and the Plan page, `--inset` on edge-to-edge drill-downs) or `.group-label` (grouped settings; `--band` for a sticky list group). Not `.stats-section-header` / `.dash-section-head` / `.d-sec-head` / `.section-header` (all deleted).
+- **Section headers**: `.sec-head` (`h3` + optional `.sec-head__meta` / link / `.sec-head__action`; `--compact` on Home and the Plan page) or `.group-label` (grouped settings; `--band` for a sticky list group). Not `.stats-section-header` / `.dash-section-head` / `.d-sec-head` / `.section-header` (all deleted).
 - **Search inputs**: not `.history-search-input-wrapper` / `.exercise-search-wrapper` / `.aw-sheet__search` (all migrated); use `.field-search`
 - **Save button**: not `.btn-save` (migrated); use `.page-header__save`
 - **Back button**: not `.btn-back` / `.back-btn` (migrated); use `.page-header__back`

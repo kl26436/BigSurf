@@ -224,18 +224,9 @@
         <link rel="modulepreload" href="js/core/features/machine-id.js">
         <link rel="modulepreload" href="js/core/features/machines-list.js">
         <link rel="modulepreload" href="js/core/ui/muscle-pictures.js">
-        <link rel="modulepreload" href="js/core/data/equipment-catalog.js">
-        <link rel="modulepreload" href="js/core/data/equipment-catalog-firestore.js">
-        <link rel="modulepreload" href="js/core/features/gym-list.js">
-        <link rel="modulepreload" href="js/core/ui/map-tiles.js">
-        <link rel="modulepreload" href="js/core/ui/shared-gym-ui.js">
-        <link rel="modulepreload" href="js/core/features/location-ui.js">
-        <link rel="modulepreload" href="js/core/features/geocoding.js">
-        <link rel="modulepreload" href="js/core/features/pr-tracker.js">
         <link rel="modulepreload" href="js/core/features/equipment-fit.js">
         <link rel="modulepreload" href="js/core/features/machine-exercise-matcher.js">
-        <link rel="modulepreload" href="js/core/features/equipment-discovery.js">
-        <link rel="modulepreload" href="js/core/ui/equipment-library-ui.js">
+        <link rel="modulepreload" href="js/core/features/similar-exercises.js">
         <link rel="modulepreload" href="js/core/features/short-names.js">
         <link rel="modulepreload" href="js/core/features/add-ons.js">
         <link rel="modulepreload" href="js/core/workout/something-extra.js">
@@ -245,6 +236,7 @@
         <link rel="modulepreload" href="js/core/features/body-measurements.js">
         <link rel="modulepreload" href="js/core/features/bodyweight-prompt.js">
         <link rel="modulepreload" href="js/core/features/next-exercise.js">
+        <link rel="modulepreload" href="js/core/data/equipment-catalog.js">
         <link rel="modulepreload" href="js/core/workout/set-seeding.js">
         <link rel="modulepreload" href="js/core/features/barbell.js">
         <link rel="modulepreload" href="js/core/data/starting-weight.js">
@@ -263,6 +255,16 @@
         <link rel="modulepreload" href="js/core/features/log-check.js">
         <link rel="modulepreload" href="js/core/workout/right-machine-ui.js">
         <link rel="modulepreload" href="js/core/workout/active-workout-ui.js">
+        <link rel="modulepreload" href="js/core/ui/move-exercise-sheet.js">
+        <link rel="modulepreload" href="js/core/data/equipment-catalog-firestore.js">
+        <link rel="modulepreload" href="js/core/features/gym-list.js">
+        <link rel="modulepreload" href="js/core/ui/map-tiles.js">
+        <link rel="modulepreload" href="js/core/ui/shared-gym-ui.js">
+        <link rel="modulepreload" href="js/core/features/location-ui.js">
+        <link rel="modulepreload" href="js/core/features/geocoding.js">
+        <link rel="modulepreload" href="js/core/features/pr-tracker.js">
+        <link rel="modulepreload" href="js/core/features/equipment-discovery.js">
+        <link rel="modulepreload" href="js/core/ui/equipment-library-ui.js">
         <link rel="modulepreload" href="js/core/features/worth-finding.js">
         <link rel="modulepreload" href="js/core/ui/gear-note.js">
         <link rel="modulepreload" href="js/core/features/gym-ask.js">
@@ -339,7 +341,6 @@
                 <!-- Sign-in prompt (shown if not authenticated) -->
                 <div id="loading-signin-prompt" class="loading-signin-prompt hidden">
                     <h1 class="loading-signin-prompt__title">Log your lifts, beat last time</h1>
-                    <p>Tick off each set, and your last numbers are waiting next time. Sign in to keep them on every phone and computer.</p>
                     <button id="loading-signin-btn" class="btn btn-primary">
                         <i class="fab fa-google"></i> Sign in with Google
                     </button>
@@ -691,7 +692,7 @@
                                 </select>
 
                                 <select id="equipment-filter" class="field-input">
-                                    <option value="">All equipment</option>
+                                    <option value="">All kinds</option>
                                     <option value="machine">Machine</option>
                                     <option value="dumbbell">Dumbbell</option>
                                     <option value="barbell">Barbell</option>
@@ -1059,14 +1060,14 @@
         <dialog id="workout-location-selector-modal" class="modal">
             <div class="modal-content modal-content-small">
                 <div class="modal-header">
-                    <h3><i class="fas fa-map-marker-alt"></i> Change gym</h3>
+                    <h3>Change gym</h3>
                     <button class="close-btn" aria-label="Close" onclick="closeWorkoutLocationSelector()">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
                 <div class="modal-body">
                     <p id="workout-location-status" class="location-status hidden" role="status"></p>
-                    <div id="workout-saved-locations-list" class="location-list">
+                    <div id="workout-saved-locations-list" class="group">
                         <!-- Populated dynamically -->
                     </div>
 
@@ -1101,14 +1102,14 @@
                 <button class="page-header__back" aria-label="Back" onclick="closeEquipmentEditor()">
                     <i class="fas fa-arrow-left"></i>
                 </button>
-                <h2 id="equipment-editor-title">Edit equipment</h2>
+                <h2 id="equipment-editor-title">Edit machine</h2>
                 <button class="page-header__save" onclick="saveEquipmentFromEditor()"><i class="fas fa-check"></i> Save</button>
             </div>
 
             <form id="equipment-editor-form" class="edit-exercise-form">
                 <!-- Section 1: Equipment Name -->
                 <div class="edit-section">
-                    <h3 class="edit-section-title">Equipment name</h3>
+                    <h3 class="edit-section-title">Name</h3>
                     <div class="input-with-icon">
                         <i class="fas fa-dumbbell"></i>
                         <input
@@ -1128,7 +1129,7 @@
                         <!-- Populated dynamically -->
                     </div>
                     <div style="margin-top: 12px;">
-                        <label class="edit-section-hint" style="margin-bottom: 4px; display: block;">Default equipment video</label>
+                        <label class="edit-section-hint" style="margin-bottom: 4px; display: block;">Video</label>
                         <div class="input-with-icon">
                             <i class="fas fa-video"></i>
                             <input
@@ -1145,7 +1146,7 @@
                 <!-- Section 3: Locations -->
                 <div class="edit-section">
                     <h3 class="edit-section-title">Gyms</h3>
-                    <p class="edit-section-hint">Gyms where you use this equipment</p>
+                    <p class="edit-section-hint">Gyms where you use it</p>
 
                     <div id="equipment-editor-locations" class="equipment-locations-list">
                         <!-- Populated dynamically -->
@@ -1180,34 +1181,10 @@
             <!-- Delete Button -->
             <div class="danger-action-row">
                 <button type="button" class="btn btn-danger" onclick="deleteEquipmentFromEditor()">
-                    <i class="fas fa-trash"></i> Delete equipment
+                    <i class="fas fa-trash"></i> Delete machine
                 </button>
             </div>
         </section>
-
-        <!-- Equipment Reassignment Modal -->
-        <dialog id="reassign-equipment-modal" class="modal">
-            <div class="modal-content reassign-modal">
-                <div class="modal-header">
-                    <h3>Move to a different exercise</h3>
-                    <button class="close-btn" aria-label="Close" data-action="closeReassignModal" onclick="closeReassignModal()">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div class="reassign-header-info"></div>
-                <div class="reassign-search field-search">
-                    <i class="fas fa-search" aria-hidden="true"></i>
-                    <input type="search" id="reassign-exercise-search" placeholder="Search exercises…">
-                </div>
-                <div class="reassign-exercise-list"></div>
-                <div class="reassign-actions">
-                    <button class="btn btn-secondary reassign-actions__btn" onclick="closeReassignModal()">Keep as logged</button>
-                    <button class="btn btn-primary reassign-actions__btn" onclick="confirmReassignmentTarget()">
-                        <i class="fas fa-arrow-right"></i> Next
-                    </button>
-                </div>
-            </div>
-        </dialog>
 
         <!-- Bottom Navigation Bar -->
         <nav id="bottom-nav" class="bottom-nav" role="navigation" aria-label="Quick navigation">

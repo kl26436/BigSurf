@@ -17,7 +17,7 @@ import './core/ui/library-switcher.js';
 import {
     openEquipmentLibrary, openEquipmentDetail, backToEquipmentList,
     filterEquipmentByLocation, filterEquipmentBySearch,
-    assignExerciseToEquipment, filterAssignList, confirmAssignExercise, unassignExercise, addListedExercises,
+    assignExerciseToEquipment, unassignExercise, addListedExercises,
     saveEquipmentExerciseVideoFromLib, deleteEquipmentFromLibrary,
     saveEquipmentNotes, showAddEquipmentFlow, confirmAddEquipment,
     draftEquipmentBaseWeight, draftEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation, addEquipmentLocation,
@@ -229,9 +229,6 @@ import {
     saveEquipmentFromEditor,
     deleteEquipmentFromEditor,
     showReassignEquipment,
-    confirmReassignmentTarget,
-    commitReassignment,
-    closeReassignModal,
     editEquipmentExerciseVideo,
     // New category grid functions
     selectBodyPartCategory,
@@ -578,9 +575,6 @@ window.removeLocationFromEquipmentEditor = removeLocationFromEquipmentEditor;
 window.saveEquipmentFromEditor = saveEquipmentFromEditor;
 window.deleteEquipmentFromEditor = deleteEquipmentFromEditor;
 window.showReassignEquipment = showReassignEquipment;
-window.confirmReassignmentTarget = confirmReassignmentTarget;
-window.commitReassignment = commitReassignment;
-window.closeReassignModal = closeReassignModal;
 window.editEquipmentExerciseVideo = editEquipmentExerciseVideo;
 // New category grid functions
 window.selectBodyPartCategory = selectBodyPartCategory;
@@ -854,8 +848,6 @@ window.backToEquipmentList = backToEquipmentList;
 window.filterEquipmentByLocation = filterEquipmentByLocation;
 window.filterEquipmentBySearch = filterEquipmentBySearch;
 window.assignExerciseToEquipment = assignExerciseToEquipment;
-window.filterAssignList = filterAssignList;
-window.confirmAssignExercise = confirmAssignExercise;
 window.unassignExercise = unassignExercise;
 window.addListedExercises = addListedExercises;
 window.saveEquipmentExerciseVideoFromLib = saveEquipmentExerciseVideoFromLib;

@@ -9,9 +9,9 @@
     top: 0;
     z-index: var(--z-header);
     background: var(--bg-app);
-    padding: var(--space-10) var(--pad-card-x);
+    padding: var(--space-6) var(--pad-page);
     /* The status-bar inset lives HERE (and in sheet.css) only — SH-4. */
-    padding-top: calc(var(--space-10) + var(--safe-top));
+    padding-top: calc(var(--space-6) + var(--safe-top));
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -22,15 +22,12 @@
 /* ── Modifiers (SH-4) — the old per-page headers, folded in. Each one keeps
    its spacing; all of them get the inset from --safe-top. ─────────────── */
 
-/* Drill-down + Block page (was .d-header — which had NO inset, so its back
-   button sat under the Dynamic Island on every non-dashboard page). */
+/* A page that scrolls with the window sits in .app-container's padding: its
+   header reaches the edges anyway, so it looks like every other page's. */
 .page-header--detail {
-    z-index: var(--z-sticky);
-    padding: var(--space-10) 14px;
-    padding-top: calc(var(--space-10) + var(--safe-top));
+    margin: calc(-1 * var(--pad-page)) calc(-1 * var(--pad-page)) var(--space-16);
     justify-content: flex-start;
     gap: var(--space-10);
-    min-height: 52px;
 }
 /* Active workout (was .aw-header). */
 .page-header--workout {
@@ -43,22 +40,14 @@
     gap: var(--space-8);
     border-bottom: 0;
 }
-/* Workout editor (was .we-header) — a flex item in a pinned section. */
+/* Workout editor — a flex item in a pinned section. */
 .page-header--editor {
     flex-shrink: 0;
-    padding: var(--space-12) var(--space-16);
-    padding-top: calc(var(--space-12) + var(--safe-top));
     justify-content: flex-start;
-    gap: var(--space-12);
+    gap: var(--space-10);
 }
-/* Edit exercise / equipment editor (was .edit-exercise-header) — bleeds
-   across the section's side padding. */
-.page-header--bleed {
-    padding: var(--space-12) var(--space-16);
-    padding-top: calc(var(--space-12) + var(--safe-top));
-    margin: 0 calc(-1 * var(--space-16)) var(--space-16);
-    border-bottom-color: var(--border);
-}
+/* Edit equipment — bleeds across the section's side padding. */
+.page-header--bleed { margin: 0 calc(-1 * var(--space-16)) var(--space-16); }
 
 .page-header__left {
     display: flex;
@@ -90,6 +79,7 @@
 }
 
 .page-header__title {
+    margin: 0;
     font-size: var(--font-md);
     font-weight: 700;
     color: var(--text-strong);
@@ -197,8 +187,7 @@
     margin-left: var(--space-6);
 }
 /* UD-3 — THE titled section head. Meta text after the title, a link or a
-   small action on the right. Home keeps its denser V3 rhythm (--compact);
-   edge-to-edge drill-down pages inset it (--inset). */
+   small action on the right. Home keeps its denser V3 rhythm (--compact). */
 .sec-head__meta {
     font-size: var(--font-xs);
     color: var(--text-muted);
@@ -221,7 +210,6 @@
     padding: 0;
 }
 .sec-head--compact h3 { font-size: var(--font-sm); }
-.sec-head--inset { margin: var(--space-16) var(--space-16) var(--space-8); }
 .sec-head__action {
     background: transparent;
     border: none;
@@ -303,8 +291,13 @@
     left: 0;
     right: 0;
     background: linear-gradient(to top, var(--bg-app) 70%, transparent);
-    padding: 16px 16px 20px;
+    padding: var(--space-16) var(--pad-page) var(--space-20);
 }
+.page-footer > .btn { width: 100%; }
+/* On a page the bottom menu is there too: the button sits above it. Under it,
+   Save on "Customize exercise" could hardly be tapped. */
+.content-section .page-footer { bottom: calc(var(--nav-clearance) - var(--space-20)); padding-bottom: var(--space-12); }
+.content-section .content-section-body:has(+ .page-footer) { padding-bottom: calc(var(--nav-clearance) + 72px); }
 
 /* ── The library's three pages (library-switcher.js). A gym's own page puts
    its name in the header, and the tabs step aside. ── */

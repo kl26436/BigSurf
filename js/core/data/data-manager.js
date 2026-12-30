@@ -1465,7 +1465,7 @@ export async function exportDataForAI(state) {
             app: 'Big Surf Workout Tracker',
             exportDate: new Date().toISOString(),
             preferredUnit: unit,
-            instructions: 'Workout export. Each set weight is in its own "unit" field (lbs/kg). bodyComposition.measurements weights use their "unit". DEXA masses use each scan\'s "massUnit". Dates are YYYY-MM-DD, newest first for workouts/DEXA and oldest first for measurements.',
+            instructions: 'Workout export. Each set weight is in its own "unit" field (lbs/kg). bodyComposition.measurements weights use their "unit". DEXA masses use each scan\'s "massUnit". Dates are YYYY-MM-DD, newest first for workouts/DEXA and oldest first for measurements.', // copy-ok: inside the file
             profile: {
                 heightCm: state.settings?.profileHeightCm ?? null,
                 weeklyGoalDays: state.settings?.weeklyGoal ?? null,

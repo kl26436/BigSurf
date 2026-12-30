@@ -13,7 +13,7 @@
 import { coachAnswer, coachIsOff, coachSaidYes } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { Config, debugLog } from '../utils/config.js';
-import { showNotification, escapeHtml } from '../ui/ui-helpers.js';
+import { showNotification, escapeHtml, unitLabel } from '../ui/ui-helpers.js';
 import { formatCoachResponse } from './coach-markdown.js';
 import { findBestMatch } from './fuzzy-match.js';
 import { debouncedSaveWorkoutData } from '../data/data-manager.js';
@@ -260,7 +260,7 @@ export async function liveCoachSend(text, on, note = '') {
 // ===================================================================
 
 const PROPOSAL_TITLES = {
-    next_target: (p) => `Next set: ${[p.weight != null ? `${p.weight} ${AppState.globalUnit || 'lbs'}` : null, p.reps != null ? `${p.reps} reps` : null].filter(Boolean).join(' × ')} — ${p.exercise}`,
+    next_target: (p) => `Next set: ${[p.weight != null ? `${p.weight} ${unitLabel(AppState.globalUnit)}` : null, p.reps != null ? `${p.reps} reps` : null].filter(Boolean).join(' × ')} — ${p.exercise}`,
     swap: (p) => `Swap ${p.fromExercise} → ${p.toExercise}${p.equipment ? ` (${p.equipment})` : ''}`,
     add_exercise: (p) => `Add ${p.exercise} ${p.sets}×${p.reps}${p.weight != null ? ` @ ${p.weight}` : ''}`,
     rest: (p) => `Rest ${p.seconds}s before the next set`,

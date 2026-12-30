@@ -265,7 +265,7 @@ describe('the import screen', () => {
 
     it('a file it can\'t read can\'t be imported', async () => {
         await choose('not json');
-        expect(text('#import-preview')).toContain("Couldn't read this JSON file");
+        expect(text('#import-preview')).toContain("Couldn't read this file");
         expect(document.getElementById('import-actions').classList.contains('hidden')).toBe(true);
         await confirmImport();
         expect(all()).toEqual({});

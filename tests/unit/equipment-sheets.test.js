@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // SH-3b — the equipment library's sheets (quick-add, manual link, gym picker,
-// the detail sheets incl. "+ Assign exercise") and the quick-edit sheet render
+// the detail sheets) and the quick-edit sheet render
 // through the sheet primitive: same ids, pinned search, and every dismiss
 // runs the old close's cleanup exactly once.
 
@@ -98,34 +98,6 @@ describe('quick-add (qa-sheet)', () => {
         expect(sheetDepth()).toBe(0);
         lib.toggleQuickAddRow(ref); // no state → no-op, no throw
         expect(document.getElementById('qa-counter')?.textContent ?? '0').toBe('0');
-    });
-});
-
-describe('equipment detail sheets', () => {
-    it('"+ Assign exercise" is a sheet with a pinned search that hides non-matching rows and empty groups', () => {
-        lib.assignExerciseToEquipment('eq1');
-        const el = sheet('equip-assign-sheet');
-        expect(el.classList.contains('sheet')).toBe(true);
-        const list = document.getElementById('assign-exercise-list');
-        expect(list.querySelectorAll('.equip-detail-ex-row')).toHaveLength(2);
-        const input = el.querySelector('.sheet__search input');
-        input.value = 'leg';
-        input.dispatchEvent(new Event('input'));
-        const groups = [...list.querySelectorAll('.equip-assign-group')];
-        expect(groups.map(g => g.hidden)).toEqual([true, false]);
-        expect(list.querySelector('.equip-assign-empty').hidden).toBe(true);
-        input.value = 'nothing';
-        input.dispatchEvent(new Event('input'));
-        expect(list.querySelector('.equip-assign-empty').hidden).toBe(false);
-        lib.closeAssignExerciseSheet();
-        expect(sheetDepth()).toBe(0);
-    });
-
-    it('opening one detail sheet replaces another — never two stacked', () => {
-        lib.assignExerciseToEquipment('eq1');
-        lib.assignExerciseToEquipment('eq1');
-        expect(sheetDepth()).toBe(1);
-        expect(document.querySelectorAll('#equip-assign-sheet')).toHaveLength(1);
     });
 });
 

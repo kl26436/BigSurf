@@ -520,10 +520,10 @@ function planSettingsBody() {
         <div class="plan-settings">
             <label class="field-label" for="plan-set-name">Name</label>
             <input id="plan-set-name" class="field-input" value="${escapeAttr(_draft.name)}" maxlength="60">
-            <button class="row-card plan-settings__row" onclick="closePlanSettings(); openWeekPlanSheet()">
+            <div class="group plan-settings__row"><button type="button" class="row-card" onclick="closePlanSettings(); openWeekPlanSheet()">
                 <span class="row-card__content"><span class="row-card__title">Training days</span><span class="row-card__subtitle">${escapeHtml(trainingDaysText())}</span></span>
                 <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-            </button>
+            </button></div>
             <div class="field-label">Minutes per session</div>
             ${segmentedHTML('sessionMinutes')}
             <div class="field-label">Lighter week</div>

@@ -203,13 +203,7 @@
 .plan-settings .segmented {
     width: 100%;
 }
-.plan-settings__row {
-    margin-top: var(--space-6);
-    font: inherit;
-    text-align: left;
-    color: inherit;
-    cursor: pointer;
-}
+.plan-settings__row { margin-top: var(--space-6); }
 .plan-settings__hint {
     margin: 0;
     font-size: var(--font-xs);
@@ -263,10 +257,7 @@
 .plan-stays .row-card__subtitle {
     display: block;
 }
-.plan-stays .plan-settings__row {
-    width: 100%;
-    margin: var(--space-12) 0;
-}
+.plan-stays .plan-settings__row { margin: var(--space-12) 0; }
 /* A change names two exercises: let it wrap instead of cutting one off. */
 .plan-notice .js-row__name,
 .plan-stays .js-row__name {

@@ -93,11 +93,11 @@ function askHow() {
     openSheet({
         id: CHOICE_SHEET,
         title: 'Build your own plan',
-        bodyHTML: `<div class="order-choices">
+        bodyHTML: `<div class="group">
             ${choice('Start from an empty week', 'Put a workout on Monday, then fill the other days', "handPlanStart('empty')")}
             ${choice('Start from a copy of my plan', 'Same days and workouts. Change what you like.', "handPlanStart('copy')")}
-            <p class="own-week__line">The plan you’re on stays as it is until you choose to switch.</p>
-        </div>`,
+        </div>
+            <p class="own-week__line">The plan you’re on stays as it is until you choose to switch.</p>`,
         actions: [{ label: 'Close', onClick: 'closeHandPlanStart()' }],
     });
 }
@@ -216,7 +216,7 @@ export function openHandPlanDay(i, all = false) {
     openSheet({
         id: DAY_SHEET,
         title: day,
-        bodyHTML: `<div class="order-choices">
+        bodyHTML: `<div class="group">
             ${all ? '' : already.map(([key, w]) => choice(w.name, where(key), `handPlanSet(${i}, '${escapeJsArg(key)}')`)).join('')}
             ${(all ? mine : mine.slice(0, FIRST)).map(t => choice(t.name, 'A copy of one of yours', `handPlanCopy(${i}, '${escapeJsArg(t.id)}')`)).join('')}
             ${all ? '' : `

@@ -36,7 +36,6 @@
 .cat-txt-arms      { color: var(--cat-arms); }
 .cat-txt-shoulders { color: var(--cat-shoulders); }
 .cat-txt-other     { color: var(--text-secondary); }
-.ic-core { background: var(--cat-core-bg); color: var(--cat-core); }
 
 /* bc-legend/leg/dot: the composition page's legend */
 .bc-legend {
@@ -62,24 +61,6 @@
 }
 
 /* ===== TEMPLATE ROWS (composition-detail action rows still use these) ===== */
-.dash-template-row {
-    padding: 10px 12px;
-    gap: 10px;
-    margin-bottom: 6px;
-}
-.dash-template-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius-xs);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-sm);
-    flex-shrink: 0;
-}
-.dash-template-info { flex: 1; min-width: 0; }
-.dash-template-name { font-size: var(--font-sm); font-weight: 600; color: var(--text-strong); }
-.dash-template-meta { font-size: var(--font-xs); color: var(--text-muted); margin-top: 1px; }
 
 /* Category tint utilities for template/hero icons (UX-2). Keyed by workout
    category, distinct from the body-part .ic-* tints. */

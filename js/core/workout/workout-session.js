@@ -2225,10 +2225,6 @@ export async function changeWorkoutLocation() {
                 option.dataset.locationName = loc.name;
                 option.addEventListener('click', () => window.selectWorkoutLocationOption(option));
 
-                const icon = document.createElement('i');
-                icon.className = 'fas fa-map-marker-alt';
-                option.appendChild(icon);
-
                 const nameSpan = document.createElement('span');
                 nameSpan.className = 'location-option-name';
                 nameSpan.textContent = loc.name;
@@ -2250,7 +2246,7 @@ export async function changeWorkoutLocation() {
         // The first gym: a name is all there is to give, nothing to change or keep.
         const first = savedLocations.length === 0;
         const title = modal.querySelector('.modal-header h3');
-        if (title) title.innerHTML = `<i class="fas fa-map-marker-alt"></i> ${first ? 'Which gym is this?' : 'Change gym'}`;
+        if (title) title.textContent = first ? 'Which gym is this?' : 'Change gym';
         modal.querySelector('.form-section-divider')?.classList.toggle('hidden', first);
         const close = modal.querySelector('.modal-actions .btn-secondary');
         if (close) close.textContent = first ? 'Not now' : 'Keep current';

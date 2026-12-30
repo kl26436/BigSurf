@@ -53,6 +53,31 @@
     overflow: hidden;
 }
 
+/* THE look of a list: one box, a thin line between its rows. A .row-card in a
+   .group gives up its own box, so a list is never a stack of rounded cards. */
+.group > .row-card {
+    width: 100%;
+    min-height: 56px;
+    padding: var(--space-10) var(--space-16);
+    gap: var(--space-12);
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0;
+    font-family: inherit;
+    text-align: left;
+}
+.group > .row-card:last-child { border-bottom: 0; }
+.group > .row-card:active { background: var(--bg-card-hi); }
+.group > .row-card.row-card--static:active { background: none; }
+.group > .row-card .btn-icon { margin: calc(-1 * var(--space-10)) calc(-1 * var(--space-10)) calc(-1 * var(--space-10)) 0; }
+button.row-card .row-card__content,
+button.row-card .row-card__title,
+button.row-card .row-card__subtitle { display: block; }
+
+/* Rows with their own insides follow the same line. */
+.group > :not(.srow):not(:last-child) { border-bottom: 1px solid var(--border-subtle); }
+
 /* Single row inside a group */
 .srow {
     display: flex;
@@ -83,11 +108,9 @@
 
 /* Icon tint variants */
 .ic-primary { background: var(--primary-bg); color: var(--primary); }
-.ic-warning { background: var(--warning-bg-subtle); color: var(--warning); }
 .ic-warm    { background: var(--highlight-warm-bg); color: var(--highlight-warm); }
 .ic-danger  { background: var(--danger-soft-bg); color: var(--danger); }
 .ic-blue    { background: var(--cat-push-bg); color: var(--cat-push); }
-.ic-purple  { background: var(--cat-legs-bg); color: var(--cat-legs); }
 .ic-muted   { background: var(--bg-card-hi); color: var(--text-secondary); }
 
 /* Row info section (center) */
@@ -156,6 +179,9 @@
     background: var(--bg-card-hi);
 }
 
+/* A row that throws something away. */
+.srow--danger .srow-name { color: var(--danger); }
+
 /* Toggle button (pure CSS, no hidden checkbox) */
 .toggle {
     width: 44px;
@@ -191,11 +217,6 @@
 }
 
 /* Link row (for equipment/exercise lists inside groups) */
-.link-row {
-    padding: 12px 14px;
-    gap: 10px;
-    margin-bottom: 6px;
-}
 
 .link-row-info {
     flex: 1;

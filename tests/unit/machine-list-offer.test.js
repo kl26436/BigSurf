@@ -14,7 +14,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
 
 import { AppState } from '../../js/core/utils/app-state.js';
 import { normalizeFirestoreBrand } from '../../js/core/data/equipment-catalog-helpers.js';
-import { addListedExercises, openEquipmentDetail } from '../../js/core/ui/equipment-library-ui.js';
+import { addListedExercises, assignExerciseToEquipment, openEquipmentDetail } from '../../js/core/ui/equipment-library-ui.js';
 
 const REF = 'acme/plate-loaded/leg-press-hack';
 const VIDEO = 'https://www.youtube.com/watch?v=yyC_u0jyTEs';
@@ -64,7 +64,17 @@ describe('a machine from the list with nothing under "Used for"', () => {
         expect(doc.startingWeight).toBeUndefined();
         expect(doc.lastUsed).toBe('2026-12-20');
         expect(page()).toContain('2 exercises');
-        expect(page()).not.toContain('Add Leg Press');
+        expect(page()).not.toContain('from the machine list');
+    });
+
+    it('"+ Add" under Used for picks from the library\'s pictures, and saves the one tapped', async () => {
+        save('a5');
+        AppState.exerciseDatabase = [{ name: 'Leg Press', bodyPart: 'Legs' }, { name: 'Calf Raise Machine', bodyPart: 'Legs' }];
+        await openEquipmentDetail('a5');
+        assignExerciseToEquipment('a5');
+        document.querySelector('#exercise-pick-sheet [data-pick-exercise="Calf Raise Machine"]').click();
+        await vi.waitFor(() => expect(store.get(`${KEY}a5`).exerciseTypes).toEqual(['Calf Raise Machine']));
+        expect(document.querySelector('#exercise-pick-sheet.visible')).toBeNull();
     });
 
     it('keeps what a maker says as looked up, and never replaces uses or a video already there', async () => {

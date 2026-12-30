@@ -182,14 +182,10 @@
 
 /* Per-metric row (body fat, muscle mass, chest, waist, arm) */
 .bm-row {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
     padding: 12px 14px;
     display: flex;
     align-items: center;
     gap: 14px;
-    margin-bottom: var(--space-8);
 }
 .bm-row__icon {
     width: 36px;

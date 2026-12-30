@@ -304,7 +304,7 @@ function programTrustDesc() {
     if (p === undefined) return 'Checking…';
     if (!p) return coachAnswer() === true ? 'No plan yet — ask the coach to build one' : 'No plan yet';
     const auto = (p.trustLevel || 'propose') === 'auto_confirm';
-    return `${p.name || 'Your plan'} — ${auto ? 'auto mode on, Start confirms each session' : 'propose-only, the coach suggests and you tap'}`;
+    return `${p.name || 'Your plan'} — ${auto ? 'changes itself, and Start confirms each workout' : 'the coach suggests, you decide'}`;
 }
 
 /** The one switch for everything that goes to Anthropic. */
@@ -344,7 +344,7 @@ function aboutHTML() {
     const day = agreed ? (agreed.toDate?.() || new Date(agreed)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
     const row = (page, icon, name, desc = '') => `
                 <div class="srow srow--clickable" onclick="openLegalPage('${page}')">
-                    <div class="srow-icon ic-muted"><i class="fas ${icon}"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas ${icon}"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">${name}</div>
                         ${desc ? `<div class="srow-desc">${desc}</div>` : ''}
@@ -394,7 +394,7 @@ export function renderSettings() {
             <div class="group-label">Preferences</div>
             <div class="group">
                 <div class="srow">
-                    <div class="srow-icon ic-blue"><i class="fas fa-weight-hanging"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-weight-hanging"></i></div>
                     <div class="srow-info"><div class="srow-name">Weight unit</div></div>
                     ${segmented('weightUnit', [
                         { value: 'lbs', label: 'lb' },
@@ -412,7 +412,7 @@ export function renderSettings() {
                     ], s.restTimerDuration, 'int')}
                 </div>
                 <div class="srow srow--clickable" onclick="restartOnboarding()">
-                    <div class="srow-icon ic-muted"><i class="fas fa-flag-checkered"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-flag-checkered"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Run setup again</div>
                         <div class="srow-desc">Revisit the setup questions to update your answers</div>
@@ -442,7 +442,7 @@ export function renderSettings() {
                 </div>
                 ${canVibrate() ? `
                 <div class="srow">
-                    <div class="srow-icon ic-warning"><i class="fas fa-mobile-alt"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-mobile-alt"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Timer vibration</div>
                         <div class="srow-desc">Vibrate when rest timer expires</div>
@@ -475,7 +475,7 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow">
-                    <div class="srow-icon ic-purple"><i class="fas fa-map-marker-alt"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-map-marker-alt"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Auto-detect gym</div>
                         <div class="srow-desc">Use GPS to match your gyms</div>
@@ -483,7 +483,7 @@ export function renderSettings() {
                     ${toggleBtn('autoDetectLocation', s.autoDetectLocation !== false, 'Auto-detect gym')}
                 </div>
                 ${Config.SHARED_GYMS_ENABLED ? `<div class="srow">
-                    <div class="srow-icon ic-purple"><i class="fas fa-users"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-users"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Help fill in gym lists</div>
                         <div class="srow-desc">Only at gyms you share. Off: nothing new goes out. To take a gym off, open its details.</div>
@@ -497,7 +497,7 @@ export function renderSettings() {
             <div class="group">
                 ${coachRowHTML()}
                 <div class="srow srow--clickable" onclick="editCoachInjuries()">
-                    <div class="srow-icon ic-warning"><i class="fas fa-band-aid"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-band-aid"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Injuries or limitations</div>
                         <div class="srow-desc">${escapeHtml(s.coachInjuries || 'None listed — the coach plans around these')}</div>
@@ -505,7 +505,7 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="editCoachNotes()">
-                    <div class="srow-icon ic-blue"><i class="fas fa-sticky-note"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-sticky-note"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Coach notes</div>
                         <div class="srow-desc">${escapeHtml(s.coachNotes || 'Schedule, preferences — anything the coach should know')}</div>
@@ -513,7 +513,7 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="openCoachMemorySheet()">
-                    <div class="srow-icon ic-purple"><i class="fas fa-brain"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-brain"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">What your coach remembers</div>
                         <div class="srow-desc">Facts saved from your conversations — view and delete</div>
@@ -545,7 +545,7 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="openWeekPlanSheet()">
-                    <div class="srow-icon ic-blue"><i class="fas fa-calendar-alt"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-calendar-alt"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">${isOrderPlan(AppState._weekPlan) ? 'Your days' : 'Your week'}</div>
                         <div class="srow-desc">${isOrderPlan(AppState._weekPlan) ? `${AppState._weekPlan.order.length} days in order, then repeat` : 'Which workout is on which day'}</div>
@@ -564,7 +564,7 @@ export function renderSettings() {
             <div class="group-label">Connections</div>
             <div class="group">
                 <div id="withings-settings-item" class="srow srow--clickable" onclick="handleWithingsSettingsAction()">
-                    <div class="srow-icon ic-blue"><i class="fas fa-link"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-link"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Withings</div>
                         <div class="srow-desc" id="withings-status-text">Weight & body composition</div>
@@ -579,7 +579,7 @@ export function renderSettings() {
             <div class="group-label">Manage</div>
             <div class="group">
                 <div class="srow srow--clickable" onclick="openGymsAndMachines()">
-                    <div class="srow-icon ic-muted"><i class="fas fa-location-dot"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-location-dot"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Gyms &amp; machines</div>
                         <div class="srow-desc">Where you train and what's there</div>
@@ -587,7 +587,7 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="rebuildPRsFromSettings()">
-                    <div class="srow-icon ic-muted"><i class="fas fa-sync-alt"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-sync-alt"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Rebuild PRs</div>
                         <div class="srow-desc">Recalculate from workout history</div>
@@ -600,15 +600,15 @@ export function renderSettings() {
             <div class="group-label">Data</div>
             <div class="group">
                 <div class="srow srow--clickable" onclick="exportWorkoutData(window.AppState)">
-                    <div class="srow-icon ic-muted"><i class="fas fa-download"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-download"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Export all data</div>
-                        <div class="srow-desc">Download everything as a JSON file</div>
+                        <div class="srow-desc">Everything you logged, in one file</div>
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="exportWorkoutDataAsCSV()">
-                    <div class="srow-icon ic-muted"><i class="fas fa-table"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-table"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Export workouts</div>
                         <div class="srow-desc">Every set, as a spreadsheet</div>
@@ -616,15 +616,15 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="exportDataForAI(window.AppState)">
-                    <div class="srow-icon ic-muted"><i class="fas fa-comment-dots"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-comment-dots"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Export for ChatGPT</div>
-                        <div class="srow-desc">JSON with workouts, body weight &amp; DEXA</div>
+                        <div class="srow-desc">Your workouts, body weight and scans, in one file</div>
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="showImportModal()">
-                    <div class="srow-icon ic-muted"><i class="fas fa-upload"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-upload"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Import</div>
                         <div class="srow-desc">Add back what's in an export file</div>
@@ -632,7 +632,7 @@ export function renderSettings() {
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
                 <div class="srow srow--clickable" onclick="showErrorLog()">
-                    <div class="srow-icon ic-muted"><i class="fas fa-bug"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-bug"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Error log</div>
                         <div class="srow-desc">What went wrong lately — for bug reports</div>
@@ -757,7 +757,6 @@ function renderOnboarding() {
         <div class="onb-content">
             <img class="onb-mark" src="assets/brand/mark-256.png" alt="">
             <div class="onb-title">Log your lifts, beat last time</div>
-            <div class="onb-desc">Tick off each set. Next time, your last numbers are already filled in.</div>
 
             <div class="onb-unit-group">
                 <div class="group-label">I lift in</div>
@@ -768,7 +767,7 @@ function renderOnboarding() {
             </div>
 
             <div class="group-label">How do you want to start?</div>
-            <div class="onb-options">
+            <div class="group onb-options">
                 ${choice('own', 'fa-plus', 'I know what I’m doing today', 'Start now and add exercises as you go')}
                 ${choice('plan', 'fa-calendar-check', 'Make me a plan', 'A few questions, then pick from three')}
                 ${choice('ready', 'fa-list-ul', 'Show me a workout', 'Pick a ready-made one and follow along')}
@@ -891,7 +890,7 @@ export function renderProfileDetail() {
             <div class="group-label">Fitness profile</div>
             <div class="group">
                 <div class="srow srow--clickable" onclick="editProfileHeight()">
-                    <div class="srow-icon ic-blue"><i class="fas fa-ruler-vertical"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-ruler-vertical"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Height</div>
                     </div>
@@ -901,7 +900,7 @@ export function renderProfileDetail() {
                     </div>
                 </div>
                 <div class="srow srow--clickable" onclick="editProfileExperience()">
-                    <div class="srow-icon ic-purple"><i class="fas fa-medal"></i></div>
+                    <div class="srow-icon ic-primary"><i class="fas fa-medal"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Experience</div>
                     </div>
@@ -935,7 +934,7 @@ export async function editCoachNotes() {
     const s = AppState.settings || DEFAULT_SETTINGS;
     const next = await promptSheet({
         title: 'Coach notes',
-        message: 'Schedule constraints, style preferences — anything durable.',
+        message: 'Your schedule, what you like, anything it should keep in mind.',
         initialValue: s.coachNotes || '',
         placeholder: 'e.g. 45-minute lunch sessions, hates burpees',
         confirmLabel: 'Save',
@@ -980,7 +979,7 @@ function renderCoachMemoryBody(facts) {
             <div class="empty-state-compact">
                 <i class="fas fa-brain"></i>
                 <p>Nothing remembered yet</p>
-                <p class="empty-state-hint">Tell the coach durable things — injuries, schedule, preferences — and they'll show up here.</p>
+                <p class="empty-state-hint">Tell the coach about injuries, your schedule or what you like, and it shows up here.</p>
             </div>
         `;
     }
@@ -1378,7 +1377,7 @@ export function editProfileExperience() {
         id: 'profile-exp-picker',
         title: 'Experience level',
         className: 'exp-picker-sheet',
-        bodyHTML: `<div class="onb-options">${chips}</div>`,
+        bodyHTML: `<div class="group">${chips}</div>`,
         actions: [{ label: 'Close', onClick: 'closeProfileExperiencePicker()' }],
     });
 }
@@ -1458,116 +1457,49 @@ function statusRow(iconClass, iconTint, name, desc, statusText, statusTone) {
     `;
 }
 
-/** In the iPhone app there's one question: may it send alerts? */
-function phoneAlertRows() {
-    const allowed = phoneApp().alerts();
-    const row = (icon, name, desc, action) => `
-        <div class="srow srow--clickable" onclick="${action}()">
-            <div class="srow-icon ic-primary"><i class="fas ${icon}"></i></div>
-            <div class="srow-info">
-                <div class="srow-name">${name}</div>
-                <div class="srow-desc">${desc}</div>
-            </div>
-            <i class="fas fa-chevron-right srow-chev"></i>
-        </div>`;
-    if (allowed === 'granted') {
-        return statusRow('fa-bell', 'ic-primary', 'Alerts', 'When your rest is over, and when your week’s review is ready', 'On', 'ok')
-            + row('fa-paper-plane', 'Try it', 'Lock your phone, an alert comes in 10 seconds', 'notifDiagTest');
-    }
-    if (allowed === 'denied') return statusRow('fa-bell', 'ic-muted', 'Alerts', 'Turn them on in your iPhone’s Settings, under Apps → Big Surf Fit → Notifications', 'Off', 'warn'); // copy-ok: the iPhone's own setting names
-    return row('fa-bell', 'Turn on alerts', 'When your rest is over, and when your week’s review is ready', 'notifDiagEnable');
-}
-
-export function renderNotificationDiagnostics() {
-    if (phoneApp()) return phoneAlertRows();
-    const d = getNotificationDiagnostics();
-
-    const rows = [];
-
-    rows.push(statusRow(
-        'fa-mobile-alt', 'ic-blue',
-        'PWA installation',
-        d.installed ? 'Running as installed app' : 'Open in Safari — Add to Home Screen for lock-screen push',
-        d.installed ? 'Installed' : 'Browser tab',
-        d.installed ? 'ok' : 'warn',
-    ));
-
-    rows.push(statusRow(
-        'fa-shield-alt', 'ic-primary',
-        'Notification permission',
-        d.permission === 'granted' ? 'You granted permission to notify'
-            : d.permission === 'denied' ? 'Blocked — re-enable in browser settings'
-            : 'Not asked yet',
-        d.permission === 'granted' ? 'Granted'
-            : d.permission === 'denied' ? 'Blocked'
-            : 'Not asked',
-        d.permission === 'granted' ? 'ok' : d.permission === 'denied' ? 'err' : 'warn',
-    ));
-
-    rows.push(statusRow(
-        'fa-cog', 'ic-muted',
-        'Service worker',
-        d.swSupported ? 'Required to receive background push' : 'Not supported in this browser',
-        d.swSupported ? 'Supported' : 'Unsupported',
-        d.swSupported ? 'ok' : 'err',
-    ));
-
-    rows.push(statusRow(
-        'fa-bell', 'ic-warm',
-        'Push subscription',
-        d.subscribed ? 'Ready to receive scheduled notifications' : 'Not connected yet',
-        d.subscribed ? 'Ready' : 'Missing',
-        d.subscribed ? 'ok' : 'err',
-    ));
-
-    let actionRow;
-    if (!d.subscribed || d.permission !== 'granted') {
-        // Allowed but not subscribed needs a way back too: renewing after a key
-        // change can fail at launch, and a tap is what a phone may ask for.
-        const allowed = d.permission === 'granted';
-        actionRow = `
-            <div class="srow srow--clickable" onclick="notifDiagEnable()">
-                <div class="srow-icon ic-primary"><i class="fas fa-bell"></i></div>
-                <div class="srow-info">
-                    <div class="srow-name">${allowed ? 'Reconnect notifications' : 'Enable notifications'}</div>
-                    <div class="srow-desc">${allowed ? 'This phone isn’t connected. Tap to set it up again' : 'Request permission and set up push subscription'}</div>
-                </div>
-                <i class="fas fa-chevron-right srow-chev"></i>
-            </div>
-        `;
-    } else {
-        actionRow = `
-            <div class="srow srow--clickable" onclick="notifDiagTest()">
-                <div class="srow-icon ic-primary"><i class="fas fa-paper-plane"></i></div>
-                <div class="srow-info">
-                    <div class="srow-name">Send test (10s delay)</div>
-                    <div class="srow-desc">Lock your phone now to test lock-screen delivery</div>
-                </div>
-                <i class="fas fa-chevron-right srow-chev"></i>
-            </div>
-        `;
-    }
-
-    const iosHint = d.isIOS && !d.installed ? `
-        <div class="srow srow--clickable" onclick="openHomeScreenSteps()">
-            <div class="srow-icon ic-primary"><i class="fas fa-mobile-alt"></i></div>
-            <div class="srow-info">
-                <div class="srow-name">Put the app on your Home Screen</div>
-                <div class="srow-desc">An iPhone only allows alerts from there. Show me how</div>
-            </div>
-            <i class="fas fa-chevron-right srow-chev"></i>
+const alertRow = (icon, name, desc, action) => `
+    <div class="srow srow--clickable" onclick="${action}()">
+        <div class="srow-icon ic-primary"><i class="fas ${icon}"></i></div>
+        <div class="srow-info">
+            <div class="srow-name">${name}</div>
+            <div class="srow-desc">${desc}</div>
         </div>
-    ` : '';
+        <i class="fas fa-chevron-right srow-chev"></i>
+    </div>`;
+const ALERTS_FOR = 'When your rest is over, and when your week’s review is ready';
 
-    return rows.join('') + actionRow + iosHint;
+/**
+ * One question: may it send alerts? What's missing underneath (the Home Screen,
+ * permission, the connection) shows as the one thing to do next.
+ */
+export function renderNotificationDiagnostics() {
+    const d = getNotificationDiagnostics();
+    const phone = phoneApp();
+    const permission = phone ? phone.alerts() : d.permission;
+    const off = (why) => statusRow('fa-bell', 'ic-muted', 'Alerts', why, 'Off', 'warn');
+    if (!phone && d.isIOS && !d.installed) {
+        return alertRow('fa-mobile-alt', 'Put the app on your Home Screen', 'An iPhone only allows alerts from there. Show me how', 'openHomeScreenSteps');
+    }
+    if (!phone && !(d.swSupported && d.pushSupported)) return off('This browser can’t show them');
+    if (permission === 'denied') {
+        return off(phone || d.isIOS
+            ? 'Turn them on in your iPhone’s Settings, under Apps → Big Surf Fit → Notifications' // copy-ok: the iPhone's own setting names
+            : 'Turn them on for this site in your browser’s settings');
+    }
+    if (permission !== 'granted') return alertRow('fa-bell', 'Turn on alerts', ALERTS_FOR, 'notifDiagEnable');
+    // Allowed but not connected needs a way back too: renewing after a key
+    // change can fail at launch, and a tap is what a phone may ask for.
+    if (!phone && !d.subscribed) return alertRow('fa-bell', 'Turn alerts back on', 'They stopped reaching this phone', 'notifDiagEnable');
+    return statusRow('fa-bell', 'ic-primary', 'Alerts', ALERTS_FOR, 'On', 'ok')
+        + alertRow('fa-paper-plane', 'Try it', 'Lock your phone, an alert comes in 10 seconds', 'notifDiagTest');
 }
 
 export async function notifDiagEnable() {
     const ok = await initializeFCM();
     if (ok) {
-        showNotification('Notifications enabled', 'success');
+        showNotification('Alerts are on', 'success');
     } else if (!phoneApp()) {
-        showNotification('Could not enable — check browser permission', 'error');
+        showNotification('Couldn’t turn them on. Check your browser’s settings', 'error');
     }
     // Re-render so diagnostics reflect new state
     const group = document.getElementById('notif-diag-group');
@@ -1577,9 +1509,9 @@ export async function notifDiagEnable() {
 export async function notifDiagTest() {
     const id = await scheduleRestNotification(10, 'Test notification');
     if (id) {
-        showNotification('Test scheduled for 10s — lock your phone now', 'success');
+        showNotification('Coming in 10 seconds. Lock your phone now', 'success');
     } else {
-        showNotification('Test failed — check push subscription', 'error');
+        showNotification('That didn’t work. Turn alerts on again', 'error');
     }
 }
 

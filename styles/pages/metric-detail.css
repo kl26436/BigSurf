@@ -4,7 +4,7 @@
 
 /* Page header with back button */
 .detail-page-header__title {
-    font-size: var(--font-lg);
+    font-size: var(--font-md);
     font-weight: 700;
     color: var(--text-strong);
 }
@@ -100,11 +100,6 @@
 .detail-breakdown-action i { font-size: var(--font-xs); }
 
 /* Breakdown rows */
-.detail-row {
-    padding: 11px 12px;
-    margin-bottom: var(--space-6);
-    gap: var(--space-12);
-}
 /* B18 — a weigh-in row is a value row: it doesn't press; its trash button acts (DS-1b). */
 .detail-row svg { flex-shrink: 0; }
 .detail-row__info { flex: 1; min-width: 0; }
@@ -134,15 +129,3 @@
 }
 
 /* Weight entry rows */
-.detail-weight-icon {
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-sm);
-    background: var(--cat-shoulders-bg);
-    color: var(--cat-shoulders);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-xs);
-    flex-shrink: 0;
-}

@@ -560,11 +560,8 @@
 .right-machine__why { margin: 0 0 var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
 
 .bar-sheet { display: flex; flex-direction: column; gap: var(--space-8); }
-.bar-row { width: 100%; text-align: left; }
-.bar-row .row-card__title,
-.bar-row .row-card__subtitle { display: block; }
 .bar-row > i { color: var(--primary); }
-.bar-row--on { border-color: var(--primary); }
+.group > .bar-row--on { background: var(--primary-bg); }
 .bar-add { display: flex; flex-direction: column; gap: var(--space-8); }
 .bar-add__weight { display: flex; gap: var(--space-8); }
 .bar-add__weight .segmented { flex-shrink: 0; }
@@ -944,15 +941,13 @@
 .aw-swap-pick {
     appearance: none;
     width: 100%;
-    min-height: var(--tap);
+    min-height: 56px;
     display: flex;
     align-items: center;
     gap: var(--space-12);
-    padding: var(--space-12);
-    margin-bottom: var(--space-8);
-    border: none;
-    border-radius: var(--radius-sm);
-    background: var(--bg-card-hi);
+    padding: var(--space-10) var(--space-16);
+    border: 0;
+    background: none;
     color: var(--text-main);
     font-family: inherit;
     text-align: left;

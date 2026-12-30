@@ -1006,7 +1006,7 @@ function renderEquipLine(equipmentName, idx, equipmentId = null) {
         baseWeightStr = bar ? ` · ${barText(bar)}` : eq.baseWeight ? ` · ${eq.baseWeight} ${unitLabel(eq.baseWeightUnit)} bar` : '';
     } else if (eq?.baseWeight) {
         const bwUnit = eq.baseWeightUnit || 'lb';
-        baseWeightStr = ` · ${eq.baseWeight} ${bwUnit} base`;
+        baseWeightStr = ` · ${eq.baseWeight} ${unitLabel(bwUnit)} base`;
     }
     // Machine settings ("Seat 4 · Pin 13") fold into the same line — one row,
     // one tap target (opens the equipment picker). Editing settings and
@@ -1093,11 +1093,11 @@ function renderSettingsSheet() {
     const suggested = ['Seat', 'Pad', 'Pin', 'Grip', 'Handles'];
     const body = `
         <div id="settings-sheet-rows">
-            ${rows || '<div class="settings-edit-empty">How is this machine set up for you? Add a setting below.</div>'}
+            ${rows || '<div class="field-helper">How do you set this machine up? Tap one to write it down.</div>'}
         </div>
-        <div class="settings-suggest-chips">
-            ${suggested.map(s => `<button type="button" class="chip" onclick="awSettingsAdd('${s}')">${s}</button>`).join('')}
-            <button type="button" class="chip" onclick="awSettingsAdd('')">Custom…</button>
+        <div class="chips chips--wrap">
+            ${suggested.filter(s => !st.pairs.some(p => p.label === s)).map(s => `<button type="button" class="chip" onclick="awSettingsAdd('${s}')">${s}</button>`).join('')}
+            <button type="button" class="chip" onclick="awSettingsAdd('')">Something else</button>
         </div>
     `;
 
@@ -1183,7 +1183,7 @@ function renderBWBanner() {
         <div class="bw-banner">
             <i class="fas fa-weight"></i>
             <div class="bw-banner__info">
-                <div class="bw-banner__weight">Body weight: ${display} ${unit}</div>
+                <div class="bw-banner__weight">Body weight: ${display} ${unitLabel(unit)}</div>
                 <div class="bw-banner__hint">Auto-filled · used for total volume</div>
             </div>
             <button class="bw-banner__edit" onclick="editBodyWeight().then(function() { renderAll(); })">Edit</button>
@@ -1386,6 +1386,7 @@ function renderLastSessionCard(exerciseName, idx) {
     } else {
         nudge = exercise._overloadNudge || null;
     }
+    if (nudge) nudge = nudge.replace(/\blbs\b/g, 'lb');
     const nudgeHtml = nudge
         ? `<div class="aw-last__nudge"><i class="fas fa-bolt" aria-hidden="true"></i> ${nudge}</div>`
         : '';
@@ -1722,7 +1723,7 @@ function renderExerciseMenu(idx) {
             </button>` : ''}
             ${equipName ? `
             <button class="aw-ex-menu__item" onclick="awCloseMenus(); awQuickEditEquipment(${idx}, '${escapeJsArg(equipName)}');">
-                <i class="fas fa-ellipsis-h"></i> Edit equipment
+                <i class="fas fa-ellipsis-h"></i> Edit machine
             </button>` : ''}
             ${guideFor(exName) || videoUrl || equipName || eq?.id ? '<div class="aw-ex-menu__divider"></div>' : ''}
             <button class="aw-ex-menu__item" onclick="awSomethingElse(${idx})">
@@ -2747,7 +2748,7 @@ function renderSupersetSheet() {
             return `<div class="js-row disabled js-row--done">
                 <div class="js-row__info">
                     <div class="js-row__name">${i + 1}. ${escapeHtml(exName)}</div>
-                    <div class="js-row__meta">Can't link completed exercises</div>
+                    <div class="js-row__meta">Already done</div>
                 </div>
                 <span class="js-row__done-pill">Done</span>
             </div>`;
@@ -2762,20 +2763,19 @@ function renderSupersetSheet() {
             ${cb}
             <div class="js-row__info">
                 <div class="js-row__name">${i + 1}. ${escapeHtml(exName)}</div>
-                <div class="js-row__meta">${ex.sets || 3} × ${ex.defaultReps || '?'}</div>
+                <div class="js-row__meta">${ex.sets || 3} sets${ex.defaultReps || ex.reps ? ` of ${ex.defaultReps || ex.reps}` : ''}</div>
             </div>
         </div>`;
     }).join('');
 
     openSheet({
-        title: '<i class="fas fa-link"></i> Link as superset',
-        titleColor: 'var(--highlight-warm)',
-        subtitle: 'Tap exercises to include. They\'ll alternate sets with shared rest.',
+        title: 'Make a superset',
+        subtitle: 'Pick the ones you do back to back, then rest.',
         body,
         actions: [
             { label: 'Close', onClick: 'awCloseSheet()' },
             {
-                label: count >= 2 ? `<i class="fas fa-link"></i> Link ${count} exercises` : 'Select ≥ 2',
+                label: count >= 2 ? `Link ${count} exercises` : 'Pick two or more',
                 onClick: 'awConfirmSupersetLink()',
                 warm: true,
                 disabled: count < 2,
@@ -3516,7 +3516,7 @@ function equipPickerListHTML({ exName, exercise, currentEquip, currentId = null,
 
     const row = (eq) => {
         const isCurrent = currentId && eq.id ? eq.id === currentId : !!currentEquip && eq.name === currentEquip;
-        const baseWeight = eq.baseWeight ? ` · ${eq.baseWeight} ${eq.baseWeightUnit || 'lb'}` : '';
+        const baseWeight = eq.baseWeight ? ` · ${eq.baseWeight} ${unitLabel(eq.baseWeightUnit)}` : '';
         const locStr = equipLocationCue(eq, locName);
         // Saved machine settings for THIS exercise ("Seat 4 · Pin 13") —
         // cheap reminder of which machine you dialed in (Tier 3 3.2).
@@ -4984,7 +4984,6 @@ function renderJumpSheetContent() {
         const isComplete = saved.completed === true;
         const isCurrent = i === currentExerciseIdx;
         const group = saved.group || ex.group;
-        const category = getCategory(ex);
         const exName = getExerciseName(ex);
         const targetSets = ex.sets || 3;
         const completedSets = (saved.sets || []).filter(s => s.completed).length;
@@ -5016,7 +5015,7 @@ function renderJumpSheetContent() {
 
         return `
             <div class="js-row ${isCurrent ? 'current' : ''}" onclick="awJumpTo(${i}); awCloseSheet();">
-                <div class="js-row__icon tint-${category}"><i class="fas fa-dumbbell"></i></div>
+                ${guideThumbHtml(exName) || '<div class="js-row__icon js-row__icon--equip"><i class="fas fa-dumbbell"></i></div>'}
                 <div class="js-row__info">
                     <div class="js-row__name">${i + 1}. ${escapeHtml(exName)}${supersetBadge}</div>
                     <div class="js-row__meta">${isComplete ? `${completedSets} sets done` : `${completedSets}/${targetSets} sets`}</div>
@@ -5041,7 +5040,7 @@ function renderJumpSheetContent() {
                 primary: reorderMode,
             },
             ...(!reorderMode ? [
-                { label: '<i class="fas fa-link"></i> Superset', onClick: 'awOpenSupersetSheet()', warm: true },
+                { label: 'Superset', onClick: 'awOpenSupersetSheet()' },
             ] : []),
             { label: 'Close', onClick: 'awCloseSheet(); awEndReorder();', primary: !reorderMode },
         ],
@@ -5178,7 +5177,7 @@ async function maybeLogEquipmentLeak({
     try {
         const { captureWarning } = await import('../utils/error-handler.js');
         captureWarning(
-            `Autofill equipment leak: "${exerciseName}" surfaced "${surfaced}"`,
+            `Autofill equipment leak: "${exerciseName}" surfaced "${surfaced}"`, // copy-ok: goes to the error log
             'loadAutofillForExercise',
             {
                 exerciseName,

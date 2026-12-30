@@ -42,7 +42,6 @@ export async function renderCompositionDetail() {
         <div class="page-header page-header--detail">
             <button class="page-header__back" onclick="navigateBack()" aria-label="Back"><i class="fas fa-chevron-left"></i></button>
             <div class="d-header-info">
-                <div class="d-header-icon ic-core"><i class="fas fa-circle-nodes"></i></div>
                 <div>
                     <div class="d-title">Body</div>
                     <div class="d-subtitle">${hasDexa ? `Last scan: ${formatDateShort(scan.date)}` : 'No DEXA data yet'}</div>
@@ -81,7 +80,7 @@ function renderDexaSummary(scan, prev) {
             </div>
         </div>
 
-        <div class="sec-head sec-head--inset"><h3>Summary${prev ? ` <span class="sec-head__meta">vs ${formatDateShort(prev.date)}</span>` : ''}</h3></div>
+        <div class="sec-head"><h3>Summary${prev ? ` <span class="sec-head__meta">vs ${formatDateShort(prev.date)}</span>` : ''}</h3></div>
         <div class="comp-stats-grid">
             ${renderStatCard('Body fat', fatPct, '%', prev ? Math.round(prev.totalBodyFat || 0) : null, true)}
             ${renderStatCard('Lean mass', Math.round(leanMass * 10) / 10, mass, prev?.totalLeanMass || prev?.leanMass, false)}
@@ -157,7 +156,7 @@ function renderRegionalBars(scan) {
     const isBalanced = balancePct < 3;
 
     return `
-        <div class="sec-head sec-head--inset"><h3>Regional lean mass</h3></div>
+        <div class="sec-head"><h3>Regional lean mass</h3></div>
         <div class="stat-card comp-boxed">
             <div class="regional-bars">
                 ${renderBarRow('Trunk', trunk, maxVal, 'var(--cat-push)', scanUnit(scan))}
@@ -191,7 +190,7 @@ function renderVisceralFat(scan) {
     const statusClass = vat < 1.0 ? 'comp-vat--good' : vat < 2.0 ? 'comp-vat--warn' : 'comp-vat--bad';
 
     return `
-        <div class="sec-head sec-head--inset"><h3>Visceral fat</h3></div>
+        <div class="sec-head"><h3>Visceral fat</h3></div>
         <div class="stat-card comp-boxed">
             <div class="vat-row">
                 <div class="vat-info">
@@ -206,7 +205,7 @@ function renderVisceralFat(scan) {
 function renderBodyWeightSection(entries, unit) {
     if (!entries || entries.length === 0) {
         return `
-            <div class="sec-head sec-head--inset"><h3>Body weight</h3></div>
+            <div class="sec-head"><h3>Body weight</h3></div>
             <div class="empty-state-compact">
                 <p>No weigh-ins yet</p>
                 <p class="empty-state-hint">Log your weight and the trend shows up here.</p>
@@ -230,7 +229,7 @@ function renderBodyWeightSection(entries, unit) {
     const points = converted.map((w, i) => ({ x: i, y: w }));
 
     return `
-        <div class="sec-head sec-head--inset"><h3>Body weight</h3></div>
+        <div class="sec-head"><h3>Body weight</h3></div>
         <div class="stat-card comp-boxed comp-boxed--clickable" onclick="openMetricDetail('body-weight')">
             <div class="comp-bw-head">
                 <div class="stat-val">${latestW.toFixed(1)}<span class="stat-unit">${unitLabel(unit)}</span></div>
@@ -256,29 +255,19 @@ function renderNoDexaState() {
     `;
 }
 
+/** Only once there's a scan: without one, the empty page has its own button. */
 function renderActions(hasDexa) {
+    if (!hasDexa) return '';
+    const row = (name, line, call) => `
+        <button type="button" class="row-card" onclick="${call}">
+            <span class="row-card__content"><span class="row-card__title">${name}</span><span class="row-card__subtitle">${line}</span></span>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button>`;
     return `
-        <div class="comp-actions-list">
-            <div class="row-card dash-template-row" onclick="showDexaUploadModal()">
-                <div class="dash-template-icon dash-template-icon--primary"><i class="fas fa-file-upload"></i></div>
-                <div class="dash-template-info">
-                    <div class="dash-template-name">Upload new DEXA scan</div>
-                    <div class="dash-template-meta">PDF, CSV, or enter manually</div>
-                </div>
-                <i class="fas fa-chevron-right comp-chev"></i>
-            </div>
-            ${hasDexa ? `
-                <div class="row-card dash-template-row" onclick="showDexaHistory()">
-                    <div class="dash-template-icon dash-template-icon--gold"><i class="fas fa-history"></i></div>
-                    <div class="dash-template-info">
-                        <div class="dash-template-name">Scan history</div>
-                        <div class="dash-template-meta">Compare scans over time</div>
-                    </div>
-                    <i class="fas fa-chevron-right comp-chev"></i>
-                </div>
-            ` : ''}
-        </div>
-    `;
+        <div class="group">
+            ${row('Upload new DEXA scan', 'PDF, CSV, or enter it by hand', 'showDexaUploadModal()')}
+            ${row('Scan history', 'Compare scans over time', 'showDexaHistory()')}
+        </div>`;
 }
 
 // DEXA masses stay in the unit the scan was entered in (massUnit) — label

@@ -87,7 +87,7 @@ export const REDACTED_PLACEHOLDER = '[redacted]';
  * written into the file so it's honest about its own gaps.
  */
 export const NOT_INCLUDED = [
-    { name: 'coachTraces', reason: 'Per-turn AI coach diagnostics. Admin-only in Firestore rules; the app can\'t read them.' },
+    { name: 'coachTraces', reason: 'Per-turn AI coach diagnostics. Admin-only in Firestore rules; the app can\'t read them.' }, // copy-ok: inside the file
     { name: 'machineLookups', reason: 'What the background lookups found and cost. Nothing in it is about you.' },
     { name: 'errorLogs', reason: 'App error reports and the problem reports you sent. Write-only from the app; admin-only reads.' },
     { name: 'scheduled_notifications', reason: 'Pending rest-timer pushes. Server-only, deleted once sent.' },
@@ -518,7 +518,7 @@ export function showImportModal() {
     modal.querySelector('.modal-content').innerHTML = `
         <div class="modal-header">
             <h3>Import your data</h3>
-            <button class="modal-close-btn" onclick="closeImportModal()" aria-label="Close">
+            <button class="close-btn" onclick="closeImportModal()" aria-label="Close">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -531,7 +531,7 @@ export function showImportModal() {
                        onchange="handleImportFileSelect(event)">
                 <label for="import-file-input" class="import-file-label">
                     <i class="fas fa-file-upload"></i>
-                    <span>Choose JSON file</span>
+                    <span>Choose the file</span>
                 </label>
                 <div id="import-file-info" class="hidden"></div>
             </div>
@@ -618,7 +618,7 @@ export async function handleImportFileSelect(event) {
     } catch (error) {
         console.error('❌ Import file unreadable:', error);
         normalized = null;
-        html = errorHTML("Couldn't read this JSON file");
+        html = errorHTML("Couldn't read this file");
     }
     preview.classList.remove('hidden');
     preview.innerHTML = html;

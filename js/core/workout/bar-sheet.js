@@ -71,7 +71,7 @@ export function openBarSheet({ doc, bar = null, subtitle = '', onPick, onOther }
                 </span>
                 <i class="fas fa-plus" aria-hidden="true"></i>
             </button>`;
-        return `${rows}${add}<button type="button" class="btn-text" data-do="other">Not a barbell?</button>`;
+        return `<div class="group">${rows}${adding ? '' : add}</div>${adding ? add : ''}<button type="button" class="btn-text" data-do="other">Not a barbell?</button>`;
     };
     const sheet = openSheet({
         id: SHEET_ID, title: 'Which bar?', subtitle: subtitle || 'The app adds the bar to your plates.',

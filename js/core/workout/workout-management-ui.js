@@ -414,7 +414,7 @@ function selectExerciseFromLibrary(exercise) {
     // add/replace flow.
 }
 
-// Pick equipment for an exercise being added from the library to the active
+// Pick the machine for an exercise being added from the library to the active
 // workout — the shared sheet (one door; AP-13 retired #equipment-picker-modal).
 // '' from the sheet's "None" row adds it with no equipment.
 async function showEquipmentPicker(exercise) {
@@ -483,12 +483,12 @@ let creatingFromLibraryModal = false;
 
 // Category definitions for chip row
 const CREATE_EXERCISE_CATEGORIES = [
-    { key: 'Push', css: 'cat-push', icon: 'fa-hand-paper' },
-    { key: 'Pull', css: 'cat-pull', icon: 'fa-fist-raised' },
-    { key: 'Legs', css: 'cat-legs', icon: 'fa-walking' },
-    { key: 'Core', css: 'cat-core', icon: 'fa-bullseye' },
-    { key: 'Cardio', css: 'cat-cardio', icon: 'fa-heartbeat' },
-    { key: 'Arms', css: 'cat-arms', icon: 'fa-hand-rock' },
+    { key: 'Push', css: 'cat-push' },
+    { key: 'Pull', css: 'cat-pull' },
+    { key: 'Legs', css: 'cat-legs' },
+    { key: 'Core', css: 'cat-core' },
+    { key: 'Cardio', css: 'cat-cardio' },
+    { key: 'Arms', css: 'cat-arms' },
 ];
 
 let _createExSelectedCategory = '';
@@ -560,7 +560,7 @@ export function showCreateExerciseForm({ initialName = '' } = {}) {
     // Build category chips
     const chipHtml = CREATE_EXERCISE_CATEGORIES.map(
         (cat) =>
-            `<div class="chip ${cat.css}" data-category="${cat.key}" onclick="window._createExSelectCategory('${cat.key}')"><i class="fas ${cat.icon}"></i> ${cat.key}</div>`
+            `<div class="chip ${cat.css}" data-category="${cat.key}" onclick="window._createExSelectCategory('${cat.key}')">${cat.key}</div>`
     ).join('');
 
     content.innerHTML = `
@@ -600,13 +600,13 @@ export function showCreateExerciseForm({ initialName = '' } = {}) {
                     </div>
                 </div>
             </div>
-            <div class="sec-head"><h3>Equipment</h3></div>
+            <div class="sec-head"><h3>Machine or weights</h3></div>
             <div id="create-ex-equipment-area">
                 <div class="empty-state-card create-ex-equip-empty">
                     <div class="create-ex-equip-empty__icon"><i class="fas fa-cog"></i></div>
-                    <div class="create-ex-equip-empty__title">Pick equipment</div>
+                    <div class="create-ex-equip-empty__title">What do you use?</div>
                     <div class="create-ex-equip-empty__desc">Bodyweight, barbell, or pick a specific machine</div>
-                    <button class="btn btn-primary btn-lg btn-block create-ex-equip-empty__btn" onclick="window._createExChooseEquipment()"><i class="fas fa-dumbbell"></i> Choose equipment</button>
+                    <button class="btn btn-primary btn-lg btn-block create-ex-equip-empty__btn" onclick="window._createExChooseEquipment()"><i class="fas fa-dumbbell"></i> Choose</button>
                 </div>
             </div>
             <button class="more-details-toggle" id="create-ex-more-toggle" type="button" onclick="window._createExToggleMore()">+ More details (notes, video URL)</button>
@@ -683,7 +683,7 @@ export function showCreateExerciseForm({ initialName = '' } = {}) {
  * Phase 5: render the "Equipment" area inside the Create Exercise form.
  * Two states:
  *   - selected: a pill-style row with a Change action
- *   - empty:    the original "Pick equipment" empty-state card
+ *   - empty:    the "What do you use?" empty-state card
  * Called after the user picks something in the shared equipment sheet.
  */
 function renderCreateExEquipmentArea() {
@@ -701,9 +701,9 @@ function renderCreateExEquipmentArea() {
         area.innerHTML = `
             <div class="empty-state-card create-ex-equip-empty">
                 <div class="create-ex-equip-empty__icon"><i class="fas fa-cog"></i></div>
-                <div class="create-ex-equip-empty__title">Pick equipment</div>
+                <div class="create-ex-equip-empty__title">What do you use?</div>
                 <div class="create-ex-equip-empty__desc">Bodyweight, barbell, or pick a specific machine</div>
-                <button class="btn btn-primary btn-lg btn-block create-ex-equip-empty__btn" onclick="window._createExChooseEquipment()"><i class="fas fa-dumbbell"></i> Choose equipment</button>
+                <button class="btn btn-primary btn-lg btn-block create-ex-equip-empty__btn" onclick="window._createExChooseEquipment()"><i class="fas fa-dumbbell"></i> Choose</button>
             </div>
         `;
     }

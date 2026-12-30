@@ -240,14 +240,3 @@
     font-size: var(--font-2xs);
 }
 
-/* Library picker row inside the manual-workout "pick a template" flow.
-   Consolidated from components/modals.css during dedup sweep. */
-.manual-library-item {
-    justify-content: space-between;
-    padding: var(--space-12);
-    border-radius: var(--radius-sm);
-    margin-bottom: var(--space-8);
-}
-.manual-library-item:hover {
-    background: var(--bg-card-hi);
-}

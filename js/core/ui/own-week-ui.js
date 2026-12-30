@@ -184,15 +184,16 @@ export function openOwnDay(key, all = false) {
     openSheet({
         id: DAY_SHEET,
         title: day,
-        bodyHTML: `<div class="order-choices">
+        bodyHTML: `<div class="group">
             ${rows}
             ${all ? '' : `
             ${mine.length > FIRST ? choice('All your workouts', `${mine.length} to choose from`, `openOwnDay('${key}', true)`) : ''}
             ${choice('Pick a ready-made workout', 'By body part. Change anything in it.', `ownWeekReady('${key}')`)}
             ${choice('Build it myself', 'Choose the exercises one by one', `ownDayBuild('${key}')`)}
             ${rest ? choice('Leave it open', 'Decide on the day', `ownDaySet('${key}', '')`) : choice('Rest day', 'Nothing planned, on purpose', `ownDaySet('${key}', 'rest')`)}
-            ${rest ? '' : `<p class="own-week__line">Not sure yet? Leave it open. On ${day} you can add exercises as you go, then keep them.</p>`}`}
-        </div>`,
+            `}
+        </div>
+            ${all || rest ? '' : `<p class="own-week__line">Not sure yet? Leave it open. On ${day} you can add exercises as you go, then keep them.</p>`}`,
         actions: [{ label: 'Close', onClick: 'closeOwnDay()' }],
     });
 }
