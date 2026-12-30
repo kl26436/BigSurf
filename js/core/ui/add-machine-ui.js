@@ -77,7 +77,7 @@ function photoHTML() {
         ${form.photo ? machinePicHTML({ photo: form.photo.thumb }) : '<span class="machine-pic" aria-hidden="true"><i class="fas fa-camera"></i></span>'}
         <span class="row-card__content">
             <span class="row-card__title">${form.photo ? 'Photo added' : 'Take a photo'}</span>
-            <span class="row-card__subtitle">${form.photo ? 'Tap to take it out' : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : 'Optional. Only you see it.'}</span>
+            <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? 'People at this gym will see it' : 'Only you see it'}. Tap to take it out` : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : 'Optional. Only you see it.'}</span>
         </span>
     </button>`;
 }
@@ -194,7 +194,7 @@ export function addMachineTap(what, value = '', button = null) {
             if (!photo) { showNotification("Couldn't read that photo. Try again", 'error'); return; }
             form.photo = photo;
             draw('photo');
-        });
+        }, { gymName: photoIsForAll(savedGym(form.gym), getSessionGym()) ? form.gym : '' });
     }
     return undefined;
 }

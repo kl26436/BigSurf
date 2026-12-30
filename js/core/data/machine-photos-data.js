@@ -16,12 +16,12 @@ export const photoIsForAll = (gym, sessionGym) => sharesAt(gym) && !!sessionGym 
 
 /**
  * @param {object} equipment
- * @param {{thumb: string, full: string}} photo - from ui/machine-photo.js, which leaves the camera's notes out
+ * @param {{thumb: string, full: string, nobody?: boolean}} photo - from ui/machine-photo.js, which leaves the camera's notes out. Without `nobody` it isn't shared, whatever the gym
  * @param {object|null} gym - the shared gym they're standing in, or null: then it stays theirs
  */
-export async function savePhoto(equipment, photo, gym) {
+export async function savePhoto(equipment, { nobody, ...photo }, gym) {
     const had = equipment.photoAt;
-    const at = gym?.id || null;
+    const at = nobody === true && gym?.id || null;
     await setDoc(mine('machinePhotos', equipment.id), { ...photo, at });
     await updateDoc(mine('equipment', equipment.id), { photo: photo.thumb, photoAt: at });
     onMachine(equipment, { photo: photo.thumb, photoAt: at });

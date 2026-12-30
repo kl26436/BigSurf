@@ -2,7 +2,7 @@
 // Finding and adding a machine: one search, one form, asked which one it is while adding,
 // on a shared gym's list at once, and nothing from a home or private gym ever leaves.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { store, sent } = vi.hoisted(() => ({ store: new Map(), sent: [] }));
 vi.mock('../../js/core/data/firebase-config.js', async () => ({
@@ -17,6 +17,7 @@ const { hasQuestion } = await import('../../js/core/features/find-machine.js');
 const { closeAllSheets, sheetById } = await import('../../js/core/ui/sheet.js');
 const { photoIsForAll, savePhoto, dropPhotoOf } = await import('../../js/core/data/machine-photos-data.js');
 const { addOwned, addTyped } = await import('../../js/core/data/machine-add.js');
+const { answerPhotoPeople, takePhoto } = await import('../../js/core/ui/machine-photo.js');
 const form = await import('../../js/core/ui/add-machine-ui.js');
 const find = await import('../../js/core/ui/find-machine-ui.js');
 const page = await import('../../js/core/ui/machines-page-ui.js');
@@ -35,7 +36,7 @@ const GYMS = {
     mine: { name: 'Quiet Gym', latitude: 20, longitude: 20 },
     home: { name: 'Garage', latitude: 30, longitude: 30, equipmentLevel: 'home', shared: true, sharedGymId: 'H' }, // marked a home later: still never
 };
-const PHOTO = { thumb: 'data:image/jpeg;base64,AAAA', full: 'data:image/jpeg;base64,BBBB' };
+const PHOTO = { thumb: 'data:image/jpeg;base64,AAAA', full: 'data:image/jpeg;base64,BBBB', nobody: true };
 const machines = () => [...store.entries()].filter(([k]) => k.startsWith('users/u1/equipment/')).map(([, d]) => d);
 const sheet = () => sheetById('add-machine-sheet')?.el.textContent.replace(/\s+/g, ' ') ?? null;
 const added = () => sent.filter((s) => s.name === 'reportMachine');
@@ -246,6 +247,73 @@ describe('photos', () => {
         await form.addMachineTap('add');
         await settle();
         expect(sent).toEqual([]);
+    });
+
+    it('nobody said there is no one in it: it stays theirs, even at the shared gym', async () => {
+        for (const nobody of [undefined, false]) {
+            sent.length = 0;
+            await savePhoto(eq(), { ...PHOTO, nobody }, gym('shared'));
+            await settle();
+            expect(photoCalls().filter((c) => c.action === 'share')).toEqual([]);
+            expect(store.get('users/u1/machinePhotos/e1')).toEqual({ thumb: PHOTO.thumb, full: PHOTO.full, at: null });
+        }
+    });
+
+    describe('"Is anyone in it?"', () => {
+        const ask = () => sheetById('photo-people-sheet');
+        let cameras;
+        const snap = async (opts) => {
+            const done = vi.fn();
+            takePhoto(done, opts);
+            await shoot();
+            return done;
+        };
+        const shoot = async () => {
+            Object.defineProperty(cameras.at(-1), 'files', { value: [new Blob(['x'])], configurable: true });
+            await cameras.at(-1).onchange();
+        };
+        beforeEach(() => {
+            cameras = [];
+            vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function () { cameras.push(this); });
+            vi.stubGlobal('createImageBitmap', async () => ({ width: 40, height: 30 }));
+            vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: () => {} });
+            vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,CCCC');
+        });
+        afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+        it('is asked with the photo on show, and only a clear no shares it', async () => {
+            const done = await snap({ gymName: 'Iron Hall' });
+            expect(done).not.toHaveBeenCalled();
+            expect(ask().el.querySelector('img').src).toContain('CCCC');
+            answerPhotoPeople('nobody');
+            await vi.waitFor(() => expect(done).toHaveBeenCalledWith(expect.objectContaining({ nobody: true })));
+        });
+
+        it('"just for me", and closing it, keep it theirs', async () => {
+            for (const out of [() => answerPhotoPeople('me'), () => ask().close()]) {
+                const done = await snap({ gymName: 'Iron Hall' });
+                out();
+                await vi.waitFor(() => expect(done).toHaveBeenCalledWith(expect.objectContaining({ nobody: false })));
+            }
+        });
+
+        it('"Take it again" opens the camera, drops the first one, and asks again', async () => {
+            const done = await snap({ gymName: 'Iron Hall' });
+            answerPhotoPeople('again');
+            expect(cameras).toHaveLength(2);
+            await settle();
+            expect(done).not.toHaveBeenCalled();
+            await shoot();
+            expect(ask()).toBeTruthy();
+            answerPhotoPeople('nobody');
+            await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+        });
+
+        it('is not asked for a photo only they see', async () => {
+            const done = await snap();
+            expect(ask()).toBeFalsy();
+            expect(done).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('undoing the add takes its photo down too, even right away', async () => {

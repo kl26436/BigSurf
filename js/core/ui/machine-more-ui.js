@@ -80,13 +80,13 @@ export function takeMachinePhoto(id) {
         if (!photo) { showNotification("Couldn't read that photo. Try again", 'error'); return; }
         try {
             await savePhoto(m, photo, gym);
-            showNotification(gym ? `Saved. People at ${gym.name} see it too` : 'Saved. Only you see it', 'success');
+            showNotification(gym && photo.nobody ? `Saved. People at ${gym.name} see it too` : 'Saved. Only you see it', 'success');
         } catch (error) {
             console.error('❌ Saving a machine photo failed:', error);
             showNotification("Couldn't save the photo. Try again", 'error');
         }
         redraw(id);
-    }));
+    }), { gymName: gym?.name || '' });
 }
 
 const removeShot = (m) => once(`machine-photo-${m.id}`, async () => {
