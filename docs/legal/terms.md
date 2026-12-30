@@ -41,9 +41,10 @@ Your workouts, measurements, notes and photos are yours. You give us permission 
 **Shared gyms and machines are different.** If you share a gym:
 
 - You let us show its details and its machines’ details to everyone using Big Surf, and copy, correct and combine them with what others add. You also let us keep them after you stop sharing or leave.
+- You let us show the photos you take of its machines there to everyone using Big Surf, until you delete them or stop sharing. Photograph only the machine, with no people in the picture, and only where the gym allows photos.
 - Share only places open to the public, and only facts you believe are true. Never share a private home, or details about a person.
 - Shared details come from other people and from automatic look-ups, and they can be wrong. “Not checked yet” means exactly that. Check the machine itself before you lift.
-- If something is wrong or offensive, tell us with Report a problem in the app, or by email. We can change or remove anything on the shared lists.
+- If something is wrong or offensive, tell us with Report a problem in the app, or by email. You can report a photo right where you see it. We can change or remove anything on the shared lists.
 
 Only add things you have the right to add. If you send us an idea or a problem report, we may use it to improve Big Surf without owing you anything.
 
