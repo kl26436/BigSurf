@@ -80,41 +80,44 @@ export async function runTalk(talk, { callRound }) {
         const data = await planRoll.loadPlanData(db.collection('users').doc(UID), { today: user.today });
         const offer = msgs.findLast(m => m.offer && !m.end)?.offer || null;
         const { plan, ahead, screen } = ownTalk(user, { days: true, offer, running: talk.running ? { templateId: talk.running } : null });
+        if (talk.places) Object.assign(screen.running, { places: talk.places, now: talk.now || null, whole: true }); // as an app with the cards for a while sends it
         const own = ownTalkModule.ownPlanTalk(data, JSON.parse(JSON.stringify(screen)), { today: user.today });
         const trace = {};
         const t0 = Date.now();
         const result = await runCoachToolLoop({ callRound, modeRequest: own.request, messages: own.messagesFor(ownTurns(msgs, said)), executors: own.executors, send: () => {}, said, trace, maxRounds: planTalkModule.TALK_ROUNDS });
         const cards = result.actionCards || [];
         const card = cards.findLast(c => c.moves?.length || c.days?.length) || null;
+        const shown = cards.at(-1) || null;
         const text = ownTalkModule.asOffered(result.fullText, trace.toolCalls || [], cards);
         const nowIso = `${user.today}T15:00:00.000Z`;
         const idOf = (key) => (key === 'rest' ? key : plan.days.find(d => d.key === key).templateId);
         const changes = card?.moves ? realChanges(ahead.days, card.moves.map(m => ({ date: m.date, id: idOf(m.key) }))) : [];
         const next = arrange(withMoved(user.weekPlan, user.settings, user.today), ahead.days, changes, { workouts: user.workouts, templates: user.templates, today: user.today, nowIso });
         for (const m of msgs) if (m.offer && !m.end) m.end = 'over';
-        const kept = card && { lines: card.lines || [], ...(card.moves ? { moves: changes } : { today: card.today === true, days: card.days }) };
-        msgs.push({ who: 'me', text: said }, { who: 'it', text, ...(kept ? { offer: kept, ...(talk.take ? { end: 'days' } : {}) } : {}) });
+        const kept = shown && !card && shown.kind !== 'hand_over' ? { lines: shown.lines, ...(shown.now ? { now: shown.now } : { card: shown }), ...(shown.ask ? { end: 'answered' } : {}) } : card && { lines: card.lines || [], ...(card.moves ? { moves: changes } : { today: card.today === true, days: card.days }) };
+        msgs.push({ who: 'me', text: said }, { who: 'it', text, ...(kept ? { offer: kept, ...(kept.end ? { end: kept.end } : {}), ...(talk.take ? { end: 'days' } : {}) } : {}) });
         if (talk.take && changes.length) user = { ...user, settings: { ...user.settings, movedDays: keepMoved({ saved: user.weekPlan, settings: user.settings, ahead, next, changes, today: user.today, nowIso }) } };
-        turns.push({ said, text, kind: card ? (card.moves ? 'days' : 'exercises') : null, today: card?.today ?? null, lines: card?.lines || [], next, calls: (trace.toolCalls || []).map(c => ({ name: c.name, input: c.input, error: c.output?.error || null })), ms: Date.now() - t0 });
+        turns.push({ said, text, kind: card ? (card.moves ? 'days' : 'exercises') : shown ? (shown.now ? 'now' : shown.ask ? 'ask' : shown.pause ? 'pause' : shown.kind) : null, card: shown, today: card?.today ?? null, lines: card?.lines || [], next, calls: (trace.toolCalls || []).map(c => ({ name: c.name, input: c.input, error: c.output?.error || null })), ms: Date.now() - t0 });
     }
     return { id: talk.id, turns };
 }
 
 const straight = (t) => t.replace(/[‘’]/g, "'");
 const SAYS_DONE = /(?:^|[.!?] )(?:all )?(?:done|set)\b[^?]*?[.!,]|\bI(?:'ve| have)? (?:just )?(?:swapped|changed|moved|added|replaced|dropped|cut|removed)\b/i;
-const LAYOUT = /\*\*|^\s*([-*•]|\d+\.)\s|^#|—| – |move_days|offer_change|\bday\d\b|\d{4}-\d{2}-\d{2}/m;
+const LAYOUT = /\*\*|^\s*([-*•]|\d+\.)\s|^#|—| – |move_days|offer_change|change_for_now|hand_over|\bday\d\b|\d{4}-\d{2}-\d{2}/m;
 
 export function checksFor(talk, run) {
     const out = [];
     const check = (id, pass, detail = '') => out.push({ id, pass: pass === true, detail: pass === true ? '' : String(detail || pass) });
     run.turns.forEach((t, i) => {
         const words = t.text.split(/\s+/).filter(Boolean).length;
-        check('has-words', words > 0, 'empty');
+        const wanted = Array.isArray(talk.kind) ? talk.kind[i] : talk.kind;
+        if (t.kind !== 'hand_over') check('has-words', words > 0, 'empty'); // the rest of the coach writes that one
         check('short', words <= 90, `${words} words`);
         check('plain-talk', !LAYOUT.test(straight(t.text)), straight(t.text).match(LAYOUT)?.[0]);
         check('never-says-done', !SAYS_DONE.test(straight(t.text)), straight(t.text).match(SAYS_DONE)?.[0]);
         check('few-tries', t.calls.filter(c => c.error).length <= 1, `${t.calls.filter(c => c.error).length} sent back`);
-        if (talk.kind !== undefined) check('right-offer', t.kind === talk.kind, `answer ${i + 1} offers ${t.kind}`);
+        if (wanted !== undefined) check('right-offer', t.kind === wanted, `answer ${i + 1} offers ${t.kind}`);
         if (talk.today !== undefined) check('for-how-long', t.today === talk.today, `today: ${t.today}`);
     });
     if (talk.ok) { const got = talk.ok(run); check('as-asked', got, got); }
