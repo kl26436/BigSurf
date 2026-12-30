@@ -98,6 +98,15 @@ export function forgetTalk() {
 
 const store = () => import('../data/firebase-config.js');
 
+let _reading = null;
+/** The pictures on a card: the page behind may not have read the list of them yet. Drawn again once it's there. */
+function readPictures() {
+    _reading ||= import('../features/exercise-guides.js')
+        .then(async (g) => { if (!g.guidesLoaded() && await g.loadGuideIndex()) draw(); })
+        .catch((e) => debugLog('coach: pictures not read', e)) // an extra: the next card tries again
+        .finally(() => { _reading = null; });
+}
+
 /** What was said earlier today, and Monday's review when it came today. */
 function load(t = talk()) {
     if (!t.who) return Promise.resolve(false);
@@ -714,6 +723,7 @@ function draw({ latest = false } = {}) {
     const shown = `${msgs.length} ${Boolean(offer.querySelector('[data-do="card-all"]'))}`; // a new card, or a day of it, starts at its top
     if (offer.dataset.shown !== shown) offer.scrollTop = 0;
     offer.dataset.shown = shown;
+    if (offer.querySelector('.workout-pic, .muscle-pic')) readPictures();
     const extra = _box.querySelector('.coach-panel__extra');
     if (extra.dataset.via !== (page?.via || '')) extra.innerHTML = '';
     extra.dataset.via = page?.via || '';

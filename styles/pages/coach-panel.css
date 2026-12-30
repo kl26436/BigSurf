@@ -46,8 +46,11 @@ body:has(#bottom-nav.hidden) .coach-panel { bottom: 0; padding-bottom: calc(var(
 .coach-panel--folded { padding-bottom: 0; }
 .coach-panel--folded > :not(.coach-panel__head) { display: none; }
 
-/* The page can still be read to its end behind it. */
-body.coach-open .content-section:not(.hidden) { padding-bottom: calc(66vh + var(--nav-clearance)); }
+/* The page can still be read to its end behind it. Under a title that sticks, the room
+   is a strip in the title's own block: padding doesn't count there, and the end of the
+   block would push the title up under the clock. */
+body.coach-open .content-section:not(.hidden):not(:has(> * > .page-header)) { padding-bottom: calc(66vh + var(--nav-clearance)); }
+body.coach-open .content-section:not(.hidden) > :has(> .page-header)::after { content: ''; display: block; height: calc(66vh + var(--nav-clearance)); }
 
 .coach-panel__head { display: flex; align-items: center; flex-shrink: 0; margin-right: calc(-1 * var(--space-12)); touch-action: none; }
 .coach-panel__bar {

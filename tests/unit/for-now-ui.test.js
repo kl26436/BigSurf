@@ -176,6 +176,23 @@ describe('a card taller than the room there is', () => {
     });
 });
 
+describe('the pictures', () => {
+    const pics = () => box().querySelectorAll('.coach-panel__card img').length;
+    const INDEX = { muscles: { quads: '/quads.webp', chest: '/chest.webp' }, guides: [{ id: 'x', name: 'Leg Press' }] };
+    it('without any, the card is there with the plain figure, and asks once', async () => {
+        await offered(GYM, 'I’m at a different gym today');
+        await new Promise(r => setTimeout(r, 30));
+        expect([pics(), box().querySelectorAll('.coach-panel__card .fa-person').length]).toEqual([0, 2]);
+    });
+    it('come in when the list of them arrives after the card', async () => {
+        h.store.set('exerciseGuides/_index', INDEX);
+        answers(GYM);
+        say('I’m at a different gym');
+        await until(() => expect(words()).toContain('Use this today'));
+        await until(() => expect(pics()).toBe(2));
+    });
+});
+
 describe('the same on every page', () => {
     it('anything it can’t do goes to the part that can, in the same talk', async () => {
         h.reply = () => stream([{ type: 'delta', text: 'Let me look.' }, { type: 'action_card', card: { kind: 'hand_over' } }, { type: 'done', fullText: '' }]);
