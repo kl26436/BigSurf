@@ -397,8 +397,15 @@ const ONLY_YOU = {
 const machineRowHTML = (eq, note = '') => `
     <div class="row-card row-card--static link-row">
         <div class="link-row-info">${escapeHtml(eq.name)}${note ? `<div class="srow-desc">${escapeHtml(note)}</div>` : ''}</div>
-        <button class="link-row-action" onclick="openEquipmentDetail('${escapeJsArg(eq.id)}')">View</button>
+        <button class="link-row-action" onclick="viewGymMachine('${escapeJsArg(eq.id)}')">View</button>
     </div>`;
+
+/** Its page is part of Gyms & machines, so that has to open first. */
+export async function viewGymMachine(equipmentId) {
+    (await import('../ui/equipment-library-ui.js')).setPendingEquipmentDetail(equipmentId);
+    window.navigateTo('equipment-library', { forward: true });
+}
+if (typeof window !== 'undefined') window.viewGymMachine = viewGymMachine;
 
 const machineListHTML = (rows) => (rows.length ? `<div class="group">${rows.join('')}</div>` : '');
 

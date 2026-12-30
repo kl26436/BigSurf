@@ -149,11 +149,11 @@ function playPush(sectionId) {
 }
 
 /** Push the page we're leaving (or pop, when `view` is the one below it). */
-function recordNavigation(view, { replace = false } = {}) {
+function recordNavigation(view, { replace = false, forward = false } = {}) {
     const current = getCurrentView();
     const top = navStack[navStack.length - 1];
     if (!current || sectionOf(current) === sectionOf(view)) return;
-    if (top && sectionOf(top) === sectionOf(view)) {
+    if (!forward && top && sectionOf(top) === sectionOf(view)) {
         navStack.pop();
     } else if (!replace && (!top || sectionOf(top) !== sectionOf(current))) {
         navStack.push(current);
@@ -246,8 +246,10 @@ function getCurrentView() {
  * @param {{replace?: boolean}} [opts] - replace: swap the current page instead
  *   of stacking on it (the library switcher: Equipment ⇄ Exercises is one
  *   place, so Back from either leaves both).
+ * @param {boolean} [opts.forward] - it opens something else on the page they came
+ *   from (a machine, from a gym's details), so Back still goes to this one.
  */
-export function navigateTo(view, { replace = false } = {}) {
+export function navigateTo(view, { replace = false, forward = false } = {}) {
     // The coach isn't a page: it opens over the one they're on.
     if (view === 'ai-coach') { toggleCoach(); return; }
     foldCoach();
@@ -281,7 +283,7 @@ export function navigateTo(view, { replace = false } = {}) {
     // "forward" to the view that's on top of the stack IS going back (a
     // fixed "back to dashboard" link must not leave a dashboard ↔ detail
     // loop behind it), and the same view is never pushed twice in a row.
-    if (!skipStackPush) recordNavigation(view, { replace });
+    if (!skipStackPush) recordNavigation(view, { replace, forward });
     // Find the currently visible section
     const visibleSection = SECTION_IDS
         .map((id) => document.getElementById(id))

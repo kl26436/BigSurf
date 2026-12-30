@@ -56,7 +56,7 @@ beforeEach(() => {
     context.resetSessionGym();
     Object.assign(window, { openGymDetail: lib.openGymDetail, commitGymPick: lib.commitGymPick,
         navigateTo: nav.navigateTo, openGymsAndMachines: lib.openGymsAndMachines, showGymDetails: loc.showGymDetails,
-        detectAndAddLocation: loc.detectAndAddLocation,
+        detectAndAddLocation: loc.detectAndAddLocation, openEquipmentDetail: lib.openEquipmentDetail,
     });
     store.set('users/u1/locations/a', { name: 'Gym A', ...here, address: 'Las Vegas, NV', radius: 150, lastVisit: '2026-12-01' });
     store.set('users/u1/locations/b', { name: 'Gym B', latitude: 40, longitude: -75, address: 'Philly, PA', lastVisit: '2026-12-02' });
@@ -290,6 +290,21 @@ describe('changes show on the page', () => {
             expect(said4).toMatch(/See all 4 machines.*Others see 1 of your 4 machines here.*Add 1 to the shared list.*The 3 only you see.*Copied Row.*once you use it here.*Mystery.*needs a maker.*Oakline Curl.*isn't on the list yet/);
             lib.openGymMachines('b');
             await vi.waitFor(() => expect($('#equipment-library-section .page-header').textContent).toMatch(/Mill Club\s*4 machines ·/));
+        });
+        it('View opens the machine, and Back returns to the gym', async () => {
+            store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
+            store.set('users/u1/equipment/h', { name: 'ISO Press', brand: 'Unknown', equipmentType: 'Plate-Loaded', locations: ['Mill Club'], locationIds: ['b'] });
+            AppState._cachedEquipment = null;
+            loc.openGymDetails('b');
+            await vi.waitFor(() => expect($('#loc-machines .link-row-action')).toBeTruthy());
+            // The markup's own handler: jsdom runs it outside this file's window.
+            new Function('w', `with (w) { ${$('#loc-machines .link-row-action').getAttribute('onclick')} }`)(window);
+            await vi.waitFor(() => expect($('.equipment-detail')?.dataset.equipmentId).toBe('h'));
+            expect(shown('equipment-library-section')).toBe(true);
+            expect(shown('location-management-section')).toBe(false);
+            lib.backToEquipmentList();
+            await vi.waitFor(() => expect(shown('location-management-section')).toBe(true));
+            expect(shown('equipment-library-section')).toBe(false);
         });
         it('the card counts what the page does, with or without a machine of your own', async () => {
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
