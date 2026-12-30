@@ -49,6 +49,7 @@
 .home-sub { margin: var(--space-8) 0 0; font-size: var(--font-base); font-weight: 600; color: var(--text-secondary); }
 
 .home-pic {
+    position: relative;
     display: block;
     width: 100%;
     height: 170px;
@@ -59,7 +60,7 @@
     background: var(--bg-card);
     cursor: pointer;
 }
-.home-pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.home-pic img { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; }
 
 .home-ex {
     display: flex;
@@ -167,7 +168,7 @@
 }
 .home-now__clip { display: block; width: 100%; height: 230px; aspect-ratio: auto; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-card); }
 .home-now__clip video,
-.home-now__clip img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.home-now__clip .guide-clip__still { object-fit: contain; }
 .home-now__name { display: block; margin-top: var(--space-16); font-size: var(--font-xl); font-weight: 700; line-height: 1.15; color: var(--text-strong); }
 .home-now__where { display: block; margin-top: var(--space-4); font-size: var(--font-base); color: var(--text-secondary); }
 .home-rest { display: flex; align-items: center; gap: var(--space-16); }

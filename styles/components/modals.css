@@ -149,7 +149,7 @@
     align-items: flex-end;
     justify-content: center;
     animation: modalFadeIn 0.2s ease;
-    /* --kb-inset (set by installKeyboardInsetTracker in app-initialization.js)
+    /* --kb-inset (js/core/ui/keyboard-room.js)
        pushes the modal-content up above the on-screen keyboard. align-items:
        flex-end + padding-bottom is the only way to get the sheet to honor the
        keyboard height without changing the modal's positioning model. iOS
@@ -206,13 +206,13 @@ dialog.modal:not([open]) {
        modal-content ends up ~730px tall inside a 399px visible area, and
        inputs near the bottom (e.g. the bug-report textarea) sit behind
        the keyboard even after scrollIntoView. Cap by the layout viewport
-       minus --kb-inset so we get the correct height whether dvh lags or
+       minus --kb-height so we get the correct height whether dvh lags or
        not. Reported 2026-07-09 as 243px overhang on error-log modal. */
     /* …and by the status-bar inset: a near-full sheet otherwise starts 20px
        from the top, putting its header (and the close ✕) under the Dynamic
        Island — "has an X up top and can't close, several popups have this"
        (9/29). The error log, bug report and other tall modals all hit it. */
-    max-height: calc(100vh - var(--kb-inset, 0px) - 20px - var(--safe-top));
+    max-height: calc(100vh - var(--kb-height, 0px) - 20px - var(--safe-top));
     overflow-y: auto;
     overscroll-behavior: contain; /* SH-2a — never chain to the page */
     border: 1px solid var(--border-subtle);

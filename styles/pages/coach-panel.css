@@ -27,8 +27,8 @@ body:has(#bottom-nav.hidden) .coach-panel { bottom: 0; padding-bottom: calc(var(
 .kb-open .coach-panel:not(.coach-panel--docked) {
     bottom: var(--kb-inset, 0px);
     padding-bottom: var(--space-10);
-    max-height: calc(100vh - var(--kb-inset, 0px) - var(--safe-top) - var(--tap)); /* fallback */
-    max-height: calc(100dvh - var(--kb-inset, 0px) - var(--safe-top) - var(--tap));
+    max-height: calc(100vh - var(--kb-height, 0px) - var(--safe-top) - var(--tap)); /* fallback */
+    max-height: calc(100dvh - var(--kb-height, 0px) - var(--safe-top) - var(--tap));
 }
 /* Under the body of a full sheet: a plan they're trying out. */
 .coach-panel--docked {

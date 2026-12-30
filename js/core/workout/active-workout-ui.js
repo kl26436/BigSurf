@@ -4438,8 +4438,7 @@ function renderAddExerciseSheet() {
         <div class="field-search field-search--sticky">
             <i class="fas fa-search"></i>
             <input type="text" placeholder="Search exercises…" value="${escapeAttr(addExerciseSearch)}"
-                   oninput="awSetAddSearch(this.value)"
-                   onfocus="setTimeout(() => this.scrollIntoView({ block: 'start' }), 200)">
+                   oninput="awSetAddSearch(this.value)">
         </div>
         <div class="muscle-row aw-add-muscles" role="group" aria-label="Muscle"></div>
         <div id="aw-add-exercise-list">${buildAddExerciseListHTML()}</div>

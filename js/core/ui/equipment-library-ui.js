@@ -4119,7 +4119,7 @@ function renderFieldPicker() {
     const bodyHTML = `
         <div class="function-picker">
             ${scopeHint ? `<div class="function-picker__hint">${escapeHtml(scopeHint)}</div>` : ''}
-            <div class="field-search function-picker__field">
+            <div class="field-search field-search--sticky">
                 <i class="fas fa-search" aria-hidden="true"></i>
                 <input type="text" placeholder="Search…"
                        value="${escapeAttr(searchTerm)}"

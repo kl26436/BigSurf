@@ -27,6 +27,7 @@ import { readAccess, wasIn } from './data/access.js';
 import { checkSignal } from './data/offline.js';
 import { openFromPhone } from './data/no-signal-launch.js';
 import { putBackLostSets, followCopies } from './data/workout-sync.js';
+import { settleKeyboardRoom, updateKeyboardRoom } from './ui/keyboard-room.js';
 
 // ===================================================================
 // LOADING SCREEN MANAGEMENT
@@ -134,6 +135,8 @@ function installKeyboardAwareFocusHandler() {
     document.addEventListener('focusin', (e) => {
         const t = e.target;
         if (!(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)) return;
+        // A sheet's search is at its top, in sight: centering it only pushes the page up.
+        if (t.closest('.sheet .field-search')) return;
         // Wait for the keyboard animation, then center the input in the
         // visible area. Browsers without `interactive-widget=resizes-content`
         // still benefit from this because scrollIntoView respects the
@@ -272,16 +275,6 @@ function installKeyboardInsetTracker() {
     _keyboardInsetTrackerInstalled = true;
     const vv = window.visualViewport;
 
-    // Compute + apply --kb-inset. Cheap; safe to fire on every viewport
-    // event. Kept separate from the (throttled) follow-up scroll so we
-    // don't accidentally miss inset updates when the scroll is skipped.
-    const updateInset = () => {
-        const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-        document.documentElement.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
-        // SH-2b — sheet footers step aside while the keyboard is up.
-        document.documentElement.classList.toggle('kb-open', inset > 40);
-    };
-
     // If the focused input is now behind the keyboard, re-scroll it into
     // view. Throttled by two guards:
     //   1) rAF-coalesced so a burst of viewport events during keyboard
@@ -316,7 +309,7 @@ function installKeyboardInsetTracker() {
     };
 
     const update = () => {
-        updateInset();
+        updateKeyboardRoom();
         scheduleFollowupScroll();
     };
     vv.addEventListener('resize', update);
@@ -334,13 +327,14 @@ function installKeyboardInsetTracker() {
     // and tapping a set" report was partly caused by visibilitychange
     // firing a scrollIntoView on foreground, then again on the burst of
     // visualViewport events during keyboard re-open.
-    document.addEventListener('focusout', () => setTimeout(updateInset, 50));
+    document.addEventListener('focusin', settleKeyboardRoom);
+    document.addEventListener('focusout', settleKeyboardRoom);
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') updateInset();
+        if (document.visibilityState === 'visible') updateKeyboardRoom();
     });
-    window.addEventListener('focus', updateInset);
-    window.addEventListener('pageshow', updateInset);
-    updateInset();
+    window.addEventListener('focus', updateKeyboardRoom);
+    window.addEventListener('pageshow', updateKeyboardRoom);
+    updateKeyboardRoom();
 }
 
 // ===================================================================

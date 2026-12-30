@@ -126,7 +126,7 @@ dialog[open] > .modal-content {
 
 /* Pinned-header variant: header stays fixed, content scrolls below.
    Add class="content-section pinned-header" to use this layout.
-   --kb-inset is set by installKeyboardInsetTracker() in app-initialization.js.
+   --kb-inset is set in js/core/ui/keyboard-room.js.
    We add it to padding-bottom (not the bottom offset) so the section keeps
    covering the viewport while the inner flex:1 .content-section-body shrinks
    above the on-screen keyboard. Shifting `bottom` would expose the body bg

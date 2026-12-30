@@ -77,12 +77,14 @@ export function openSheet({
     const depth = stack.length + 1;
     const titleId = `${id || 'sheet'}-title-${depth}`;
 
+    const typing = !!search && search.autofocus !== false;
+
     const backdrop = document.createElement('div');
     backdrop.className = `sheet-backdrop${depth > 1 ? ' sheet-backdrop--stacked' : ''}`;
     const el = document.createElement('div');
     // keepFooter: a multi-select sheet whose footer button carries the
     // selection (quick-add) stays reachable while its search has focus.
-    el.className = `sheet sheet--${size}${keepFooter ? ' sheet--keep-footer' : ''}${className ? ` ${className}` : ''}`;
+    el.className = `sheet sheet--${size}${keepFooter ? ' sheet--keep-footer' : ''}${typing ? ' sheet--typing' : ''}${className ? ` ${className}` : ''}`;
     el.tabIndex = -1;
     if (id) el.id = id;
     el.setAttribute('role', 'dialog');
@@ -147,7 +149,8 @@ export function openSheet({
     // Without a pinned search the SHEET takes focus, not its first input —
     // a focused field pops the keyboard (AP-11: the equipment search
     // auto-focuses only when nothing is linked yet; the caller decides).
-    if (input && search.autofocus !== false) input.focus();
+    // preventScroll: the sheet moves above the keyboard itself, the page needn't.
+    if (typing) input.focus({ preventScroll: true });
     else if (!prior) el.focus?.({ preventScroll: true });
 
     if (prior) {

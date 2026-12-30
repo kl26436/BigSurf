@@ -92,7 +92,29 @@ describe('the picture on a row', () => {
         expect(guideThumbHtml('Toe Lift')).toContain('src="https://x.test/lit.webp"');
         await showExerciseGuide('Toe Lift');
         await flush();
-        expect(sheet().querySelector('video').getAttribute('poster')).toBe('https://x.test/a.webp');
+        expect([...sheet().querySelectorAll('.guide-clip__still')].map(i => i.getAttribute('src'))).toEqual(['https://x.test/lit.webp', 'https://x.test/a.webp']);
+    });
+
+    // From the gym, Dec 29: a big empty box where the calf raise should have been.
+    it('is never an empty box: the still, then the small picture, then a dumbbell', async () => {
+        store.set('exerciseGuides/_index', { guides: [
+            { id: 'toe-lift', name: 'Toe Lift', still: 'https://x.test/a.webp', thumb: 'https://x.test/lit.webp', clip: CLIP, names: [] },
+        ] });
+        await loadGuideIndex();
+        await showExerciseGuide('Toe Lift');
+        await flush();
+        const pictures = () => [...sheet().querySelectorAll('.guide-clip__still')];
+        const v = sheet().querySelector('.guide-clip video');
+        expect(v.hasAttribute('data-has-frame')).toBe(false); // nothing of it is shown yet
+        pictures()[1].dispatchEvent(new Event('error'));
+        expect(pictures().map(i => i.getAttribute('src'))).toEqual(['https://x.test/lit.webp']);
+        pictures()[0].dispatchEvent(new Event('error'));
+        expect(pictures()).toEqual([]);
+        expect(sheet().querySelector('.guide-clip .fa-dumbbell')).toBeTruthy();
+        v.dispatchEvent(new Event('playing'));
+        expect(v.hasAttribute('data-has-frame')).toBe(true);
+        v.dispatchEvent(new Event('error'));
+        expect(v.hasAttribute('data-has-frame')).toBe(false);
     });
 
     it('opens the guide without also adding the exercise, and survives an apostrophe', async () => {

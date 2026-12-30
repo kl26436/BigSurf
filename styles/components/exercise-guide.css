@@ -46,12 +46,18 @@ button.guide-thumb:active { opacity: 0.7; }
     cursor: pointer;
     position: relative;
 }
-.guide-clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.guide-clip video,
+.guide-clip__still { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Until it moves, what's under it shows: the still picture, or a dumbbell. */
+.guide-clip video { opacity: 0; }
+.guide-clip video[data-has-frame] { opacity: 1; }
+.guide-clip__none { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--font-3xl); color: var(--text-muted); }
 
 /* On the lift screen and in an opened exercise: wide and short, so the sets stay close. */
 .guide-large { position: relative; margin: 0 0 10px; }
 .guide-clip--hero { height: 190px; aspect-ratio: auto; background: var(--bg-card); }
-.guide-clip--hero video { object-fit: contain; }
+.guide-clip--hero video,
+.guide-clip--hero .guide-clip__still { object-fit: contain; }
 /* Its own button beside the clip, not inside it: the clip's tap shrinks it. */
 .guide-large__steps {
     position: absolute;

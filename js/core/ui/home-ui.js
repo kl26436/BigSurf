@@ -12,7 +12,7 @@ import { AppState } from '../utils/app-state.js';
 import { guideFor, guidesLoaded, loadGuideIndex } from '../features/exercise-guides.js';
 import { formatDuration } from '../utils/date-helpers.js';
 import { loggedExercises } from '../features/used-exercises.js';
-import { clipVideoHtml, resumeClips } from './exercise-guide-ui.js';
+import { clipVideoHtml, clipWaitingHtml, resumeClips } from './exercise-guide-ui.js';
 import { escapeAttr, escapeHtml, escapeJsArg, formatSet } from './ui-helpers.js';
 import { openSheet, closeSheet } from './sheet.js';
 
@@ -50,7 +50,7 @@ export function pictureHtml(name) {
     const guide = guideFor(name);
     const src = guide?.still || guide?.thumb;
     if (!src && guidesLoaded()) return '';
-    return `<button type="button" class="home-pic dash-rise" data-home-pic="${escapeAttr(name)}" onclick="showExerciseDetail('${escapeJsArg(name)}')" aria-label="${escapeAttr(name)}">${src ? `<img src="${escapeAttr(src)}" alt="" width="400" height="400">` : ''}</button>`;
+    return `<button type="button" class="home-pic dash-rise" data-home-pic="${escapeAttr(name)}" onclick="showExerciseDetail('${escapeJsArg(name)}')" aria-label="${escapeAttr(name)}">${src ? `<img src="${escapeAttr(src)}" alt="" width="400" height="400">` : ''}<i class="fas fa-dumbbell guide-clip__none" aria-hidden="true"></i></button>`;
 }
 
 // A picture that doesn't load, like without a signal, takes its place away with it
@@ -61,14 +61,14 @@ if (typeof document !== 'undefined') document.addEventListener('error', (e) => {
 
 /** Pictures not read yet on the first screen of a launch: fill the place once they are. */
 export async function fillPicture(root) {
-    const place = root.querySelector('[data-home-pic]:empty, [data-home-clip]');
+    const place = root.querySelector('[data-home-pic]:not(:has(img)), [data-home-clip]');
     if (!place) return;
     await loadGuideIndex();
     if (!place.isConnected) return;
     const { homePic, homeClip } = place.dataset;
     if (homePic) place.outerHTML = guidesLoaded() ? pictureHtml(homePic) : '';
-    else {
-        place.parentElement.outerHTML = guidesLoaded() ? movingHtml(homeClip) : '';
+    else if (guidesLoaded()) { // else the dumbbell stays, until Home is drawn again
+        place.parentElement.outerHTML = movingHtml(homeClip);
         startHomeClock(root);
     }
 }
@@ -92,13 +92,13 @@ const about = (key) => AppState.savedData?.[key] || AppState.currentWorkout?.[ke
 const exercisesNow = () => AppState.currentWorkout?.exercises || window.inProgressWorkout?.originalWorkout?.exercises || [];
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-/** The exercise, moving, inside the border that runs down. Its place is kept while the pictures load. */
+/** The exercise, moving, inside the border that runs down. Until the pictures load, a dumbbell keeps its place. */
 function movingHtml(name) {
     if (!name) return '';
     const guide = guideFor(name);
-    const picture = guide?.clip ? clipVideoHtml(guide) : guide?.thumb ? `<img src="${escapeAttr(guide.thumb)}" alt="">` : '';
-    if (!picture && guidesLoaded()) return '';
-    return `<span class="home-now__ring rest-ring" id="home-ring"><span class="${guide?.clip ? 'guide-clip ' : ''}home-now__clip" ${picture ? '' : `data-home-clip="${escapeAttr(name)}"`}>${picture}</span></span>`;
+    const picture = guide?.clip ? clipVideoHtml(guide) : clipWaitingHtml(guide);
+    if (!guide && guidesLoaded()) return '';
+    return `<span class="home-now__ring rest-ring" id="home-ring"><span class="guide-clip home-now__clip" ${guide ? '' : `data-home-clip="${escapeAttr(name)}"`}>${picture}</span></span>`;
 }
 
 /** The exercise they're on, moving, and how long is left to rest. */
@@ -120,7 +120,7 @@ export async function duringHtml(allWorkouts) {
         </button>
         <div class="home-rest" id="home-rest">
             <span class="home-rest__time" id="home-rest-time" role="timer"></span>
-            <span class="home-rest__text"><b id="home-rest-next"></b>${top ? `<span>${escapeHtml(formatSet(top, AppState.globalUnit || 'lbs', { effort: false }))} last time</span>` : ''}</span>
+            <span class="home-rest__text"><b id="home-rest-next"></b>${top ? `<span>${escapeHtml(formatSet(top, top.originalUnit || 'lbs', { effort: false }))} last time</span>` : ''}</span>
         </div>
         ${buttonsHtml([{ label: 'Continue', call: 'resumeActiveWorkout()', primary: true }])}
         <button type="button" class="btn btn-danger btn-block" onclick="confirmCancelActiveWorkout()">Cancel workout</button>`;

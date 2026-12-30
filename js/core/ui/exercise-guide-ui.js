@@ -125,17 +125,29 @@ export function guideLargeHtml(exerciseName) {
     if (!guide?.clip && !src) return '';
     return `
         <div class="guide-large">
-            ${clipHtml(guide) || `<img class="guide-large__still" src="${escapeAttr(src)}" alt="">`}
+            ${clipHtml(guide) || `<div class="guide-clip">${clipWaitingHtml(guide)}</div>`}
             <button type="button" class="guide-large__steps" onclick="${openGuideJs(exerciseName)}"><span>How to do it</span></button>
         </div>`;
 }
 
+/**
+ * The clip over its still picture, and both over a dumbbell, the same one a list
+ * shows for an exercise with no picture. On gym signal neither may have come yet,
+ * or ever, and an empty box looks broken. The clip shows once it has a frame.
+ */
 export function clipVideoHtml(guide) {
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return `
-            <video src="${escapeAttr(guide.clip)}" ${calm ? '' : 'data-wants-play'} ${guide.still ? `poster="${escapeAttr(guide.still)}"` : ''}
+            ${clipWaitingHtml(guide)}
+            <video src="${escapeAttr(guide.clip)}" ${calm ? '' : 'data-wants-play'}
                    ${calm ? '' : 'autoplay'} muted loop playsinline disablepictureinpicture preload="${calm ? 'metadata' : 'auto'}"></video>
             <span class="guide-clip__play" aria-hidden="true" ${calm ? '' : 'hidden'}><i class="fas fa-play"></i></span>`;
+}
+
+/** What stands in for a clip: a dumbbell, over it the exercise's small picture, and over that the large one. */
+export function clipWaitingHtml(guide = null) {
+    const pictures = [...new Set([guide?.thumb, guide?.still].filter(Boolean))];
+    return `<i class="fas fa-dumbbell guide-clip__none" aria-hidden="true"></i>${pictures.map(src => `<img class="guide-clip__still" src="${escapeAttr(src)}" alt="">`).join('')}`;
 }
 
 // `data-wants-play` is whether the clip should be moving when it's on screen:
@@ -187,6 +199,9 @@ function retryLater(v, ms = null, stillNeeded = () => v.paused || v.error || v.r
     retries.set(v, r);
 }
 
+// A picture that fails gives way to what's under it.
+document.addEventListener('error', (e) => { if (e.target.matches?.('.guide-clip__still')) e.target.remove(); }, true);
+
 /** Start the clips in `root` that should be moving and can be seen. */
 export function resumeClips(root) {
     root.querySelectorAll(CLIPS).forEach((v) => { if (v.paused || v.error) startClip(v); });
@@ -199,7 +214,8 @@ function showPlayMark(v) {
 }
 
 function resumeAll() {
-    document.querySelectorAll(CLIPS).forEach(v => retries.delete(v));
+    // Its timer too, or the old wait starts a download over that is going fine.
+    document.querySelectorAll(CLIPS).forEach((v) => { clearTimeout(retries.get(v)?.timer); retries.delete(v); });
     resumeClips(document);
 }
 
@@ -225,6 +241,9 @@ for (const type of ['play', 'playing', 'pause', 'error']) {
     document.addEventListener(type, (e) => {
         const v = e.target;
         if (!v.matches?.('.guide-clip video')) return;
+        // It shows only once it has moved: an iPhone can draw nothing for one that's loaded.
+        if (type === 'error') v.removeAttribute('data-has-frame');
+        if (type === 'playing') v.toggleAttribute('data-has-frame', true);
         if (type === 'error') { retryLater(v); return; }
         if (type !== 'pause') v.removeAttribute('data-blocked');
         if (type === 'playing') { clearTimeout(retries.get(v)?.timer); retries.delete(v); }

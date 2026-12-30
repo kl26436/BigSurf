@@ -1,7 +1,7 @@
 /* ===========================================
    SHEET PRIMITIVE (SH-2b — js/core/ui/sheet.js)
-   The one bottom sheet: above the keyboard (--kb-inset), clear of the home
-   indicator, pinned search outside the scrolling body, contained scroll.
+   The one bottom sheet: above the keyboard (--kb-inset and
+   --kb-height, from ui/keyboard-room.js), clear of the home indicator, pinned search outside the scrolling body, contained scroll.
    Existing aw-sheet / qa-sheet overlays migrate onto this in SH-3.
    =========================================== */
 .sheet-backdrop {
@@ -36,8 +36,8 @@
     z-index: calc(var(--z-modal) + (var(--sheet-depth, 1) - 1) * 2);
     display: flex;
     flex-direction: column;
-    max-height: calc(85vh - var(--kb-inset, 0px)); /* fallback */
-    max-height: calc(85dvh - var(--kb-inset, 0px));
+    max-height: calc(85vh - var(--kb-height, 0px)); /* fallback */
+    max-height: calc(85dvh - var(--kb-height, 0px));
     background: var(--bg-surface);
     border-radius: var(--bs-component-sheet-radius) var(--bs-component-sheet-radius) 0 0;
     transform: translateY(100%);
@@ -48,6 +48,16 @@
 .sheet.visible {
     transform: translateY(var(--sheet-drag, 0px));
 }
+/* Opens with its search ready to type in: in place from the first moment, fading
+   in. A field still below the screen makes the iPhone push the whole page up to it. */
+.sheet--typing {
+    transform: none;
+    opacity: 0;
+    transition: opacity var(--anim-normal), bottom 0.15s ease, max-height 0.15s ease;
+}
+.sheet--typing.visible,
+.sheet--typing.sheet--closing { opacity: 1; }
+.sheet--typing.sheet--closing { transform: translateY(100%); transition: transform var(--anim-slow) var(--ease-out-expo); }
 .sheet--closing,
 .sheet-backdrop--closing {
     pointer-events: none;
@@ -56,12 +66,12 @@
     transition: none;
 }
 .sheet--tall {
-    height: calc(85vh - var(--kb-inset, 0px)); /* fallback */
-    height: calc(85dvh - var(--kb-inset, 0px));
+    height: calc(85vh - var(--kb-height, 0px)); /* fallback */
+    height: calc(85dvh - var(--kb-height, 0px));
 }
 .sheet--full {
-    height: calc(100vh - var(--kb-inset, 0px) - env(safe-area-inset-top, 0px)); /* fallback */
-    height: calc(100dvh - var(--kb-inset, 0px) - env(safe-area-inset-top, 0px));
+    height: calc(100vh - var(--kb-height, 0px) - env(safe-area-inset-top, 0px)); /* fallback */
+    height: calc(100dvh - var(--kb-height, 0px) - env(safe-area-inset-top, 0px));
     max-height: none;
     border-radius: 0;
 }
@@ -145,9 +155,12 @@
    inside a searchable sheet (Choose equipment → add a machine) relies on its
    own buttons while typing. */
 .kb-open .sheet:has(.field-search input) {
-    max-height: calc(100vh - var(--kb-inset, 0px) - var(--safe-top) - 8px); /* fallback */
-    max-height: calc(100dvh - var(--kb-inset, 0px) - var(--safe-top) - 8px);
+    max-height: calc(100vh - var(--kb-height, 0px) - var(--safe-top) - 8px); /* fallback */
+    max-height: calc(100dvh - var(--kb-height, 0px) - var(--safe-top) - 8px);
 }
+.kb-open .sheet--tall:has(.field-search input) { height: 100dvh; } /* up to the max-height above */
+/* The home indicator is behind the keyboard. */
+.kb-open .sheet .sheet__footer { padding-bottom: var(--space-12); }
 .kb-open .sheet:not(.sheet--keep-footer):has(.field-search input) .sheet__footer,
 .kb-open .sheet:has(.field-search input) .sheet__subtitle,
 .kb-open .sheet:has(.field-search input) .sheet__handle {
