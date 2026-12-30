@@ -175,9 +175,10 @@ footer .links a{display:inline-flex;align-items:center;min-height:44px;font-size
 <section class="coach"><div class="in"><div class="say"><h2>Things come up. Tell your coach.</h2><p>Text it like you’d text a friend who lifts. It shows you what it would change, and nothing moves until you tap yes.</p>
 <div class="asks" role="group" aria-label="What came up">
 <button class="ask" aria-pressed="true" data-n="0">I’m flying on Friday</button>
-<button class="ask" aria-pressed="false" data-n="1">Someone’s on my machine</button></div>
+<button class="ask" aria-pressed="false" data-n="1">Someone’s on my machine</button>
+<button class="ask" aria-pressed="false" data-n="2">I only have dumbbells</button></div>
 <p id="why" aria-live="polite"></p></div>
-<div class="shot talk" style="aspect-ratio:390/652"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-days.5e7388d7.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The coach moves Friday’s arm workout to today. Friday becomes a rest day."><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-swap.bf4051a5.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The coach offers the hack squat in place of the leg press."></div></div></section>
+<div class="shot talk" style="aspect-ratio:390/652"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-days.5e7388d7.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The coach moves Friday’s arm workout to today. Friday becomes a rest day."><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-swap.bf4051a5.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The coach offers the hack squat in place of the leg press."><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-trip.ceab810a.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The coach changes the workouts to dumbbells until Tuesday."></div></div></section>
 
 <div class="in rows">
 <section class="row"><div class="say"><h2>It knows your gym</h2><p>Find your gym on the map. If people there have listed its machines, you see them before you even walk in. If not, add yours. The app already knows more than 2,000.</p><p>Every machine keeps its own numbers, because 360 on one leg press can be 280 on the next. Don’t care which one? Skip it and just log.</p></div>
@@ -218,7 +219,7 @@ const go=n=>{at=n;demo.dataset.at=n;hit.setAttribute('aria-label',`Set ${n+1} do
  if(n===4){const b=document.createElement('button');b.className='again';b.textContent='Go again';b.onclick=()=>{go(0);hit.focus({preventScroll:true})};tip.append(b)}};
 hit.onclick=()=>at<3&&go(at+1);
 
-const why=['You’d miss a workout. It moves this week around your flight, and next week goes back to normal.','You get to the leg press and somebody’s on it. Don’t stand around. It gives you something else that works the same muscles. Done it before? Your last weights are filled in.'];
+const why=['You’d miss a workout. It moves this week around your flight, and next week goes back to normal.','You get to the leg press and somebody’s on it. Don’t stand around. It gives you something else that works the same muscles. Done it before? Your last weights are filled in.','Hotel gym with a few dumbbells? Every workout switches to what you’ve got, then switches back when you’re home.'];
 const asks=[...document.querySelectorAll('.ask')],pics=document.querySelectorAll('.talk img');
 const pick=n=>{asks.forEach((a,i)=>a.setAttribute('aria-pressed',i===n));pics.forEach((p,i)=>{p.classList.toggle('on',i===n);p.setAttribute('aria-hidden',i!==n)});$('why').textContent=why[n]};
 asks.forEach((a,i)=>a.onclick=()=>pick(i));pick(0);
