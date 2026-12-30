@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Gyms & machines is the one gyms page: it says where you are, adds a gym,
-// opens a gym's details, and the old Gyms page lands on it.
+// Machines opens to one gym's machines. Your gyms are behind its name: it says where
+// you are, adds a gym, opens a gym's details, and the old Gyms page lands here.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -21,6 +21,8 @@ vi.mock('../../js/core/ui/confirm-sheet.js', async (orig) => ({ ...(await orig()
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const nav = await import('../../js/core/ui/navigation.js');
 const lib = await import('../../js/core/ui/equipment-library-ui.js');
+const page = await import('../../js/core/ui/machines-page-ui.js');
+const { closeAllSheets, closeSheet } = await import('../../js/core/ui/sheet.js');
 const loc = await import('../../js/core/features/location-ui.js');
 const place = await import('../../js/core/ui/gym-place.js');
 const service = await import('../../js/core/features/location-service.js');
@@ -38,6 +40,10 @@ HTMLDialogElement.prototype.close = function () { this.open = false; };
 const $ = (q) => document.querySelector(q);
 const status = () => $('#gym-status')?.textContent.trim().replace(/\s+/g, ' ');
 const list = () => $('#equipment-library-content').textContent;
+const onShow = () => $('.gym-switch__name')?.textContent;
+const gymNames = () => [...document.querySelectorAll('#gyms-sheet .gym-row .srow-name')].map((e) => e.textContent);
+/** Your gyms, as the sheet behind the gym's name has them now. */
+const myGyms = () => { closeSheet('gyms-sheet', { immediate: true }); page.openGymsSheet(); const names = gymNames(); closeSheet('gyms-sheet', { immediate: true }); return names; };
 const shown = (id) => !document.getElementById(id).classList.contains('hidden');
 const HEADER = '<div class="page-header"><div class="page-header__title"></div></div>';
 
@@ -54,8 +60,9 @@ beforeEach(() => {
     AppState.equipmentCatalog = [];
     service.resetLocationState();
     context.resetSessionGym();
-    Object.assign(window, { openGymDetail: lib.openGymDetail, commitGymPick: lib.commitGymPick,
-        navigateTo: nav.navigateTo, openGymsAndMachines: lib.openGymsAndMachines, showGymDetails: loc.showGymDetails,
+    closeAllSheets();
+    Object.assign(window, { commitGymPick: lib.commitGymPick,
+        navigateTo: nav.navigateTo, showGymDetails: loc.showGymDetails,
         detectAndAddLocation: loc.detectAndAddLocation, openEquipmentDetail: lib.openEquipmentDetail,
     });
     store.set('users/u1/locations/a', { name: 'Gym A', ...here, address: 'Las Vegas, NV', radius: 150, lastVisit: '2026-12-01' });
@@ -72,15 +79,19 @@ const putPin = async (name) => {
 };
 
 const open = async (want) => {
-    lib.openGymsAndMachines();
+    page.openGymsAndMachines();
+    await vi.waitFor(() => expect(onShow()).toBeTruthy());
+    page.openGymsSheet();
     await vi.waitFor(() => expect(status()).toMatch(want));
 };
 
 describe('where you are', () => {
     it('at a saved gym: that gym leads, and a later workout still looks for itself', async () => {
         answer = here;
-        lib.openGymsAndMachines();
-        await vi.waitFor(() => expect($('.gym-hero')?.textContent).toMatch(/You're here[\s\S]*Gym A/));
+        page.openGymsAndMachines();
+        await vi.waitFor(() => expect(onShow()).toBe('Gym A'));
+        page.openGymsSheet();
+        expect($('#gyms-sheet .gym-row').textContent).toMatch(/Gym A[\s\S]*You're here/);
         expect(status()).toBe('');
         expect(service.getSessionLocation()).toBeNull();
     });
@@ -89,8 +100,8 @@ describe('where you are', () => {
         answer = 1;
         await open(/blocked.*Try again/);
         answer = here;
-        await lib.retryFindMyGym();
-        expect($('.gym-hero').textContent).toContain('Gym A');
+        await page.retryFindMyGym();
+        expect(onShow()).toBe('Gym A');
     });
 
     it('nowhere near: says so', async () => {
@@ -102,7 +113,7 @@ describe('where you are', () => {
         service.setSessionLocation('Gym B');
         answer = here;
         await open(/You're near Gym A/);
-        expect($('.gym-hero').textContent).toContain('Gym B');
+        expect(onShow()).toBe('Gym B');
         expect(service.getSessionLocation()).toBe('Gym B');
     });
 
@@ -111,8 +122,8 @@ describe('where you are', () => {
         answer = here;
         await open(/Auto-detect gym is off Find me/);
         expect(asks).toBe(0);
-        await lib.retryFindMyGym();
-        expect($('.gym-hero').textContent).toContain('Gym A');
+        await page.retryFindMyGym();
+        expect(onShow()).toBe('Gym A');
     });
 });
 
@@ -120,15 +131,15 @@ describe('getting there', () => {
     it.each(['location', 'location-management'])('the old page (%s) lands on the gyms, and Back goes where you were', async (old) => {
         answer = here;
         nav.navigateTo(old);
-        await vi.waitFor(() => expect(list()).toContain('Gym B'));
+        await vi.waitFor(() => expect(onShow()).toBeTruthy());
         expect(shown('equipment-library-section')).toBe(true);
         expect(nav.navStackSnapshot().at(-1)).toBe('settings-section');
     });
 
     it('details, a machine, and Back to the same details', async () => {
         answer = here;
-        lib.openGymsAndMachines();
-        await vi.waitFor(() => expect(list()).toContain('Gym B'));
+        page.openGymsAndMachines();
+        await vi.waitFor(() => expect(onShow()).toBeTruthy());
         loc.openGymDetails('b');
         await vi.waitFor(() => expect($('#location-management-section .page-header__title').textContent).toBe('Gym B'));
         nav.navigateTo('equipment');
@@ -142,21 +153,21 @@ describe('getting there', () => {
 describe('changes show on the page', () => {
     it('a deleted gym leaves at once, though a machine still names it, and Undo brings it back', async () => {
         answer = here;
-        lib.openGymsAndMachines();
-        await vi.waitFor(() => expect(list()).toContain('Gym B'));
+        page.openGymsAndMachines();
+        await vi.waitFor(() => expect(onShow()).toBeTruthy());
         loc.openGymDetails('b');
         await vi.waitFor(() => expect($('#location-management-list').textContent).toContain('Delete gym'));
         await loc.deleteLocation('b');
-        await vi.waitFor(() => { expect(shown('equipment-library-section')).toBe(true); expect(list()).not.toContain('Gym B'); });
+        await vi.waitFor(() => { expect(shown('equipment-library-section')).toBe(true); expect(myGyms()).toEqual(['Gym A']); });
         $('.app-toast__undo').click();
-        await vi.waitFor(() => expect(list()).toContain('Gym B'));
+        await vi.waitFor(() => expect(myGyms()).toContain('Gym B'));
         expect(store.has('users/u1/locations/b')).toBe(true);
     });
 
     describe('deleting one that is shared', () => {
         const remove = async (id = 'b') => {
-            lib.openGymsAndMachines();
-            await vi.waitFor(() => expect(list()).toContain('Gym B'));
+            page.openGymsAndMachines();
+            await vi.waitFor(() => expect(onShow()).toBeTruthy());
             loc.openGymDetails(id);
             await vi.waitFor(() => expect($('#location-management-list').textContent).toContain('Delete gym'));
             await loc.deleteLocation(id);
@@ -182,14 +193,14 @@ describe('changes show on the page', () => {
             await loc.finishGymDelete();
             vi.useRealTimers();
             expect(store.get('users/u1/locations/b')).toMatchObject({ shared: false, leaving: true });
-            await vi.waitFor(() => expect(list()).toContain('Gym B'));
+            await vi.waitFor(() => expect(myGyms()).toContain('Gym B'));
             expect($('.app-toast').textContent).toMatch(/Couldn't stop sharing the gym/);
         });
         it('Stop sharing says it is working, with no button to tap twice, then that only you see it', async () => {
             let go;
             said.leave = () => new Promise((r) => { go = () => r({ state: 'removed' }); });
-            lib.openGymsAndMachines();
-            await vi.waitFor(() => expect(list()).toContain('Gym B'));
+            page.openGymsAndMachines();
+            await vi.waitFor(() => expect(onShow()).toBeTruthy());
             loc.openGymDetails('b');
             await vi.waitFor(() => expect($('.loc-share')?.textContent).toBe('Stop sharing'));
             const stopping = loc.changeGymSharing('b');
@@ -219,7 +230,8 @@ describe('changes show on the page', () => {
         expect([...store.keys()].filter((k) => k.includes('/locations/'))).toHaveLength(2);
         $('#add-location-name-input').value = 'New Gym';
         await loc.saveNewLocationFromModal();
-        await vi.waitFor(() => expect(list()).toContain('New Gym'));
+        await vi.waitFor(() => expect(onShow()).toBe('New Gym')); // straight to it: that's where its machines go
+        expect(myGyms()).toContain('New Gym');
     });
 
     it('copying another gym\'s machines asks first, and marks them as copied', async () => {
@@ -272,14 +284,14 @@ describe('changes show on the page', () => {
             expect($('#add-gym-sheet')).toBeTruthy();
             expect($('#add-location-name-input').value).toBe('Iron Club');
         });
-        it('details show the whole list, open it, and name the machines only you see', async () => {
+        it('details say how many of yours others see, and open the one list', async () => {
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
             const mine = (over) => ({ equipmentType: 'Plate-Loaded', locations: ['Mill Club'], locationIds: ['b'], brand: 'Oakline', ...over });
             store.set('users/u1/equipment/e', mine({ name: 'Oakline Belt Squat', function: 'Belt Squat' }));
             const count = () => $('#loc-machines .count').textContent;
             loc.openGymDetails('b');
             await vi.waitFor(() => expect($('#loc-machines').textContent).toContain('See the machine'));
-            expect($('#loc-machines').textContent).not.toMatch(/Others see|No machines saved/);
+            expect($('#loc-machines').textContent).not.toMatch(/Others see|Add its first/);
             store.set('users/u1/equipment/f', mine({ name: 'Copied Row', function: 'Row', copiedTo: ['b'] }));
             store.set('users/u1/equipment/h', mine({ name: 'Mystery', function: 'Mystery', brand: 'Unknown' }));
             store.set('users/u1/equipment/i', mine({ name: 'Oakline Curl', function: 'Curl' }));
@@ -287,18 +299,19 @@ describe('changes show on the page', () => {
             await loc.showGymDetails();
             await vi.waitFor(() => expect(count()).toBe('4'));
             const said4 = $('#loc-machines').textContent.replace(/\s+/g, ' ');
-            expect(said4).toMatch(/See all 4 machines.*Others see 1 of your 4 machines here.*Add 1 to the shared list.*The 3 only you see.*Copied Row.*once you use it here.*Mystery.*needs a maker.*Oakline Curl.*isn't on the list yet/);
-            lib.openGymMachines('b');
-            await vi.waitFor(() => expect($('#equipment-library-section .page-header').textContent).toMatch(/Mill Club\s*4 machines ·/));
+            expect(said4).toMatch(/See all 4 machines.*Others see 1 of your 4 machines here. One still needs a maker and a name.*Add 1 to the shared list/);
+            expect(said4).not.toContain('Copied Row'); // the names are in the one list
+            page.openGymMachines('b');
+            await vi.waitFor(() => expect($('.gym-switch').textContent).toMatch(/Mill Club\s*4 machines/));
+            await vi.waitFor(() => expect(list()).toContain('Mystery'));
         });
-        it('View opens the machine, and Back returns to the gym', async () => {
+        it('a machine opened from another page: Back returns there', async () => {
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
             store.set('users/u1/equipment/h', { name: 'ISO Press', brand: 'Unknown', equipmentType: 'Plate-Loaded', locations: ['Mill Club'], locationIds: ['b'] });
             AppState._cachedEquipment = null;
             loc.openGymDetails('b');
-            await vi.waitFor(() => expect($('#loc-machines .link-row-action')).toBeTruthy());
-            // The markup's own handler: jsdom runs it outside this file's window.
-            new Function('w', `with (w) { ${$('#loc-machines .link-row-action').getAttribute('onclick')} }`)(window);
+            await vi.waitFor(() => expect($('#loc-machines .count')).toBeTruthy());
+            page.openGymMachine('h');
             await vi.waitFor(() => expect($('.equipment-detail')?.dataset.equipmentId).toBe('h'));
             expect(shown('equipment-library-section')).toBe(true);
             expect(shown('location-management-section')).toBe(false);
@@ -306,14 +319,14 @@ describe('changes show on the page', () => {
             await vi.waitFor(() => expect(shown('location-management-section')).toBe(true));
             expect(shown('equipment-library-section')).toBe(false);
         });
-        it('the card counts what the page does, with or without a machine of your own', async () => {
+        it('counts what is there, with or without a machine of your own', async () => {
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
             store.set('users/u1/equipment/e', { name: 'Row', brand: 'Millstone', function: 'Row', locations: ['Mill Club'], locationIds: ['b'] });
-            lib.openGymsAndMachines();
-            await vi.waitFor(() => expect($('.gym-hero').textContent.replace(/\s+/g, ' ')).toMatch(/Mill Club 2 machines/));
+            page.openGymsAndMachines();
+            await vi.waitFor(() => expect($('.gym-switch').textContent.replace(/\s+/g, ' ')).toMatch(/Mill Club 2 machines/));
             store.delete('users/u1/equipment/e');
-            await lib.refreshGymsPage();
-            expect($('.gym-hero').textContent.replace(/\s+/g, ' ')).toMatch(/Mill Club 1 listed/);
+            await page.refreshGymsPage();
+            expect($('.gym-switch').textContent.replace(/\s+/g, ' ')).toMatch(/Mill Club 1 machine\b/);
         });
         it.each([['a shared', { shared: true, sharedGymId: 'S' }], ['a private', {}]])('%s gym opened first thing: the body part pictures come by themselves', async (_, over) => {
             guides.clearGuideCache();
@@ -321,18 +334,18 @@ describe('changes show on the page', () => {
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at, ...over });
             store.set('users/u1/equipment/e', { name: 'Oakline Belt Squat', brand: 'Oakline', function: 'Belt Squat', exerciseTypes: ['Belt Squat'], equipmentType: 'Plate-Loaded', locations: ['Mill Club'], locationIds: ['b'] });
             AppState.exerciseDatabase = [{ name: 'Belt Squat', bodyPart: 'Legs' }];
-            lib.openGymsAndMachines();
-            await lib.refreshGymsPage();
-            lib.openGymDetail('b');
+            page.openGymsAndMachines();
+            await page.refreshGymsPage();
+            page.openGymDetail('b');
             await vi.waitFor(() => expect($('.machine-muscles img')?.getAttribute('src')).toBe('https://x.test/legs.webp'));
         });
         it('linked while its page is open: the machines come in by themselves', async () => {
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at });
-            await lib.refreshGymsPage();
-            lib.openGymDetail('b');
+            await page.refreshGymsPage();
+            page.openGymDetail('b');
             expect(list()).not.toContain('Belt Squat');
             store.set('users/u1/locations/b', { name: 'Mill Club', ...at, shared: true, sharedGymId: 'S' });
-            await lib.refreshGymsPage();
+            await page.refreshGymsPage();
             await vi.waitFor(() => expect(list()).toContain('Belt Squat'));
         });
     });

@@ -1,10 +1,9 @@
-// Equipment Library UI Module - core/ui/equipment-library-ui.js
-// Gym-centric equipment management page
+// The Machines page's frame and one machine's own page: its details, gyms, exercises and videos. The list is ui/machines-page-ui.js - core/ui/equipment-library-ui.js
 
 import { AppState } from '../utils/app-state.js';
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
 import { formatRelative, getDateString } from '../utils/date-helpers.js';
-import { exerciseSorter, groupMachines, machinesAtGym, isFor, musclesHere, musclesOf, searchMachines, SORTS } from '../features/machines-list.js';
+import { isFor, machinesAtGym, musclesOf } from '../features/machines-list.js';
 import { muscleKey, muscleName } from '../features/muscle-map.js';
 import { drawMuscleStrip, pickMuscle, pickPart } from './muscle-pictures.js';
 import { moveMachineWorkouts, pickExerciseFor } from './move-exercise-sheet.js';
@@ -21,29 +20,29 @@ import {
     resolveCatalogRef,
     augmentStaticCatalog,
 } from '../data/equipment-catalog-firestore.js';
-import { getSessionLocation, geoErrorText } from '../features/location-service.js';
-import { isGymBeingDeleted } from '../features/location-ui.js';
-import { reverseGeocode } from '../features/geocoding.js';
+import { getSessionLocation } from '../features/location-service.js';
 import { getExercisePRs, inLbs } from '../features/pr-tracker.js';
 import { findBestMatch } from '../features/fuzzy-match.js';
-import { suggestExercisesForMachine, exercisesForGear } from '../features/machine-exercise-matcher.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { findsLine, likelyExercises, lineToSay, listMatches, loadFields, MACHINE_TYPES, twinOf, weightFor } from '../features/machine-finds.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
-import { catalogExercises } from '../data/equipment-catalog-helpers.js';
-import { catalogMachineFacts, suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
+import { catalogMachineFacts } from '../data/equipment-create.js';
 import { resolveLocationId } from '../data/location-id-resolver.js';
 import { normalizeEquipName } from '../data/equipment-id-resolver.js';
-import { unmappedEquipment } from '../features/equipment-discovery.js';
 import { BODY_PARTS, labelLine } from '../features/exercise-taxonomy.js';
 import { once } from './busy.js';
-import { getSessionGym, locateGym } from '../features/gym-session-context.js';
 import { machineVideos } from '../workout/form-video.js';
 import { loadGuideIndex } from '../features/exercise-guides.js';
 import { guideThumbHtml } from './exercise-guide-ui.js';
-import { sharedMachinesAt, sendWaiting } from '../data/shared-gyms-data.js';
-import { machinesListed } from '../features/gym-list.js';
-import { askToShare, canOfferSharing, offerToTellOthers, openSharedMachine } from './shared-gym-ui.js';
+import { sendWaiting, shareAdded } from '../data/shared-gyms-data.js';
+import { addFromList } from '../data/machine-add.js';
+import { dropPhotoOf, removePhoto } from '../data/machine-photos-data.js';
+import { loadLabel } from '../features/find-machine.js';
+import { fillMachineShot, machineShotHTML } from './machine-more-ui.js';
+import { makerTagHTML, whichOneHTML } from './machine-row.js';
+import '../utils/phone-app.js';
+import { drawMachines, findMyGym, loadListings, settleGym } from './machines-page-ui.js';
+import { offerToTellOthers } from './shared-gym-ui.js';
 import { Config } from '../utils/config.js';
 
 let workoutManager = null;
@@ -62,38 +61,6 @@ function deriveLocationIdsFromNames(names) {
     }
     return [...new Set(ids)];
 }
-let currentLocationFilter = null; // All machines: one gym's
-let libraryPick = { part: '', muscle: '' }; // All machines: one body part's or muscle's
-let currentSearchTerm = '';
-
-// Pocket Inventory redesign — three-tab IA on the Equipment Library landing.
-// 'gyms'    : My gyms — gym cards + stat strip + orphan banner (default)
-// 'library' : Library — body-part grouped compact rows (the existing personal list)
-// 'catalog' : Catalog — global brand tile grid + popular-at-current-gym
-let currentTab = 'gyms';
-
-// Gym detail state — when non-null, renderEquipmentLibrary renders the gym
-// detail view (search, sorting, muscle pictures + grouped rows) instead of the tabs.
-// `currentGymDetail` is { name, id } where id may be null for derived gyms
-// (a gym name that only appears on equipment.locations[] with no doc).
-let currentGymDetail = null;
-let gymPick = { part: '', muscle: '' };
-let gymSearchTerm = '';
-let gymListings = []; // what others have added at this gym, when it's shared
-let listingsAre = ''; // '', 'loading' or 'failed'
-const listedAt = new Map(); // shared gym id → its list, for the counts on the cards
-
-// Brand catalog drill-down — { slug, name } when active, null otherwise.
-// Renders inside the Catalog tab when set; back returns to the tab.
-let currentBrandCatalog = null;
-
-// Catalog tab search term (filters across all brands + machines). Persists
-// across renders so toggling tabs doesn't drop the user's query.
-let catalogSearchTerm = '';
-
-// The Library tab is body-part grouped. (A legacy "By Brand" sub-view existed
-// but was never surfaced in the redesigned UI; its dead render/toggle path was
-// removed rather than carried forward.)
 
 // Phase 6: scan-history state. unlinkedEquipment is populated lazily on the
 // first library open (background scan); the review view rebuilds from it.
@@ -118,8 +85,6 @@ export function setPendingEquipmentDetail(id) {
 // save return there via navigateBack instead of landing on the library
 // list. Reset whenever the list view is restored.
 let _detailFromElsewhere = false;
-// Exercise the add flow pre-assigns the new equipment to (exercise editor).
-let _addFlowAssignTo = null;
 
 function getManager() {
     if (!workoutManager) workoutManager = new FirebaseWorkoutManager(AppState);
@@ -144,19 +109,6 @@ const EQUIPMENT_TYPE_ICONS = {
     Other:          { icon: 'fa-wrench',        color: 'var(--equip-other)' },
 };
 
-// Body part classification + display config
-const BODY_PART_CONFIG = {
-    'Chest':     { icon: 'fas fa-compress-arrows-alt', color: 'var(--cat-push)' },
-    'Back':      { icon: 'fas fa-arrows-alt-v',        color: 'var(--cat-pull)' },
-    'Shoulders': { icon: 'fas fa-arrow-up',             color: 'var(--cat-push)' },
-    'Arms':      { icon: 'fas fa-hand-rock',            color: 'var(--cat-pull)' },
-    'Legs':      { icon: 'fas fa-shoe-prints',          color: 'var(--cat-legs)' },
-    'Glutes':    { icon: 'fas fa-person-running',       color: 'var(--cat-legs)' },
-    'Core':      { icon: 'fas fa-bullseye',             color: 'var(--cat-core)' },
-    'Cardio':    { icon: 'fas fa-heartbeat',            color: 'var(--danger)' },
-    'Multi-Use': { icon: 'fas fa-th',                   color: 'var(--text-secondary)' },
-};
-
 // LB-3 — the eight body parts from the one taxonomy, plus the catalog's
 // catch-all for machines that train several.
 const BODY_PART_ORDER = [...BODY_PARTS, 'Multi-Use'];
@@ -170,10 +122,8 @@ export async function openEquipmentLibrary() {
     if (!section) return;
 
     section.classList.remove('hidden');
-    _landingEntrance = true;
     scanReviewActive = false; // always land on the normal list, not the review view
     _detailFromElsewhere = false; // a standalone open is the library's own list
-    _addFlowAssignTo = null;
     const goingBack = isGoingBack(); // read before the first await
 
     // First paint is a skeleton, not an empty section. The reads below can
@@ -200,11 +150,7 @@ export async function openEquipmentLibrary() {
     allLocations = locations;
     // Cache for cross-module access (plate calculator, weight calculations)
     AppState._cachedEquipment = allEquipment;
-    // Back from Gym details: the gym may have a new name, or be gone.
-    if (currentGymDetail?.id) {
-        const gym = allLocations.find((l) => l.id === currentGymDetail.id);
-        currentGymDetail = gym && !isGymBeingDeleted(gym.name) ? { ...currentGymDetail, name: gym.name } : null;
-    }
+    settleGym();
 
     // Routed here to open a specific equipment's detail (e.g. quick-edit "Full
     // details")? Render it via this same async path so the list can never paint
@@ -222,21 +168,21 @@ export async function openEquipmentLibrary() {
         loadEquipmentCatalog()
             .then((cat) => {
                 AppState.equipmentCatalog = cat;
-                renderEquipmentLibrary();
+                redrawList();
             })
             .catch((err) => console.error('Catalog load failed:', err));
     }
 
     renderEquipmentLibrary();
-    if (currentGymDetail) loadGymListings();
-    countListed();
+    loadListings();
+    sendWaiting();
     if (!goingBack) findMyGym();
 
     // Background scan for workout-history equipment names that don't appear in
     // the library. Non-blocking — banner appears on the next render once the
     // scan completes.
     scanForUnlinkedEquipment().then(() => {
-        if (!scanReviewActive) renderEquipmentLibrary();
+        redrawList();
     }).catch((err) => {
         console.error('❌ Equipment scan failed:', err);
     });
@@ -834,108 +780,23 @@ export async function deleteOrphanFromHistory(orphanName) {
     }
 }
 
+/** The list, or the review of old names. A machine's own page makes room for it. */
 function renderEquipmentLibrary() {
-    const container = document.getElementById('equipment-library-content');
-    if (!container) return;
-
-    // Phase 6: when the user is in the review view, render that instead of the list.
-    if (scanReviewActive) {
-        renderScanReview();
-        return;
-    }
-
-    // Gym detail view (Phase 1 step 6) — drilled-down view of one gym.
-    if (currentGymDetail) {
-        renderGymDetail(container);
-        return;
-    }
-
-    // Brand catalog drill-down — invoked from the Catalog tab.
-    if (currentBrandCatalog) {
-        renderBrandCatalog(container);
-        return;
-    }
-
-    // Ensure the static page-header is restored if we just exited a sub-view.
+    if (scanReviewActive) { renderScanReview(); return; }
     restoreLibraryHeader();
-
-    // Pocket Inventory IA (Landing v2): the one search + the scan button,
-    // then the compact tabs, then the tab. Where you are now leads the Gyms
-    // tab as its hero card (UD-5 gym-first).
-    const tabsHTML = renderLandingSearch() + renderCompactTabs();
-    let tabBody;
-    if (currentTab === 'gyms') {
-        tabBody = renderMyGymsTab();
-    } else if (currentTab === 'catalog') {
-        tabBody = renderCatalogTab();
-    } else {
-        tabBody = renderLibraryTab();
-    }
-
-    container.innerHTML = tabsHTML + tabBody;
-    if (currentTab === 'library') renderEquipmentLibraryList();
-
-    // Post-render: walk mix segments to set their flexGrow from the data
-    // attribute, avoiding inline `style=` (design audit constraint).
-    applyGymMixBarFlex(container);
-
-    // Landing v2 §5 — the Gyms tab rises in once per open, not on every
-    // re-render (the catalog load and the history scan both repaint it).
-    if (_landingEntrance && currentTab === 'gyms') {
-        _landingEntrance = false;
-        playRise(container, '.eq-rise');
-    }
+    // Whatever changed on a machine's page is in this list; adding one elsewhere is in the other.
+    if (AppState._cachedEquipment) allEquipment = AppState._cachedEquipment;
+    else AppState._cachedEquipment = allEquipment;
+    drawMachines({ names: getUnlinkedActive().length });
 }
 
-let _landingEntrance = false;
-const motionOK = () => !!window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+/** Something arrived for the list: only if it's what's showing. */
+const redrawList = () => { if (document.querySelector('#equipment-library-content .gym-switch')) renderEquipmentLibrary(); };
 
-function playRise(container, selector) {
-    if (!motionOK()) return;
-    container.querySelectorAll(selector).forEach((el, i) => el.style.setProperty('--rise-i', String(i)));
-    container.classList.add('is-entering');
-    setTimeout(() => container.classList.remove('is-entering'), 1200);
-}
-
-// Gym card → Gym Detail (Landing v2 §5): the detail page grows out of the
-// tapped card's rect. The card is noted on the way down (capture phase runs
-// before the card's own onclick), so openGymDetail knows where it came from.
-let _gymOrigin = null;      // DOMRect of the tapped gym card | null
-let _listScrollTop = 0;     // the machine list's scroll, restored on Back from a machine
-let _landingScrollTop = 0;  // the landing's scroll, restored on Back
-if (typeof document !== 'undefined') {
-    document.addEventListener('click', (e) => {
-        const card = e.target?.closest?.('#equipment-library-content [data-gym-card]');
-        _gymOrigin = card ? card.getBoundingClientRect() : null;
-    }, true);
-}
-
-function animateGymDetailIn() {
-    const section = document.getElementById('equipment-library-section');
-    const origin = _gymOrigin;
-    _gymOrigin = null;
-    if (!section || !motionOK() || typeof section.animate !== 'function') return;
-    const easing = 'cubic-bezier(.2,.8,.2,1)';
-    if (origin) {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const inset = `inset(${Math.max(0, origin.top)}px ${Math.max(0, vw - origin.right)}px ${Math.max(0, vh - origin.bottom)}px ${Math.max(0, origin.left)}px round 16px)`;
-        section.animate(
-            [{ clipPath: inset, opacity: 0.5 }, { clipPath: 'inset(0 round 0px)', opacity: 1 }],
-            { duration: 440, easing },
-        );
-    } else {
-        const content = document.getElementById('equipment-library-content');
-        content?.animate(
-            [{ opacity: 0, transform: 'translateX(28px)' }, { opacity: 1, transform: 'none' }],
-            { duration: 280, easing },
-        );
-    }
-}
+let _listScrollTop = 0; // the machine list's scroll, restored on Back from a machine
 
 /**
- * Restore the static page-header to its index.html state. Used when exiting
- * the gym detail view back to the tabs.
+ * Restore the static page-header to its index.html state.
  */
 function restoreLibraryHeader() {
     const section = document.getElementById('equipment-library-section');
@@ -953,407 +814,6 @@ function restoreLibraryHeader() {
 }
 
 /**
- * Render the gym detail screen: page header (back + gym name + "+ Add"),
- * search, the three ways to sort, the muscle pictures, and the machines here.
- */
-function renderGymDetail(container) {
-    const { name, id } = currentGymDetail;
-    const items = gymItems();
-
-    // Page header mutation: back button returns to My gyms tab; Add button
-    // will open the Quick-add sheet (Phase 2 step 7). Until then it's a stub.
-    const section = document.getElementById('equipment-library-section');
-    const header = section?.querySelector('.page-header');
-    if (header) {
-        const machineCount = items.length;
-        const listed = gymListings.length > 0 && !items.some((it) => !it.listing); // none are yours yet
-        const brandSet = new Set();
-        items.forEach((it) => { if (it.brand && it.brand !== 'Unknown') brandSet.add(it.brand); });
-        const lastVisit = currentGymDetail.lastVisit
-            ? `· ${formatRelative(currentGymDetail.lastVisit, { dense: true })}`
-            : '';
-        const subtitle = `${machineCount} machine${machineCount !== 1 ? 's' : ''}${listed ? ' listed' : ''} · ${brandSet.size} brand${brandSet.size !== 1 ? 's' : ''} ${lastVisit}`.trim();
-        header.innerHTML = `
-            <div class="page-header__left">
-                <button class="page-header__back" onclick="closeGymDetail()" aria-label="Back to My gyms">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <div class="page-header__title-block">
-                    <div class="page-header__title">${escapeHtml(name)}</div>
-                    <div class="page-header__subtitle">${escapeHtml(subtitle)}</div>
-                </div>
-            </div>
-            <button class="page-header__save" onclick="openQuickAddSheet('${escapeJsArg(name)}')" aria-label="Add a machine">
-                <i class="fas fa-plus"></i> Add from catalog
-            </button>
-        `;
-        header.dataset.mutated = '1';
-    }
-
-    const detailsHTML = id ? `
-        <div class="group eq-gym-details">
-        <button type="button" class="row-card" onclick="openGymDetails('${escapeJsArg(id)}')">
-            <div class="row-card__content">
-                <div class="row-card__title">Gym details</div>
-                <div class="row-card__subtitle">Name, map, size and who sees it</div>
-            </div>
-            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-        </button>
-        ${canOfferSharing(savedGym()) ? `
-        <button type="button" class="row-card" onclick="shareThisGym()">
-            <div class="row-card__content">
-                <div class="row-card__title">Share this gym's machines</div>
-                <div class="row-card__subtitle">See what others found here, and add yours</div>
-            </div>
-            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-        </button>` : ''}
-        </div>` : '';
-
-    // The blank slate is the make-or-break moment for a new gym — give it real
-    // starting points (catalog quick-add, clone another gym), not a bare hint.
-    if (items.length === 0 && listingsAre) {
-        container.innerHTML = detailsHTML + `
-            <div class="empty-state-compact">
-                <p>${listingsAre === 'loading' ? 'Getting its machines…' : "Couldn't load this gym's machines"}</p>
-                ${listingsAre === 'failed' ? '<div class="empty-state-actions"><button type="button" class="btn btn-secondary btn-small" onclick="retryGymListings()">Try again</button></div>' : ''}
-            </div>`;
-        return;
-    }
-    if (items.length === 0) {
-        // Not at a shared gym: its list is what's really there.
-        const sourceGyms = savedGym()?.sharedGymId ? [] : gymsWithEquipment(name);
-        container.innerHTML = detailsHTML + `
-            <div class="empty-state-compact">
-                <i class="fas fa-wrench"></i>
-                <p>No machines yet</p>
-                <p class="empty-state-hint">Add machines as you use them, or start from another gym.</p>
-                <div class="empty-state-actions">
-                    <button class="btn btn-primary btn-small" onclick="openQuickAddSheet('${escapeJsArg(name)}')">
-                        <i class="fas fa-plus"></i> Add from catalog
-                    </button>
-                    ${sourceGyms.length > 0 ? `
-                        <button class="btn btn-secondary btn-small" onclick="openCopyFromGymSheet('${escapeJsArg(name)}')">
-                            <i class="fas fa-copy"></i> Copy from another gym
-                        </button>
-                    ` : ''}
-                </div>
-                ${hiddenButton()}
-            </div>
-        `;
-        return;
-    }
-
-    container.innerHTML = detailsHTML + `
-        <div class="field-search machine-search">
-            <i class="fas fa-search" aria-hidden="true"></i>
-            <input type="search" aria-label="Search this gym's machines" placeholder="Find a machine, maker or exercise…"
-                   value="${escapeAttr(gymSearchTerm)}" oninput="searchGymMachines(this.value)">
-        </div>
-        ${machineToolsHTML()}
-        <div class="machine-list" id="gym-machine-list"></div>`;
-    renderGymMachines();
-}
-
-const savedGym = () => allLocations.find((l) => l.id === currentGymDetail?.id) || null;
-
-/** What a listed machine is used for: what the list says, or what its catalog entry does. */
-const exercisesOfListing = (l) => l.exercises
-    || suggestMachineExercises(l.name, resolveCatalogRef(l.catalogRef, getCatalogSync())?.machine || null);
-
-/** Your machines here, then the ones others have added. */
-function gymItems() {
-    const mine = machinesAtGym(allEquipment, currentGymDetail);
-    return gymListings.length
-        ? machinesListed(mine, gymListings, { hidden: savedGym()?.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
-}
-
-function hiddenButton() {
-    const n = gymListings.filter((l) => savedGym()?.hiddenMachines?.includes(l.id)).length;
-    return n ? `<button type="button" class="btn-text" onclick="showHiddenMachines()">Show the ${n === 1 ? 'one' : n} you hid</button>` : '';
-}
-
-/** "Not here" hides a machine for you. This shows them all again, and what you told the others stays. */
-export async function showHiddenMachines() {
-    const gym = savedGym();
-    if (!gym) return;
-    try {
-        await getManager().updateLocation(gym.id, { hiddenMachines: [] });
-        gym.hiddenMachines = [];
-        const cached = (AppState._cachedLocations || []).find((l) => l.id === gym.id);
-        if (cached) cached.hiddenMachines = [];
-        // The page has no list yet when all of them were hidden.
-        const content = document.getElementById('equipment-library-content');
-        if (document.getElementById('gym-machine-list')) renderGymMachines();
-        else if (content) renderGymDetail(content);
-    } catch (error) {
-        console.error('❌ Showing hidden machines failed:', error);
-        showNotification("Couldn't save that — try again", 'error');
-    }
-}
-if (typeof window !== 'undefined') window.showHiddenMachines = showHiddenMachines;
-
-/** From Gym details: this gym's own page. */
-export function openGymMachines(locationId) {
-    if (currentGymDetail?.id !== locationId) {
-        gymListings = [];
-        listingsAre = '';
-        gymPick = { part: '', muscle: '' };
-        gymSearchTerm = '';
-    }
-    const { name = '', lastVisit = null } = (AppState._cachedLocations || allLocations).find((l) => l.id === locationId) || {};
-    currentGymDetail = { id: locationId, name, lastVisit };
-    currentTab = 'gyms';
-    window.navigateTo('equipment');
-}
-
-/** The shared list arrives after the page: your own machines never wait for it. */
-async function loadGymListings() {
-    const gym = savedGym();
-    if (!Config.SHARED_GYMS_ENABLED || !gym?.sharedGymId) return;
-    const paint = () => {
-        const content = document.getElementById('equipment-library-content');
-        if (content && currentGymDetail?.id === gym.id) renderGymDetail(content);
-    };
-    listingsAre = gymListings.length ? '' : 'loading';
-    if (listingsAre && !gymItems().length) paint();
-    try {
-        const listings = await sharedMachinesAt(gym.sharedGymId);
-        if (currentGymDetail?.id !== gym.id) return;
-        gymListings = listings;
-        listingsAre = '';
-    } catch (error) {
-        console.error('❌ Shared list failed to load:', error);
-        if (currentGymDetail?.id !== gym.id) return;
-        listingsAre = 'failed';
-    }
-    paint();
-}
-
-/** For the cards: a shared gym has what others listed too, so the card says what its page does. */
-async function countListed() {
-    const todo = Config.SHARED_GYMS_ENABLED ? allLocations.filter((l) => l.sharedGymId) : [];
-    let changed = false;
-    await Promise.all(todo.map((l) => sharedMachinesAt(l.sharedGymId).then((m) => {
-        if (listedAt.get(l.sharedGymId) === m) return;
-        listedAt.set(l.sharedGymId, m);
-        changed = true;
-    }).catch(() => {})));
-    if (changed && document.querySelector('#equipment-library-content .add-gym-btn')) renderEquipmentLibrary();
-}
-
-export function shareThisGym() {
-    const gym = savedGym();
-    return gym && askToShare(gym, {
-        onDone: () => {
-            const content = document.getElementById('equipment-library-content');
-            // The list may have been read again meanwhile: keep what was just chosen.
-            allLocations = allLocations.map((l) => (l.id === gym.id ? { ...l, ...gym } : l));
-            if (currentGymDetail?.id !== gym.id || !content) return;
-            renderGymDetail(content);
-            loadGymListings();
-        },
-    });
-}
-
-/** A machine others added: a tap says what it is, and nothing is saved until you use it. */
-export function openListedMachine(listingId) {
-    const l = gymListings.find((x) => x.id === listingId);
-    const gym = savedGym();
-    if (!l || !gym) return;
-    openSharedMachine(l, {
-        gym,
-        exercises: exercisesOfListing(l),
-        onUse: async () => {
-            const had = new Set(allEquipment.map((e) => e.id));
-            const machine = resolveCatalogRef(l.catalogRef, getCatalogSync())
-                ? await promoteCatalogToEquipment(l.catalogRef, gym.name)
-                : await addListedMachine(l, gym.name);
-            return machine && { ...machine, isNew: !had.has(machine.id) };
-        },
-        onChange: () => refreshEquipmentCaches().catch(() => {}).then(loadGymListings),
-    });
-}
-
-/** One that isn't in the catalog: made from what the list says. */
-async function addListedMachine(l, gymName) {
-    const type = l.loads || 'Other';
-    const made = await getManager().getOrCreateEquipment(composeEquipmentName({ brand: l.maker, line: l.line, function: l.name }), {
-        brand: l.maker, line: l.line || null, function: l.name, model: l.model || null, equipmentType: type,
-        baseWeight: suggestedBaseWeight(type, 'lbs'), baseWeightUnit: 'lbs',
-        exerciseTypes: exercisesOfListing(l), listedFor: exercisesOfListing(l), locations: [gymName],
-    });
-    if (made) await refreshEquipmentCaches();
-    return made;
-}
-
-/** The gym's pictures and list, without touching the search field. */
-function renderGymMachines() {
-    const list = document.getElementById('gym-machine-list');
-    if (!list) return;
-    const items = gymItems();
-    const sortOf = exerciseSorter(AppState.exerciseDatabase || []);
-    gymPick = drawMachineTools(items, sortOf, gymPick, 'setGymBpFilter', 'setGymMuscle');
-    const found = searchMachines(items, gymSearchTerm);
-    const { groups, count } = groupMachines(found, { sortOf, by: machineSort(), pick: gymPick, atGym: true });
-    const top = gymPick.part || gymSearchTerm.trim() ? `<div class="machine-list__top">${machineCountText(count, gymPick)}</div>` : '';
-    const foot = gymListings.length ? `<p class="machine-list__foot">Only the ones you use go in your own library.</p>
-        ${hiddenButton()}` : '';
-    list.innerHTML = count ? top + machineGroupsHTML(groups) + foot : `
-        <div class="empty-state-compact"><p>No machines match</p><p class="empty-state-hint">Try the maker, or part of the name.</p></div>`;
-}
-
-/** Typing in a gym's own search. */
-export function searchGymMachines(term) {
-    gymSearchTerm = term;
-    renderGymMachines();
-}
-
-// ===================================================================
-// MACHINE ROWS — the same on All machines and on a gym's page
-// ===================================================================
-
-/** How they're sorted: the last way somebody picked, on both pages. */
-const machineSort = () => (SORTS.some((s) => s.key === AppState.settings?.machineSort) ? AppState.settings.machineSort : 'part');
-
-function machineToolsHTML() {
-    return `
-        <div class="segmented machine-sort" role="group" aria-label="Sort by">${SORTS.map((s) => `
-            <button type="button" data-sort="${s.key}" onclick="sortMachines('${s.key}')">${s.label}</button>`).join('')}
-        </div>
-        <div class="muscle-row machine-muscles" role="group" aria-label="Muscle"></div>`;
-}
-
-/** Mark the sorting and draw the pictures. Returns the pick, or none when no machine here is for it anymore. */
-function drawMachineTools(machines, sortOf, pick, onPart, onMuscle) {
-    const { parts, muscles } = musclesHere(machines, sortOf);
-    if (pick.part && !parts.includes(pick.part)) pick = { part: '', muscle: '' };
-    if (pick.muscle && !muscles.has(pick.muscle)) pick = { part: pick.part, muscle: '' };
-    document.querySelector('.machine-sort')?.classList.toggle('hidden', !machines.length);
-    document.querySelectorAll('.machine-sort button').forEach((button) => {
-        const on = button.dataset.sort === machineSort();
-        button.classList.toggle('active', on);
-        button.setAttribute('aria-pressed', String(on));
-    });
-    const strip = document.querySelector('.machine-muscles');
-    if (strip) {
-        strip.classList.toggle('hidden', !parts.length);
-        drawMuscleStrip(strip, { pick, parts, has: (m) => muscles.has(m), onPart, onMuscle });
-    }
-    return pick;
-}
-
-/** Body part, maker or exercise type. */
-export function sortMachines(by) {
-    import('./settings-ui.js').then((m) => m.updateSetting('machineSort', by)).then(redrawMachines).catch(() => {});
-}
-
-const redrawMachines = () => (currentGymDetail ? renderGymMachines() : renderEquipmentLibraryList());
-
-const machineCountText = (n, { part, muscle }) => {
-    const what = (muscle ? muscleName(muscle) : part).toLowerCase();
-    return `${n} ${what ? `${what} ` : ''}machine${n === 1 ? '' : 's'}`;
-};
-
-/** Each group folds away with a tap on its name. */
-function machineGroupsHTML(groups) {
-    return groups.map(({ title, rows }) => `
-        <details class="machine-group" open>
-        <summary class="group-label"><span class="group-label__name">${escapeHtml(title)}</span><span class="group-label__count">${rows.length}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
-        <div class="group">${rows.map((m) => `
-            <button type="button" class="row-card row-card--flat machine-line" onclick="${m.shared ? 'openListedMachine' : 'openEquipmentDetail'}('${escapeJsArg(m.id)}')">
-                <span class="row-card__content">
-                    <span class="row-card__title">${escapeHtml(m.name)}</span>
-                    ${m.about ? `<span class="row-card__subtitle">${escapeHtml(m.about)}</span>` : ''}
-                    ${m.note ? `<span class="machine-line__note${m.doubted ? ' machine-line__note--doubt' : ''}">${escapeHtml(m.note)}</span>` : ''}
-                </span>
-                <i class="fas fa-chevron-right" aria-hidden="true"></i>
-            </button>`).join('')}
-        </div>
-        </details>`).join('');
-}
-
-/**
- * Suggest exerciseTypes for a machine: what its catalog entry says it does,
- * else a guess from its name against the in-memory exercise library.
- * Conservative by design — see machine-exercise-matcher.js.
- */
-function suggestMachineExercises(machineName, type, machine = null) {
-    const names = (AppState.exerciseDatabase || [])
-        .map((ex) => ex.name || ex.machine)
-        .filter(Boolean);
-    const known = catalogExercises(machine, names);
-    return known.length ? known : suggestExercisesForMachine(machineName, exercisesForGear(AppState.exerciseDatabase, { name: machineName, type }));
-}
-
-/**
- * Find-or-create a legacy equipment record (users/{uid}/equipment) that
- * represents a catalog machine. This is the unification point: the rest of
- * the app — active-workout equipment picker, exercise assignment, form
- * videos, base weight — all read from `users/{uid}/equipment`, not from
- * the catalog. Promoting on first touch means catalog-added equipment
- * actually shows up when the user goes to assign it during a workout.
- *
- * When `gymName` is provided, the location is appended to the record's
- * `locations[]` array so the gym view still includes it.
- *
- * Returns the equipment record (or null on failure).
- */
-async function promoteCatalogToEquipment(catalogRef, gymName = null, { refresh = true } = {}) {
-    const catalog = getCatalogSync();
-    const resolved = resolveCatalogRef(catalogRef, catalog);
-    if (!resolved) return null;
-
-    const { brand, line, machine } = resolved;
-    // composeEquipmentName is THE composer (AP-13).
-    const name = composeEquipmentName({ brand: brand.name, line: line.name, function: machine.name });
-    const type = machine.type || line.type || 'Other';
-    const baseWeight = suggestedBaseWeight(type, 'lbs');
-
-    try {
-        const result = await getManager().getOrCreateEquipment(
-            name,
-            {
-                brand: brand.name,
-                line: line.name,
-                function: machine.name,
-                equipmentType: type,
-                baseWeight,
-                baseWeightUnit: 'lbs',
-                catalogRef,
-                // Linked exercises make the promoted doc show up under "For
-                // <exercise>" in the workout picker and count toward planner
-                // compatibility. The starting weight and video come along in
-                // getOrCreateEquipment.
-                suggestedExercises: suggestMachineExercises(machine.name, type, machine),
-                sameCatalogMachineAt: gymName,
-            },
-            null,
-        );
-        if (!result) return null;
-
-        // Tag the location AFTER the create so getOrCreateEquipment's exact-
-        // name short-circuit returns the existing record cleanly. Skip if the
-        // location is already present.
-        if (gymName && !(result.locations || []).includes(gymName)) {
-            await getManager().addLocationToEquipment(result.id, gymName);
-            result.locations = [...(result.locations || []), gymName];
-        }
-
-        // Refresh the module-level cache so the rest of the page sees the new
-        // record without forcing a full reload. Batch callers (quick-add)
-        // pass refresh:false and reload once after the loop instead.
-        if (refresh) {
-            await refreshEquipmentCaches();
-        }
-
-        return allEquipment.find((e) => e.id === result.id) || result;
-    } catch (err) {
-        console.error('promoteCatalogToEquipment failed:', err);
-        return null;
-    }
-}
-
-/**
  * Reload the module-level equipment cache AND the app-wide cache the
  * active-workout picker reads (AppState._cachedEquipment). Every write path
  * that changes equipment↔gym tags must end here, otherwise a workout started
@@ -1366,340 +826,34 @@ async function refreshEquipmentCaches() {
     return allRefreshed;
 }
 
-/**
- * After a render that includes gym cards, walk all `.gym-card__mix-seg`
- * elements and set their flex-grow from `data-mix-flex`. Truly-dynamic styling
- * is allowed via element.style.* per CLAUDE.md design rule #8.
- */
-function applyGymMixBarFlex(root) {
-    const segs = root.querySelectorAll('.gym-card__mix-seg[data-mix-flex]');
-    segs.forEach((seg) => {
-        const flex = parseFloat(seg.dataset.mixFlex) || 1;
-        seg.style.flexGrow = String(flex);
-    });
-}
-
-/**
- * More → Gyms & machines: the page's Gyms tab, whatever tab, gym or brand it
- * was left on last time.
- */
-export function openGymsAndMachines({ replace = false } = {}) {
-    currentTab = 'gyms';
-    currentGymDetail = null;
-    currentBrandCatalog = null;
-    currentSearchTerm = '';
-    currentLocationFilter = null;
-    libraryPick = { part: '', muscle: '' };
-    window.navigateTo('equipment', { replace });
-}
-
-/**
- * Switch the active library tab. No-op if the tab is already active.
- */
-export function setEquipmentTab(tab) {
-    if (tab === currentTab) return;
-    if (!['gyms', 'library', 'catalog'].includes(tab)) return;
-    currentTab = tab;
-    renderEquipmentLibrary();
-    if (!gymStatus) findMyGym();
-}
-
-// Where the phone says you are, on the Gyms tab: null until it's looked.
-let gymStatus = null;
-
-/** Looks for the gym you're at when the Gyms tab is showing. `asked`: they tapped for it. */
-async function findMyGym({ asked = false } = {}) {
-    if (gymStatus?.state === 'looking' || !document.getElementById('gym-status')) return;
-    if (!asked && AppState.settings?.autoDetectLocation === false) {
-        gymStatus = { state: 'off' };
-    } else {
-        gymStatus = { state: 'looking' };
-        paintGymStatus();
-        const before = getSessionGym();
-        gymStatus = await locateGym(allLocations.filter((l) => !isGymBeingDeleted(l.name)));
-        // The gym you're at leads the list. Another page may be showing by now.
-        if (getSessionGym() !== before && document.getElementById('gym-status')) {
-            renderEquipmentLibrary();
-            return;
-        }
-    }
-    paintGymStatus();
-}
-
-export function retryFindMyGym() {
-    return findMyGym({ asked: true });
-}
-
-function gymStatusHTML() {
-    const { state, gym, error } = gymStatus || {};
-    const line = (kind, icon, text, button = '') => `
-        <div class="location-gps-status location-gps-status--${kind}">
-            <i class="fas ${icon}" aria-hidden="true"></i><span>${escapeHtml(text)}</span>
-            ${button ? `<button type="button" class="location-gps-status__retry" onclick="retryFindMyGym()">${button}</button>` : ''}
-        </div>`;
-    if (state === 'looking') return line('detecting', 'fa-spinner fa-spin', 'Finding where you are…');
-    if (state === 'off') return line('detecting', 'fa-location-crosshairs', 'Auto-detect gym is off', 'Find me');
-    if (state === 'failed') return line('err', 'fa-exclamation-triangle', geoErrorText(error), 'Try again');
-    if (state === 'unmatched') return line('detecting', 'fa-location-crosshairs', 'Not near a saved gym', 'Try again');
-    // The card under this already says "You're here" for the gym you're at.
-    if (state === 'matched' && gym !== getSessionGym()) return line('ok', 'fa-check-circle', `You're near ${gym}`);
-    return '';
-}
-
-function paintGymStatus() {
-    const el = document.getElementById('gym-status');
-    if (el) el.innerHTML = gymStatusHTML();
-}
-
-/** A gym was added, linked, deleted or brought back: read again. @returns {Promise<boolean>} is the page showing? */
-export async function refreshGymsPage({ look = false } = {}) {
-    const content = '#equipment-library-content';
-    const showing = () => document.querySelector(`${content} .add-gym-btn`);
-    const onGym = () => currentGymDetail && document.querySelector(`${content} .eq-gym-details`);
-    if (!showing() && !onGym()) return false;
-    const [equipment, locations] = await Promise.all([getManager().getUserEquipment(), getManager().getUserLocations()]);
-    allEquipment = equipment;
-    allLocations = locations;
-    AppState._cachedEquipment = allEquipment;
-    if (onGym()) { // opened while this was reading: it may only now have a list
-        renderEquipmentLibrary();
-        loadGymListings();
-        return true;
-    }
-    if (!showing()) return false;
-    renderEquipmentLibrary();
-    countListed();
-    if (look) findMyGym();
-    return true;
-}
-
-/**
- * Open the gym detail screen for a specific gym. `locationIdOrNull` is the
- * users/{uid}/locations/{id} doc id; if no doc exists (gym name only appears
- * on equipment records), pass null + fallbackName.
- */
-export function openGymDetail(locationIdOrNull, fallbackName) {
-    const loc = locationIdOrNull
-        ? allLocations.find((l) => l.id === locationIdOrNull)
-        : null;
-    const gymName = loc?.name || fallbackName;
-    if (!gymName) return;
-    const content = document.getElementById('equipment-library-content');
-    if (!currentGymDetail && content) _landingScrollTop = content.scrollTop;
-    currentGymDetail = {
-        name: gymName,
-        id: loc?.id || null,
-        lastVisit: loc?.lastVisit || null,
-    };
-    gymPick = { part: '', muscle: '' };
-    gymSearchTerm = '';
-    gymListings = [];
-    listingsAre = '';
-    renderEquipmentLibrary();
-    loadGymListings();
-    sendWaiting();
-    if (content) content.scrollTop = 0;
-    animateGymDetailIn();
-}
-
-/**
- * Exit the gym detail screen and return to the My gyms tab.
- */
-export function closeGymDetail() {
-    currentGymDetail = null;
-    gymPick = { part: '', muscle: '' };
-    gymSearchTerm = '';
-    currentTab = 'gyms';
-    renderEquipmentLibrary();
-    // Back lands where you left the list, not at the top.
-    const content = document.getElementById('equipment-library-content');
-    if (content) content.scrollTop = _landingScrollTop;
-    if (!gymStatus) findMyGym();
-}
-
-/**
- * Switch the body-part filter on the gym detail page.
- */
-export function setGymBpFilter(bp) {
-    gymPick = pickPart(gymPick, bp);
-    renderGymMachines();
-}
-
-/** One muscle inside it. */
-export function setGymMuscle(muscle) {
-    gymPick = pickMuscle(gymPick, muscle);
-    renderGymMachines();
-}
-if (typeof window !== 'undefined') {
-    window.setGymMuscle = setGymMuscle;
-    window.searchGymMachines = searchGymMachines;
-    window.shareThisGym = shareThisGym;
-    window.retryGymListings = loadGymListings;
-    window.openListedMachine = openListedMachine;
-    window.sortMachines = sortMachines;
-}
-
-/**
- * Catalog machine tap. Unified detail flow: promote the catalog ref to a
- * legacy equipment record (find-or-create), then route to the rich
- * openEquipmentDetail page so the user sees ONE consistent surface across
- * the library, gym view, catalog, and active workout. The legacy record
- * is what every other part of the app (active-workout picker, exercise
- * assignment, form videos) reads from.
- */
-export async function openCatalogMachine(catalogRef) {
-    const catalog = getCatalogSync();
-    const resolved = resolveCatalogRef(catalogRef, catalog);
-    if (!resolved) {
-        showNotification('Catalog machine not found', 'error');
-        return;
-    }
-
-    // Make sure caches are warm before promotion (so we find existing records
-    // by name) and the rich detail page can render.
-    try {
-        const locs = await getManager().getUserLocations();
-        if (Array.isArray(locs)) allLocations = locs;
-    } catch { /* fall back to whatever's already cached */ }
-
-    // B14 — browsing the catalog writes nothing. A machine you already have
-    // opens its page; one you don't opens a read-only sheet with an explicit
-    // "Add" (at the gym you're at, when there is one).
-    const owned = findOwnedForCatalogMachine(resolved.machine);
-    if (owned?.id) {
-        await openEquipmentDetail(owned.id);
-        return;
-    }
-    const { brand, line, machine } = resolved;
-    const gym = getSessionGym();
-    const ref = escapeJsArg(catalogRef);
-    const gymArg = gym ? `'${escapeJsArg(gym)}'` : 'null';
-    openSheet({
-        id: 'catalog-machine',
-        title: machine.name,
-        subtitle: [brand.name, line.name].filter(Boolean).join(' · '),
-        bodyHTML: `
-            <div class="group">
-                <div class="srow"><div class="srow-info"><div class="srow-name">Type</div></div><span class="srow-value">${escapeHtml(machine.type || line.type || 'Other')}</span></div>
-                ${machine.bodyPart ? `<div class="srow"><div class="srow-info"><div class="srow-name">Works</div></div><span class="srow-value">${escapeHtml(machine.bodyPart)}</span></div>` : ''}
-            </div>`,
-        actions: [
-            { label: 'Close', onClick: 'closeCatalogMachineSheet()' },
-            { label: gym ? `Add at ${escapeHtml(gym)}` : 'Add to my machines', onClick: `addCatalogMachine('${ref}', ${gymArg})`, primary: true },
-        ],
-    });
-}
-
-/** B14 — the catalog sheet's Add: create the machine (at the gym, if given), then open it. */
-export function addCatalogMachine(catalogRef, gymName = null) {
-    return once(`catalog-add-${catalogRef}`, async () => {
-        const resolved = resolveCatalogRef(catalogRef, getCatalogSync());
-        const equipment = await promoteCatalogToEquipment(catalogRef, gymName || null);
-        if (!equipment) {
-            showNotification("Couldn't add that machine — try again", 'error');
-            return;
-        }
-        closeSheet('catalog-machine', { immediate: true });
-        showNotification(`Added ${resolved?.machine?.name || 'the machine'}${gymName ? ` at ${gymName}` : ''}`, 'success', 2000);
-        await openEquipmentDetail(equipment.id);
-    });
-}
-export function closeCatalogMachineSheet() {
-    closeSheet('catalog-machine');
-}
-if (typeof window !== 'undefined') {
-    window.addCatalogMachine = addCatalogMachine;
-    window.closeCatalogMachineSheet = closeCatalogMachineSheet;
-}
-
-// (The old standalone catalog-machine detail screen + per-gym toggle list were
-// deleted 2026-07-06: their gating ref was never set anywhere, making the whole
-// surface unreachable — catalog taps route through openCatalogMachine to the
-// real editable equipment detail instead.)
-
 // ===================================================================
-// QUICK-ADD SHEET — bulk-tag catalog machines to a gym (Phase 2 step 7)
+// "BROWSE BY BODY PART" — picking a machine from the big list in a workout
 // ===================================================================
-//
-// Module-local state for the active quick-add session. The sheet is global
-// (one open at a time) so state lives outside any per-render scope.
+
 let quickAddState = null;
-// Shape: { gymName, gymId, selected: Set<catalogRef>, search, pick,
-//          alreadyTagged: Set<catalogRef>, allMachines: Array<flatMachine> }
+// Shape: { gymName, search, pick, alreadyTagged: Set<catalogRef>, chosen, allMachines, onDone, picked }
 
 /**
- * Open the Quick-add sheet for `gymName`. If a location doc exists for the
- * gym, prefill alreadyTagged from its `equipment[]` array.
- *
- * `onDone(addedEquipment)` — optional callback fired after a successful
- * commit with the promoted equipment docs, instead of re-rendering the
- * library. With it, the sheet is a picker: one tap on a row hands that
- * machine back, and closing without a pick calls it with [].
+ * One tap on a row adds that machine at `gymName` and hands it to `onDone`.
+ * Closing without a pick calls it with [].
  * `initialSearch` — what was typed in the picker, so it isn't typed twice.
  */
-export async function openQuickAddSheet(gymName, { onDone = null, initialSearch = '' } = {}) {
-    if (!gymName) return;
-
-    // Mid-workout callers reach this before the library has ever rendered.
-    // Fetch locations so we find the existing gym doc — commitQuickAdd would
-    // otherwise create a duplicate location for a gym that already exists.
-    if (allLocations.length === 0) {
-        try {
-            const locs = await getManager().getUserLocations();
-            if (Array.isArray(locs)) allLocations = locs;
-        } catch { /* proceed; commitQuickAdd creates the doc if truly missing */ }
-    }
-
-    const loc = allLocations.find((l) => l.name === gymName);
-    const gymId = loc?.id || null;
+export function openQuickAddSheet(gymName, { onDone, initialSearch = '' } = {}) {
+    if (!gymName || typeof onDone !== 'function') return;
     const allMachines = flattenCatalogMachines();
-
-    // Which catalog machines are already owned at this gym — derived from the
-    // equipment collection alone (Phase 8b step 4; no more location.equipment[]).
-    // A catalog machine is "already tagged" if an equipment doc at this gym (by
-    // stable id OR name) matches it by catalogRef / NORMALIZED name / function —
-    // exact-string matching missed wording drift and let a tap create a dupe.
-    // A picker must hand back the very machine that was tapped, so there only
-    // the same catalog entry or full name counts: owning one brand's Leg Press
-    // doesn't make every Leg Press yours. (It also opens mid-workout, before
-    // this page loaded its list.)
-    const picking = typeof onDone === 'function';
-    const mine = picking ? (AppState._cachedEquipment || allEquipment) : allEquipment;
-    const atGym = mine.filter((eq) =>
-        (eq.locations || []).includes(gymName)
-        || (gymId && Array.isArray(eq.locationIds) && eq.locationIds.includes(gymId))
-    );
-    const atGymNorm = atGym.map((eq) => ({
-        catalogRef: eq.catalogRef,
-        nameNorm: normalizeEquipName(eq.name || ''),
-        funcNorm: normalizeEquipName(eq.function || ''),
-    }));
-    const alreadyTagged = new Set();
-    for (const m of allMachines) {
-        const mNorm = normalizeEquipName(m.name || '');
-        const fullNorm = normalizeEquipName(composeEquipmentName({ brand: m.brandName, line: m.lineName, function: m.name }));
-        const owned = atGymNorm.some((eq) =>
-            eq.catalogRef === m.catalogRef
-            || eq.nameNorm === fullNorm
-            || (!picking && mNorm && (eq.nameNorm === mNorm || eq.funcNorm === mNorm))
-        );
-        if (owned) alreadyTagged.add(m.catalogRef);
-    }
-
+    // Only the same catalog entry or full name counts as already here: owning
+    // one brand's Leg Press doesn't make every Leg Press yours.
+    const atGym = machinesAtGym(AppState._cachedEquipment || allEquipment, (AppState._cachedLocations || []).find((l) => l.name === gymName) || { name: gymName });
+    const refs = new Set(atGym.map((eq) => eq.catalogRef));
+    const names = new Set(atGym.map((eq) => normalizeEquipName(eq.name || '')));
     quickAddState = {
-        gymName,
-        gymId,
-        selected: new Set(),
+        gymName, onDone, allMachines,
         search: String(initialSearch || '').trim(),
         pick: { part: '', muscle: '' },
-        alreadyTagged,
-        allMachines,
-        customOpen: false,
-        customName: '',
-        customType: 'Plate-Loaded',
-        onDone: picking ? onDone : null,
+        chosen: null,
+        alreadyTagged: new Set(allMachines.filter((m) => refs.has(m.catalogRef)
+            || names.has(normalizeEquipName(composeEquipmentName({ brand: m.brandName, line: m.lineName, function: m.name })))).map((m) => m.catalogRef)),
     };
-
     renderQuickAddSheet();
 }
 
@@ -1769,9 +923,8 @@ function renderQuickAddSheet() {
     if (!quickAddState) return;
     openSheet({
         id: 'qa-sheet',
-        keepFooter: true, // the Add button carries the selection count
-        title: quickAddState.onDone ? 'Browse by body part' : 'Add a machine',
-        subtitle: quickAddState.onDone ? 'Tap the one you use' : `at ${quickAddState.gymName}`,
+        title: 'Browse by body part',
+        subtitle: 'Tap the one you use',
         size: 'tall',
         bodyId: 'qa-sheet-body',
         bodyHTML: renderQuickAddBody(),
@@ -1781,13 +934,7 @@ function renderQuickAddSheet() {
             value: quickAddState.search,
             onInput: (value) => setQuickAddSearch(value),
         },
-        footerHTML: `
-            <button type="button" class="sheet__action" onclick="closeQuickAddSheet()">Close</button>
-            ${quickAddState.onDone ? '' : `<button type="button" class="sheet__action sheet__action--primary" id="qa-add-btn" onclick="commitQuickAdd()" disabled>
-                <span class="qa-sheet__action-counter" id="qa-counter">0</span>
-                <span id="qa-add-label">Add to gym</span>
-            </button>`}
-        `,
+        footerHTML: '<button type="button" class="sheet__action" onclick="closeQuickAddSheet()">Close</button>',
         // Every dismiss (Close, backdrop, Escape, swipe) ends the session.
         // Commit paths read what they need from the state before closing.
         onClose: ({ leaving = false } = {}) => {
@@ -1795,7 +942,7 @@ function renderQuickAddSheet() {
             quickAddState = null;
             // Closed without picking: back to the picker it came from, unless
             // the whole screen is going away.
-            if (s?.onDone && !s.picked && !leaving) s.onDone([]);
+            if (s && !s.picked && !leaving) s.onDone([]);
         },
     });
     drawQuickAddMuscles();
@@ -1806,7 +953,7 @@ function renderQuickAddSheet() {
  * avoid recreating the whole sheet (preserves animation + scroll position).
  */
 function renderQuickAddBody() {
-    const { selected, alreadyTagged } = quickAddState;
+    const { chosen, alreadyTagged } = quickAddState;
     const grouped = filterQuickAddCatalog();
     const totalResults = [...grouped.values()].reduce((s, list) => s + list.length, 0);
 
@@ -1821,114 +968,49 @@ function renderQuickAddBody() {
                 <span class="qa-sheet__group-name">${escapeHtml(bp)}</span>
                 <span class="qa-sheet__group-count">${machines.length}</span>
             </div>
-            ${machines.map((m) => renderQuickAddRow(m, selected.has(m.catalogRef), alreadyTagged.has(m.catalogRef))).join('')}
+            ${machines.map((m) => renderQuickAddRow(m, chosen === m.catalogRef, alreadyTagged.has(m.catalogRef))).join('')}
         `).join('');
     }
 
-    // "Can't find it?" — create a custom equipment inline when the catalog is
-    // missing a machine. Saved as a standalone equipment doc tagged to this gym
-    // (locations[]), so it shows in the gym detail alongside catalog items.
-    // Opened from an equipment picker (onDone): that sheet's own Add row is
-    // the custom path, so this one doesn't offer a second (AP-11).
-    const { customOpen, customName, customType, onDone: pickerCallback } = quickAddState;
-    const customHTML = pickerCallback ? '' : customOpen
-        ? `
-        <div class="qa-custom">
-            <div class="qa-custom__title">Add your own</div>
-            <!-- DS-1 — the same fields, chips and buttons as the active workout's add-machine form. -->
-            <div class="field">
-                <div class="field-label">Name</div>
-                <input type="text" id="qa-custom-name" class="field-input" autocomplete="off" enterkeyhint="done"
-                       placeholder="Name on the machine" value="${escapeAttr(customName)}"
-                       oninput="setQuickAddCustomName(this.value)">
-            </div>
-            <div class="field">
-                <div class="field-label">Type</div>
-                <div class="chips qa-custom__types">
-                    ${EQUIPMENT_TYPES_LIST.map((t) => `
-                        <button type="button" class="chip chip--sm${customType === t ? ' active' : ''}"
-                                onclick="setQuickAddCustomType('${escapeJsArg(t)}')"
-                                aria-pressed="${customType === t}">${escapeHtml(t)}</button>
-                    `).join('')}
-                </div>
-            </div>
-            <div class="qa-custom__actions">
-                <button type="button" class="btn btn-ghost" onclick="toggleQuickAddCustom()">Back to results</button>
-                <button type="button" class="btn btn-primary" onclick="commitQuickAddCustom()">Add ${escapeHtml(customType)}</button>
-            </div>
-        </div>`
-        : `<button class="qa-custom__open" onclick="toggleQuickAddCustom()"><i class="fas fa-plus"></i> Can't find it? Add your own</button>`;
-
-    return '<div class="muscle-row" id="qa-muscles" role="group" aria-label="Muscle"></div>' + countHTML + resultsHTML + customHTML;
+    return '<div class="muscle-row" id="qa-muscles" role="group" aria-label="Muscle"></div>' + countHTML + resultsHTML;
 }
 
-/**
- * Render a single check-row for a catalog machine.
- */
-function renderQuickAddRow(machine, isChecked, isDisabled) {
+/** One machine in it. */
+function renderQuickAddRow(machine, isChosen, isHere) {
     const typeInfo = EQUIPMENT_TYPE_ICONS[machine.type] || EQUIPMENT_TYPE_ICONS.Other;
-    const typeColorClass = `equip-row__icon--${slugType(machine.type)}`;
-    const picking = !!quickAddState?.onDone;
-    const classes = ['qa-row'];
-    if (isChecked && !isDisabled) classes.push('is-checked');
-    if (isDisabled && !picking) classes.push('is-disabled');
-
-    const clickHandler = isDisabled && !picking
-        ? ''
-        : `onclick="toggleQuickAddRow('${escapeJsArg(machine.catalogRef)}')"`;
-
-    const meta = isDisabled
-        ? 'Already at this gym'
-        : `${escapeHtml(machine.brandName)} · ${escapeHtml(machine.lineName)}`;
-
-    if (picking) {
-        return `
-        <div class="${classes.join(' ')}" ${clickHandler} role="button" tabindex="0">
-            <span class="qa-row__icon ${typeColorClass}"><i class="fas ${typeInfo.icon}"></i></span>
+    return `
+        <div class="qa-row${isChosen ? ' is-checked' : ''}" onclick="toggleQuickAddRow('${escapeJsArg(machine.catalogRef)}')" role="button" tabindex="0">
+            <span class="qa-row__icon equip-row__icon--${slugType(machine.type)}"><i class="fas ${typeInfo.icon}"></i></span>
             <div class="qa-row__info">
                 <div class="qa-row__name">${escapeHtml(machine.name)}</div>
-                <div class="qa-row__meta">${meta}</div>
+                <div class="qa-row__meta">${isHere ? 'Already at this gym' : `${escapeHtml(machine.brandName)} · ${escapeHtml(machine.lineName)}`}</div>
                 <div class="qa-row__meta">${escapeHtml(machineTypeLabel(machine.type))}</div>
             </div>
         </div>
     `;
-    }
-
-    return `
-        <div class="${classes.join(' ')}" ${clickHandler}
-             role="checkbox" aria-checked="${isChecked}" aria-disabled="${isDisabled}">
-            <span class="qa-row__check"></span>
-            <span class="qa-row__icon ${typeColorClass}"><i class="fas ${typeInfo.icon}"></i></span>
-            <div class="qa-row__info">
-                <div class="qa-row__name">${escapeHtml(machine.name)}</div>
-                <div class="qa-row__meta">${meta}</div>
-            </div>
-            <span class="equip-row__type-pill ${typeColorClass} qa-row__pill">${escapeHtml(machine.type)}</span>
-        </div>
-    `;
 }
 
-/**
- * Toggle a row's checked state. Re-renders the body so the row visually
- * flips, and updates the counter + Add-button enabled state.
- */
+/** The tap is the answer. */
 export function toggleQuickAddRow(catalogRef) {
     if (!quickAddState) return undefined;
-    // Opened from a picker: the tap is the answer.
-    if (quickAddState.onDone) {
-        quickAddState.selected = new Set([catalogRef]);
-        rerenderQuickAddBody(); // marks the row while it saves
-        return commitQuickAdd();
-    }
-    if (quickAddState.alreadyTagged.has(catalogRef)) return undefined;
-    if (quickAddState.selected.has(catalogRef)) {
-        quickAddState.selected.delete(catalogRef);
-    } else {
-        quickAddState.selected.add(catalogRef);
-    }
-    rerenderQuickAddBody();
-    updateQuickAddActionBar();
-    return undefined;
+    quickAddState.chosen = catalogRef;
+    rerenderQuickAddBody(); // marks the row while it saves
+    return once('quick-add', async () => {
+        const state = quickAddState;
+        const added = await addFromList(state.chosen, { gym: state.gymName }).catch((err) => { console.error('❌ Adding a machine failed:', err); return null; });
+        // Went back while it was saving: the machine is in their list now, but
+        // they didn't wait for it, so don't pick it for them.
+        if (quickAddState !== state) return;
+        if (!added) {
+            state.chosen = null;
+            rerenderQuickAddBody();
+            showNotification("Couldn't save — try again", 'error');
+            return;
+        }
+        state.picked = true;
+        closeQuickAddSheet();
+        try { await state.onDone([added.equipment]); } catch (e) { console.error('Quick-add onDone threw:', e); }
+    });
 }
 
 /**
@@ -1957,80 +1039,6 @@ export function setQuickAddMuscle(muscle) {
 }
 if (typeof window !== 'undefined') window.setQuickAddMuscle = setQuickAddMuscle;
 
-/**
- * Toggle the inline "add custom equipment" form at the bottom of the sheet.
- */
-export function toggleQuickAddCustom() {
-    if (!quickAddState) return;
-    quickAddState.customOpen = !quickAddState.customOpen;
-    rerenderQuickAddBody();
-}
-
-/**
- * Store the custom equipment name WITHOUT re-rendering, so typing keeps focus.
- */
-export function setQuickAddCustomName(name) {
-    if (!quickAddState) return;
-    quickAddState.customName = name;
-}
-
-/**
- * Pick the custom equipment type (re-renders to reflect the active chip + the
- * "Add <type>" button label).
- */
-export function setQuickAddCustomType(type) {
-    if (!quickAddState) return;
-    quickAddState.customType = type;
-    rerenderQuickAddBody();
-}
-
-/**
- * Create a custom (non-catalog) equipment tagged to this gym and refresh.
- */
-export async function commitQuickAddCustom() {
-    if (!quickAddState) return;
-    const name = (quickAddState.customName || '').trim();
-    if (!name) { showNotification('Add a name', 'warning'); return; }
-    const type = quickAddState.customType || 'Other';
-
-    try {
-        const { gymName, onDone } = quickAddState;
-        let { gymId } = quickAddState;
-        if (!gymId) {
-            const newLoc = await getManager().saveLocation({ name: gymName });
-            gymId = newLoc.id;
-            allLocations.push(newLoc);
-        }
-        // Standalone equipment doc tagged to the gym via locations[] — the gym
-        // detail merges these with catalog refs, so it shows there right away.
-        // Through the one writer (AP-13): this used to call saveEquipment
-        // directly, so a name you already owned became a second machine.
-        const created = await getManager().getOrCreateEquipment(name, {
-            equipmentType: type,
-            baseWeight: suggestedBaseWeight(type, AppState.globalUnit || 'lbs'),
-            baseWeightUnit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs',
-            preferredUnit: AppState.globalUnit === 'kg' ? 'kg' : 'lbs',
-            locations: [gymName],
-            suggestedExercises: suggestMachineExercises(name, type),
-            createdVia: 'quick-add',
-        });
-        if (!created) throw new Error('equipment write failed');
-        await refreshEquipmentCaches();
-
-        closeQuickAddSheet();
-        showNotification(`${created.name} added to ${gymName}`, 'success');
-        if (onDone) {
-            const fresh = allEquipment.find((e) => e.id === created.id) || created;
-            try { await onDone([fresh]); } catch (e) { console.error('Quick-add onDone threw:', e); }
-        } else {
-            renderEquipmentLibrary();
-        }
-    } catch (err) {
-        console.error('❌ Custom equipment add failed:', err);
-        showNotification(`Couldn't save — try again`, 'error');
-    }
-}
-
 function rerenderQuickAddBody() {
     // The search lives outside the body now, so its focus and caret survive
     // this re-render on their own.
@@ -2054,208 +1062,12 @@ function drawQuickAddMuscles() {
     drawMuscleStrip(strip, { pick: quickAddState.pick, parts, has: (m) => muscles.has(m), onPart: 'setQuickAddBp', onMuscle: 'setQuickAddMuscle' });
 }
 
-function updateQuickAddActionBar() {
-    const counter = document.getElementById('qa-counter');
-    const btn = document.getElementById('qa-add-btn');
-    const label = document.getElementById('qa-add-label');
-    if (!counter || !btn || !label) return;
-    const count = quickAddState?.selected.size || 0;
-    counter.textContent = String(count);
-    btn.disabled = count === 0;
-    label.textContent = count === 0 ? 'Add to gym' : `Add to ${quickAddState.gymName}`;
-}
-
-/**
- * Promote the selected catalog machines to equipment docs tagged at this gym
- * (the single source of truth). Creates the location doc first if needed so
- * derived gyms become first-class (stable id for locationIds).
- */
-export function commitQuickAdd() {
-    return once('quick-add', commitQuickAddNow);
-}
-
-async function commitQuickAddNow() {
-    const state = quickAddState;
-    if (!state) return;
-    const selected = [...state.selected];
-    if (selected.length === 0) return;
-
-    const btn = document.getElementById('qa-add-btn');
-    if (btn) btn.disabled = true;
-
-    try {
-        // Ensure a location doc exists for this gym so it's a first-class saved
-        // gym (stable id, resolvable for locationIds). Equipment is tagged by
-        // name/id below, so we don't need the id here beyond creating the doc.
-        if (!state.gymId) {
-            const newLoc = await getManager().saveLocation({ name: state.gymName });
-            allLocations.push(newLoc);
-        }
-
-        // Promote each machine to a real equipment doc tagged at this gym — the
-        // single source of truth (Phase 8b step 4; no more location.equipment[]).
-        // This is what makes quick-added machines show up in the active-workout
-        // picker immediately — the whole point of adding equipment at a new gym.
-        const { gymName, onDone } = state;
-        const promoted = [];
-        for (const catalogRef of selected) {
-            const eq = await promoteCatalogToEquipment(catalogRef, gymName, { refresh: false });
-            if (eq) promoted.push(eq);
-        }
-        await refreshEquipmentCaches();
-
-        // Refresh local locations cache so the gym detail / My gyms reflect the change
-        const refreshed = await getManager().getUserLocations();
-        allLocations = refreshed;
-
-        if (onDone && promoted.length === 0) throw new Error('machine write failed');
-        // Went back while it was saving: the machine is in their list now, but
-        // they didn't wait for it, so don't pick it for them.
-        if (onDone && quickAddState !== state) return;
-        state.picked = true;
-        closeQuickAddSheet();
-        if (!onDone) showNotification(`Added ${promoted.length} machine${promoted.length !== 1 ? 's' : ''} to ${gymName}`, 'success');
-        if (onDone) {
-            // Opened from another surface (active workout) — hand the promoted
-            // docs back instead of re-rendering the hidden library section.
-            try { await onDone(promoted); } catch (e) { console.error('Quick-add onDone threw:', e); }
-        } else {
-            renderEquipmentLibrary();
-        }
-    } catch (err) {
-        console.error('❌ Quick-add commit failed:', err);
-        showNotification(`Couldn't save — try again`, 'error');
-        if (btn) btn.disabled = false;
-    }
-}
-
 /**
  * Dismiss the Quick-add sheet without saving.
  */
 export function closeQuickAddSheet() {
     closeSheet('qa-sheet'); // onClose clears quickAddState
     quickAddState = null;
-}
-
-/**
- * Drill into a brand from the Catalog tab. Sets state and re-renders into the
- * brand-detail view (lines + machines, with an Add-to-gym affordance per row).
- */
-export function openBrandCatalog(brandSlug) {
-    const catalog = getCatalogSync();
-    const brand = catalog.find((b) => b.slug === brandSlug);
-    if (!brand) {
-        showNotification('Brand not found in catalog', 'error');
-        return;
-    }
-    currentBrandCatalog = { slug: brand.slug, name: brand.name };
-    renderEquipmentLibrary();
-}
-
-/**
- * Exit the brand catalog drill-down back to the Catalog tab.
- */
-export function closeBrandCatalog() {
-    currentBrandCatalog = null;
-    currentTab = 'catalog';
-    renderEquipmentLibrary();
-}
-
-/**
- * Render the brand-detail view: header (back + brand name + machine count),
- * then lines + machines as compact rows. Tapping a machine offers to add it
- * to the current GPS gym (or prompts for a gym pick when no GPS).
- */
-function renderBrandCatalog(container) {
-    const catalog = getCatalogSync();
-    const brand = catalog.find((b) => b.slug === currentBrandCatalog.slug);
-    if (!brand) {
-        closeBrandCatalog();
-        return;
-    }
-
-    const machineCount = (brand.lines || []).reduce((s, l) => s + (l.machines?.length || 0), 0);
-    const lineCount = brand.lines?.length || 0;
-
-    // Mutate the page-header for the brand-detail view (back returns to Catalog).
-    const section = document.getElementById('equipment-library-section');
-    const header = section?.querySelector('.page-header');
-    if (header) {
-        header.innerHTML = `
-            <div class="page-header__left">
-                <button class="page-header__back" onclick="closeBrandCatalog()" aria-label="Back to Catalog">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <div class="page-header__title-block">
-                    <div class="page-header__title">${escapeHtml(brand.name)}</div>
-                    <div class="page-header__subtitle">${lineCount} line${lineCount !== 1 ? 's' : ''} · ${machineCount} machine${machineCount !== 1 ? 's' : ''}</div>
-                </div>
-            </div>
-        `;
-        header.dataset.mutated = '1';
-    }
-
-    // Lines + machines as compact rows
-    const linesHTML = (brand.lines || []).map((line) => {
-        const machinesHTML = (line.machines || []).map((m) => {
-            const type = m.type || line.type || 'Other';
-            const typeInfo = EQUIPMENT_TYPE_ICONS[type] || EQUIPMENT_TYPE_ICONS.Other;
-            const typeColorClass = `equip-row__icon--${slugType(type)}`;
-            const owned = findOwnedForCatalogMachine(m);
-            // Owned → its editable detail directly. Unowned → openCatalogMachine,
-            // which adds it to your library AND opens the same editable detail
-            // (edit identity, add exercises, tag gyms optionally) — no more
-            // dead-ending at a gym picker.
-            const onClick = owned
-                ? `openEquipmentDetail('${escapeJsArg(owned.id)}')`
-                : `openCatalogMachine('${escapeJsArg(m.id)}')`;
-            return `
-                <div class="row-card row-card--flat equip-row equip-row--compact" onclick="${onClick}">
-                    <div class="equip-row__icon ${typeColorClass}">
-                        <i class="fas ${typeInfo.icon}"></i>
-                    </div>
-                    <div class="equip-row__info">
-                        <div class="equip-row__name">${escapeHtml(m.name)}</div>
-                        <div class="equip-row__meta">${owned ? 'In your machines' : escapeHtml(m.bodyPart || 'Multi-Use')}</div>
-                    </div>
-                    <span class="equip-row__type-pill ${typeColorClass}">${escapeHtml(type)}</span>
-                    <i class="fas ${owned ? 'fa-pen' : 'fa-chevron-right'} equip-row__last" aria-hidden="true" title="${owned ? 'Owned — edit' : 'Open / add to library'}"></i>
-                </div>
-            `;
-        }).join('');
-
-        return `
-            <div class="line-header">
-                <div class="line-header__name">
-                    <i class="fas fa-layer-group"></i>
-                    ${escapeHtml(line.name)}
-                </div>
-                <div class="line-header__count">${line.machines?.length || 0} machine${line.machines?.length !== 1 ? 's' : ''}</div>
-            </div>
-            ${machinesHTML}
-        `;
-    }).join('');
-
-    container.innerHTML = `<div class="equip-lib-list">${linesHTML}</div>`;
-}
-
-/**
- * The user's owned equipment doc matching a catalog machine, or null. Matches
- * by catalogRef or NORMALIZED name/function (lowercase, punctuation/spacing
- * collapsed) — exact-string matching missed manually-added machines whose
- * wording drifted from the catalog's canonical name, and a miss here creates a
- * duplicate doc. Lets catalog browse + search rows offer "edit" for machines
- * you already own instead of only "add to gym".
- */
-function findOwnedForCatalogMachine(machine) {
-    if (!machine) return null;
-    const nameNorm = normalizeEquipName(machine.name || '');
-    if (!nameNorm && !machine.id) return null;
-    return allEquipment.find((eq) =>
-        eq.catalogRef === machine.id
-        || (nameNorm && (normalizeEquipName(eq.name || '') === nameNorm
-            || normalizeEquipName(eq.function || '') === nameNorm))
-    ) || null;
 }
 
 // ===================================================================
@@ -2274,10 +1086,10 @@ let gymPickerOnSelect = null;
  * Names of gyms (other than `excludeGym`) that have at least one equipment
  * doc — the candidate sources for copy-from-gym.
  */
-function gymsWithEquipment(excludeGym) {
+export function gymsWithEquipment(excludeGym) {
     const exclude = (excludeGym || '').toLowerCase();
     const names = new Set();
-    for (const eq of allEquipment) {
+    for (const eq of AppState._cachedEquipment || allEquipment) {
         for (const l of (eq.locations || [])) {
             if (l && l.toLowerCase() !== exclude) names.add(l);
         }
@@ -2361,8 +1173,7 @@ async function commitCopyFromGym(sourceGym, targetGym) {
     }
 }
 
-/** `allLabel` puts a choice for every gym on top; it picks ''. */
-export function openGymPickerSheet({ title, subtitle, gyms, currentGym, allLabel = '', onSelect }) {
+export function openGymPickerSheet({ title, subtitle, gyms, currentGym, onSelect }) {
     // Re-opening replaces an open picker in place (no onClose), so setting
     // the callback first is safe.
     gymPickerOnSelect = onSelect;
@@ -2374,11 +1185,11 @@ export function openGymPickerSheet({ title, subtitle, gyms, currentGym, allLabel
         return a.localeCompare(b);
     });
 
-    const rowsHTML = [...(allLabel ? [''] : []), ...sorted].map((g) => {
-        const isHere = !!g && g === currentGym;
+    const rowsHTML = sorted.map((g) => {
+        const isHere = g === currentGym;
         return `
             <button type="button" class="srow srow--button srow--clickable" onclick="commitGymPick('${escapeJsArg(g)}')">
-                <span class="srow-info"><span class="srow-name">${escapeHtml(g || allLabel)}${isHere ? '<span class="gym-card__here-pill">Here</span>' : ''}</span></span>
+                <span class="srow-info"><span class="srow-name">${escapeHtml(g)}${isHere ? '<span class="gym-card__here-pill">Here</span>' : ''}</span></span>
                 <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
             </button>
         `;
@@ -2406,624 +1217,12 @@ export function closeGymPickerSheet() {
 }
 
 /**
- * Render the three-tab strip (My gyms / Library / Catalog) with live counts.
- */
-function renderCompactTabs() {
-    const totalCatalog = catalogMachineCount();
-
-    const tabs = [
-        { id: 'gyms',    label: 'Gyms', count: allLocations.length },
-        { id: 'library', label: 'All machines', count: allEquipment.length },
-        { id: 'catalog', label: 'Catalog', count: formatCount(totalCatalog) },
-    ];
-    return `
-        <div class="compact-tabs" role="tablist" aria-label="Gyms and machines">
-            ${tabs.map((t) => `
-                <button class="compact-tabs__tab${currentTab === t.id ? ' is-active' : ''}"
-                        role="tab" aria-selected="${currentTab === t.id}"
-                        onclick="setEquipmentTab('${t.id}')">
-                    ${escapeHtml(t.label)}
-                    <span class="compact-tabs__count">${escapeHtml(String(t.count))}</span>
-                </button>
-            `).join('')}
-        </div>
-    `;
-}
-
-function catalogMachineCount() {
-    return getCatalogSync().reduce((sum, b) => sum + (b.lines || []).reduce((s, l) => s + (l.machines?.length || 0), 0), 0);
-}
-
-/**
- * Landing v2 §4 — ONE search field under the header, plus the scan button
- * (identify a machine by photo). On All machines it searches yours (and
- * offers to add what you typed); on Gyms and Catalog it searches the catalog,
- * where machines you already have are marked — so typing on Gyms moves you
- * to the Catalog's results.
- */
-function renderLandingSearch() {
-    const onLibrary = currentTab === 'library';
-    const term = onLibrary ? currentSearchTerm : catalogSearchTerm;
-    const placeholder = onLibrary ? 'Find or add a machine…' : `Search ${formatCount(catalogMachineCount())} machines…`;
-    return `
-        <div class="equip-landing-search">
-            <div class="field-search equip-landing-search__field${term ? ' field-search--with-clear' : ''}">
-                <i class="fas fa-search" aria-hidden="true"></i>
-                <input type="search" id="equip-landing-search-input" aria-label="${escapeAttr(placeholder)}"
-                       placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(term)}"
-                       oninput="setLandingSearch(this.value)">
-                ${term ? LANDING_CLEAR_HTML : ''}
-            </div>
-            <button class="equip-landing-search__scan" onclick="openMachineIdCamera()" aria-label="Identify a machine by photo">
-                <i class="fas fa-camera" aria-hidden="true"></i>
-            </button>
-        </div>`;
-}
-
-const LANDING_CLEAR_HTML = `<button class="field-search__clear" onclick="setLandingSearch('')" aria-label="Clear search"><i class="fas fa-times" aria-hidden="true"></i></button>`;
-
-export function setLandingSearch(term) {
-    if (currentTab === 'library') {
-        // List-only re-render keeps the field (and the iOS keyboard) alive.
-        filterEquipmentBySearch(term);
-        syncLandingSearchField(term);
-        return;
-    }
-    if (currentTab === 'gyms' && term.trim()) currentTab = 'catalog';
-    setCatalogSearch(term);
-}
-if (typeof window !== 'undefined') window.setLandingSearch = setLandingSearch;
-
-/** Keep the field's value and its clear button in step without rebuilding it. */
-function syncLandingSearchField(term) {
-    const wrap = document.querySelector('.equip-landing-search__field');
-    if (!wrap) return;
-    const input = wrap.querySelector('input');
-    if (input && input.value !== term) input.value = term;
-    const clear = wrap.querySelector('.field-search__clear');
-    wrap.classList.toggle('field-search--with-clear', !!term);
-    if (term && !clear) wrap.insertAdjacentHTML('beforeend', LANDING_CLEAR_HTML);
-    if (!term && clear) clear.remove();
-    if (!term) input?.focus();
-}
-
-/**
- * Format a large count like 1364 as "1.3k" for the tab pill.
- */
-function formatCount(n) {
-    if (n < 1000) return String(n);
-    return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-}
-
-/**
- * Render the My gyms tab — stat strip + orphan banner + gym cards.
- */
-function renderMyGymsTab() {
-    const stats = computeGymStats();
-    const unlinked = getUnlinkedActive();
-    const n = unlinked.length;
-
-    // The whole row is the tap target (Landing v2 — not just "Review →").
-    const scanBannerHTML = n > 0 ? `
-        <button class="scan-banner eq-rise" onclick="reviewDiscoveredEquipment()">
-            <i class="fas fa-circle-exclamation scan-banner__icon" aria-hidden="true"></i>
-            <span class="scan-banner__text">${n} name${n === 1 ? '' : 's'} from your history ${n === 1 ? "isn't" : "aren't"} in your library</span>
-            <span class="scan-banner__link">Review →</span>
-        </button>
-    ` : '';
-
-    const addGymBtn = `
-        <button class="add-gym-btn" onclick="addGymPrompt()">
-            <i class="fas fa-plus"></i> Add a gym
-        </button>
-    `;
-
-    if (stats.length === 0) {
-        return scanBannerHTML + `
-            <div class="empty-state-compact">
-                <i class="fas fa-map-marker-alt"></i>
-                <p>No gyms saved yet</p>
-                <p class="empty-state-hint">Add one now, or it saves automatically when you start a workout there.</p>
-                ${addGymBtn}
-            </div>
-        `;
-    }
-
-    // Kick off background reverse-geocoding for any gym with lat/long but no
-    // saved address. Non-blocking — the cards render now with
-    // no subtitle and refresh when the address resolves.
-    backfillGymAddresses(stats);
-
-    // Landing v2 §2 — the gym you're at is the hero, and isn't repeated below.
-    const current = stats.find((g) => g.isCurrent) || null;
-    const others = current ? stats.filter((g) => g !== current) : stats;
-    const label = current && others.length ? '<div class="group-label gym-card-list__label eq-rise">Other gyms</div>' : '';
-    return `<div id="gym-status" role="status">${gymStatusHTML()}</div>` + scanBannerHTML + `
-        <div class="gym-card-list">
-            ${current ? renderGymHero(current) : ''}
-            ${label}
-            ${others.length ? `<div class="group">${others.map(renderGymCard).join('')}</div>` : ''}
-        </div>
-        ${addGymBtn}
-    `;
-}
-
-/** "3 machines" are yours; "3 listed" are what others added. */
-const gymCountLabel = ({ count, listed }) => (listed ? 'listed' : `machine${count === 1 ? '' : 's'}`);
-
-/** Type-mix bar: one segment per equipment type, sized by its count. */
-function gymMixBarHTML(gym) {
-    // Mix segments carry their proportion as a data attribute. Inline `style=`
-    // would blow the design-audit budget; instead applyGymMixBarFlex() walks
-    // the rendered DOM and sets `element.style.flexGrow` (allowed per the
-    // truly-dynamic-values exception in CLAUDE.md design rule #8).
-    const segs = gym.typeMix.length > 0
-        ? gym.typeMix.map((m) =>
-            `<div class="gym-card__mix-seg gym-card__mix-seg--${slugType(m.type)}" data-mix-flex="${m.count}"></div>`
-        ).join('')
-        : '<div class="gym-card__mix-seg gym-card__mix-seg--other" data-mix-flex="1"></div>';
-    return `<div class="gym-card__mix gym-card__mix--hero" aria-hidden="true">${segs}</div>`;
-}
-
-/**
- * Landing v2 §2 — the current gym's hero: "You're here", the machine count,
- * the type mix with its legend, and two doors: View machines and Add machine
- * (quick-add bound to this gym — it doesn't also open the gym).
- */
-function renderGymHero(gym) {
-    const openArg = gym.id ? `'${escapeJsArg(gym.id)}'` : `null, '${escapeJsArg(gym.name)}'`;
-    const legend = gym.typeMix.slice(0, 4).map((m) => `
-        <span class="gym-card__legend-item">
-            <span class="gym-card__legend-dot gym-card__legend-dot--${slugType(m.type)}"></span>
-            <span class="gym-card__legend-label">${escapeHtml(typeShortLabel(m.type))}</span>
-            <span class="gym-card__legend-count">${m.count}</span>
-        </span>
-    `).join('');
-    return `
-        <div class="gym-hero eq-rise" data-gym-card onclick="openGymDetail(${openArg})">
-            <div class="gym-hero__eyebrow">
-                <i class="fas fa-location-dot" aria-hidden="true"></i>You're here
-                ${gym.locationStr ? `<span class="gym-hero__city">· ${escapeHtml(gym.locationStr)}</span>` : ''}
-            </div>
-            <div class="gym-hero__name">${escapeHtml(gym.name)}</div>
-            <div class="gym-hero__count-line">
-                <span class="gym-hero__count">${gym.count || gym.listed}</span>
-                <span class="gym-hero__count-label">${gymCountLabel(gym)}</span>
-                ${gym.lastVisit ? `<span class="gym-hero__visited">Visited ${escapeHtml(formatRelative(gym.lastVisit))}</span>` : ''}
-            </div>
-            ${gymMixBarHTML(gym)}
-            <div class="gym-card__legend gym-hero__legend">${legend}</div>
-            <div class="gym-hero__actions">
-                <button class="gym-hero__action" onclick="event.stopPropagation(); openGymDetail(${openArg})">View machines</button>
-                <button class="gym-hero__action gym-hero__action--add" onclick="event.stopPropagation(); openQuickAddSheet('${escapeJsArg(gym.name)}')">
-                    <i class="fas fa-plus" aria-hidden="true"></i> Add machine
-                </button>
-            </div>
-        </div>
-    `;
-}
-
-/**
- * Pre-create a gym by name (Phase 8a) — closes the chicken-and-egg where gyms
- * only existed as a side effect of GPS-stamping a workout, so you couldn't set
- * one up to tag equipment to it before training there. Name-only; GPS gets
- * stamped naturally on the first workout at that gym.
- */
-/** Single-flight (busy.js): a second tap while this runs is ignored. */
-export function addGymPrompt(...args) {
-    return once('gym-add-prompt', () => addGymPromptNow(...args));
-}
-
-// UD-5 — one add-gym flow (GPS, address or map → name) for every door; the
-// name-only prompt that lived here made gyms without a pin.
-async function addGymPromptNow() {
-    if (typeof window.detectAndAddLocation === 'function') await window.detectAndAddLocation();
-}
-
-/**
- * For any gym lacking an `address` but carrying lat/long, fetch a city/state
- * via Nominatim and persist back to the location doc. Throttled internally by
- * the geocoding module (1 req/sec, single in-flight queue, in-memory cached).
- */
-function backfillGymAddresses(stats) {
-    for (const gym of stats) {
-        if (!gym.id) continue;
-        const loc = allLocations.find((l) => l.id === gym.id);
-        if (!loc) continue;
-        if (loc.address) continue;
-        if (loc._geocodeAttempted) continue;
-        if (loc.latitude == null || loc.longitude == null) continue;
-
-        loc._geocodeAttempted = true;
-        reverseGeocode(loc.latitude, loc.longitude)
-            .then(async (res) => {
-                if (!res || !res.displayString) return;
-                try {
-                    await getManager().updateLocation(loc.id, { address: res.displayString });
-                    loc.address = res.displayString;
-                    // Re-render if we're still on My gyms so the new address shows up
-                    if (currentTab === 'gyms' && !currentGymDetail && !currentBrandCatalog) {
-                        renderEquipmentLibrary();
-                    }
-                } catch (err) {
-                    console.warn('Failed to persist geocoded address:', err);
-                }
-            })
-            .catch((err) => console.warn('Geocode failed:', err));
-    }
-}
-
-/**
- * Compute per-gym summary stats: machine count, type mix, lastVisit, isCurrent.
- * Combines legacy `equipment.locations[]` (each equipment doc carries gym names)
- * with the new `location.equipment[]` catalog refs introduced by Phase 0.
- */
-function computeGymStats() {
-    const currentGym = getSessionGym();
-
-    // Union of all gym names: saved location docs + any gym name referenced
-    // by an equipment record's `locations[]` (covers gyms that have equipment
-    // but no canonical location doc yet — common before locations were added
-    // as first-class).
-    const gymNames = new Set();
-    allLocations.forEach((loc) => gymNames.add(loc.name));
-    allEquipment.forEach((eq) => (eq.locations || []).forEach((l) => l && gymNames.add(l)));
-
-    const locByName = new Map(allLocations.map((l) => [l.name, l]));
-
-    const stats = [];
-    for (const name of gymNames) {
-        if (isGymBeingDeleted(name)) continue;
-        const loc = locByName.get(name);
-        const gymId = loc?.id || null;
-
-        // The same rule as the gym's own page, so the card and the list agree.
-        const atGym = machinesAtGym(allEquipment, { name, id: gymId });
-
-        const listings = listedAt.get(loc?.sharedGymId);
-        const all = listings ? machinesListed(atGym, listings, { hidden: loc.hiddenMachines, exercisesOf: () => [] }) : atGym;
-
-        const typeCounts = new Map();
-        const bump = (type) => {
-            const t = type || 'Other';
-            typeCounts.set(t, (typeCounts.get(t) || 0) + 1);
-        };
-        all.forEach((e) => bump(e.equipmentType));
-
-        const typeMix = [...typeCounts.entries()]
-            .map(([type, count]) => ({ type, count }))
-            .sort((a, b) => b.count - a.count);
-
-        // The place in words, once the reverse-geocoder has it; the meta line
-        // skips it until then.
-        const locationStr = loc?.address || null;
-
-        stats.push({
-            name,
-            locationStr,
-            lastVisit: loc?.lastVisit || null,
-            count: atGym.length ? all.length : 0,
-            listed: atGym.length ? 0 : all.length, // none of yours yet, but others listed some
-            typeMix,
-            isCurrent: !!currentGym && currentGym === name,
-            id: gymId,
-        });
-    }
-
-    // Sort: current gym first, then by count desc, then alphabetical
-    stats.sort((a, b) => {
-        if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
-        if (b.count !== a.count) return b.count - a.count;
-        return a.name.localeCompare(b.name);
-    });
-
-    return stats;
-}
-
-/**
- * One gym in the list (Landing v2 §2): name + meta, the machine count with
- * its label.
- */
-function renderGymCard(gym) {
-    // Only include parts we actually have — never fall back to a "no address"
-    // placeholder when the data isn't there.
-    const metaParts = [
-        gym.locationStr,
-        gym.lastVisit ? `Last visit ${formatRelative(gym.lastVisit)}` : null,
-    ].filter(Boolean).join(' · ');
-
-    const onclickArg = gym.id ? `'${escapeJsArg(gym.id)}'` : `null, '${escapeJsArg(gym.name)}'`;
-
-    return `
-        <button class="gym-card${gym.isCurrent ? ' is-here' : ''} eq-rise" data-gym-card
-                onclick="openGymDetail(${onclickArg})"
-                aria-label="${escapeAttr(gym.name)}, ${gym.count || gym.listed} ${gymCountLabel(gym)}${gym.isCurrent ? ', you are here' : ''}">
-            <div class="gym-card__head">
-                <div class="gym-card__info">
-                    <span class="gym-card__name">${escapeHtml(gym.name)}${gym.isCurrent ? '<span class="gym-card__here-pill">Here</span>' : ''}</span>
-                    ${metaParts ? `<span class="gym-card__meta">${escapeHtml(metaParts)}</span>` : ''}
-                </div>
-                <span class="gym-card__count-block">
-                    <span class="gym-card__count">${gym.count || gym.listed}</span>
-                    <span class="gym-card__count-label">${gymCountLabel(gym)}</span>
-                </span>
-                <i class="fas fa-chevron-right gym-card__chev" aria-hidden="true"></i>
-            </div>
-        </button>
-    `;
-}
-
-/** All machines: the sorting, the muscle pictures, then the list. */
-function renderLibraryTab() {
-    return `${machineToolsHTML()}<div class="machine-list" id="equip-lib-list-wrap"></div>`;
-}
-
-/** What the search, gym and muscle leave, with how many and the gym menu above it. */
-function libraryListHTML(sortOf) {
-    if (!allEquipment.length && !currentSearchTerm) {
-        return `
-            <div class="empty-state-compact">
-                <i class="fas fa-wrench"></i>
-                <p>No machines yet</p>
-                <p class="empty-state-hint">Machines are saved as you log sets on them — or type one in the search to add it.</p>
-            </div>`;
-    }
-    const gyms = [...new Set(allEquipment.flatMap((eq) => eq.locations || []))].filter(Boolean);
-    if (currentLocationFilter && !gyms.includes(currentLocationFilter)) currentLocationFilter = null;
-
-    let machines = searchMachines(allEquipment, currentSearchTerm);
-    if (currentLocationFilter) machines = machinesAtGym(machines, { name: currentLocationFilter });
-    // With nothing picked, the ones without an exercise are under Tidy up at the end.
-    const everything = !currentSearchTerm && !currentLocationFilter && !libraryPick.part;
-    if (everything) machines = machines.filter((eq) => eq.exerciseTypes?.length);
-
-    const { groups, count } = groupMachines(machines, {
-        sortOf, by: machineSort(), pick: libraryPick, atGym: !!currentLocationFilter,
-    });
-    const gymMenu = gyms.length > 1 ? `
-        <button type="button" class="machine-list__gym" onclick="openMachineGymMenu()" aria-haspopup="dialog">
-            <span>${escapeHtml(currentLocationFilter || 'All gyms')}</span> <i class="fas fa-chevron-down" aria-hidden="true"></i>
-        </button>` : '';
-    return searchAddRowHTML()
-        + `<div class="machine-list__top"><span>${machineCountText(count, libraryPick)}</span>${gymMenu}</div>`
-        + machineGroupsHTML(groups)
-        + (everything ? renderTidyUp() : '');
-}
-
-/** "All gyms": pick one, or all of them again. */
-export function openMachineGymMenu() {
-    openGymPickerSheet({
-        title: 'Show machines at',
-        gyms: [...new Set(allEquipment.flatMap((eq) => eq.locations || []))].filter(Boolean),
-        currentGym: getSessionLocation(),
-        allLabel: 'All gyms',
-        onSelect: (gym) => filterEquipmentByLocation(gym || null),
-    });
-}
-if (typeof window !== 'undefined') window.openMachineGymMenu = openMachineGymMenu;
-
-/**
- * Machines no exercise is linked to, folded away at the end of the list. They
- * can't be offered in a workout, but nothing is wrong with leaving them.
- */
-function renderTidyUp() {
-    const loose = unmappedEquipment(allEquipment);
-    if (!loose.length) return '';
-    return `
-        <details class="eq-tidy">
-            <summary>Tidy up (${loose.length})</summary>
-            <p class="eq-tidy__hint">${loose.length === 1 ? 'This machine has' : 'These machines have'} no exercise yet, so workouts can't offer ${loose.length === 1 ? 'it' : 'them'}. Tap one to link an exercise.</p>
-            <div class="group">${loose.map((u) => `
-                <div class="row-card" onclick="discoveryOpenUnmapped('${escapeJsArg(u.id)}')" role="button" tabindex="0">
-                    <div class="row-card__content">
-                        <div class="row-card__title">${u.name ? escapeHtml(u.name) : 'Unnamed machine'}</div>
-                        <div class="row-card__subtitle">${u.reason === 'no name' ? 'No name' : 'No exercise yet'}</div>
-                    </div>
-                    <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-                </div>`).join('')}</div>
-        </details>
-    `;
-}
-
-export function discoveryOpenUnmapped(id) {
-    if (id) openEquipmentDetail(id);
-}
-
-/**
- * Render the Catalog tab — sticky search at the top, then either the brand
- * tile grid + "Popular at <gym>" (default) or flat search results when the
- * user is typing.
- */
-function renderCatalogTab() {
-    const term = catalogSearchTerm.trim();
-    const catalog = getCatalogSync();
-
-    // Search mode — flat machine results across all brands
-    if (term) {
-        return renderCatalogSearchResults(catalog, term);
-    }
-
-    // Browse mode — brand tile grid + popular-at-current-gym
-    const tilesHTML = catalog.map((brand) => {
-        const lineCount = brand.lines?.length || 0;
-        const machineCount = (brand.lines || []).reduce((s, l) => s + (l.machines?.length || 0), 0);
-        return `
-            <button class="brand-tile" onclick="openBrandCatalog('${escapeJsArg(brand.slug)}')">
-                <div class="brand-tile__name">${escapeHtml(brand.name)}</div>
-                <div class="brand-tile__meta">${lineCount} line${lineCount !== 1 ? 's' : ''} · ${machineCount}</div>
-            </button>
-        `;
-    }).join('');
-
-    const currentGym = getSessionLocation();
-    const popularHTML = currentGym ? renderPopularAtGym(currentGym) : '';
-
-    return `
-        <div class="brand-tile-grid">${tilesHTML}</div>
-        ${popularHTML}
-    `;
-}
-
-/**
- * Render flat catalog search results — machines that match `term` across
- * name, brand, line, body-part, or type. Grouped by body part to keep dense
- * lists scannable.
- */
-function renderCatalogSearchResults(catalog, term) {
-    const all = catalog.flatMap((brand) => (brand.lines || []).flatMap((line) => (line.machines || []).map((machine) => ({
-        brand,
-        line,
-        machine,
-        type: machine.type || line.type || 'Other',
-    }))));
-    const matches = findMachines(all, term, (m) => `${m.brand.name} ${m.line.name} ${m.machine.name} ${m.machine.bodyPart || ''} ${m.type}`);
-
-    if (matches.length === 0) {
-        return `<div class="empty-state-compact catalog-search__empty">
-            <i class="fas fa-search"></i>
-            <p>No matches for "${escapeHtml(term)}"</p>
-            <p class="empty-state-hint">Try a brand name, machine type, or body part.</p>
-        </div>`;
-    }
-
-    // Group by body part for scannability
-    const grouped = new Map();
-    for (const m of matches) {
-        const bp = m.machine.bodyPart || 'Multi-Use';
-        if (!grouped.has(bp)) grouped.set(bp, []);
-        grouped.get(bp).push(m);
-    }
-
-    const groupsHTML = BODY_PART_ORDER
-        .filter((bp) => grouped.has(bp))
-        .map((bp) => {
-            const items = grouped.get(bp);
-            const config = BODY_PART_CONFIG[bp] || BODY_PART_CONFIG['Multi-Use'];
-            const rowsHTML = items.map((m) => {
-                const typeInfo = EQUIPMENT_TYPE_ICONS[m.type] || EQUIPMENT_TYPE_ICONS.Other;
-                const typeColorClass = `equip-row__icon--${slugType(m.type)}`;
-                const owned = findOwnedForCatalogMachine(m.machine);
-                const onClick = owned
-                    ? `openEquipmentDetail('${escapeJsArg(owned.id)}')`
-                    : `openCatalogMachine('${escapeJsArg(m.machine.id)}')`;
-                return `
-                    <div class="row-card row-card--flat equip-row equip-row--compact" onclick="${onClick}">
-                        <div class="equip-row__icon ${typeColorClass}">
-                            <i class="fas ${typeInfo.icon}"></i>
-                        </div>
-                        <div class="equip-row__info">
-                            <div class="equip-row__name">${escapeHtml(m.machine.name)}</div>
-                            <div class="equip-row__meta">${owned ? 'In your machines' : `${escapeHtml(m.brand.name)} · ${escapeHtml(m.line.name)}`}</div>
-                        </div>
-                        <span class="equip-row__type-pill ${typeColorClass}">${escapeHtml(m.type)}</span>
-                        <i class="fas ${owned ? 'fa-pen' : 'fa-chevron-right'} equip-row__last" aria-hidden="true" title="${owned ? 'Owned — edit' : 'Open / add to library'}"></i>
-                    </div>
-                `;
-            }).join('');
-            return `
-                <div class="group-label group-label--band">
-                    <i class="${config.icon}"></i>
-                    <span class="group-label__name">${escapeHtml(bp)}</span>
-                    <span class="group-label__count">${items.length}</span>
-                </div>
-                ${rowsHTML}
-            `;
-        }).join('');
-
-    return `
-        <div class="catalog-search__summary">${matches.length} match${matches.length !== 1 ? 'es' : ''} across ${grouped.size} body part${grouped.size !== 1 ? 's' : ''}</div>
-        <div class="equip-lib-list">${groupsHTML}</div>
-    `;
-}
-
-/**
- * Update the Catalog tab search term. Preserves keyboard focus + caret on the
- * search input across re-renders so typing isn't interrupted.
- */
-export function setCatalogSearch(term) {
-    catalogSearchTerm = term;
-    renderEquipmentLibrary();
-    // Restore focus + caret on the search input after re-render
-    const input = document.getElementById('equip-landing-search-input');
-    if (input && document.activeElement !== input) {
-        input.focus();
-        const len = input.value.length;
-        try { input.setSelectionRange(len, len); } catch { /* ignore */ }
-    }
-}
-
-/**
- * Render the "Popular at <gym>" section — top equipment at the current gym
- * sorted by descending use count across workout history.
- */
-function renderPopularAtGym(gymName) {
-    const equipAtGym = allEquipment.filter((e) => (e.locations || []).includes(gymName));
-    if (equipAtGym.length === 0) return '';
-
-    // Sort by lastUsed desc (proxy for popular until we count workouts)
-    const top = [...equipAtGym]
-        .sort((a, b) => String(b.lastUsed || '').localeCompare(String(a.lastUsed || '')))
-        .slice(0, 8);
-
-    const rowsHTML = top.map((eq) => {
-        const typeInfo = EQUIPMENT_TYPE_ICONS[eq.equipmentType] || EQUIPMENT_TYPE_ICONS.Other;
-        const typeColorClass = `equip-row__icon--${(eq.equipmentType || 'Other').toLowerCase()}`;
-        const displayName = eq.function || eq.name || '—';
-        return `
-            <div class="row-card row-card--flat equip-row equip-row--compact" onclick="openEquipmentDetail('${escapeJsArg(eq.id)}')">
-                <div class="equip-row__icon ${typeColorClass}">
-                    <i class="fas ${typeInfo.icon}"></i>
-                </div>
-                <div class="equip-row__info">
-                    <div class="equip-row__name">${escapeHtml(displayName)}</div>
-                    <div class="equip-row__meta">${escapeHtml(eq.brand || 'Unknown')}${eq.line ? ' · ' + escapeHtml(eq.line) : ''}</div>
-                </div>
-                <span class="equip-row__last">${eq.lastUsed ? formatRelative(eq.lastUsed, { dense: true }) : ''}</span>
-            </div>
-        `;
-    }).join('');
-
-    return `
-        <div class="popular-at-gym">
-            <div class="popular-at-gym__head">
-                <i class="fas fa-map-marker-alt"></i>
-                Popular at ${escapeHtml(gymName)}
-            </div>
-            ${rowsHTML}
-        </div>
-    `;
-}
-
-/**
  * Convert an equipment type name to a CSS class slug ("Plate-Loaded" → "plate-loaded").
  */
 function slugType(type) {
     return String(type || 'Other').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 }
 
-/**
- * Short legend label for an equipment type. Keeps the legend compact.
- */
-function typeShortLabel(type) {
-    const map = {
-        'Plate-Loaded': 'Plate',
-        Selectorized: 'Stack',
-        Machine: 'Machine',
-        Cable: 'Cable',
-        Rack: 'Rack',
-        Bench: 'Bench',
-        Cardio: 'Cardio',
-        Barbell: 'Barbell',
-        Dumbbell: 'Dumbbell',
-        Bodyweight: 'Body',
-        Other: 'Other',
-    };
-    return map[type] || 'Other';
-}
-
-/**
- * Format an ISO timestamp as a relative time like "3d" / "2 wk" / "1 mo".
- */
 /**
  * Compute Pocket Inventory machine-detail stat-grid values: total sessions,
  * heaviest PR across all exercises this equipment supports, and the relative
@@ -3061,95 +1260,6 @@ export function computeEquipmentDetailStats(equipment) {
     };
 }
 
-/** Redraw the list and leave the search field alone, so the phone's keyboard stays up. */
-function renderEquipmentLibraryList() {
-    const wrap = document.getElementById('equip-lib-list-wrap');
-    if (!wrap) { renderEquipmentLibrary(); return; }
-    const sortOf = exerciseSorter(AppState.exerciseDatabase || []);
-    libraryPick = drawMachineTools(allEquipment, sortOf, libraryPick, 'filterEquipmentByMuscle', 'filterEquipmentByOneMuscle');
-    wrap.innerHTML = libraryListHTML(sortOf);
-}
-
-/** The add plan for what's typed in the search (the workout picker's planner). */
-function planSearchAdd() {
-    return planInlineEquipment({
-        query: currentSearchTerm,
-        gymName: getSessionGym(),
-        unit: AppState.globalUnit || 'lbs',
-        owned: allEquipment,
-        catalog: getCatalogSync(),
-        createdVia: 'equipment-search',
-    });
-}
-
-/**
- * UD-5 — the search IS the add: when what's typed isn't a machine you have,
- * the first row offers to add it (at the gym you're at). Identity details
- * (brand / line / function) are refined on the machine's page afterwards.
- */
-function searchAddRowHTML() {
-    if ((currentSearchTerm || '').trim().length < 2) return '';
-    const plan = planSearchAdd();
-    if (plan.action !== 'create') return '';
-    const gym = getSessionGym();
-    return `
-        <div class="row-card equip-search-add" onclick="addMachineFromSearch()" role="button" tabindex="0">
-            <div class="row-card__icon"><i class="fas fa-plus" aria-hidden="true"></i></div>
-            <div class="row-card__content">
-                <div class="row-card__title">Add “${escapeHtml(plan.doc.name)}”${gym ? ` at ${escapeHtml(gym)}` : ''}</div>
-                <div class="row-card__subtitle">${escapeHtml(plan.doc.equipmentType || 'Machine')}${plan.similar ? ` · you have ${escapeHtml(plan.similar.equipment?.name || 'a similar one')}` : ''}</div>
-            </div>
-        </div>`;
-}
-
-/** Single-flight (busy.js): a second tap while this runs is ignored. */
-export function addMachineFromSearch() {
-    return once('equipment-search-add', async () => {
-        const plan = planSearchAdd();
-        if (plan.action === 'invalid') { showNotification(plan.error, 'warning'); return; }
-        if (plan.action === 'use-existing') { await openEquipmentDetail(plan.existing.id); return; }
-        const eq = await getManager().getOrCreateEquipment(plan.doc.name, { ...plan.doc, knownEquipment: allEquipment });
-        if (!eq) { showNotification("Couldn't add that machine — try again", 'error'); return; }
-        if (!allEquipment.some((e) => e.id === eq.id)) allEquipment.push(eq);
-        currentSearchTerm = '';
-        const gym = getSessionGym();
-        showNotification(`${eq.name} added${gym ? ` at ${gym}` : ''}`, 'success', 2000);
-        await openEquipmentDetail(eq.id);
-    });
-}
-if (typeof window !== 'undefined') window.addMachineFromSearch = addMachineFromSearch;
-
-export function filterEquipmentByLocation(location) {
-    currentLocationFilter = location;
-    renderEquipmentLibraryList();
-}
-
-/** A body part on All machines ('' = all). */
-export function filterEquipmentByMuscle(part) {
-    libraryPick = pickPart(libraryPick, part);
-    renderEquipmentLibraryList();
-}
-
-/** One muscle inside it. */
-export function filterEquipmentByOneMuscle(muscle) {
-    libraryPick = pickMuscle(libraryPick, muscle);
-    renderEquipmentLibraryList();
-}
-if (typeof window !== 'undefined') {
-    window.filterEquipmentByMuscle = filterEquipmentByMuscle;
-    window.filterEquipmentByOneMuscle = filterEquipmentByOneMuscle;
-}
-
-export function filterEquipmentBySearch(term) {
-    currentSearchTerm = term;
-    // CRITICAL: only re-render the results list, NOT the search input.
-    // Previously this called renderEquipmentLibrary() which rebuilt the
-    // entire DOM including the input, blowing away focus on every keystroke.
-    // On iOS that closed the keyboard between characters, making the search
-    // unusable.
-    renderEquipmentLibraryList();
-}
-
 // ===================================================================
 // EQUIPMENT DETAIL VIEW
 // ===================================================================
@@ -3170,7 +1280,6 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
         return;
     }
 
-    const typeInfo = EQUIPMENT_TYPE_ICONS[equipment.equipmentType] || EQUIPMENT_TYPE_ICONS.Other;
     const exercises = (equipment.exerciseTypes || []).map(name => ({
         name,
         // LB-4 — "Glutes · Hinge": this machine decides the movement (a back
@@ -3184,35 +1293,25 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     const container = document.getElementById('equipment-library-content');
     if (!container) return;
 
-    // Update the static header for detail view (page-header BEM structure).
-    // Selector was previously .equip-lib-header which never matched any real
-    // element — fixed to target the canonical .page-header in index.html.
-    const section = document.getElementById('equipment-library-section');
-    const staticHeader = section?.querySelector('.page-header');
-    // One exit only: back. The old "Done" button was a second exit dressed as
-    // a save action — everything on this page autosaves, so it lied twice.
-    // The hero owns the name; the header stays generic (no truncated repeat).
+    const id = escapeJsArg(equipmentId);
+    const named = equipment.function || equipment.name || 'Unnamed machine';
+    const maker = equipment.brand && equipment.brand !== 'Unknown' ? equipment.brand : '';
+    const staticHeader = document.querySelector('#equipment-library-section .page-header');
+    // One way out: back. Everything on this page saves by itself.
     if (staticHeader) {
         staticHeader.innerHTML = `
             <div class="page-header__left">
                 <button class="page-header__back" onclick="backToEquipmentList()" aria-label="Back">
                     <i class="fas fa-chevron-left"></i>
                 </button>
-                <div class="page-header__title">${gearWord(equipment, true)}</div>
+                <h1 class="page-header__title machine-title">${escapeHtml(named)}</h1>
+            </div>
+            <div class="page-header__actions">
+                <button type="button" class="btn-icon" onclick="openMachineMore('${id}', '${gearWord(equipment)}')" aria-haspopup="dialog" aria-label="More for this machine"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
             </div>
         `;
         staticHeader.dataset.mutated = '1';
     }
-
-    const currentType = equipment.equipmentType || 'Other';
-    const heroFunction = equipment.function || equipment.name || '—';
-    const heroSubtitleParts = [equipment.brand, equipment.line].filter(Boolean);
-    const heroSubtitle = heroSubtitleParts.join(' · ');
-    const heroTypeClass = `equip-row__icon--${currentType.toLowerCase()}`;
-
-    // Compute Pocket Inventory stat grid values (Sessions / PR / Last).
-    const detailStats = computeEquipmentDetailStats(equipment);
-    const sessionGym = getSessionLocation();
 
     // Preserve scroll across in-place re-renders so a sheet save doesn't fling
     // the page back to the top — the old full-innerHTML reset's worst tic.
@@ -3221,138 +1320,119 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     if (!shown) _listScrollTop = container.scrollTop;
     const prevScroll = shown?.dataset.equipmentId === equipmentId ? container.scrollTop : 0;
 
-    // PR in the user's display unit, honestly labeled — the raw stored number
-    // could be kg shown to an lbs user with no unit at all.
-    let prVal = '—';
-    let prSub = '';
-    if (detailStats.pr) {
-        const dw = displayWeight(detailStats.pr.weight, detailStats.pr.unit || 'lbs', AppState.globalUnit || 'lbs');
-        prVal = `${dw.value} <span class="detail-stat-grid__unit">${unitLabel(dw.label)}</span>`;
-        prSub = `<div class="detail-stat-grid__sub">× ${detailStats.pr.reps} reps</div>`;
-    }
+    // Saving something draws the page again: what they had open stays open.
+    const open = new Set(shown?.dataset.equipmentId === equipmentId ? [...shown.querySelectorAll('details[open]')].map((d) => d.dataset.part) : []);
+    const row = (label, value, onclick) => `
+        <button type="button" class="srow srow--button srow--clickable" onclick="${onclick}" aria-haspopup="dialog">
+            <span class="srow-info"><span class="srow-name">${label}</span></span>
+            <span class="srow-right"><span class="srow-value">${escapeHtml(value)}</span> <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i></span>
+        </button>`;
+    const fold = (part, label, value, inside) => `
+        <details class="machine-fold" data-part="${part}"${open.has(part) ? ' open' : ''}>
+            <summary class="srow"><span class="srow-info"><span class="srow-name">${label}</span></span>
+            <span class="srow-right"><span class="srow-value">${escapeHtml(value)}</span> <i class="fas fa-chevron-down srow-chev" aria-hidden="true"></i></span></summary>
+            <div class="machine-fold__in">${inside}</div>
+        </details>`;
+    const weight = `${equipment.baseWeight || 0} ${unitLabel(equipment.baseWeightUnit || 'lbs')}`;
+    const site = listedAs(equipment)?.page || '';
+    const hasSite = site.startsWith('https:');
 
     container.innerHTML = `
         <div class="equipment-detail" data-equipment-id="${escapeAttr(equipmentId)}">
-            <div class="equip-detail-body">
-                <!-- 1. HERO — text-first (V3 crisp pass): the name is the hero, not a
-                     type glyph. Identity editing lives behind ONE explicit button. -->
-                <div class="equip-detail-hero">
-                    <div class="equip-detail-hero__info">
-                        <div class="equip-detail-hero__name">${escapeHtml(heroFunction)}</div>
-                        ${heroSubtitle ? `<div class="equip-detail-hero__subtitle">${escapeHtml(heroSubtitle)}</div>` : ''}
-                        <div class="equip-detail-hero__chips">
-                            <span class="equip-detail-hero__type-pill ${heroTypeClass}"><i class="fas ${typeInfo.icon}" aria-hidden="true"></i> ${escapeHtml(currentType)}</span>
-                            ${BASE_WEIGHT_TYPES.includes(currentType) ? `
-                            <button class="chip chip--sm"
-                                    onclick="openEquipmentBaseWeightSheet('${escapeJsArg(equipmentId)}')"
-                                    aria-haspopup="dialog" aria-label="Edit starting weight">
-                                Starting weight ${equipment.baseWeight || 0} ${unitLabel(equipment.baseWeightUnit || 'lbs')}
-                            </button>` : ''}
-                        </div>
-                    </div>
-                    <button class="btn btn-sm btn-secondary"
-                            onclick="openEquipmentIdentitySheet('${escapeJsArg(equipmentId)}')"
-                            aria-haspopup="dialog" aria-label="Edit its name and kind">Edit</button>
-                </div>
-
-                <!-- 2. STAT STRIP — Sessions / PR / Last used -->
-                <div class="detail-stat-grid">
-                    <div class="detail-stat-grid__card">
-                        <div class="detail-stat-grid__label">Sessions</div>
-                        <div class="detail-stat-grid__value">${detailStats.sessions}</div>
-                    </div>
-                    <div class="detail-stat-grid__card">
-                        <div class="detail-stat-grid__label">PR</div>
-                        <div class="detail-stat-grid__value">${prVal}</div>
-                        ${prSub}
-                    </div>
-                    <div class="detail-stat-grid__card">
-                        <div class="detail-stat-grid__label">Last used</div>
-                        <div class="detail-stat-grid__value">${detailStats.lastRel || '—'}</div>
-                    </div>
-                </div>
-
-                ${machineFindsHTML(equipment)}
-
-                <!-- 3. LOCATIONS — quiet rows; remove is the row's ONE real action -->
-                <div class="sec-head">
-                    <h4>Gyms <span class="count">${locations.length}</span></h4>
-                    <button class="sec-head__action" onclick="addEquipmentLocation('${escapeJsArg(equipmentId)}')">+ Add</button>
-                </div>
-                ${locations.length ? `<div class="group">${locations.map((loc) => `
-                    <div class="row-card row-card--static">
-                        <div class="row-card__content"><div class="row-card__title">${escapeHtml(loc)}</div></div>
-                        ${sessionGym === loc ? '<span class="gym-card__here-pill">Here</span>' : ''}
-                        <button type="button" class="btn-icon"
-                                onclick="removeEquipmentLocation('${escapeJsArg(equipmentId)}', '${escapeJsArg(loc)}')"
-                                aria-label="Remove from ${escapeAttr(loc)}">
-                            <i class="fas fa-times" aria-hidden="true"></i>
-                        </button>
-                    </div>`).join('')}</div>` : '<div class="empty-state-compact"><p>Not at a gym yet</p></div>'}
-
-                <!-- 4. THIS MACHINE — its own footage only -->
-                ${machineVideosHTML(equipment)}
-
-                <!-- 5. USED FOR — row opens the per-exercise sheet; the picture opens
-                     that exercise's "How to do it". The library's default video
-                     isn't offered here: it can show a different machine. -->
-                <div class="sec-head">
-                    <h4>Used for <span class="count">${exercises.length} exercise${exercises.length !== 1 ? 's' : ''}</span></h4>
-                    <button class="sec-head__action" onclick="assignExerciseToEquipment('${escapeJsArg(equipmentId)}')">+ Add</button>
-                </div>
-                ${exercises.length || listed ? `<div class="group">
-                ${exercises.map(ex => `
-                    <div class="row-card" role="button" tabindex="0"
-                         onclick="openEquipmentExerciseSheet('${escapeJsArg(equipmentId)}', '${escapeJsArg(ex.name)}')" aria-haspopup="dialog">
-                        <span class="equip-uf-pic" data-guide-pic="${escapeAttr(ex.name)}">${guideThumbHtml(ex.name)}</span>
-                        <div class="row-card__content">
-                            <div class="row-card__title">${escapeHtml(ex.name)}</div>
-                            ${ex.labels ? `<div class="row-card__subtitle">${escapeHtml(ex.labels)}</div>` : ''}
-                        </div>
-                        <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-                    </div>
-                `).join('')}
-                ${listed ? `
-                <button type="button" class="row-card" onclick="addListedExercises('${escapeJsArg(equipmentId)}')">
-                    <div class="row-card__content">
-                        <div class="row-card__title">Add ${escapeHtml(listed.exerciseTypes.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</div>
-                        <div class="row-card__subtitle">${listed.byName ? 'Going by its name' : 'What this machine is for, from the machine list'}</div>
-                    </div>
-                    <i class="fas fa-plus row-card__action" aria-hidden="true"></i>
-                </button>` : ''}
-                ${exercises.length ? `
-                <button type="button" class="row-card" onclick="moveMachineToExercise('${escapeJsArg(equipmentId)}')">
-                    <div class="row-card__content">
-                        <div class="row-card__title">Move to a different exercise</div>
-                        <div class="row-card__subtitle">If you logged the wrong exercise on it</div>
-                    </div>
-                    <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-                </button>` : ''}
-                </div>` : '<div class="empty-state-compact"><p>No exercises yet. Tap “Add” to say what it\'s for.</p></div>'}
-
-                <!-- 6. NOTES — inline (the one edit-often field on the page) -->
-                <div class="sec-head"><h4>Notes</h4></div>
-                <textarea class="field-input equip-notes"
-                          placeholder="Setting 5 for chest fly, setting 8 for pushdown"
-                          oninput="saveEquipmentNotes('${escapeJsArg(equipmentId)}', this.value)">${escapeHtml(notes)}</textarea>
-
-                <!-- 7. DELETE — red words, like everything that throws something away -->
-                <div class="equip-delete">
-                    <button type="button" class="btn btn-danger btn-block"
-                            onclick="deleteEquipmentFromLibrary('${escapeJsArg(equipmentId)}')">Delete ${gearWord(equipment)}</button>
-                    <p>The workouts you logged on it stay in your history.</p>
-                </div>
+            <p class="machine-by">${makerTagHTML(maker)}${equipment.line && equipment.line !== named ? ` <span>${escapeHtml(equipment.line)}</span>` : ''}</p>
+            ${machineShotHTML(equipment)}
+            ${machineFindsHTML(equipment)}
+            <div class="group">
+                ${BASE_WEIGHT_TYPES.includes(equipment.equipmentType) ? row('Starting weight', equipment.baseWeight > 0 ? weight : 'Not set', `openEquipmentBaseWeightSheet('${id}')`) : ''}
+                ${row(MACHINE_TYPES.includes(equipment.equipmentType) ? 'How it loads' : 'Type', loadLabel(equipment.equipmentType) || 'Not set', `openEquipmentIdentitySheet('${id}')`)}
+                ${fold('uses', 'Used for', exercises.length > 1 ? `${exercises.length} exercises` : exercises[0]?.name || 'Nothing yet', usesHTML(equipment, exercises, listed))}
+                ${machineVideosHTML(equipment, fold)}
+                ${fold('notes', 'My notes', notes.split('\n')[0], `
+                    <textarea class="field-input equip-notes" aria-label="My notes" placeholder="Setting 5 for chest fly, setting 8 for pushdown"
+                        oninput="saveEquipmentNotes('${id}', this.value)">${escapeHtml(notes)}</textarea>`)}
             </div>
+            <div class="group"><div class="srow"><span class="srow-info"><span class="srow-name">Your sets on it</span>
+                <span class="srow-desc">${escapeHtml(setsLine(equipment))}</span></span></div></div>
+            ${hasSite ? `<a class="btn btn-secondary btn-block" href="${escapeAttr(site)}" target="_blank" rel="noopener noreferrer" onclick="openOver(event, this)">See it on the maker's site</a>` : ''}
         </div>
     `;
 
     container.scrollTop = prevScroll;
     hydrateGuidePics(container);
+    fillMachineShot(equipment);
 }
+
+/** How often, the best set, and when last. */
+function setsLine(equipment) {
+    const { sessions, pr } = computeEquipmentDetailStats(equipment);
+    if (!sessions) return 'None yet';
+    const best = pr && displayWeight(pr.weight, pr.unit || 'lbs', AppState.globalUnit || 'lbs');
+    return [`${sessions} workout${sessions === 1 ? '' : 's'}`, best ? `Best ${best.value} ${unitLabel(best.label)} × ${pr.reps}` : '',
+        equipment.lastUsed ? `Last ${formatRelative(equipment.lastUsed)}` : ''].filter(Boolean).join(' · ');
+}
+
+/** Its exercises. A row opens the sheet about that exercise; its picture opens the how-to. */
+function usesHTML(equipment, exercises, listed) {
+    const id = escapeJsArg(equipment.id);
+    return `<div class="group">
+        ${exercises.map((ex) => `
+        <div class="row-card" role="button" tabindex="0" onclick="openEquipmentExerciseSheet('${id}', '${escapeJsArg(ex.name)}')" aria-haspopup="dialog">
+            <span class="equip-uf-pic" data-guide-pic="${escapeAttr(ex.name)}">${guideThumbHtml(ex.name)}</span>
+            <div class="row-card__content">
+                <div class="row-card__title">${escapeHtml(ex.name)}</div>
+                ${ex.labels ? `<div class="row-card__subtitle">${escapeHtml(ex.labels)}</div>` : ''}
+            </div>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </div>`).join('')}
+        ${listed ? `
+        <button type="button" class="row-card" onclick="addListedExercises('${id}')">
+            <div class="row-card__content">
+                <div class="row-card__title">Add ${escapeHtml(listed.exerciseTypes.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</div>
+                <div class="row-card__subtitle">${listed.byName ? 'Going by its name' : 'What this machine is for, from the machine list'}</div>
+            </div>
+            <i class="fas fa-plus row-card__action" aria-hidden="true"></i>
+        </button>` : ''}
+        <button type="button" class="row-card" onclick="assignExerciseToEquipment('${id}')">
+            <div class="row-card__content"><div class="row-card__title">Add an exercise</div></div>
+            <i class="fas fa-plus row-card__action" aria-hidden="true"></i>
+        </button>
+    </div>`;
+}
+
+/** Its gyms, behind the three dots on the page. */
+window.openMachineGyms = (equipmentId) => {
+    const equipment = allEquipment.find((e) => e.id === equipmentId);
+    if (!equipment) return;
+    const id = escapeJsArg(equipmentId);
+    const locations = equipment.locations || [];
+    mountEquipSheet('machine-gyms', {
+        title: "Gyms it's at",
+        subtitle: equipment.function || equipment.name,
+        body: `<div class="group">
+            ${locations.map((loc) => `
+            <div class="row-card row-card--static">
+                <div class="row-card__content"><div class="row-card__title">${escapeHtml(loc)}</div></div>
+                ${getSessionLocation() === loc ? '<span class="gym-card__here-pill">Here</span>' : ''}
+                <button type="button" class="btn-icon" onclick="machineGymTap('${id}', 'remove', '${escapeJsArg(loc)}')" aria-label="Remove from ${escapeAttr(loc)}"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>`).join('')}
+            <button type="button" class="row-card" onclick="machineGymTap('${id}', 'add')">
+                <div class="row-card__content"><div class="row-card__title">Add it to a gym</div></div>
+                <i class="fas fa-plus row-card__action" aria-hidden="true"></i>
+            </button>
+        </div>`,
+        actions: [{ label: 'Done', onClick: 'machineGymTap()', primary: true }],
+    });
+};
+window.machineGymTap = (equipmentId, what, gym) => {
+    dismissEquipSheet('machine-gyms');
+    if (what === 'remove') removeEquipmentLocation(equipmentId, gym);
+    if (what === 'add') addEquipmentLocation(equipmentId);
+};
 
 // ── What we found out about it (machine-finds.js) ──
 
-const matchesToAsk = (equipment) => (['list', 'unsure'].some((no) => equipment.findsNo?.includes(no)) ? [] : listMatches(equipment, getCatalogSync()).fits);
+/** "Not sure" keeps the question: it's what the "Which one?" mark in the list is about. */
+const matchesToAsk = (equipment) => (equipment.findsNo?.includes('list') ? [] : listMatches(equipment, getCatalogSync()).fits);
 const listedAs = (equipment) => resolveCatalogRef(equipment.catalogRef, getCatalogSync())?.machine || null;
 const inMyUnit = (lb) => {
     const w = displayWeight(lb, 'lbs', AppState.globalUnit || 'lbs');
@@ -3373,42 +1453,11 @@ function machineFindsHTML(equipment) {
     const ask = matchesToAsk(equipment);
     const parts = [];
     if (ask.length) {
-        const has = new Set(allEquipment.map((e) => e.catalogRef).filter(Boolean));
-        parts.push(`
-            <div class="sec-head"><h4>${ask.length > 1 ? 'Is it one of these?' : 'Is it this one?'}</h4></div>
-            <div class="group">${ask.map(({ catalogRef, machine, line }) => `
-                <div class="row-card row-card--static">
-                    <div class="row-card__content" role="button" tabindex="0" onclick="pickListMachine('${id}', '${escapeJsArg(catalogRef)}')">
-                        <div class="row-card__title">${escapeHtml(machine.name)}</div>
-                        <div class="row-card__subtitle">${escapeHtml([
-        has.has(catalogRef) ? 'You already have this one' : '',
-        // How to tell it from the others by looking at it.
-        machine.tell || line.name,
-        machine.startingWeight?.lb > 0 ? `Starts at ${inMyUnit(machine.startingWeight.lb)}` : '',
-    ].filter(Boolean).join(' · '))}</div>
-                    </div>
-                    ${machine.videos?.[0] ? `<button type="button" class="btn-icon" onclick="awShowFormVideo('${escapeJsArg(machine.videos[0])}', '${escapeJsArg(machine.name)}')" aria-label="Watch ${escapeAttr(machine.name)}">
-                        <i class="fas fa-play" aria-hidden="true"></i>
-                    </button>` : ''}
-                </div>`).join('')}
-                <button type="button" class="row-card" onclick="sayNoToFind('${id}', 'unsure')">
-                    <div class="row-card__content"><div class="row-card__title">Not sure</div></div>
-                </button>
-                <button type="button" class="row-card" onclick="sayNoToFind('${id}', 'list')">
-                    <div class="row-card__content"><div class="row-card__title">${ask.length > 1 ? 'None of these' : 'No, another one'}</div></div>
-                </button>
-            </div>`);
-    }
-    const unsure = !equipment.catalogRef && equipment.findsNo?.includes('unsure') && !equipment.findsNo.includes('list')
-        && listMatches(equipment, getCatalogSync()).fits.length > 0;
-    if (unsure) {
-        parts.push(`<div class="group equip-finds"><button type="button" class="row-card" onclick="askWhichMachine('${id}')">
-            <div class="row-card__content">
-                <div class="row-card__title">Which one is it?</div>
-                <div class="row-card__subtitle">Its starting weight and video depend on that</div>
-            </div>
-            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
-        </button></div>`);
+        parts.push(whichOneHTML({
+            fits: ask, has: new Set(allEquipment.map((e) => e.catalogRef).filter(Boolean)),
+            onPick: (ref) => `pickListMachine('${id}', '${escapeJsArg(ref)}')`,
+            last: ask.length > 1 ? 'None of these' : 'No, another one', onLast: `sayNoToFind('${id}', 'list')`,
+        }));
     }
     const twin = twinOf(equipment, allEquipment);
     if (twin) {
@@ -3424,7 +1473,7 @@ function machineFindsHTML(equipment) {
             <p class="field-helper">If it's the same machine, add this gym to the one you use and delete the other. If not, tap the cross.</p>`);
     }
     const weight = weightFor(equipment, listedAs(equipment));
-    const lookable = Config.ADMIN_UID === AppState.currentUser?.uid && !equipment.catalogRef && !ask.length && !unsure && !equipment.lookup
+    const lookable = Config.ADMIN_UID === AppState.currentUser?.uid && !equipment.catalogRef && !ask.length && !equipment.lookup
         && equipment.brand && equipment.brand !== 'Unknown'
         && (!machineVideos(equipment).length || (equipment.equipmentType === 'Plate-Loaded' && !(equipment.baseWeight > 0)));
     if (weight || lookable) {
@@ -3505,14 +1554,11 @@ window.pickListMachine = (equipmentId, catalogRef) => withFinds(equipmentId, asy
     }) });
 });
 
-/** The cross, "Not sure" or "None of these". The owner's machine then waits for an online search. */
+/** The cross, or "None of these". The owner's machine then waits for an online search. */
 window.sayNoToFind = (equipmentId, what) => withFinds(equipmentId, (equipment) => saveFinds(equipment, {
     findsNo: [...new Set([...(equipment.findsNo || []), what])],
     ...(what === 'list' && !equipment.lookup && Config.ADMIN_UID === AppState.currentUser?.uid ? { lookup: { state: 'waiting', on: getDateString() } } : {}),
 }));
-
-/** After "Not sure": show the choices again. */
-window.askWhichMachine = (equipmentId) => withFinds(equipmentId, (equipment) => saveFinds(equipment, { findsNo: (equipment.findsNo || []).filter((no) => no !== 'unsure') }));
 
 window.lookUpMachineOnline = (equipmentId) => withFinds(equipmentId, (equipment) => saveFinds(equipment, { lookup: { state: 'waiting', on: getDateString() } }));
 
@@ -3535,20 +1581,17 @@ window.moveMachineToExercise = (id) => moveMachineWorkouts({
     },
 });
 
-/** The machine's own footage, one row per video. '' when it has none. */
-function machineVideosHTML(equipment) {
+/** The machine's own footage: one opens at once, several unfold. '' when it has none. */
+function machineVideosHTML(equipment, fold) {
     const videos = machineVideos(equipment);
-    if (!videos.length) return '';
-    return `
-        <div class="sec-head"><h4>This machine</h4></div>
-        <div class="group">${videos.map(v => `
-            <button type="button" class="row-card" onclick="awShowFormVideo('${escapeJsArg(v.url)}', '${escapeJsArg(equipment.name || 'This machine')}')">
-                <div class="row-card__content">
-                    <div class="row-card__title">Watch this machine</div>
-                    ${v.shows.length ? `<div class="row-card__subtitle">Shows ${escapeHtml(v.shows.join(', '))}</div>` : ''}
-                </div>
-                <i class="fas fa-play row-card__action" aria-hidden="true"></i>
-            </button>`).join('')}</div>`;
+    const watch = (v, label, about = '') => `
+        <button type="button" class="srow srow--button srow--clickable" onclick="awShowFormVideo('${escapeJsArg(v.url)}', '${escapeJsArg(equipment.name || 'This machine')}')">
+            <span class="srow-info"><span class="srow-name">${label}</span>${about ? `<span class="srow-desc">${escapeHtml(about)}</span>` : ''}</span>
+            <span class="srow-right"><span class="srow-value">Watch</span> <i class="fas fa-play srow-chev" aria-hidden="true"></i></span>
+        </button>`;
+    const shows = (v) => (v.shows.length ? `Shows ${v.shows.join(', ')}` : '');
+    if (videos.length < 2) return videos.map((v) => watch(v, 'How-to video', shows(v))).join('');
+    return fold('videos', 'How-to videos', String(videos.length), `<div class="group">${videos.map((v) => watch(v, 'This machine', shows(v))).join('')}</div>`);
 }
 
 /** First page of a session: the pictures may land after it was drawn. */
@@ -3764,7 +1807,6 @@ export function backToEquipmentList() {
 
 function restoreEquipmentLibraryListView() {
     _detailFromElsewhere = false;
-    _addFlowAssignTo = null;
 
     // Restore the canonical .page-header for the list view (matches the
     // markup in index.html so the DOM snaps back to its original shape).
@@ -3945,8 +1987,10 @@ async function deleteEquipmentFromLibraryNow(equipmentId) {
     if (!confirmed) return;
 
     try {
+        if (equipment) await dropPhotoOf(equipment);
         await getManager().deleteEquipment(equipmentId);
         allEquipment = allEquipment.filter(e => e.id !== equipmentId);
+        AppState._cachedEquipment = allEquipment;
 
         showNotification('Deleted', 'success', 1500);
         backToEquipmentList();
@@ -3955,18 +1999,6 @@ async function deleteEquipmentFromLibraryNow(equipmentId) {
         showNotification("Couldn't delete that machine", 'error');
     }
 }
-
-// ===================================================================
-// ADD EQUIPMENT FLOW — 3-step state machine (Phase 3)
-//
-// Step 1: Pick Brand (existing + catalog + "New Brand")
-// Step 2: Pick Line (existing + catalog + "New Line" + "Skip")
-// Step 3: Name Function + Type + live preview
-//
-// The catalog provides a large initial pool of brands/lines; the user's own
-// equipment augments it. State lives in `addFlowState` so back/forward and
-// "Add Another" preserve the selection.
-// ===================================================================
 
 // Type vocabulary matches the v3 spec (EQUIPMENT-OVERHAUL-IMPLEMENTATION.md L60).
 // "Machine" stays in the list for legacy records that haven't been reclassified
@@ -3988,18 +2020,6 @@ const BASE_WEIGHT_TYPES = ['Plate-Loaded', 'Machine', 'Barbell', 'Cable', 'Bench
 
 /** Suggested default base weights when switching type */
 // (BASE_WEIGHT_SUGGESTIONS moved to data/equipment-create.js#suggestedBaseWeight.)
-
-const addFlowState = {
-    brand: null,    // selected brand name
-    line: null,     // selected line name (null = skipped)
-    func: '',       // typed function name
-    type: 'Machine',
-    name: null,     // user-edited override; null = use addFlowGeneratedName()
-};
-
-// Add-flow suggestion helpers removed — the cascading picker (fieldPickerState
-// with mode='add') now calls getDetail{Brand,Line,Function}Suggestions directly
-// via computeFieldPickerScope, so there's one code path for both modes.
 
 // ---------------------------------------------------------------------------
 // Detail-view datalist suggestions — give the Brand/Line/Function inputs the
@@ -4141,28 +2161,20 @@ function getDetailFunctionSuggestions(brand, line) {
 // ---------------------------------------------------------------------------
 
 const fieldPickerState = {
-    mode: 'edit',         // 'edit' | 'add'
-    equipmentId: null,    // only used in edit mode
+    equipmentId: null,
     field: null,          // 'brand' | 'line' | 'function'
     searchTerm: '',
     customMode: false,
     returnToIdentity: false, // opened from the identity ("Edit equipment") sheet
 };
 
-// Edit-mode entry points — open the picker scoped to an existing equipment doc.
-export function openBrandPicker(equipmentId)    { openFieldPicker(equipmentId, 'brand', 'edit'); }
-export function openLinePicker(equipmentId)     { openFieldPicker(equipmentId, 'line', 'edit'); }
-export function openFunctionPicker(equipmentId) { openFieldPicker(equipmentId, 'function', 'edit'); }
+export function openBrandPicker(equipmentId)    { openFieldPicker(equipmentId, 'brand'); }
+export function openLinePicker(equipmentId)     { openFieldPicker(equipmentId, 'line'); }
+export function openFunctionPicker(equipmentId) { openFieldPicker(equipmentId, 'function'); }
 
-// Add-mode entry points — open the picker scoped to the in-progress addFlowState draft.
-export function openAddFlowBrandPicker()    { openFieldPicker(null, 'brand', 'add'); }
-export function openAddFlowLinePicker()     { openFieldPicker(null, 'line', 'add'); }
-export function openAddFlowFunctionPicker() { openFieldPicker(null, 'function', 'add'); }
-
-function openFieldPicker(equipmentId, field, mode = 'edit') {
-    if (mode === 'edit' && !allEquipment.find(e => e.id === equipmentId)) return;
-    fieldPickerState.mode = mode;
-    fieldPickerState.equipmentId = mode === 'edit' ? equipmentId : null;
+function openFieldPicker(equipmentId, field) {
+    if (!allEquipment.find(e => e.id === equipmentId)) return;
+    fieldPickerState.equipmentId = equipmentId;
     fieldPickerState.field = field;
     fieldPickerState.searchTerm = '';
     fieldPickerState.customMode = false;
@@ -4171,7 +2183,7 @@ function openFieldPicker(equipmentId, field, mode = 'edit') {
 }
 
 /**
- * Which identity fields an edit-mode update empties that HAD a value — the
+ * Which identity fields an update empties that HAD a value — the
  * brand → line + function cascade (Dec 2026: changing Brand erased Line and
  * Function without a word). Pure; exported for tests. → e.g. ['line', 'function'].
  */
@@ -4185,13 +2197,8 @@ export function cascadeClearedFields(before = {}, update = {}) {
  * same modal chrome handle all three pickers.
  */
 function computeFieldPickerScope() {
-    const { equipmentId, field, mode } = fieldPickerState;
-    // In add mode, read from the in-progress addFlowState draft. addFlowState
-    // uses `func` for the function field — translate here so downstream logic
-    // is identical across both modes.
-    const eq = mode === 'add'
-        ? { brand: addFlowState.brand, line: addFlowState.line, function: addFlowState.func }
-        : (allEquipment.find(e => e.id === equipmentId) || {});
+    const { equipmentId, field } = fieldPickerState;
+    const eq = allEquipment.find(e => e.id === equipmentId) || {};
 
     if (field === 'brand') {
         return {
@@ -4379,43 +2386,14 @@ export async function selectFieldValue(equipmentId, field, value) {
         return;
     }
 
-    // Add mode — route the selection to the in-progress addFlowState draft.
-    // addFlowState uses `func` for the function field; cascade clears apply
-    // identically (brand → clear line + func; line → clear func).
-    if (fieldPickerState.mode === 'add') {
-        if (field === 'brand') {
-            addFlowState.brand = v;
-            addFlowState.line = null;
-            addFlowState.func = '';
-        } else if (field === 'line') {
-            addFlowState.line = v;
-            addFlowState.func = '';
-        } else {
-            addFlowState.func = v;
-            // Catalog auto-fill: if the chosen machine name uniquely maps to a
-            // brand/line in the catalog, populate the upstream pickers so the
-            // user doesn't have to back out and refill them.
-            const parents = findCatalogParentsForMachine(v, addFlowState.brand, addFlowState.line);
-            if (parents) {
-                if (!addFlowState.brand || addFlowState.brand === 'Unknown') addFlowState.brand = parents.brand;
-                if (!addFlowState.line) addFlowState.line = parents.line;
-                if (parents.type) addFlowState.type = parents.type;
-            }
-        }
-        closeSheet(FIELD_PICKER_ID, { immediate: true });
-        renderAddFlow();
-        return;
-    }
-
-    // Edit mode — persist to Firestore + the local cache, then re-render the
+    // Persist to Firestore + the local cache, then re-render the
     // detail page. Cascade clears are applied in a single update object.
     const doc0 = allEquipment.find(e => e.id === equipmentId) || {};
     const update = { [field]: v };
     if (field === 'brand') { update.line = null; update.function = null; }
     if (field === 'line')  { update.function = null; }
     if (field === 'function') {
-        // Catalog auto-fill — same logic as add mode but reads the existing doc
-        // so we only fill fields the user hasn't already set.
+        // Catalog auto-fill — so we only fill fields the user hasn't already set.
         const parents = findCatalogParentsForMachine(v, doc0.brand, doc0.line);
         if (parents) {
             if (!doc0.brand || doc0.brand === 'Unknown') update.brand = parents.brand;
@@ -4484,220 +2462,6 @@ async function undoFieldEdit(equipmentId, previous, backToIdentity) {
     }
 }
 
-function addFlowGeneratedName() {
-    // addFlowState uses `func` for the function field.
-    return composeEquipmentName({
-        brand: addFlowState.brand,
-        line: addFlowState.line,
-        function: addFlowState.func,
-    });
-}
-
-/**
- * Open the catalog-aware Add Equipment flow.
- *
- * `{ assignToExercise, fromElsewhere }` (the exercise editor): the new
- * equipment is auto-associated with that exercise on save, and save / back
- * return to the calling page (navigateBack) instead of opening the detail.
- */
-export function showAddEquipmentFlow(opts = {}) {
-    addFlowState.brand = null;
-    addFlowState.line = null;
-    addFlowState.func = '';
-    addFlowState.type = 'Machine';
-    addFlowState.name = null;
-    _addFlowAssignTo = opts.assignToExercise || null;
-    _detailFromElsewhere = !!opts.fromElsewhere;
-    renderAddFlow();
-}
-
-/**
- * Single-page Add Equipment form. Uses the same cascading Brand → Line →
- * Function picker as the detail view (opened via openAddFlow*Picker entry
- * points that set fieldPickerState.mode = 'add'). Type is a chip row below
- * the pickers; preview string shows the generated display name.
- */
-function renderAddFlow() {
-    const container = document.getElementById('equipment-library-content');
-    if (!container) return;
-
-    // Page header — back always returns to the list (no more steps).
-    const section = document.getElementById('equipment-library-section');
-    const staticHeader = section?.querySelector('.page-header');
-    if (staticHeader) {
-        staticHeader.innerHTML = `
-            <div class="page-header__left">
-                <button class="page-header__back" onclick="backToEquipmentList()" aria-label="Back">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <div class="page-header__title">Add a machine</div>
-            </div>
-        `;
-        staticHeader.dataset.mutated = '1';
-    }
-
-    const { brand, line, func, type, name } = addFlowState;
-    const displayedName = name ?? (addFlowGeneratedName() || '');
-    const hintHidden = name !== null;
-
-    container.innerHTML = `
-        <div class="add-flow">
-            <div class="add-step__label">New machine</div>
-            <div class="add-step__hint">Pick a brand, its product line, then the specific machine.</div>
-
-            <div class="field">
-                <div class="field-label">Brand</div>
-                <button class="field-picker-row" onclick="openAddFlowBrandPicker()" aria-haspopup="dialog">
-                    <span class="field-picker-row__value ${!brand ? 'field-picker-row__value--placeholder' : ''}">
-                        ${escapeHtml(brand || 'Select a brand…')}
-                    </span>
-                    <i class="fas fa-chevron-down field-picker-row__chevron"></i>
-                </button>
-            </div>
-
-            <div class="field">
-                <div class="field-label">Line</div>
-                <button class="field-picker-row" onclick="openAddFlowLinePicker()" aria-haspopup="dialog">
-                    <span class="field-picker-row__value ${!line ? 'field-picker-row__value--placeholder' : ''}">
-                        ${escapeHtml(line || (brand ? 'Select a line…' : 'Pick brand first'))}
-                    </span>
-                    <i class="fas fa-chevron-down field-picker-row__chevron"></i>
-                </button>
-            </div>
-
-            <div class="field">
-                <div class="field-label">Function</div>
-                <button class="field-picker-row" onclick="openAddFlowFunctionPicker()" aria-haspopup="dialog">
-                    <span class="field-picker-row__value ${!func ? 'field-picker-row__value--placeholder' : ''}">
-                        ${escapeHtml(func || 'What it does — optional')}
-                    </span>
-                    <i class="fas fa-chevron-down field-picker-row__chevron"></i>
-                </button>
-            </div>
-
-            <div class="add-field">
-                <div class="add-field__label">Type</div>
-                <div class="add-type-chips">
-                    ${EQUIPMENT_TYPES_LIST.map((t) => `
-                        <button class="add-type-chip ${type === t ? 'is-active' : ''}"
-                                onclick="addFlowSetType('${t}')">
-                            ${t}
-                        </button>
-                    `).join('')}
-                </div>
-            </div>
-
-            <div class="add-field">
-                <div class="add-field__label">Name</div>
-                <input type="text" class="add-field__input" id="add-flow-name"
-                       value="${escapeAttr(displayedName)}"
-                       oninput="addFlowSetName(this.value)">
-                <div class="add-step__hint" id="add-flow-name-hint"${hintHidden ? ' hidden' : ''}>Auto-named from your picks — edit if needed</div>
-            </div>
-
-            <div class="add-step__actions">
-                <button class="btn btn-primary" onclick="confirmAddEquipment()">
-                    <i class="fas fa-plus"></i> Add machine
-                </button>
-                ${line ? `
-                    <button class="btn btn-secondary" onclick="confirmAddEquipment(true)">
-                        Add another to ${escapeHtml(line)}
-                    </button>
-                ` : ''}
-            </div>
-        </div>
-    `;
-}
-
-export function addFlowSetType(type) {
-    if (!EQUIPMENT_TYPES_LIST.includes(type)) return;
-    addFlowState.type = type;
-    renderAddFlow();
-}
-
-// Update the user's name override as they type. Skip the re-render — the input
-// holds its own value during typing (full re-renders drop focus on iOS). The
-// hint visibility is toggled directly so the "auto-named" affordance vanishes
-// the moment the user starts customizing.
-export function addFlowSetName(value) {
-    const trimmed = (value || '').trim();
-    addFlowState.name = trimmed === '' ? null : trimmed;
-    const hint = document.getElementById('add-flow-name-hint');
-    if (hint) hint.hidden = addFlowState.name !== null;
-}
-
-/** Single-flight (busy.js): a second tap while this runs is ignored. */
-export function confirmAddEquipment(...args) {
-    return once('equipment-add', () => confirmAddEquipmentNow(...args));
-}
-
-async function confirmAddEquipmentNow(addAnother = false) {
-    const { brand, line, func, type } = addFlowState;
-    const cleanFunc = (func || '').trim();
-
-    // A typed name is enough on its own. Requiring "function" blocked adding
-    // anything that isn't a single-purpose machine — 7/28: "I wanted to add a
-    // multi functional rack, why is it telling me to choose an exercise type?"
-    const typedName = (addFlowState.name || '').trim();
-    if (!cleanFunc && !typedName) {
-        showNotification('Add a name, or pick what the machine does', 'error', 2500);
-        return;
-    }
-
-    const name = (addFlowState.name && addFlowState.name.trim()) || addFlowGeneratedName();
-    const defaultBW = suggestedBaseWeight(type, 'lbs');
-
-    // When opened with `assignToExercise`, the new equipment's exerciseTypes
-    // gets pre-populated so the caller's exercise picks it up immediately.
-    const assignTo = _addFlowAssignTo;
-
-    try {
-        const result = await getManager().getOrCreateEquipment(
-            name,
-            {
-                brand: brand || null,
-                line: line || null,
-                function: cleanFunc,
-                equipmentType: type,
-                baseWeight: defaultBW,
-                baseWeightUnit: 'lbs',
-            },
-            assignTo,
-        );
-        if (!result) {
-            showNotification("Couldn't add that machine", 'error');
-            return;
-        }
-        allEquipment = await getManager().getUserEquipment();
-        AppState._cachedEquipment = allEquipment;
-
-        if (addAnother) {
-            showNotification(`Added — ${name}`, 'success', 1200);
-            // Stay on step 3, keep brand+line+type, clear function and name override
-            // so the next entry generates a fresh name from the new function.
-            addFlowState.func = '';
-            addFlowState.name = null;
-            renderAddFlow();
-            setTimeout(() => {
-                document.getElementById('add-flow-func')?.focus();
-            }, 30);
-        } else {
-            showNotification('Added', 'success', 1500);
-            if (_detailFromElsewhere) {
-                // Back to the calling page (SH-6); reset the library to its
-                // list so a future standalone open isn't stuck on this form.
-                restoreEquipmentLibraryListView();
-                navigateBack();
-            } else {
-                openEquipmentDetail(result.id);
-            }
-        }
-    } catch (error) {
-        console.error('Error adding equipment:', error);
-        showNotification("Couldn't add that machine", 'error');
-    }
-}
-
 // ===================================================================
 // BASE WEIGHT ACTIONS
 // ===================================================================
@@ -4718,6 +2482,9 @@ export async function removeEquipmentLocation(equipmentId, locationName) {
         eq.locations = locations;
         eq.locationIds = payload.locationIds;
         AppState._cachedEquipment = allEquipment;
+        // A photo taken there goes too: it's of the one that stood in that gym.
+        const left = allLocations.find(l => l.name === locationName);
+        if (eq.photoAt && eq.photoAt === left?.id) await removePhoto(eq);
         // Re-render detail page
         openEquipmentDetail(equipmentId);
         offerToTellOthers(eq, allLocations.find(l => l.name === locationName));
@@ -4780,6 +2547,7 @@ async function commitEquipmentLocation(equipmentId, gymName) {
         AppState._cachedEquipment = allEquipment;
         showNotification(`Added to ${gymName}`, 'success', 1200);
         openEquipmentDetail(equipmentId);
+        shareAdded(eq, gymName);
     } catch (error) {
         console.error('Error adding location:', error);
         showNotification("Couldn't save — try again", 'error');
@@ -4880,8 +2648,3 @@ window.closeEquipmentBaseWeightSheet = closeEquipmentBaseWeightSheet;
 window.openEquipmentExerciseSheet = openEquipmentExerciseSheet;
 window.closeEquipmentExerciseSheet = closeEquipmentExerciseSheet;
 window.removeExerciseFromEquipSheet = removeExerciseFromEquipSheet;
-window.addGymPrompt = addGymPrompt;
-window.retryFindMyGym = retryFindMyGym;
-window.refreshGymsPage = refreshGymsPage;
-// Tidy up — referenced only from this module's templates.
-window.discoveryOpenUnmapped = discoveryOpenUnmapped;

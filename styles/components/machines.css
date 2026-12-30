@@ -1,0 +1,213 @@
+/* ============================================================================
+   MACHINES — a machine in a list, its maker as a tag, and the question which
+   one it is. Shared by the Machines page, the search and the add form.
+   ============================================================================ */
+.machine-pic {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--bg-card-hi);
+    color: var(--text-muted);
+}
+.machine-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.machine-pic i { font-size: var(--font-lg); }
+
+.machine-line .row-card__subtitle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-8);
+    margin-top: var(--space-4);
+}
+.maker-tag {
+    padding: 1px var(--space-6);
+    border-radius: var(--radius-xs);
+    background: var(--bg-card-hi);
+    color: var(--text-main);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    line-height: 1.5;
+}
+.maker-tag--none { background: none; padding: 0; color: var(--text-muted); font-weight: 400; }
+.machine-line__add { color: var(--primary); font-size: var(--font-md); }
+.machine-line__here { flex: none; font-size: var(--font-sm); }
+
+/* An open question stands out from everything that's just there. */
+.which-one {
+    flex: none;
+    padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-xs);
+    background: var(--warning);
+    color: var(--bg-app);
+    font-size: var(--font-xs);
+    font-weight: 700;
+}
+.which-ask,
+.which-box {
+    width: 100%;
+    margin: var(--space-12) 0;
+    background: var(--warning-bg);
+    border: 2px solid var(--warning);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    font-family: inherit;
+    text-align: left;
+}
+.which-ask {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+    padding: var(--space-10) var(--space-16);
+    color: var(--warning);
+    font-size: var(--font-base);
+    font-weight: 700;
+    cursor: pointer;
+}
+.which-box__title {
+    margin: 0;
+    padding: var(--space-12) var(--space-16) var(--space-6);
+    color: var(--warning);
+    font-size: var(--font-md);
+    font-weight: 700;
+}
+.which-box__pick {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    width: 100%;
+    min-height: 56px;
+    padding: var(--space-8) var(--space-16);
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--warning-border);
+    color: var(--text-strong);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.which-box__pick--last { min-height: 48px; font-weight: 600; }
+.which-box__dot {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--warning);
+    border-radius: 50%;
+}
+.which-box__pick[aria-pressed="true"] .which-box__dot { background: var(--warning); }
+.which-box__words { min-width: 0; }
+.which-box__name,
+.which-box__about { display: block; }
+.which-box__name { font-weight: 600; }
+.which-box__about { margin-top: var(--space-2); font-size: var(--font-sm); color: var(--text-secondary); }
+
+/* ── Machines: the gym on top, the way in to the search, the sorting ── */
+.gym-switch {
+    display: flex;
+    align-items: center;
+    gap: var(--space-10);
+    width: 100%;
+    min-height: 48px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--text-strong);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.gym-switch > i { color: var(--primary); font-size: var(--font-lg); }
+.gym-switch__words { min-width: 0; }
+.gym-switch__name { display: block; font-size: var(--font-lg); font-weight: 700; }
+.gym-switch__name i { margin-left: var(--space-4); font-size: var(--font-sm); color: var(--text-muted); }
+.gym-switch__count { display: block; font-size: var(--font-sm); color: var(--text-muted); }
+.find-door {
+    display: flex;
+    align-items: center;
+    gap: var(--space-10);
+    width: 100%;
+    min-height: 50px;
+    margin: var(--space-12) 0;
+    padding: 0 var(--space-16);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font: inherit;
+    cursor: pointer;
+}
+.sort-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-height: var(--tap);
+    margin-left: auto;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--primary);
+    font: inherit;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* ── Find or add ── */
+.find-field { position: relative; display: flex; flex: 1; align-items: center; gap: var(--space-6); min-width: 0; min-height: 48px; padding: 0 var(--space-4) 0 var(--space-12); background: var(--bg-card); border: 1px solid var(--primary); border-radius: var(--radius-md); }
+.find-field .field-search { flex: 1; min-width: 0; }
+.find-field .field-search input { height: 46px; padding: 0; background: none; border: 0; font-size: var(--font-base); }
+.find-field input::-webkit-search-cancel-button { display: none; }
+.find-field__maker {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    flex: none;
+    max-width: 55%;
+    min-height: 34px;
+    padding: 0 var(--space-8);
+    background: var(--primary);
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--bg-app);
+    font: inherit;
+    font-size: var(--font-sm);
+    font-weight: 700;
+    cursor: pointer;
+}
+#find-machine-section .page-header { gap: var(--space-4); }
+.find-add { flex: none; padding: var(--space-12) var(--pad-page); border-top: 1px solid var(--border-subtle); background: var(--bg-app); }
+.find-more { display: block; width: 100%; }
+.maker-line__count { flex: none; font-size: var(--font-sm); color: var(--text-muted); }
+
+/* ── Add a machine ── */
+.add-machine__maker { display: flex; align-items: center; justify-content: space-between; text-align: left; cursor: pointer; }
+.add-machine__maker span:last-child { color: var(--primary); font-size: var(--font-sm); font-weight: 600; }
+.add-machine__weight { display: flex; align-items: center; gap: var(--space-10); }
+.add-machine__weight .field-input { width: 110px; }
+
+/* ── One machine's page ── */
+.shared-lists__row .machine-shot { max-height: 180px; }
+.machine-shot { display: block; width: 100%; max-height: 260px; margin-bottom: var(--space-12); border-radius: var(--radius-md); object-fit: cover; background: var(--bg-card); }
+.machine-shoot { gap: var(--space-12); margin-bottom: var(--space-12); }
+.machine-shoot > i { color: var(--primary); font-size: var(--font-lg); }
+.machine-by { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0 0 var(--space-12); font-size: var(--font-sm); color: var(--text-secondary); }
+.machine-title { overflow-wrap: anywhere; }
+.machine-more__delete .srow-name { color: var(--danger); }
+.machine-fold { border-bottom: 1px solid var(--border-subtle); }
+.machine-fold:last-child { border-bottom: 0; }
+.machine-fold > summary { cursor: pointer; list-style: none; border-bottom: 0; }
+.machine-fold > summary::-webkit-details-marker { display: none; }
+.machine-fold[open] > summary .srow-chev { transform: rotate(180deg); }
+.machine-fold__in { padding: 0 var(--space-12) var(--space-12); }
+.machine-fold .srow-value { overflow: hidden; max-width: 45vw; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Your gyms ── */
+.gym-row { gap: 0; padding: 0; }
+.gym-row__pick { display: flex; flex: 1; align-items: center; gap: var(--space-10); min-width: 0; min-height: 60px; padding: var(--space-10) 0 var(--space-10) var(--space-16); background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gym-row__pick .srow-info { flex: 1; min-width: 0; }
+.gym-row__pick .srow-name,
+.gym-row__pick .srow-desc { display: block; }

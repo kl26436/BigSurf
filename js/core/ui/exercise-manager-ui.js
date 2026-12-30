@@ -8,6 +8,8 @@ import { once } from './busy.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { loadAllWorkouts } from '../data/data-manager.js';
 import { moveMachineWorkouts } from './move-exercise-sheet.js';
+import { openAddMachine, sayAdded } from './add-machine-ui.js';
+import { getSessionGym } from '../features/gym-session-context.js';
 import { setBottomNavVisible, updateBottomNavActive, enterSection, forgetPage, isGoingBack, navigateBack, showExerciseDetail } from './navigation.js';
 import { exerciseGridHtml, exerciseLine, exerciseTileHtml, holdHintHtml } from './exercise-grid.js';
 import { addButtonHtml, doneAdding } from './add-to-workout.js';
@@ -1038,13 +1040,8 @@ export function clearSelectedEquipment() {
     if (selectedDisplay) selectedDisplay.classList.add('hidden');
 }
 
-/**
- * Open the catalog-aware Add Equipment flow from the exercise editor.
- * Routes to the equipment library section so the user picks brand → line →
- * function (with auto-fill from the catalog), then comes back to the exercise
- * editor with the new equipment auto-assigned to this exercise.
- */
-export async function addEquipmentForExerciseFromCatalog() {
+/** "Add a machine" in the exercise editor: the add form, with the machine linked to this exercise. */
+export function addEquipmentForExerciseFromCatalog() {
     const exerciseName =
         currentEditingExercise?.name ||
         currentEditingExercise?.machine ||
@@ -1056,15 +1053,11 @@ export async function addEquipmentForExerciseFromCatalog() {
         document.getElementById('edit-exercise-name')?.focus();
         return;
     }
-
-    if (!document.getElementById('equipment-library-section')) return;
-    const { showAddEquipmentFlow } = await import('./equipment-library-ui.js');
-
-    // SH-6 — the library is just the next page: its back / save returns here
-    // via navigateBack, and the edit-exercise route refreshes the equipment
-    // list (resumeEditExerciseSection) so the new piece shows up assigned.
-    enterSection('equipment-library-section');
-    showAddEquipmentFlow({ assignToExercise: exerciseName, fromElsewhere: true });
+    openAddMachine({
+        gym: getSessionGym(),
+        exerciseTypes: [exerciseName],
+        onAdded: (added) => { sayAdded(added, resumeEditExerciseSection); return resumeEditExerciseSection(); },
+    });
 }
 
 /**
@@ -1078,7 +1071,8 @@ export async function editEquipmentInLibrary(equipmentId) {
     if (!document.getElementById('equipment-library-section')) return;
     const { openEquipmentDetail } = await import('./equipment-library-ui.js');
 
-    // SH-6 — see addEquipmentForExerciseFromCatalog: back returns here.
+    // SH-6 — the library is just the next page: its back returns here, and the
+    // edit-exercise route refreshes the list (resumeEditExerciseSection).
     enterSection('equipment-library-section');
     await openEquipmentDetail(equipmentId, { fromElsewhere: true });
 }

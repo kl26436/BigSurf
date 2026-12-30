@@ -153,15 +153,11 @@ describe('its page', () => {
         await window.pickListMachine('iso', 'hammer-strength/plate-loaded/front');
         expect(store.get(KEY)).toMatchObject({ baseWeight: 25, exerciseVideos: { 'Lat Pulldown': V(9) } });
     });
-    it('"Not sure" puts it away and it can be asked again; "None of these" sends only the owner’s to the search', async () => {
-        await open();
-        await window.sayNoToFind('iso', 'unsure');
-        expect(page()).not.toContain('Is it one of these?');
-        expect(page()).toContain('Which one is it?');
-        expect(store.get(KEY).lookup).toBeUndefined();
-        await window.askWhichMachine('iso');
+    it('"Not sure" while adding keeps the question on its page; "None of these" ends it, and sends only the owner’s to the search', async () => {
+        await open({ findsNo: ['unsure'] });
         expect(page()).toContain('Is it one of these?');
         await window.sayNoToFind('iso', 'list');
+        expect(page()).not.toContain('Is it one of these?');
         expect(store.get(KEY).lookup).toBeUndefined();
         expect(page()).not.toContain('Look it up online');
         await open({}, Config.ADMIN_UID);

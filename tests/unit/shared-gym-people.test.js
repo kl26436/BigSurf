@@ -653,11 +653,11 @@ describe('situations the first fixes were not written for', () => {
         AppState.settings = {};
         AppState.equipmentCatalog = [];
         document.body.innerHTML = '<section id="equipment-library-section"><div class="page-header"><div class="page-header__title"></div></div><div id="equipment-library-content"></div></section>';
-        const lib = await import('../../js/core/ui/equipment-library-ui.js');
+        const machines = await import('../../js/core/ui/machines-page-ui.js');
         const nav = await import('../../js/core/ui/navigation.js');
         window.navigateTo = nav.navigateTo;
         AppState._cachedLocations = [{ id: 'g', ...store.get('users/ann/locations/g') }];
-        lib.openGymMachines('g');
+        machines.openGymMachines('g');
         await new Promise((r) => { setTimeout(r, 300); });
         return document.getElementById('equipment-library-content').textContent.replace(/\s+/g, ' ');
     };

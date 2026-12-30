@@ -15,12 +15,13 @@ export const NO_MAKER = 'No maker listed';
 /** An exercise the app can't place in one body part. */
 const SEVERAL = 'Multi-Use';
 
-/** The ways to sort them. */
+/** The ways to sort them, in the order one tap goes through. */
 export const SORTS = [
-    { key: 'part', label: 'Body part' },
-    { key: 'maker', label: 'Maker' },
-    { key: 'type', label: 'Exercise type' },
+    { key: 'part', label: 'By muscle' },
+    { key: 'maker', label: 'By maker' },
+    { key: 'type', label: 'By exercise type' },
 ];
+export const nextSort = (key) => SORTS[(SORTS.findIndex((s) => s.key === key) + 1) % SORTS.length].key;
 
 // One movement, two things somebody would look for: a fly isn't a press.
 const APART = {
@@ -94,7 +95,7 @@ export const musclesHere = (machines, sortOf) => musclesOf((machines || []).flat
  * @param {{sortOf: Function, by?: string, pick?: {part: string, muscle: string}, atGym?: boolean}} o
  *   sortOf: from exerciseSorter; by: a key of SORTS
  *   atGym: every row is at the same gym, so the line under it leaves the gym out
- * @returns {{groups: Array<{title: string, rows: Array<{id, name, about, note?, shared?}>}>, count: number}}
+ * @returns {{groups: Array<{title: string, rows: Array<{id, name, maker, where, about, machine, note?, shared?}>}>, count: number}}
  */
 export function groupMachines(machines, { sortOf, by = 'part', pick = { part: '', muscle: '' }, atGym = false }) {
     const groups = new Map();
@@ -119,7 +120,8 @@ export function groupMachines(machines, { sortOf, by = 'part', pick = { part: ''
         // Two with one name and maker: the line is what tells them apart.
         const line = atGym || sameName.get(name(m)) > 1 ? m.line : '';
         const gym = atGym ? '' : gyms.length > 1 ? `${gyms.length} gyms` : gyms[0];
-        const row = { id: m.id, name: machineName(m), about: [by === 'maker' ? '' : makerOf(m), line, gym].filter(Boolean).join(', '), ...(m.note ? { note: m.note, doubted: !!m.doubted } : {}), ...(m.listing ? { shared: true } : {}) };
+        const where = [line, gym].filter(Boolean).join(', ');
+        const row = { id: m.id, name: machineName(m), maker: makerOf(m), where, about: [by === 'maker' ? '' : makerOf(m), where].filter(Boolean).join(', '), machine: m, ...(m.note ? { note: m.note, doubted: !!m.doubted } : {}), ...(m.listing ? { shared: true } : {}) };
         for (const title of titlesOf(m, exercises)) groups.set(title, [...(groups.get(title) || []), row]);
         count++;
     }

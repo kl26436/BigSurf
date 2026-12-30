@@ -39,7 +39,11 @@ import {
     plateRelativeDisplay, reindexAfterDelete, rpePromptSetIndex, plateRelativeNudge, weekDeltaAfterSetTap, setCountLabel,
 } from './set-seeding.js';
 import { isBuiltInWeight } from '../data/builtin-weights.js';
-import { planInlineEquipment, knownBrands, suggestedBaseWeight } from '../data/equipment-create.js';
+import { planInlineEquipment, suggestedBaseWeight } from '../data/equipment-create.js';
+import { shareAdded } from '../data/shared-gyms-data.js';
+import { hasQuestion } from '../features/find-machine.js';
+import { listMatches } from '../features/machine-finds.js';
+import { openAddMachine } from '../ui/add-machine-ui.js';
 import { loggedMachine, machineOf, setRowEquipment, surfacedMachineProblem } from '../data/equipment-row.js';
 import { isBarbell, setsForBar, withBar } from '../features/barbell.js';
 import { setWithBase } from '../data/starting-weight.js';
@@ -3013,6 +3017,8 @@ async function addCatalogAndPick(machine, select) {
         const owned = new Set((AppState._cachedEquipment || []).map(e => e.id));
         const eq = await addCatalogMachineDoc(machine);
         if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
+        const { locName } = equipAddContext();
+        if (!owned.has(eq.id) && locName) shareAdded(eq, locName);
         await select(eq, !owned.has(eq.id));
     } catch (e) {
         console.error('Catalog machine add failed:', e);
@@ -3091,7 +3097,7 @@ async function openMachinePicker(exerciseIdx) {
     const listEl = document.getElementById('aw-equip-list');
     if (listEl && listEl.dataset.exerciseIdx === String(exerciseIdx)) {
         listEl.innerHTML = buildEquipListHTML(exerciseIdx);
-        if (!_equipAddForm) refreshEquipAddSlot();
+        refreshEquipAddSlot();
     }
 }
 
@@ -3146,13 +3152,12 @@ function catalogAddRowsHTML(machines, onclickFor) {
 // Type the machine you're standing at; the row pinned under the search
 // field either offers the one you probably already own ("Use …") or adds
 // what you typed in one tap — gym-tagged, linked to this exercise, in its
-// unit, selected, sheet closed. The chevron opens name / brand / type /
-// unit / base weight in place; there is no separate form anymore.
+// unit, selected, sheet closed. The chevron opens the add form every page
+// shares (ui/add-machine-ui.js), and so does a name that could be several
+// machines in the list: that's when "Is it one of these?" is asked.
 
 let _equipSheetScope = null;   // { kind:'aw', idx } | { kind:'shared' }
-let _equipAddForm = null;      // the expanded details draft, or null
 let _equipAddBusy = false;     // one write at a time from add / catalog rows
-const EQUIP_FORM_TYPES = ['Plate-Loaded', 'Selectorized', 'Machine', 'Cable', 'Barbell', 'Dumbbell', 'Bench', 'Other'];
 
 /** Who the add row is creating for: gym, exercise and unit of the open sheet. */
 function equipAddContext() {
@@ -3181,7 +3186,7 @@ function planFromSearch({ force = false } = {}) {
 /** Search field + the add slot, pinned together at the top of the sheet. */
 function equipSearchHeadHTML(oninput) {
     return `
-        <div class="aw-equip-head${_equipAddForm ? ' aw-equip-head--form' : ''}" id="aw-equip-head">
+        <div class="aw-equip-head" id="aw-equip-head">
             <div class="field-search">
                 <i class="fas fa-search" aria-hidden="true"></i>
                 <input id="aw-equip-search" type="text" placeholder="Search or type a name…" autocomplete="off"
@@ -3195,11 +3200,9 @@ function equipSearchHeadHTML(oninput) {
 function refreshEquipAddSlot() {
     const slot = document.getElementById('aw-equip-add-slot');
     if (slot) slot.innerHTML = equipAddSlotHTML();
-    document.getElementById('aw-equip-head')?.classList.toggle('aw-equip-head--form', !!_equipAddForm);
 }
 
 function equipAddSlotHTML() {
-    if (_equipAddForm) return equipAddFormHTML();
     const query = (equipSearchQuery || '').trim();
     if (query.length < 2) {
         // Always-visible door (10/25: the AP-11 rewrite only showed the add
@@ -3255,55 +3258,6 @@ function equipAddSlotHTML() {
     `;
 }
 
-function equipAddPreviewText() {
-    const f = _equipAddForm;
-    if (!f) return '';
-    const name = composeEquipmentName({ brand: f.brand, function: f.name }) || f.name;
-    const { locName } = equipAddContext();
-    return `Saves as ${name}${locName ? ` · adds to ${locName}` : ''}`;
-}
-
-function equipAddFormHTML() {
-    const f = _equipAddForm;
-    const brands = knownBrands(AppState._cachedEquipment || [], awCatalog()).slice(0, 300);
-    return `
-        <div class="aw-equip-add aw-equip-add--form">
-            <div class="field">
-                <div class="field-label">Name</div>
-                <input id="aw-equip-add-name" class="field-input" type="text" autocomplete="off" enterkeyhint="done"
-                       value="${escapeAttr(f.name)}" oninput="awEquipAddField('name', this.value)">
-            </div>
-            <div class="field">
-                <div class="field-label">Brand · optional</div>
-                <input id="aw-equip-add-brand" class="field-input" type="text" list="aw-equip-brands" autocomplete="off"
-                       value="${escapeAttr(f.brand)}" oninput="awEquipAddField('brand', this.value)">
-                <datalist id="aw-equip-brands">${brands.map(b => `<option value="${escapeAttr(b)}"></option>`).join('')}</datalist>
-            </div>
-            <div class="field">
-                <div class="field-label">Type</div>
-                <div class="chips" id="aw-equip-add-types">
-                    ${EQUIP_FORM_TYPES.map(t => `<button type="button" class="chip chip--sm${t === f.type ? ' active' : ''}" data-type="${t}" aria-pressed="${t === f.type}" onclick="awEquipAddField('type', '${t}')">${machineTypeLabel(t)}</button>`).join('')}
-                </div>
-            </div>
-            <div class="field">
-                <div class="field-label">Unit · base weight (empty sled or bar)</div>
-                <div class="aw-new-equip__base-row">
-                    <div class="segmented" id="aw-equip-add-unit">
-                        ${['lbs', 'kg'].map(u => `<button type="button" class="${u === f.unit ? 'active' : ''}" data-unit="${u}" aria-pressed="${u === f.unit}" onclick="awEquipAddField('unit', '${u}')">${u === 'lbs' ? 'lb' : 'kg'}</button>`).join('')}
-                    </div>
-                    <input id="aw-equip-add-base" class="field-input aw-new-equip__base-input" type="number" inputmode="decimal" step="0.5" min="0"
-                           placeholder="0" aria-label="Base weight" value="${escapeAttr(f.base)}" oninput="awEquipAddField('base', this.value)">
-                </div>
-            </div>
-            <div class="aw-equip-add__preview" id="aw-equip-add-preview">${escapeHtml(equipAddPreviewText())}</div>
-            <div class="aw-equip-add__actions">
-                <button type="button" class="btn btn-ghost" onclick="awEquipAddCollapse()">Back to list</button>
-                <button type="button" class="btn btn-primary" id="aw-equip-add-save" onclick="awEquipAddCommitForm()">Add and use</button>
-            </div>
-        </div>
-    `;
-}
-
 /** "Browse by body part" — the catalog quick-add, carrying the query over. */
 function browseCatalogRowHTML(onclick, locName) {
     const q = (equipSearchQuery || '').trim();
@@ -3329,27 +3283,23 @@ function selectEquipFromScope(scope, eq, isNew = false) {
  * The one create path from the picker: plan (dedupe, brand, type, unit,
  * gym, exercise) → the one writer → select → close → say what happened.
  */
-async function equipAddCreate({ force = false, draft = null } = {}) {
+async function equipAddCreate({ force = false } = {}) {
     if (_equipAddBusy) return;
     const c = equipAddContext();
     if (!c.scope) return;
     const owned = AppState._cachedEquipment || [];
-    const plan = planInlineEquipment({
-        query: draft ? draft.name : equipSearchQuery,
-        exerciseName: c.exerciseName, gymName: c.locName,
-        unit: draft?.unit || c.unit, brand: draft?.brand || null, type: draft?.type || null,
-        baseWeight: draft ? draft.base : null,
-        owned, catalog: awCatalog(), force,
-    });
+    const plan = planFromSearch({ force });
     if (plan.action === 'invalid') { showNotification(plan.error, 'warning'); return; }
     if (plan.action === 'use-existing') { await selectEquipFromScope(c.scope, plan.existing); return; }
 
+    const { brand, equipmentType: type, name } = plan.doc;
+    const like = { brand, function: plan.doc.function || name, name, equipmentType: type };
+    if (brand && !plan.doc.catalogRef && !listMatches(like, awCatalog()).sure && hasQuestion(like, awCatalog())) { awEquipAddExpand(); return; }
+
     _equipAddBusy = true;
     const row = document.getElementById('aw-equip-add-row');
-    const saveBtn = document.getElementById('aw-equip-add-save');
     row?.setAttribute('aria-busy', 'true');
     row?.classList.add('disabled');
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.setAttribute('aria-busy', 'true'); }
     try {
         haptic('tap');
         const known = new Set(owned.map(e => e.id)); // before the new one joins the list
@@ -3359,7 +3309,7 @@ async function equipAddCreate({ force = false, draft = null } = {}) {
         if (!eq) { showNotification("Couldn't save — try again", 'error'); return; }
         const created = !known.has(eq.id);
         equipSearchQuery = '';
-        _equipAddForm = null;
+        if (created && c.locName) shareAdded(eq, c.locName);
         await selectEquipFromScope(c.scope, eq, created);
         if (!created) {
             showNotification(`Using ${eq.name}`, 'success', 2500);
@@ -3380,7 +3330,6 @@ async function equipAddCreate({ force = false, draft = null } = {}) {
     } finally {
         _equipAddBusy = false;
         if (row?.isConnected) { row.removeAttribute('aria-busy'); row.classList.remove('disabled'); }
-        if (saveBtn?.isConnected) { saveBtn.disabled = false; saveBtn.removeAttribute('aria-busy'); }
     }
 }
 
@@ -3394,75 +3343,29 @@ export function awEquipAddUseExisting() {
     return null;
 }
 
+/** The add form, with what was typed. Closing it comes back to the picker. */
 export function awEquipAddExpand() {
     const c = equipAddContext();
-    const plan = planFromSearch({ force: true });
-    const d = plan.action === 'create' ? plan.doc : null;
-    _equipAddForm = {
-        name: d ? (d.brand ? (d.function || '') : d.name) : (equipSearchQuery || '').trim(),
-        brand: d?.brand || '',
-        type: d?.equipmentType || 'Machine',
-        unit: c.unit === 'kg' ? 'kg' : 'lbs',
-        base: d?.baseWeight ? String(d.baseWeight) : '',
-    };
-    refreshEquipAddSlot();
-    const name = document.getElementById('aw-equip-add-name');
-    if (name && !name.value) name.focus();
-}
-
-export function awEquipAddCollapse() {
-    _equipAddForm = null;
-    refreshEquipAddSlot();
-}
-
-/** Form edits update the draft in place — no re-render, so focus survives. */
-export function awEquipAddField(field, value) {
-    const f = _equipAddForm;
-    if (!f) return;
-    if (field === 'type') {
-        if (!EQUIP_FORM_TYPES.includes(value)) return;
-        f.type = value;
-        document.querySelectorAll('#aw-equip-add-types .chip').forEach(btn => {
-            const on = btn.dataset.type === value;
-            btn.classList.toggle('active', on);
-            btn.setAttribute('aria-pressed', String(on));
-        });
-        // A blank base weight picks up the type's usual one (a bar is 45).
-        const baseInput = document.getElementById('aw-equip-add-base');
-        if (baseInput && !baseInput.value) {
-            const sug = suggestedBaseWeight(value, f.unit);
-            if (sug) { baseInput.value = sug; f.base = String(sug); }
-        }
-    } else if (field === 'unit') {
-        if (value !== 'lbs' && value !== 'kg') return;
-        f.unit = value;
-        document.querySelectorAll('#aw-equip-add-unit button').forEach(btn => {
-            const on = btn.dataset.unit === value;
-            btn.classList.toggle('active', on);
-            btn.setAttribute('aria-pressed', String(on));
-        });
-    } else if (field === 'name' || field === 'brand' || field === 'base') {
-        f[field] = String(value ?? '');
-    } else {
-        return;
-    }
-    const preview = document.getElementById('aw-equip-add-preview');
-    if (preview) preview.textContent = equipAddPreviewText();
-}
-
-export async function awEquipAddCommitForm() {
-    const f = _equipAddForm;
-    if (!f) return;
-    if (!f.name.trim() && !f.brand.trim()) {
-        showNotification('Add a name', 'warning');
-        document.getElementById('aw-equip-add-name')?.focus();
-        return;
-    }
-    const base = f.base === '' ? null : Math.max(0, parseFloat(f.base) || 0);
-    // Brand + name compose through the planner (composeEquipmentName).
-    await equipAddCreate({
-        force: true,
-        draft: { name: f.name.trim() || f.brand.trim(), brand: f.name.trim() ? f.brand.trim() : '', type: f.type, unit: f.unit, base },
+    const { scope } = c;
+    if (!scope) return;
+    const ctx = _sharedEquipmentContext;
+    const typed = equipSearchQuery;
+    awCloseSheet();
+    openAddMachine({
+        typed, gym: c.locName, unit: c.unit === 'kg' ? 'kg' : 'lbs', confirm: 'Use',
+        // In a workout, what it's for is settled when it's picked (awSelectEquipment).
+        exerciseTypes: scope.kind !== 'aw' && c.exerciseName ? [c.exerciseName] : [],
+        onAdded: ({ equipment, isNew }) => {
+            equipSearchQuery = '';
+            _sharedEquipmentContext = ctx;
+            return selectEquipFromScope(scope, equipment, isNew);
+        },
+        onClose: () => {
+            equipSearchQuery = typed;
+            _sharedEquipmentContext = ctx;
+            if (scope.kind === 'aw') renderEquipmentSheet(scope.idx);
+            else renderSharedEquipmentSheet();
+        },
     });
 }
 
@@ -3631,7 +3534,6 @@ function buildEquipListHTML(exerciseIdx) {
 function renderEquipmentSheet(exerciseIdx) {
     const exercise = AppState.currentWorkout.exercises[exerciseIdx];
     const exName = getExerciseName(exercise);
-    if (_equipSheetScope?.kind !== 'aw' || _equipSheetScope.idx !== exerciseIdx) _equipAddForm = null;
     _equipSheetScope = { kind: 'aw', idx: exerciseIdx };
 
     const body = `
@@ -3787,7 +3689,6 @@ function buildSharedEquipListHTML() {
 function renderSharedEquipmentSheet() {
     const ctx = _sharedEquipmentContext;
     if (!ctx) return;
-    if (_equipSheetScope?.kind !== 'shared') _equipAddForm = null;
     _equipSheetScope = { kind: 'shared' };
 
     const exName = ctx.exerciseName;
@@ -3817,7 +3718,7 @@ export function awSharedEquipSearch(query) {
     const listEl = document.getElementById('aw-equip-list');
     if (!listEl || !_sharedEquipmentContext) return;
     listEl.innerHTML = buildSharedEquipListHTML();
-    if (!_equipAddForm) refreshEquipAddSlot();
+    refreshEquipAddSlot();
 }
 
 /**
@@ -3905,7 +3806,7 @@ export function awEquipSearch(exerciseIdx, query) {
     const listEl = document.getElementById('aw-equip-list');
     if (!listEl) return;
     listEl.innerHTML = buildEquipListHTML(exerciseIdx);
-    if (!_equipAddForm) refreshEquipAddSlot();
+    refreshEquipAddSlot();
 }
 
 /** Save the gym + exercise that picking a machine just added to it. */
@@ -5762,9 +5663,6 @@ window.awAddCatalogMachine = awAddCatalogMachine;
 window.awEquipAddCreate = awEquipAddCreate;
 window.awEquipAddUseExisting = awEquipAddUseExisting;
 window.awEquipAddExpand = awEquipAddExpand;
-window.awEquipAddCollapse = awEquipAddCollapse;
-window.awEquipAddField = awEquipAddField;
-window.awEquipAddCommitForm = awEquipAddCommitForm;
 window.awToggleSessionDeload = awToggleSessionDeload;
 window.awSharedAddCatalogMachine = awSharedAddCatalogMachine;
 window.awQuickEditEquipment = awQuickEditEquipment;

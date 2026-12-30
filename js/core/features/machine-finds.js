@@ -111,7 +111,8 @@ export function likelyExercises(eq, catalog, library) {
 export function newMachineFields(eq, catalog, { owner = false, today, library = [] }) {
     if (eq.catalogRef || !MACHINE_TYPES.includes(eq.equipmentType) || !makerOf(eq)) return {};
     const { sure, fits } = listMatches(eq, catalog);
-    if (sure) return { catalogRef: sure.catalogRef, line: eq.line || lineToSay(sure.line, eq), ...loadFields(eq, sure.machine.type || sure.line.type), lookup: { state: 'list', on: today } };
+    // "Not sure", said while looking at the ones it could be: then it isn't ours to say.
+    if (sure && !eq.findsNo?.includes('unsure')) return { catalogRef: sure.catalogRef, line: eq.line || lineToSay(sure.line, eq), ...loadFields(eq, sure.machine.type || sure.line.type), lookup: { state: 'list', on: today } };
     const likely = likelyExercises(eq, catalog, library);
     return {
         // A guess, so the app doesn't question it (equipment-fit.js#fitProblem) and one tap takes it off.

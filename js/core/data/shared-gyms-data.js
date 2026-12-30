@@ -5,7 +5,7 @@
 // The app never writes a shared list itself. The server reads the person's own
 // saved gym and machines, and refuses home gyms whatever is sent from here.
 
-import { db, functions, httpsCallable, collection, query, where, getDocs } from './firebase-config.js';
+import { db, functions, httpsCallable, collection, doc, query, where, getDoc, getDocs } from './firebase-config.js';
 import { isOnline, isOfflineError } from './offline.js';
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
@@ -105,7 +105,7 @@ function keepWaiting(rows) {
         else localStorage.removeItem(waitingKey());
     } catch { /* no storage: the next workout says it again */ }
 }
-const sameRow = (a, b) => a.locationId === b.locationId && a.equipmentId === b.equipmentId;
+const sameRow = (a, b) => a.locationId === b.locationId && a.equipmentId === b.equipmentId && a.machineId === b.machineId && (a.said || 'used') === (b.said || 'used');
 
 /**
  * A plan fills in the machine from their usual gym by itself. Picking one here
@@ -138,14 +138,54 @@ export async function workoutLogged(workout) {
     await sendWaiting();
 }
 
+// ── A machine they just added ────────────────────────────────────────
+
+const savedGym = (name) => (AppState._cachedLocations || []).find((l) => l.name === name);
+/** Does what they add at this gym go to its shared list? The server checks it all again. */
+export const sharesAt = (gym) => helpsFillLists() && !!gym?.sharedGymId && mayShareGym(gym).ok;
+
+const sharedAs = new Map(); // gym/machine → its id on the shared list, for Undo
+
+/** It joins the gym's list right away, or once there's signal. @returns {Promise<boolean>} is it this kind of gym? */
+export async function shareAdded(equipment, gymName) {
+    const gym = savedGym(gymName);
+    if (!sharesAt(gym)) return false;
+    keepWaiting([...waiting(), { locationId: gym.id, equipmentId: equipment.id, said: 'added' }]);
+    await sendWaiting();
+    return true;
+}
+
+/** Undo. Never sent: nothing to take back. */
+export async function takeBackAdded(equipment, gymName) {
+    const gym = savedGym(gymName);
+    if (!gym) return;
+    await sendingNow;
+    const mine = (r) => r.locationId === gym.id && r.equipmentId === equipment.id;
+    keepWaiting(waiting().filter((r) => !mine(r)));
+    const machineId = sharedAs.get(`${gym.id}/${equipment.id}`);
+    if (!machineId) return;
+    sharedAs.delete(`${gym.id}/${equipment.id}`);
+    keepWaiting([...waiting(), { locationId: gym.id, machineId, said: 'unadd' }]);
+    await sendWaiting();
+}
+
 const TRIES = 5; // after that it isn't a bad moment, it's a no
 
-let sending = false;
-export async function sendWaiting() {
-    if (sending || !helpsFillLists() || !isOnline()) return;
-    sending = true;
+let sendingNow = null;
+/** One at a time, in order. What was kept while it ran goes along. */
+export function sendWaiting() {
+    if (!isOnline() || !waiting().length) return Promise.resolve();
+    sendingNow ||= sendRows().finally(() => { sendingNow = null; });
+    return sendingNow;
+}
+
+async function sendRows() {
+    const seen = new Set();
+    // Taking a photo down works with sharing off too.
+    const next = () => waiting().find((r) => (helpsFillLists() || r.said === 'unshare') && !seen.has(JSON.stringify([r.locationId, r.equipmentId, r.machineId, r.said])));
     try {
-        for (const row of waiting()) {
+        for (let row = next(); row; row = next()) {
+            seen.add(JSON.stringify([row.locationId, row.equipmentId, row.machineId, row.said]));
             const gym = (AppState._cachedLocations || []).find((l) => l.id === row.locationId);
             // Stopped since: there's nobody to tell, and it mustn't hold up the rest.
             if (gym && gym.shared !== true) { keepWaiting(waiting().filter((r) => r.locationId !== row.locationId)); continue; }
@@ -156,23 +196,78 @@ export async function sendWaiting() {
                 gym.sharedGymId = gymId;
             }
             try {
-                await reportMachine({ locationId: row.locationId, equipmentId: row.equipmentId, said: 'used', ...(row.on ? { on: row.on } : {}) });
+                const { tries: _tries, said = 'used', ...ask } = row;
+                if (said === 'photo' || said === 'unshare') await callPhoto({ action: said === 'photo' ? 'share' : said, ...ask });
+                else {
+                    const { machineId } = await reportMachine({ ...ask, said });
+                    if (said === 'added' && machineId) sharedAs.set(`${row.locationId}/${row.equipmentId}`, machineId);
+                }
             } catch (error) {
                 if (isOfflineError(error)) throw error;
                 // Too busy or broken: kept for next time. Any other answer is a no.
                 const tries = (row.tries || 0) + 1;
                 if (/resource-exhausted|internal|aborted|deadline-exceeded/.test(error?.code || '') && tries < TRIES) {
-                    keepWaiting(waiting().map((r) => (sameRow(r, row) ? { ...r, tries } : r)));
+                    const at = row;
+                    keepWaiting(waiting().map((r) => (sameRow(r, at) ? { ...r, tries } : r)));
                     continue;
                 }
             }
-            keepWaiting(waiting().filter((r) => !sameRow(r, row)));
+            const sent = row;
+            keepWaiting(waiting().filter((r) => !sameRow(r, sent)));
         }
     } catch (error) {
         if (!isOfflineError(error)) console.error('❌ Gym list answers failed:', error);
-    } finally {
-        sending = false;
     }
+}
+
+// ── Photos (functions/gym-photos.js) ─────────────────────────────────
+
+const callPhoto = (ask) => call('machinePhoto', ask);
+const photos = new Map(); // gym id → Map(machine id → small photo)
+
+/** The small photos people took at a shared gym. */
+export async function gymPhotos(gymId, { fresh = false } = {}) {
+    if (!photos.has(gymId) || fresh) {
+        const snap = await getDocs(collection(db, 'sharedGyms', gymId, 'photos'));
+        photos.set(gymId, new Map(snap.docs.map((d) => [d.id, d.data().thumb])));
+    }
+    return photos.get(gymId);
+}
+export const gymPhotosNow = (gymId) => photos.get(gymId) || new Map();
+
+/** The big one, or null when it's gone. */
+export async function gymPhoto(gymId, machineId) {
+    const snap = await getDoc(doc(db, 'sharedGyms', gymId, 'photosFull', machineId));
+    return snap.exists() ? snap.data().full : null;
+}
+
+/** After the machine itself, so it's on the list by then. */
+export function sharePhoto(equipment, gym) {
+    if (!sharesAt(gym)) return Promise.resolve();
+    keepWaiting([...waiting().filter((r) => !(r.said === 'photo' && r.equipmentId === equipment.id)), { locationId: gym.id, equipmentId: equipment.id, said: 'photo' }]);
+    return sendWaiting().then(() => { photos.delete(gym.sharedGymId); });
+}
+
+/** Their own photo off every shared list, now or as soon as there's signal. */
+export function unsharePhoto(equipmentId) {
+    keepWaiting([...waiting().filter((r) => !(['photo', 'unshare'].includes(r.said) && r.equipmentId === equipmentId)), { equipmentId, said: 'unshare' }]);
+    return sendWaiting().then(() => { photos.clear(); });
+}
+
+/** @param {{locationId: string, machineId?: string, equipmentId?: string, undo?: boolean}} ask */
+export async function reportPhoto(ask) {
+    const result = await callPhoto({ action: 'report', ...ask });
+    photos.clear();
+    return result;
+}
+
+/** "Listed twice": the owner looks. */
+export const sayTheyAreOne = (equipmentId, otherId) => callPhoto({ action: 'same', equipmentId, otherId });
+
+/** Reported photos, for the owner's list. */
+export async function reportedPhotos() {
+    const snap = await getDocs(query(collection(db, 'gymPhotos'), where('state', '==', 'reported')));
+    return snap.docs.map((d) => d.data());
 }
 
 // ── The owner's list ─────────────────────────────────────────────────

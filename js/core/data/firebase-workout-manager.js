@@ -1210,6 +1210,7 @@ export class FirebaseWorkoutManager {
                 ...(equipmentData.uses?.length ? { uses: equipmentData.uses } : {}),
                 ...(equipmentData.listedFor?.length ? { listedFor: equipmentData.listedFor } : {}),
                 ...(equipmentData.lookup ? { lookup: equipmentData.lookup } : {}),
+                ...(equipmentData.findsNo?.length ? { findsNo: equipmentData.findsNo } : {}),
                 exerciseTypes: equipmentData.exerciseTypes || [],
                 exerciseVideos,
                 // Per-exercise machine settings (Tier 3 3.2 / traveler D4):
@@ -1498,11 +1499,13 @@ export class FirebaseWorkoutManager {
         let location = null;
         let extraFields = {};
         let suggested = [];
+        let saidWeight = false; // read off the label: it stands over the list's
         if (typeof locationOrOptions === 'string') {
             location = locationOrOptions;
         } else if (locationOrOptions && typeof locationOrOptions === 'object') {
-            const { knownEquipment: _known, sameCatalogMachineAt: _at, suggestedExercises, ...rest } = locationOrOptions;
+            const { knownEquipment: _known, sameCatalogMachineAt: _at, baseWeightSaid, suggestedExercises, ...rest } = locationOrOptions;
             extraFields = rest;
+            saidWeight = baseWeightSaid === true;
             suggested = (suggestedExercises || []).filter(Boolean);
         }
         const known = locationOrOptions && typeof locationOrOptions === 'object'
@@ -1562,7 +1565,7 @@ export class FirebaseWorkoutManager {
             // already split them out, trust that.
             const shouldAutoParse = extraFields.brand == null && extraFields.function == null;
             const parsed = shouldAutoParse
-                ? parseEquipmentName(equipmentName, knownBrands(allEquipment))
+                ? parseEquipmentName(equipmentName, knownBrands(allEquipment, this.appState.equipmentCatalog || []))
                 : { brand: null, function: null };
 
             // Create new equipment. Order: computed defaults → extraFields override →
@@ -1587,7 +1590,7 @@ export class FirebaseWorkoutManager {
                 today: getDateString(),
                 library: this.appState.exerciseDatabase || [],
             }));
-            const typedWeight = extraFields.catalogRef ? 0 : Number(newEquipment.baseWeight) || 0;
+            const typedWeight = extraFields.catalogRef && !saidWeight ? 0 : Number(newEquipment.baseWeight) || 0;
             // What the catalog knows about the machine comes along here, once,
             // for every way of adding one.
             Object.assign(newEquipment, this._catalogFacts(newEquipment.catalogRef, {

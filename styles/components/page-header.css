@@ -201,14 +201,6 @@
     padding: 0;
 }
 .sec-head--compact h3 { font-size: var(--font-sm); }
-.sec-head__action {
-    background: transparent;
-    border: none;
-    color: var(--primary);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    cursor: pointer;
-}
 
 /* Clickable section header — used for collapsible groupings like "More details".
    Chevron rotates 180° when .sec-head--open is present. */

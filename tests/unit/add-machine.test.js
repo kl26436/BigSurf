@@ -1,0 +1,257 @@
+// @vitest-environment jsdom
+// Finding and adding a machine: one search, one form, asked which one it is while adding,
+// on a shared gym's list at once, and nothing from a home or private gym ever leaves.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { store, sent } = vi.hoisted(() => ({ store: new Map(), sent: [] }));
+vi.mock('../../js/core/data/firebase-config.js', async () => ({
+    ...(await import('../fixtures/firestore-mock.js')).createFirestoreMock(store), functions: {},
+    httpsCallable: (_, name) => async (ask) => { sent.push({ name, ...ask }); return { data: { state: 'listed', machineId: 'acme--row' } }; },
+}));
+
+const { AppState } = await import('../../js/core/utils/app-state.js');
+const { resetSessionGym } = await import('../../js/core/features/gym-session-context.js');
+const service = await import('../../js/core/features/location-service.js');
+const { hasQuestion } = await import('../../js/core/features/find-machine.js');
+const { closeAllSheets, sheetById } = await import('../../js/core/ui/sheet.js');
+const { photoIsForAll, savePhoto, dropPhotoOf } = await import('../../js/core/data/machine-photos-data.js');
+const { addOwned, addTyped } = await import('../../js/core/data/machine-add.js');
+const form = await import('../../js/core/ui/add-machine-ui.js');
+const find = await import('../../js/core/ui/find-machine-ui.js');
+const page = await import('../../js/core/ui/machines-page-ui.js');
+const lib = await import('../../js/core/ui/equipment-library-ui.js');
+
+const REF = (id) => `hammer/iso/${id}`;
+const m = (id, name, lb, uses) => ({ id: REF(id), slug: id, name, type: 'Plate-Loaded', startingWeight: lb ? { lb } : undefined, uses: uses.map((exercise) => ({ exercise })), page: 'https://maker.test/x' });
+const CATALOG = [
+    { id: 'hammer', slug: 'hammer', name: 'Hammer Strength', lines: [{ id: 'iso', slug: 'iso', name: 'Plate-Loaded', type: 'Plate-Loaded', machines: [
+        m('incline', 'Iso-Lateral Incline Press', 20, ['Incline Press']), m('decline', 'Iso-Lateral Decline Press', 10, ['Decline Press']), m('row', 'Iso-Lateral Row', 5, ['Row']),
+    ] }] },
+    { id: 'acme', slug: 'acme', name: 'Acme', lines: [{ id: 'x', slug: 'x', name: 'Plate-Loaded', type: 'Plate-Loaded', machines: [{ id: 'acme/x/squat', slug: 'squat', name: 'Belt Squat', type: 'Plate-Loaded' }] }] },
+];
+const GYMS = {
+    shared: { name: 'Iron Hall', latitude: 10, longitude: 10, shared: true, sharedGymId: 'S', equipmentLevel: 'full' },
+    mine: { name: 'Quiet Gym', latitude: 20, longitude: 20 },
+    home: { name: 'Garage', latitude: 30, longitude: 30, equipmentLevel: 'home', shared: true, sharedGymId: 'H' }, // marked a home later: still never
+};
+const PHOTO = { thumb: 'data:image/jpeg;base64,AAAA', full: 'data:image/jpeg;base64,BBBB' };
+const machines = () => [...store.entries()].filter(([k]) => k.startsWith('users/u1/equipment/')).map(([, d]) => d);
+const sheet = () => sheetById('add-machine-sheet')?.el.textContent.replace(/\s+/g, ' ') ?? null;
+const added = () => sent.filter((s) => s.name === 'reportMachine');
+const stand = (name) => service.setSessionLocation(name);
+const settle = () => new Promise((r) => { setTimeout(r, 20); });
+
+beforeEach(() => {
+    HTMLDialogElement.prototype.showModal ||= function () { this.open = true; };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    closeAllSheets({ immediate: true });
+    store.clear();
+    sent.length = 0;
+    localStorage.clear();
+    service.resetLocationState();
+    resetSessionGym();
+    document.body.innerHTML = `<section id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></section>
+        <section id="find-machine-section"><div class="page-header"><div id="find-machine-field"></div></div><div id="find-machine-content"></div><div id="find-machine-add" class="hidden"></div></section>`;
+    window.navigateTo = vi.fn();
+    AppState.currentUser = { uid: 'u1' };
+    AppState.settings = {};
+    AppState.globalUnit = 'lbs';
+    AppState.equipmentCatalog = CATALOG;
+    AppState.exerciseDatabase = ['Incline Press', 'Decline Press', 'Row'].map((name) => ({ name, bodyPart: 'Chest' }));
+    AppState._cachedEquipment = [];
+    AppState._cachedLocations = Object.entries(GYMS).map(([id, g]) => ({ id, ...g }));
+    for (const [id, g] of Object.entries(GYMS)) store.set(`users/u1/locations/${id}`, { ...g });
+});
+
+describe('the form', () => {
+    it('starts with what was typed, the maker apart from the name, and asks which one it is right there', () => {
+        form.openAddMachine({ typed: 'hammer strength iso press', gym: 'Quiet Gym' });
+        expect(document.getElementById('add-machine-name').value).toBe('Iso press');
+        expect(sheet()).toContain('Hammer Strength');
+        expect(sheet()).toMatch(/Is it one of these\?.*Iso-Lateral Decline Press.*Iso-Lateral Incline Press/);
+        expect(sheet()).toMatch(/How it loads.*Starting weight/);
+    });
+
+    it('asks as soon as the maker is known', () => {
+        form.openAddMachine({ typed: 'iso press', gym: 'Quiet Gym' });
+        expect(sheet()).not.toContain('Is it one of these?');
+        form.addMachineTap('maker', 'Hammer Strength');
+        expect(sheet()).toContain('Is it one of these?');
+        expect(document.getElementById('add-machine-name').value).toBe('Iso press');
+    });
+
+    it('picking one adds that machine with its weight and exercise; a double tap adds one', async () => {
+        const onAdded = vi.fn();
+        form.openAddMachine({ typed: 'hammer strength iso press', gym: 'Quiet Gym', onAdded });
+        form.addMachineTap('pick', REF('incline'));
+        expect(document.getElementById('add-machine-lb').value).toBe('20');
+        await Promise.all([form.addMachineTap('add'), form.addMachineTap('add')]);
+        expect(machines()).toHaveLength(1);
+        expect(machines()[0]).toMatchObject({ catalogRef: REF('incline'), baseWeight: 20, exerciseTypes: ['Incline Press'], locations: ['Quiet Gym'] });
+        expect(onAdded).toHaveBeenCalledTimes(1);
+    });
+
+    it('not sure: it is added all the same, and stays a question in the list until somebody says', async () => {
+        form.openAddMachine({ typed: 'hammer strength iso press', gym: 'Quiet Gym', onAdded: () => {} });
+        form.addMachineTap('unsure');
+        await form.addMachineTap('add');
+        const [eq] = machines();
+        expect(eq.catalogRef).toBeFalsy();
+        expect(hasQuestion(eq, CATALOG)).toBe(true);
+        page.openGymDetail('mine');
+        page.drawMachines();
+        expect(document.querySelector('.machine-line').textContent).toContain('Which one?');
+        expect(document.querySelector('.which-ask').textContent).toMatch(/Which .* is it\?/);
+    });
+
+    it('a weight and how it loads are kept as said, and the name is enough', async () => {
+        form.openAddMachine({ typed: 'Mystery Row', gym: 'Quiet Gym', onAdded: () => {} });
+        form.addMachineTap('type', 'Selectorized');
+        form.addMachineTyped('lb', '12,5');
+        await form.addMachineTap('add');
+        expect(machines()[0]).toMatchObject({ name: 'Mystery Row', equipmentType: 'Selectorized', baseWeight: 12.5 });
+    });
+
+    it('without a name nothing is added, and closing it adds nothing', async () => {
+        const onClose = vi.fn();
+        form.openAddMachine({ gym: 'Quiet Gym', onClose });
+        await form.addMachineTap('add');
+        sheetById('add-machine-sheet').close();
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(machines()).toEqual([]);
+    });
+});
+
+describe('the search', () => {
+    const body = () => document.getElementById('find-machine-content').textContent.replace(/\s+/g, ' ');
+    const open = (o) => { find.openFindMachine(o); find.showFindMachine(); };
+
+    it('a maker is found by its first letters, and becomes what the search is within', () => {
+        open({ gym: 'Quiet Gym' });
+        find.findMachineTyped('hamm');
+        expect(body()).toMatch(/Hammer Strength.*3 machines/);
+        find.findMachineMaker('Hammer Strength');
+        expect(document.getElementById('find-machine-field').textContent).toContain('Hammer Strength');
+        expect(document.getElementById('find-machine-input').value).toBe('');
+        find.findMachineTyped('row');
+        expect(body()).toContain('Iso-Lateral Row');
+        expect(body()).not.toContain('Incline');
+    });
+
+    it('nothing found: Add takes along what is in the search', () => {
+        open({ gym: 'Quiet Gym' });
+        find.findMachineTyped('acme zebra press');
+        expect(document.getElementById('find-machine-add').textContent).toContain('zebra press');
+        window.findMachineNew();
+        expect(document.getElementById('add-machine-name').value).toBe('Zebra press');
+        expect(sheet()).toContain('Acme');
+    });
+});
+
+describe('who sees it', () => {
+    it('at a shared gym it goes on the list at once, and Undo takes it off again', async () => {
+        const one = await addTyped({ name: 'Row', maker: 'Acme', type: 'Plate-Loaded', gym: 'Iron Hall' });
+        await one.shared;
+        expect(added()).toEqual([expect.objectContaining({ locationId: 'shared', equipmentId: one.equipment.id, said: 'added' })]);
+        form.sayAdded(one);
+        document.querySelector('.app-toast__undo').click();
+        await vi.waitFor(() => expect(added().at(-1)).toMatchObject({ locationId: 'shared', said: 'unadd', machineId: 'acme--row' }));
+        await vi.waitFor(() => expect(machines()).toEqual([]));
+    });
+
+    it.each(['Quiet Gym', 'Garage'])('at %s nothing is sent', async (gym) => {
+        const one = await addTyped({ name: 'Row', maker: 'Acme', type: 'Plate-Loaded', gym });
+        await one.shared;
+        const again = await addTyped({ name: 'Press', maker: 'Acme', type: 'Plate-Loaded', gym: null });
+        await (await addOwned(again.equipment, gym)).shared;
+        await settle();
+        expect(sent).toEqual([]);
+    });
+
+    it('sharing off in Settings: nothing is sent', async () => {
+        AppState.settings = { shareGymLists: false, helpFillLists: false };
+        const { helpsFillLists } = await import('../../js/core/data/shared-gyms-data.js');
+        expect(helpsFillLists()).toBe(false);
+        await (await addTyped({ name: 'Row', maker: 'Acme', type: 'Plate-Loaded', gym: 'Iron Hall' })).shared;
+        expect(sent).toEqual([]);
+    });
+});
+
+describe('photos', () => {
+    const gym = (id) => ({ id, ...GYMS[id] });
+    const eq = (over = {}) => { const e = { id: 'e1', name: 'Row', brand: 'Acme', function: 'Row', locations: ['Iron Hall', 'Garage'], locationIds: ['shared', 'home'], ...over }; store.set('users/u1/equipment/e1', e); AppState._cachedEquipment = [e]; return e; };
+    const photoCalls = () => sent.filter((s) => s.name === 'machinePhoto');
+
+    it('are for others only at the shared gym they are standing in', () => {
+        expect(photoIsForAll(gym('shared'), 'Iron Hall')).toBe(true);
+        expect(photoIsForAll(gym('shared'), 'Garage')).toBe(false);
+        expect(photoIsForAll(gym('shared'), null)).toBe(false); // nobody knows where this is
+        expect(photoIsForAll(gym('mine'), 'Quiet Gym')).toBe(false);
+        expect(photoIsForAll(gym('home'), 'Garage')).toBe(false);
+    });
+
+    it('from the shared gym: the server is told, without the picture', async () => {
+        await savePhoto(eq(), PHOTO, gym('shared'));
+        await vi.waitFor(() => expect(photoCalls()).toHaveLength(1));
+        expect(photoCalls()[0]).toMatchObject({ action: 'share', locationId: 'shared', equipmentId: 'e1' });
+        expect(JSON.stringify(sent)).not.toContain('base64');
+        expect(store.get('users/u1/equipment/e1')).toMatchObject({ photo: PHOTO.thumb, photoAt: 'shared' });
+    });
+
+    it('taken at home of the same machine: stays theirs, and the shared one comes down', async () => {
+        const e = eq();
+        await savePhoto(e, PHOTO, null);
+        await settle();
+        expect(sent).toEqual([]);
+        expect(store.get('users/u1/machinePhotos/e1')).toMatchObject({ at: null });
+        await savePhoto(e, PHOTO, gym('shared'));
+        await vi.waitFor(() => expect(photoCalls()).toHaveLength(1));
+        await savePhoto(e, PHOTO, null);
+        await vi.waitFor(() => expect(photoCalls().at(-1)).toMatchObject({ action: 'unshare', equipmentId: 'e1' }));
+    });
+
+    it('in the add form at a home gym nothing goes out, even with that gym marked as shared before', async () => {
+        stand('Garage');
+        form.openAddMachine({ typed: 'Row', maker: 'Acme', gym: 'Garage', onAdded: () => {} });
+        expect(sheet()).not.toContain('People at this gym see it too');
+        await form.addMachineTap('add');
+        await settle();
+        expect(sent).toEqual([]);
+    });
+
+    it('leaving the gym or deleting the machine takes it down', async () => {
+        const e = eq();
+        await savePhoto(e, PHOTO, gym('shared'));
+        await vi.waitFor(() => expect(photoCalls()).toHaveLength(1));
+        await dropPhotoOf(e);
+        await vi.waitFor(() => expect(photoCalls().at(-1)).toMatchObject({ action: 'unshare' }));
+        expect(store.has('users/u1/machinePhotos/e1')).toBe(false);
+    });
+});
+
+describe('its page', () => {
+    it('is short, links to the maker, and shows only our own kind of picture', async () => {
+        store.set('users/u1/equipment/e1', { name: 'Iso-Lateral Row', brand: 'Hammer Strength', function: 'Iso-Lateral Row', equipmentType: 'Plate-Loaded', catalogRef: REF('row'), baseWeight: 5, photo: 'https://tracker.test/x.jpg', locations: ['Quiet Gym'] });
+        AppState._cachedEquipment = null;
+        await lib.openEquipmentDetail('e1');
+        const box = document.querySelector('.equipment-detail');
+        expect(box.innerHTML).not.toContain('tracker.test');
+        expect(box.textContent.replace(/\s+/g, ' ')).toMatch(/Take a photo.*Starting weight 5 lb.*How it loads Plates.*Used for.*My notes.*See it on the maker's site/);
+        const link = box.querySelector('a');
+        expect([link.href, link.target, link.rel]).toEqual(['https://maker.test/x', '_blank', 'noopener noreferrer']);
+    });
+
+    it('in the iPhone app the maker’s page opens over the app; an older app follows the link', async () => {
+        const { openOver } = await import('../../js/core/utils/phone-app.js');
+        const event = { preventDefault: vi.fn() };
+        window.phoneApp = {};
+        openOver(event, { href: 'https://maker.test/x' });
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        window.phoneApp = { openPage: vi.fn(async () => {}) };
+        openOver(event, { href: 'https://maker.test/x' });
+        expect(window.phoneApp.openPage).toHaveBeenCalledWith('https://maker.test/x');
+        expect(event.preventDefault).toHaveBeenCalled();
+        delete window.phoneApp;
+    });
+});

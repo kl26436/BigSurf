@@ -19,23 +19,6 @@
 
 /* UD-3 — the same label as a sticky band over a long grouped list (the
    Equipment body-part groups): icon + name on the left, a count right. */
-.group-label--band {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    margin: 0;
-    padding: var(--space-8) var(--pad-page-compact);
-    background: var(--bg-surface);
-    border-top: 1px solid var(--border-subtle);
-    border-bottom: 1px solid var(--border-subtle);
-    position: sticky;
-    top: 0;
-    z-index: 1;
-}
-.group-label--band i {
-    font-size: var(--font-2xs);
-    color: var(--text-very-muted);
-}
 .group-label__name { flex: 1; }
 .group-label__count {
     font-weight: 600;
@@ -214,25 +197,6 @@ button.row-card .row-card__subtitle { display: block; }
 .toggle.on::after {
     background: var(--text-on-accent);
     transform: translateX(18px);
-}
-
-/* Link row (for equipment/exercise lists inside groups) */
-
-.link-row-info {
-    flex: 1;
-    font-size: var(--font-sm);
-    color: var(--text-strong);
-    font-weight: 500;
-}
-
-.link-row-action {
-    background: transparent;
-    border: none;
-    color: var(--primary);
-    min-height: var(--tap);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    cursor: pointer;
 }
 
 /* More: what's in the app, then telling us about it. */

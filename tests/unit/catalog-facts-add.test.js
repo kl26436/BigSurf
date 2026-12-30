@@ -140,7 +140,7 @@ describe('exercises the app only suggests', () => {
     });
 
     it('are passed as suggestions by every page that works them out itself', () => {
-        for (const file of ['js/core/ui/equipment-library-ui.js', 'js/core/features/machine-id.js']) {
+        for (const file of ['js/core/data/machine-add.js', 'js/core/features/machine-id.js']) {
             const code = readFileSync(file, 'utf8');
             expect(code).toContain('suggestedExercises:');
             expect(code, file).not.toMatch(/exerciseTypes: (suggestMachineExercises|\(data\.identified\.exercises)/);

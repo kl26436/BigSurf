@@ -39,6 +39,7 @@ const SECTION_IDS = [
     'equipment-editor-section',    // SH-6 — its legacy equipment editor
     'location-management-section',
     'equipment-library-section',
+    'find-machine-section',
     'plate-calculator-section',
     'settings-section',
     'profile-section',
@@ -474,6 +475,12 @@ function routeToView(view) {
         case 'equipment':
         case 'equipment-library':
             showEquipmentLibrary();
+            break;
+
+        case 'find-machine':
+            setBottomNavVisible(true);
+            updateBottomNavActive('more');
+            window.showFindMachine?.({ back: goingBack });
             break;
 
         case 'plate-calculator':

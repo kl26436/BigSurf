@@ -71,7 +71,7 @@ describe('gym picker (gp-sheet)', () => {
 
 describe('quick-add (qa-sheet)', () => {
     it('keeps its ids, pins the search with the initial text, and filters the body on input', async () => {
-        await lib.openQuickAddSheet('Downtown', { initialSearch: 'zzzz-no-match' });
+        lib.openQuickAddSheet('Downtown', { onDone: () => {}, initialSearch: 'zzzz-no-match' });
         const el = sheet('qa-sheet');
         expect(el.classList.contains('sheet')).toBe(true);
         expect(document.getElementById('qa-sheet-body').classList.contains('sheet__body')).toBe(true);
@@ -82,12 +82,11 @@ describe('quick-add (qa-sheet)', () => {
         input.value = '';
         input.dispatchEvent(new Event('input'));
         expect(el.querySelector('.qa-sheet__empty')).toBeNull();
-        expect(document.getElementById('qa-add-btn').disabled).toBe(true);
-        expect(el.querySelector('#qa-add-btn').classList.contains('sheet__action--primary')).toBe(true);
     });
 
-    it('a backdrop tap ends the session (rows stop toggling)', async () => {
-        await lib.openQuickAddSheet('Downtown');
+    it('a backdrop tap ends it: nothing is picked after that', async () => {
+        const onDone = vi.fn();
+        lib.openQuickAddSheet('Downtown', { onDone });
         const row = sheet('qa-sheet').querySelector('.qa-row[onclick]');
         const ref = row.getAttribute('onclick').match(/'([^']+)'/)[1];
         // Past the primitive's 300 ms open-time backdrop guard (iOS phantom click).
@@ -96,8 +95,8 @@ describe('quick-add (qa-sheet)', () => {
         document.querySelector('.sheet-backdrop').click();
         now.mockRestore();
         expect(sheetDepth()).toBe(0);
-        lib.toggleQuickAddRow(ref); // no state → no-op, no throw
-        expect(document.getElementById('qa-counter')?.textContent ?? '0').toBe('0');
+        await lib.toggleQuickAddRow(ref); // no state: nothing happens, nothing throws
+        expect(onDone.mock.calls).toEqual([[[]]]);
     });
 });
 

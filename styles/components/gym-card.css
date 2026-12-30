@@ -10,42 +10,6 @@
    badge so users can identify it at a glance.
    ========================================================================== */
 /* Landing v2 — flush with the search bar above (the page body pads). */
-.gym-card-list {
-    padding: 0;
-}
-
-.gym-card {
-    appearance: none;
-    width: 100%;
-    padding: var(--space-12) var(--space-16);
-    background: none;
-    border: 0;
-    text-align: left;
-    cursor: pointer;
-    font-family: inherit;
-    color: inherit;
-    transition: background var(--anim-fast);
-}
-.gym-card:active { background: var(--bg-card-hover); }
-.gym-card:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-}
-
-.gym-card__head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-}
-.gym-card__info {
-    flex: 1;
-    min-width: 0;
-}
-.gym-card__name {
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-strong);
-}
 .gym-card__here-pill {
     display: inline-block;
     margin-left: var(--space-6);
@@ -59,163 +23,15 @@
     text-transform: uppercase;
     vertical-align: 2px;
 }
-.gym-card__meta {
-    display: block;
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    margin-top: var(--space-2);
-}
-.gym-card__count {
-    font-size: var(--font-lg);
-    font-weight: 700;
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-}
-/* Landing v2 — the count is labeled ("machines"), stacked under the number. */
-.gym-card__count-block {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    line-height: 1;
-}
-.gym-card__count-label {
-    margin-top: var(--space-2);
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    color: var(--text-secondary);
-}
-.gym-card__chev {
-    font-size: var(--font-2xs);
-    color: var(--text-very-muted);
-    margin-left: var(--space-4);
-}
-
-/* Type-mix bar: each segment uses flex-grow proportional to its count. */
-.gym-card__mix {
-    display: flex;
-    gap: 2px;
-    height: 6px;
-    border-radius: var(--radius-pill);
-    overflow: hidden;
-    margin-top: var(--space-8);
-}
-.gym-card__mix--hero { height: 8px; margin-top: 0; }
-.gym-card__mix-seg { opacity: 0.85; }
-.gym-card__mix-seg--plate-loaded  { background: var(--equip-plate-loaded); }
-.gym-card__mix-seg--selectorized  { background: var(--equip-selectorized); }
-.gym-card__mix-seg--machine       { background: var(--equip-machine); }
-.gym-card__mix-seg--cable         { background: var(--equip-cable); }
-.gym-card__mix-seg--rack          { background: var(--equip-rack); }
-.gym-card__mix-seg--bench         { background: var(--equip-bench); }
-.gym-card__mix-seg--cardio        { background: var(--equip-cardio); }
-.gym-card__mix-seg--barbell       { background: var(--equip-barbell); }
-.gym-card__mix-seg--dumbbell      { background: var(--equip-dumbbell); }
-.gym-card__mix-seg--bodyweight    { background: var(--equip-bodyweight); }
-.gym-card__mix-seg--other         { background: var(--equip-other); }
-
-.gym-card__legend {
-    display: flex;
-    gap: var(--space-10);
-    margin-top: var(--space-6);
-    flex-wrap: wrap;
-}
-.gym-card__legend-item {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-4);
-    font-size: var(--font-2xs);
-    font-weight: 600;
-}
-.gym-card__legend-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-2xs);
-}
-.gym-card__legend-dot--plate-loaded { background: var(--equip-plate-loaded); }
-.gym-card__legend-dot--selectorized { background: var(--equip-selectorized); }
-.gym-card__legend-dot--machine      { background: var(--equip-machine); }
-.gym-card__legend-dot--cable        { background: var(--equip-cable); }
-.gym-card__legend-dot--rack         { background: var(--equip-rack); }
-.gym-card__legend-dot--bench        { background: var(--equip-bench); }
-.gym-card__legend-dot--cardio       { background: var(--equip-cardio); }
-.gym-card__legend-dot--barbell      { background: var(--equip-barbell); }
-.gym-card__legend-dot--dumbbell     { background: var(--equip-dumbbell); }
-.gym-card__legend-dot--bodyweight   { background: var(--equip-bodyweight); }
-.gym-card__legend-dot--other        { background: var(--equip-other); }
-.gym-card__legend-label { color: var(--text-muted); }
-.gym-card__legend-count {
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-}
 
 /* ==========================================================================
    Brand tile grid — used on the Catalog tab. 3 columns; each tile drills
    into the existing brand-section view.
    ========================================================================== */
-.brand-tile-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-8);
-    padding: var(--space-12) 0;
-}
-.brand-tile {
-    appearance: none;
-    padding: var(--space-10);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-10);
-    text-align: left;
-    cursor: pointer;
-    font-family: inherit;
-    color: inherit;
-    min-height: var(--tap);
-}
-.brand-tile:active { background: var(--bg-card-hover); }
-.brand-tile:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
-}
-.brand-tile__name {
-    font-size: var(--font-xs);
-    font-weight: 700;
-    color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.brand-tile__meta {
-    margin-top: var(--space-2);
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-}
-
-/* Catalog tab — a .field-search with a summary line below it and an
-   empty-state for no matches. */
-.catalog-search__summary {
-    padding: var(--space-6) var(--pad-page) 0;
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-    font-weight: 600;
-}
-.catalog-search__empty {
-    padding: var(--space-32) var(--pad-page);
-}
 
 /* ==========================================================================
    Machine lists — All machines, and one gym's page.
    ========================================================================== */
-.machine-search,
-.machine-sort {
-    margin-top: var(--space-12);
-}
-.machine-sort button {
-    min-height: var(--tap-sm);
-}
-.machine-sort + .machine-muscles {
-    margin-top: var(--space-12);
-}
 .machine-group > summary {
     display: flex;
     align-items: center;
@@ -239,25 +55,6 @@
     font-size: var(--font-sm);
     color: var(--text-secondary);
 }
-.machine-list__gym {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    min-width: 0;
-    min-height: var(--tap);
-    padding: 0;
-    background: none;
-    border: none;
-    color: var(--primary);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
-.machine-list__gym span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
 .machine-line {
     width: 100%;
     padding: var(--space-12) var(--space-16);
@@ -280,41 +77,6 @@
 /* ==========================================================================
    Machine-detail stat grid + tag row (Pocket Inventory restyle).
    ========================================================================== */
-/* One box, three numbers: the list look (.group) on its side. */
-.detail-stat-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-}
-.detail-stat-grid__card { padding: var(--space-12) var(--space-16); }
-.detail-stat-grid__card + .detail-stat-grid__card { border-left: 1px solid var(--border-subtle); }
-.detail-stat-grid__label {
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-    color: var(--text-muted);
-}
-.detail-stat-grid__value {
-    margin-top: var(--space-4);
-    font-size: var(--font-lg);
-    font-weight: 700;
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-}
-.detail-stat-grid__sub {
-    margin-top: var(--space-2);
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-}
-/* Inline unit beside a stat value ("160 lbs", "2 mo ago") */
-.detail-stat-grid__unit {
-    font-size: var(--font-xs);
-    font-weight: 500;
-    color: var(--text-muted);
-}
 
 /* Page-header subtitle (used in gym detail header) — slot below the title. */
 .page-header__title-block {
@@ -335,90 +97,3 @@
    Current-gym hero (Landing v2 §2) — first on the Gyms tab when a session
    gym is known; that gym isn't repeated in the list under "Other gyms".
    ========================================================================== */
-.gym-hero {
-    margin-bottom: var(--space-12);
-    padding: var(--space-12) var(--space-12) var(--space-12);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--primary-border);
-    background:
-        radial-gradient(120% 90% at 100% 0%, var(--primary-wash), transparent 60%),
-        var(--bg-card);
-    cursor: pointer;
-}
-.gym-hero__eyebrow {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    min-width: 0;
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    letter-spacing: var(--tracking-eyebrow);
-    text-transform: uppercase;
-    color: var(--primary);
-}
-.gym-hero__city {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 600;
-    letter-spacing: 0;
-    text-transform: none;
-    color: var(--text-secondary);
-}
-.gym-hero__name {
-    margin-top: var(--space-6);
-    font-family: var(--font-face-display);
-    font-size: var(--font-xl);
-    font-weight: var(--font-display-weight);
-    letter-spacing: var(--tracking-display);
-    text-transform: uppercase;
-    line-height: 1;
-    color: var(--text-strong);
-    overflow-wrap: anywhere;
-}
-.gym-hero__count-line {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-6);
-    margin: var(--space-2) 0 var(--space-12);
-}
-.gym-hero__count {
-    font-family: var(--font-face-display);
-    font-size: var(--font-2xl);
-    font-weight: var(--font-display-weight);
-    letter-spacing: var(--tracking-display);
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-}
-.gym-hero__count-label { font-size: var(--font-sm); font-weight: 600; color: var(--text-muted); }
-.gym-hero__visited { margin-left: auto; font-size: var(--font-xs); color: var(--text-secondary); }
-.gym-hero__legend { gap: var(--space-12); margin-top: var(--space-8); }
-.gym-hero__legend .gym-card__legend-item { font-size: var(--font-xs); }
-.gym-hero__legend .gym-card__legend-dot { width: 7px; height: 7px; }
-.gym-hero__legend .gym-card__legend-count { color: var(--text-strong); }
-.gym-hero__actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-8);
-    margin-top: var(--space-12);
-}
-.gym-hero__action {
-    min-height: var(--tap);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card-hi);
-    border: 1px solid var(--border);
-    color: var(--text-strong);
-    font-family: inherit;
-    font-size: var(--font-sm);
-    font-weight: 700;
-    cursor: pointer;
-}
-.gym-hero__action--add {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: var(--text-on-accent);
-    font-weight: 700;
-}
-.gym-card-list__label { margin: 0 2px var(--space-8); }

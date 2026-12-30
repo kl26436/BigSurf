@@ -395,7 +395,7 @@ describe('buildExportDocument', () => {
         }
         // Server (Admin SDK): every .collection('name') that isn't a top-level collection.
         const TOP_LEVEL = new Set(['users', 'scheduled_notifications', 'coachTraces', 'errorLogs', 'exercises', 'equipmentCatalog', 'exerciseGuides', 'access', 'appSettings', 'aiSpend',
-            'sharedGyms', 'machines', 'gymReports', 'catalogSuggestions', 'machineLookups']); // machines: under sharedGyms
+            'sharedGyms', 'machines', 'gymReports', 'catalogSuggestions', 'machineLookups', 'gymPhotos', 'photos', 'photosFull']); // machines: under sharedGyms
         for (const f of readdirSync(join(root, 'functions')).filter(n => n.endsWith('.js'))) {
             for (const m of readFileSync(join(root, 'functions', f), 'utf8').matchAll(/\.collection\('([A-Za-z_]+)'\)/g)) {
                 if (!TOP_LEVEL.has(m[1])) found.add(m[1]);

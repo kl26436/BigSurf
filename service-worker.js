@@ -40,6 +40,7 @@ const STATIC_ASSETS = [
   '/styles/components/exercise-guide.css',
   '/styles/components/exercise-grid.css',
   '/styles/components/muscle-pictures.css',
+  '/styles/components/machines.css',
   '/styles/components/first-use-tip.css',
   '/styles/pages/app-shell.css',
   '/styles/pages/active-workout-v2.css',

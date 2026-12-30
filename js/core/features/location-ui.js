@@ -66,7 +66,7 @@ export async function showGymDetails() {
 }
 
 /** The gym list shows a change made here. */
-const gymsChanged = (opts) => window.refreshGymsPage?.(opts);
+const gymsChanged = () => window.refreshGymsPage?.();
 
 /** Deleted, with Undo still showing: the list leaves it out already. */
 export const isGymBeingDeleted = (name) => _pendingLocationDelete?.name === name;
@@ -248,7 +248,7 @@ async function saveNewLocationFromModalNow() {
             showNotification(`Added ${name}`, 'success');
             return;
         }
-        gymsChanged({ look: true });
+        if (gym && await gymsChanged()) window.openGymDetail?.(gym.id);
         showNotification(!coords && found ? `Added ${name}. Pick it at your first workout there, and Big Surf knows it from then on` : listed.asked ? `Added ${name}. Only you can see it` : `Added ${name}`, 'success', !coords && found ? 5000 : undefined);
         if (gym && coords && !listed.asked) askToShare(gym, { onDone: gymsChanged });
     } catch (error) {
@@ -387,53 +387,24 @@ const directionsTo = (gym) => `https://maps.apple.com/directions?${new URLSearch
 /** Who can see this gym, and the way to change it. */
 const onSharedList = (gym) => Config.SHARED_GYMS_ENABLED && !!gym.sharedGymId;
 
-/** What each of your machines that others don't see is waiting for. */
-const ONLY_YOU = {
-    copied: "Copied from another gym. It goes on the list once you use it here",
-    unnamed: "It needs a maker and a name others would know",
-    waiting: "It isn't on the list yet",
-};
-
-const machineRowHTML = (eq, note = '') => `
-    <div class="row-card row-card--static link-row">
-        <div class="link-row-info">${escapeHtml(eq.name)}${note ? `<div class="srow-desc">${escapeHtml(note)}</div>` : ''}</div>
-        <button class="link-row-action" onclick="viewGymMachine('${escapeJsArg(eq.id)}')">View</button>
-    </div>`;
-
-/** Its page is part of Gyms & machines, so that has to open first. */
-export async function viewGymMachine(equipmentId) {
-    (await import('../ui/equipment-library-ui.js')).setPendingEquipmentDetail(equipmentId);
-    window.navigateTo('equipment-library', { forward: true });
-}
-if (typeof window !== 'undefined') window.viewGymMachine = viewGymMachine;
-
-const machineListHTML = (rows) => (rows.length ? `<div class="group">${rows.join('')}</div>` : '');
-
 /**
  * The machines on a gym's details. At a shared gym that's what others listed too,
  * the same number as on its own page, and a way there.
  * @param {object[]|null} listings - the shared list, null until it's read
  */
 function machinesHereHTML(gym, mine, listings = null, failed = false) {
-    const head = (n) => `<div class="sec-head"><h4>Machines here <span class="count">${n}</span></h4></div>`;
-    if (!onSharedList(gym)) {
-        return head(mine.length) + (machineListHTML(mine.map((eq) => machineRowHTML(eq)))
-            || '<div class="loc-equip-empty">No machines saved here yet — they\'re added as you log sets at this gym.</div>');
-    }
-    if (!listings) return head(mine.length || '') + `<div class="loc-equip-empty">${failed ? "Couldn't load the list others see. Open this page again to try." : 'Getting its machines…'}</div>`;
+    const shared = onSharedList(gym);
+    const n = shared && listings ? machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: () => [] }).length : mine.length;
+    const head = `<div class="sec-head"><h4>Machines here <span class="count">${shared && !listings && !n ? '' : n}</span></h4></div>`;
+    if (shared && !listings) return `${head}<div class="loc-equip-empty">${failed ? "Couldn't load the list others see. Open this page again to try." : 'Getting its machines…'}</div>`;
 
-    const n = machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: () => [] }).length;
-    const alone = gym.shared === true ? onlyYouSee(mine, listings, gym.id) : [];
+    const alone = shared && gym.shared === true ? onlyYouSee(mine, listings, gym.id) : [];
     const ready = alone.filter((a) => a.why === 'waiting').length;
-    return head(n) + `
-        ${n ? `<button type="button" class="btn btn-secondary btn-full" onclick="openGymMachines('${escapeJsArg(gym.id)}')">See ${n === 1 ? 'the machine' : `all ${n} machines`}</button>`
-        : '<div class="loc-equip-empty">Nobody has added a machine here yet. The ones you log sets on join the list.</div>'}
-        ${alone.length ? `
-        <p class="loc-level-hint">Others see ${mine.length - alone.length} of your ${mine.length} machine${mine.length === 1 ? '' : 's'} here.</p>
-        ${ready ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="addGymMachines('${escapeJsArg(gym.id)}')">Add ${ready} to the shared list</button>` : ''}
-        <details class="block-rationale__more"><summary>The ${alone.length} only you see</summary>
-            ${machineListHTML(alone.map(({ machine, why }) => machineRowHTML(machine, ONLY_YOU[why])))}
-        </details>` : ''}`;
+    const unnamed = alone.filter((a) => a.why === 'unnamed').length;
+    return `${head}
+        <button type="button" class="btn btn-secondary btn-full" onclick="openGymMachines('${escapeJsArg(gym.id)}')">${!n ? 'Add its first machine' : n === 1 ? 'See the machine' : `See all ${n} machines`}</button>
+        ${alone.length ? `<p class="loc-level-hint">Others see ${mine.length - alone.length} of your ${mine.length} machine${mine.length === 1 ? '' : 's'} here.${unnamed ? ` ${unnamed === 1 ? 'One still needs' : `${unnamed} still need`} a maker and a name others would know.` : ''}</p>` : ''}
+        ${ready ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="addGymMachines('${escapeJsArg(gym.id)}')">Add ${ready} to the shared list</button>` : ''}`;
 }
 
 /** The shared list arrives after the page. */

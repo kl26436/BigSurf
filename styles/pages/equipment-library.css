@@ -21,83 +21,6 @@
     margin-top: var(--pad-page);
 }
 
-/* Line header — sub-header grouping machines under a brand line.
-   Used by the Catalog tab's brand view (renderBrandCatalog). */
-.line-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-8);
-    padding: var(--space-8) var(--pad-page) var(--space-8) var(--space-24);
-    background: var(--bg-app);
-    color: var(--text-muted);
-}
-.line-header__name {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    font-size: var(--font-sm);
-    font-weight: 600;
-}
-.line-header__name i {
-    font-size: var(--font-xs);
-    color: var(--text-secondary);
-}
-.line-header__count {
-    font-size: var(--font-2xs);
-    color: var(--text-secondary);
-}
-
-/* Equipment row — single machine line in the body-part list */
-.equip-row {
-    gap: var(--space-12);
-    padding: var(--space-12) var(--pad-page);
-    background: var(--bg-card);
-    transition: background var(--anim-fast);
-}
-.equip-row:active {
-    background: var(--bg-card-hover);
-}
-.equip-row__icon {
-    width: var(--icon-md);
-    height: var(--icon-md);
-    border-radius: var(--radius-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--font-md);
-    flex-shrink: 0;
-}
-.equip-row__info {
-    flex: 1;
-    min-width: 0;
-}
-.equip-row__name {
-    font-size: var(--font-base);
-    font-weight: 600;
-    color: var(--text-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.equip-row__meta {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    margin-top: var(--space-2);
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-    flex-wrap: wrap;
-}
-.equip-row__type-pill {
-    display: inline-block;
-    padding: 1px var(--space-8);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    white-space: nowrap;
-}
-
 /* Equipment-type color variants — applied to both the icon square and the pill.
    `color` is the foreground tint; background uses the matching -bg token. */
 .equip-row__icon--plate-loaded { color: var(--equip-plate-loaded); background: var(--equip-plate-loaded-bg); }
@@ -117,89 +40,6 @@
    redesign (gym detail, quick-add sheet results, exercise library rows).
    Grid: icon | info | type-pill | last-used.
    -------------------------------------------------------------------------- */
-.equip-row--compact {
-    display: grid;
-    grid-template-columns: auto 1fr auto auto;
-    align-items: center;
-    gap: var(--space-10);
-    padding: var(--space-8) var(--pad-page-compact);
-    /* Floor the row at 44px tap target even though the visual is 28+16=44px */
-    min-height: var(--tap);
-}
-.equip-row--compact .equip-row__icon {
-    width: var(--icon-sm);   /* 28px */
-    height: var(--icon-sm);
-    border-radius: var(--radius-8);
-    font-size: var(--font-sm);
-}
-.equip-row--compact .equip-row__info {
-    min-width: 0;
-}
-.equip-row--compact .equip-row__name {
-    font-size: var(--font-sm);
-    font-weight: 600;
-}
-.equip-row--compact .equip-row__meta {
-    margin-top: 0;
-    font-size: var(--font-2xs);
-    color: var(--text-muted);
-}
-.equip-row--compact .equip-row__last {
-    font-size: var(--font-2xs);
-    font-weight: 600;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-    min-width: 28px;
-    text-align: right;
-}
-
-/* Detail-view hero (V3 crisp pass) — text-first: the machine's NAME is the
-   hero, not a 56px type glyph (fa-cog read as "settings", and Plate-Loaded /
-   Machine shared it anyway). Inset like every card below it — the old
-   full-bleed band was a second layout system colliding with the page. */
-.equip-detail-hero {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-12);
-    padding: 0;
-    margin-bottom: var(--space-4);
-}
-.equip-detail-hero__info {
-    flex: 1;
-    min-width: 0;
-}
-.equip-detail-hero__name {
-    font-family: var(--font-face-display);
-    font-size: var(--font-xl);
-    font-weight: var(--font-display-weight);
-    letter-spacing: var(--tracking-display);
-    text-transform: uppercase;
-    color: var(--text-strong);
-    line-height: 1;
-}
-.equip-detail-hero__subtitle {
-    margin-top: var(--space-2);
-    font-size: var(--font-sm);
-    color: var(--text-secondary);
-}
-.equip-detail-hero__chips {
-    display: flex;
-    align-items: center;
-    gap: var(--space-6);
-    margin-top: var(--space-8);
-    flex-wrap: wrap;
-}
-.equip-detail-hero__type-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-4);
-    padding: var(--space-4) var(--space-10);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
 
 
 /* What we found out about it: air above a group that has no heading. */
@@ -213,81 +53,9 @@
 /* Sectional rhythm, scoped to this page (shared .sec-head keeps its default) */
 .equipment-detail .sec-head { margin-top: var(--space-24); }
 
-.equipment-detail .detail-stat-grid { margin-top: var(--space-16); }
-
 /* --------------------------------------------------------------------------
    Phase 3 — Add Equipment stepped flow (Brand -> Line -> Name & Type)
    -------------------------------------------------------------------------- */
-
-.add-flow {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-16);
-}
-
-.add-step__label {
-    font-size: var(--font-md);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-.add-step__hint {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    margin-top: calc(-1 * var(--space-8));
-}
-.add-step__actions {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    margin-top: var(--space-8);
-}
-
-/* Step 3 form fields */
-.add-field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-}
-.add-field__label {
-    font-size: var(--font-xs);
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-eyebrow);
-}
-.add-field__input {
-    padding: var(--input-padding);
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-strong);
-    font-size: var(--font-base);
-    min-height: var(--input-height);
-}
-
-/* Type chip row — single-select */
-.add-type-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-}
-.add-type-chip {
-    appearance: none;
-    padding: var(--space-6) var(--space-12);
-    border-radius: var(--radius-pill);
-    background: var(--bg-surface);
-    border: 1px solid var(--border);
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    cursor: pointer;
-    transition: background var(--anim-fast), color var(--anim-fast), border-color var(--anim-fast);
-}
-.add-type-chip.is-active {
-    background: var(--primary-bg-strong);
-    color: var(--primary);
-    border-color: var(--primary-border);
-}
 
 /* --------------------------------------------------------------------------
    Phase 6 — Scan history banner + review view
@@ -333,7 +101,6 @@
 }
 
 /* Gym details — the way from a gym's machines to its name, place and size. */
-.eq-gym-details { margin-bottom: var(--space-12); }
 
 .scan-review {
     display: flex;
@@ -468,46 +235,6 @@
    Function picker — tappable row in the detail view + modal contents
    -------------------------------------------------------------------------- */
 
-/* Picker-style row that visually reads as "tap to open a dropdown". Styled
-   to match the existing .field-input inputs so the row sits naturally among
-   them; the chevron is the only affordance that signals pick-ness. */
-.field-picker-row {
-    appearance: none;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-12);
-    padding: var(--input-padding);
-    min-height: var(--input-height);
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-strong);
-    font-size: var(--font-base);
-    cursor: pointer;
-    text-align: left;
-    transition: border-color var(--anim-fast);
-}
-.field-picker-row:active {
-    border-color: var(--primary);
-}
-.field-picker-row__value {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.field-picker-row__value--placeholder {
-    color: var(--text-muted);
-}
-.field-picker-row__chevron {
-    color: var(--text-muted);
-    font-size: var(--font-xs);
-    flex-shrink: 0;
-}
-
 /* Body of the brand / line / function sheet (openSheet owns height + chrome). */
 .function-picker {
     display: flex;
@@ -616,18 +343,7 @@
     flex-shrink: 0;
 }
 
-
-
-
 .equip-uf-pic:empty { display: none; }
-
-/* The bottom of a machine's page. */
-.equip-delete { margin-top: var(--space-32); text-align: center; }
-.equip-delete p {
-    margin-top: var(--space-4);
-    font-size: var(--font-xs);
-    color: var(--text-muted);
-}
 
 /* ── Machine photo ID (Phase 8) ── */
 .machine-id__photo {
@@ -675,39 +391,10 @@
 .machine-id__error i { font-size: var(--font-2xl); margin-bottom: var(--space-8); }
 .machine-id__progress { justify-content: center; padding: var(--space-16); }
 
-/* UD-5 — the search's "Add …" row. */
-.equip-search-add {
-    margin-bottom: var(--space-12);
-    border-style: dashed;
-}
-.equip-search-add .row-card__title {
-    color: var(--primary);
-}
-
 /* --------------------------------------------------------------------------
    Landing v2 (Pocket Inventory) — the one search + scan, the history banner,
    motion. The gym hero and gym rows are in components/gym-card.css.
    -------------------------------------------------------------------------- */
-.equip-landing-search {
-    display: flex;
-    gap: var(--space-8);
-    margin-bottom: var(--space-6);
-}
-.equip-landing-search__field { flex: 1; min-width: 0; }
-.equip-landing-search__scan {
-    width: var(--tap);
-    height: var(--tap);
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    background: var(--primary-bg);
-    border: 1px solid var(--primary-border);
-    color: var(--primary);
-    font-size: var(--font-md);
-    cursor: pointer;
-}
 
 /* History names that aren't in the library — the whole row is the button. */
 .scan-banner {
@@ -741,22 +428,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
     /* Once per open: banner, hero, label and gym rows rise in. */
-    #equipment-library-content.is-entering .eq-rise {
-        animation: eqRise 460ms var(--ease-screen) both;
-        animation-delay: calc(80ms + var(--rise-i, 0) * 70ms);
-    }
-    .scan-banner,
-    .gym-hero,
-    .gym-hero__action,
-    .gym-card,
-    .equip-landing-search__scan {
+    .scan-banner {
         transition: transform 160ms var(--ease-screen), filter 160ms, background var(--anim-fast);
     }
-    .scan-banner:active,
-    .gym-hero:active,
-    .gym-hero__action:active,
-    .gym-card:active,
-    .equip-landing-search__scan:active {
+    .scan-banner:active {
         transform: scale(0.97);
         filter: brightness(1.15);
     }

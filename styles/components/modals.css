@@ -305,10 +305,6 @@ dialog.modal:not([open]) {
     font-size: var(--font-xs);
     padding: var(--space-6) var(--space-8);
 }
-
-.equip-lib-list {
-    padding: 0 var(--pad-page);
-}
 /* ===========================================
    MODAL ENTRANCE/EXIT ANIMATIONS
    Override generic .hidden (display:none) for modals

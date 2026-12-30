@@ -4,9 +4,10 @@
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { formatRelative, getDateString } from '../utils/date-helpers.js';
-import { allSharedGyms, loadSuggestions, decideShared } from '../data/shared-gyms-data.js';
+import { allSharedGyms, decideShared, loadSuggestions, reportedPhotos } from '../data/shared-gyms-data.js';
 import { isOfflineError } from '../data/offline.js';
 import { ownersList } from '../features/gym-list.js';
+import { isPhoto } from './machine-row.js';
 import { escapeHtml, escapeAttr, showNotification } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, sheetById } from './sheet.js';
@@ -32,8 +33,8 @@ export async function openSharedLists() {
     try {
         const since = new Date();
         since.setDate(since.getDate() - DAYS);
-        const [suggestions, shared] = await Promise.all([loadSuggestions(), allSharedGyms()]);
-        rows = toRows(ownersList(suggestions, getDateString(since)), shared);
+        const [suggestions, shared, photos] = await Promise.all([loadSuggestions(), allSharedGyms(), reportedPhotos()]);
+        rows = toRows(ownersList(suggestions, getDateString(since)), shared, photos);
         paint();
     } catch (error) {
         console.error('❌ Loading the shared lists failed:', error);
@@ -47,14 +48,23 @@ const offAndOn = ({ kind, id }, offLabel, onLabel) => ({
 });
 
 /** Each choice, what it says once done, and the choice that takes it back. */
-function toRows({ disputes, gyms, lately, fresh, left, takenOff }, shared) {
+function toRows({ disputes, twice, gyms, lately, fresh, left, takenOff }, shared, photos) {
     const settle = (d, there) => ({ action: 'settleListing', id: d.gymId, machineId: d.machineId, there });
     const line = (kind, id, choices, words) => ({ key: `${kind}:${id}`, choices, ...words });
+    const gymName = (id) => shared.find((g) => g.id === id)?.name || 'a gym';
     return [
+        ...photos.map((p) => line('photo', `${p.gymId}/${p.machineId}`, {
+            yes: { label: 'Show it again', does: { action: 'photoBack', id: p.gymId, machineId: p.machineId }, done: 'Others see it again' },
+            no: { label: 'Delete photo', danger: true, does: { action: 'photoGone', id: p.gymId, machineId: p.machineId }, done: 'Deleted',
+                sure: { title: 'Delete this photo?', message: "It goes for everyone, and the same photo can't come back. This can't be undone.", confirmLabel: 'Delete photo', cancelLabel: 'Keep it', destructive: true } },
+        }, { part: 'needs', why: 'Someone reported a photo', name: `At ${gymName(p.gymId)}`, picture: p.picture?.thumb, more: 'Nobody sees it until you decide.' })),
         ...disputes.map((d) => line('dispute', d.id, {
             yes: { label: 'Keep it', does: settle(d, true), done: 'Stays on the list', back: 'no' },
             no: { label: 'Take it off', does: settle(d, false), done: 'Off the list', back: 'yes' },
         }, { part: 'needs', why: 'People disagree', name: `${d.facts.maker} ${d.facts.name}, ${d.gym}`, more: "It left the list, came back when someone used it, and people still can't find it. It stays listed until you decide." })),
+        ...twice.map((t) => line('same', t.id, {
+            yes: { label: 'Done', does: { action: 'doneSame', id: t.id }, done: 'Off this list' },
+        }, { part: 'needs', why: 'Listed twice?', name: `${t.a.name} and ${t.b.name}`, more: 'Someone says these are one machine. If so, take one of them off below.' })),
         ...gyms.map((g) => {
             const id = g.id.replace('gym__', '');
             return line('gym', g.id, {
@@ -91,12 +101,13 @@ function toRows({ disputes, gyms, lately, fresh, left, takenOff }, shared) {
 
 function rowHTML(row, i) {
     const now = settled.get(row.key);
-    const tap = (choice, label) => `<button type="button" class="btn btn-secondary btn-small" data-row="${i}" data-choice="${choice}" aria-label="${escapeAttr(`${label}: ${row.name}`)}">${label}</button>`;
+    const tap = (choice, label) => `<button type="button" class="btn ${row.choices[choice].danger ? 'btn-danger' : 'btn-secondary'} btn-small" data-row="${i}" data-choice="${choice}" aria-label="${escapeAttr(`${label}: ${row.name}`)}">${label}</button>`;
     const buttons = now ? (row.choices[now].back ? tap(row.choices[now].back, 'Undo') : '')
         : Object.entries(row.choices).filter(([, c]) => c.label).map(([k, c]) => tap(k, c.label)).join('');
     const page = /^https:\/\//.test(row.page || '') ? `<a class="shared-lists__link" href="${escapeAttr(row.page)}" target="_blank" rel="noopener noreferrer">See the page</a>` : '';
     return `
         <div class="shared-lists__row">
+            ${isPhoto(row.picture) ? `<img class="machine-shot" src="${escapeAttr(row.picture)}" alt="The reported photo">` : ''}
             <div class="shared-lists__words">
                 ${row.why ? `<div class="shared-lists__why">${escapeHtml(row.why)}</div>` : ''}
                 <div class="shared-lists__name">${escapeHtml(row.name)}</div>

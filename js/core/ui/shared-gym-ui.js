@@ -6,13 +6,15 @@ import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { isOfflineError } from '../data/offline.js';
-import { helpsFillLists, sharedGymsNear, sharedMachinesAt, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
+import { gymPhoto, gymPhotosNow, helpsFillLists, sharedGymsNear, sharedMachinesAt, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
 import { byPrivatePlace, isHomeGym, soundsPrivate, whichGym } from '../features/shared-gyms.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { escapeHtml, escapeAttr, convertWeight, unitLabel, showNotification } from './ui-helpers.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { promptSheet } from './confirm-sheet.js';
 import { once } from './busy.js';
+import { reportPhotoOf } from './machine-more-ui.js';
+import { isPhoto } from './machine-row.js';
 
 const CHOICE_ID = 'share-gym-sheet';
 const MACHINE_ID = 'shared-machine-sheet';
@@ -78,7 +80,7 @@ const yours = (n) => (n === 1 ? 'The machine you have here goes' : `The ${n} mac
 const whatIsSeen = (checked = !isOwner()) => `
     <details class="block-rationale__more share-gym__more"><summary>What others can see</summary>
     <p class="share-gym__label">They see</p>
-    <p class="share-gym__text">The gym's name, where it is, and which machines it has.</p>
+    <p class="share-gym__text">The gym's name, where it is, which machines it has, and photos you take of them there.</p>
     <p class="share-gym__label">They never see</p>
     <p class="share-gym__text">Your name, your workouts, your weights, or when you were there.</p>
     <p class="share-gym__small">${checked ? "We check that it's a public gym before others see it." : 'This goes up right away, because you run the app.'} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} To take a gym back, open its details and tap "Stop sharing".</p></details>`;
@@ -135,7 +137,7 @@ function showNewGym(gym, onDone) {
         bodyHTML: `<div class="share-gym">
             <p class="share-gym__text">${unsure
         ? 'Only share it if anyone can walk in and train there. Never share a home: others would see where it is.'
-        : `${n ? `${yours(n)} on its list, and so does each new one you log.` : 'Start with what you use. Each machine you log here joins the list.'} The next person doesn't start from nothing.`}</p>
+        : `${n ? `${yours(n)} on its list, and so does each new one you add.` : 'Start with what you use. Each machine you add here joins the list.'} The next person doesn't start from nothing.`}</p>
             ${closeBy ? `<p class="share-gym__text">You have a private gym close by, so this one waits in Shared lists until you say yes there.</p>` : ''}
             <div class="share-gym__buttons">${unsure ? me + button('home', "It's a home gym") + everyone : everyone + me}</div>
             ${whatIsSeen(closeBy || !isOwner())}
@@ -190,7 +192,7 @@ function nearbyHTML(near, no, afterwards) {
         ${whatIsSeen()}
     </div>`;
 }
-const YES = "Yes shows you its machines, and the ones you use there are added to its list. Others never see your name or workouts.";
+const YES = "Yes shows you its machines, and the ones you add or use there go on its list. Others never see your name or workouts.";
 
 /**
  * Before a new gym is saved: is it one that's listed already? Picking it saves
@@ -376,11 +378,13 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
     const row = (label, value) => (value ? `<div class="srow"><div class="srow-info"><div class="srow-name">${label}</div></div><span class="srow-value">${escapeHtml(value)}</span></div>` : '');
     // Answers need sharing on; using the machine doesn't.
     const answers = helpsFillLists() && gym.shared === true;
+    const photo = gymPhotosNow(gym.sharedGymId).get(l.id);
     const sheet = openSheet({
         id: MACHINE_ID,
         title: name,
         subtitle: [l.line, gym.name].filter(Boolean).join(' · '),
         bodyHTML: `<div class="share-gym">
+            ${isPhoto(photo) ? `<img class="machine-shot" src="${escapeAttr(photo)}" alt="Photo of this machine">` : ''}
             ${about ? `<p class="share-gym__label">${about[0]}</p><p class="share-gym__text">${escapeHtml(about[1])}</p>` : ''}
             ${l.loads || exercises.length ? `<div class="group">${row('Type', l.loads ? machineTypeLabel(l.loads) : '')}${row('Used for', exercises.slice(0, 3).join(', '))}${row('Model', l.model)}</div>` : ''}
             <div class="share-gym__buttons">
@@ -390,9 +394,14 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
             ${answers ? `<p class="share-gym__small">${doubted
         ? '"Not here" hides it for you right away. If two people say so and nobody uses it after that, it leaves the list. The next set logged on it brings it back.'
         : 'Logging a set on it counts as "It\'s here", so you never have to answer.'}</p>` : ''}
+            ${isPhoto(photo) ? '<button type="button" class="btn-text" data-share="photo">Report this photo</button>' : ''}
             ${Config.PROBLEM_REPORTS_ENABLED ? '<button type="button" class="btn-text" data-share="wrong">Something\'s wrong with this</button>' : ''}
         </div>`,
     });
+    if (isPhoto(photo)) {
+        gymPhoto(gym.sharedGymId, l.id).then((large) => { if (isPhoto(large)) sheet.body.querySelector('.machine-shot').src = large; })
+            .catch((error) => console.warn('A machine photo did not load:', error)); // the small one stays
+    }
     const undo = { label: 'Undo', onClick: () => once('shared-machine', async () => {
         try {
             await save(gym, { hiddenMachines: (gym.hiddenMachines || []).filter((id) => id !== l.id) });
@@ -434,6 +443,7 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
         }),
         here: () => say('here', "Thanks, that's noted"),
         gone: () => say('gone', 'Hidden for you'),
+        photo: () => { closeSheet(MACHINE_ID); reportPhotoOf({ gym, machineId: l.id }, onChange); },
         wrong: () => {
             closeSheet(MACHINE_ID);
             window.openProblemReport?.(`${name} at ${gym.name}: `);

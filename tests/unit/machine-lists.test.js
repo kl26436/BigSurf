@@ -7,6 +7,7 @@ const { store } = vi.hoisted(() => ({ store: new Map() }));
 vi.mock('../../js/core/data/firebase-config.js', async () => (await import('../fixtures/firestore-mock.js')).createFirestoreMock(store));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
+const page = await import('../../js/core/ui/machines-page-ui.js');
 const { exerciseSorter, groupMachines, machinesAtGym, musclesHere, searchMachines } = await import('../../js/core/features/machines-list.js');
 const lib = await import('../../js/core/ui/equipment-library-ui.js');
 
@@ -86,26 +87,23 @@ describe('on the page', () => {
         for (const { id, ...m } of ALL) store.set(`users/u1/equipment/${id}`, m);
         document.body.innerHTML = '<div id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></div>';
         window.navigateTo = vi.fn();
-        lib.openGymsAndMachines();
+        page.showAllMachines();
         await lib.openEquipmentLibrary();
-        lib.setEquipmentTab('library');
     });
 
     it('lists machines, with the one that has no exercise under Tidy up', () => {
         expect(rows()).toEqual(['Chest Press', 'Chest Press', 'Dual Pulley']);
-        expect($('.machine-list__top').textContent).toContain('3 machines');
+        expect($('.gym-switch').textContent).toMatch(/All my machines\s*4 machines/);
         expect($('.eq-tidy').textContent).toContain('Mystery');
     });
 
-    it('a muscle and a gym work together and are still set on the way back from a machine', async () => {
-        lib.filterEquipmentByMuscle('Chest');
-        lib.openMachineGymMenu();
-        expect(document.getElementById('gp-sheet').textContent).toContain('All gyms');
-        lib.commitGymPick('Downtown');
+    it('a muscle and a gym are still set on the way back from a machine, and a new gym starts at All', async () => {
+        page.openGymDetail(null, 'Downtown');
+        page.pickMachinePart('Chest');
         const both = () => {
             expect(rows()).toEqual(['Chest Press', 'Dual Pulley']);
             expect($('.machine-list__top').textContent).toContain('2 chest machines');
-            expect($('.machine-list__gym').textContent).toContain('Downtown');
+            expect($('.gym-switch').textContent).toContain('Downtown');
             expect($('.machine-muscles .active').textContent.trim()).toBe('Chest');
         };
         both();
@@ -113,40 +111,38 @@ describe('on the page', () => {
         expect($('.machine-line')).toBeNull();
         lib.backToEquipmentList();
         both();
-        lib.openMachineGymMenu();
-        lib.commitGymPick('');
-        expect($('.machine-list__top').textContent).toContain('3 chest machines');
+        page.showAllMachines();
+        expect($('.machine-list__top')).toBeNull();
     });
 
     it('a machine opens at its top, and Back returns to the place in the list', async () => {
-        const page = document.getElementById('equipment-library-content');
-        page.scrollTop = 700;
+        const box = document.getElementById('equipment-library-content');
+        box.scrollTop = 700;
         await lib.openEquipmentDetail('a');
-        expect(page.scrollTop).toBe(0);
-        page.scrollTop = 120;
+        expect(box.scrollTop).toBe(0);
+        box.scrollTop = 120;
         await lib.openEquipmentDetail('a'); // redrawn after an edit
-        expect(page.scrollTop).toBe(120);
+        expect(box.scrollTop).toBe(120);
         lib.backToEquipmentList();
-        expect(page.scrollTop).toBe(700);
+        expect(box.scrollTop).toBe(700);
     });
 
     it('a gym’s page has the same rows, without the gym', () => {
-        lib.openGymDetail(null, 'Downtown');
+        page.openGymDetail(null, 'Downtown');
         expect(rows()).toEqual(['Chest Press', 'Dual Pulley', 'Mystery']);
         expect($('.machine-list').textContent).not.toContain('Downtown');
-        lib.setGymBpFilter('Back');
+        page.pickMachinePart('Back');
         expect(rows()).toEqual(['Dual Pulley']);
         expect($('.machine-list__top').textContent).toBe('1 back machine');
         expect([...document.querySelectorAll('.machine-muscles .muscle-pick')].map(e => e.textContent.trim())).toEqual(['All', 'Back', 'Lats']);
-        lib.setGymMuscle('lats');
+        page.pickMachineMuscle('lats');
         expect($('.machine-list__top').textContent).toBe('1 lats machine');
-        lib.setGymBpFilter('');
+        page.pickMachinePart('');
         expect($('.machine-list__top')).toBeNull();
-        lib.closeGymDetail();
     });
 
     it('adding from the catalog has the same pictures, and a muscle narrows it to one list', async () => {
-        await lib.openQuickAddSheet('Downtown');
+        lib.openQuickAddSheet('Downtown', { onDone: () => {} });
         const tiles = () => [...document.querySelectorAll('#qa-muscles .muscle-pick')].map(e => e.textContent.trim());
         const heads = () => [...document.querySelectorAll('.qa-sheet__group-name')].map(e => e.textContent);
         expect(tiles()).toContain('Glutes');
@@ -160,20 +156,15 @@ describe('on the page', () => {
         lib.closeQuickAddSheet();
     });
 
-    it('a gym’s own search keeps its field, and the sorting is remembered on both pages', async () => {
-        lib.openGymDetail(null, 'Downtown');
-        const field = $('.machine-search input');
-        lib.searchGymMachines('precor');
-        expect(rows()).toEqual(['Chest Press']);
-        expect($('.machine-search input')).toBe(field);
-        lib.searchGymMachines('');
-        lib.sortMachines('maker');
+    it('the sorting is remembered on every gym', async () => {
+        AppState.settings = { ...AppState.settings, machineSort: 'part' };
+        page.openGymDetail(null, 'Downtown');
         const heads = () => [...document.querySelectorAll('.machine-group .group-label__name')].map(e => e.textContent);
+        page.sortMachines();
         await vi.waitFor(() => expect(heads()).toEqual(['Precor', 'No maker listed']));
         expect(AppState.settings.machineSort).toBe('maker');
-        lib.closeGymDetail();
-        lib.setEquipmentTab('library');
-        expect($('.machine-sort .active').textContent).toBe('Maker');
+        page.showAllMachines();
+        expect($('.sort-link').textContent).toContain('By maker');
         expect(heads()).toEqual(['Hoist', 'Precor', 'No maker listed']);
         AppState.settings.machineSort = 'part';
     });

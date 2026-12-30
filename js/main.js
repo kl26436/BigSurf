@@ -15,26 +15,17 @@ import { dismissFirstUseTip } from './core/features/first-use-tips.js';
 import { openMachineIdCamera } from './core/features/machine-id.js';
 import './core/ui/library-switcher.js';
 import {
-    openEquipmentLibrary, openEquipmentDetail, backToEquipmentList,
-    filterEquipmentByLocation, filterEquipmentBySearch,
-    assignExerciseToEquipment, unassignExercise, addListedExercises,
-    saveEquipmentExerciseVideoFromLib, deleteEquipmentFromLibrary,
-    saveEquipmentNotes, showAddEquipmentFlow, confirmAddEquipment,
-    draftEquipmentBaseWeight, draftEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation, addEquipmentLocation,
-    setEquipmentTab, openGymsAndMachines, openGymDetail, openBrandCatalog,
-    closeGymDetail, openGymMachines, setGymBpFilter, openCatalogMachine, openQuickAddSheet,
-    toggleQuickAddRow, setQuickAddSearch, setQuickAddBp, commitQuickAdd, closeQuickAddSheet,
-    toggleQuickAddCustom, setQuickAddCustomName, setQuickAddCustomType, commitQuickAddCustom,
-    addFlowSetType, addFlowSetName,
-    openAddFlowBrandPicker, openAddFlowLinePicker, openAddFlowFunctionPicker,
-    reviewDiscoveredEquipment, exitScanReview, addUnlinkedEquipment, dismissUnlinkedEquipment, deleteOrphanFromHistory,
-    linkOrphanToSuggestion, autoLinkAllOrphans,
-    openManualLinkPicker, setManualLinkSearch, selectManualLinkTarget, closeManualLinkPicker,
-    closeBrandCatalog,
-    setCatalogSearch, openGymPickerSheet, commitGymPick, closeGymPickerSheet,
-    openBrandPicker, openLinePicker, openFunctionPicker,
-    selectFieldValue, filterFieldPicker, showFieldPickerCustom,
+    openEquipmentLibrary, openEquipmentDetail, backToEquipmentList, assignExerciseToEquipment, unassignExercise,
+    addListedExercises, saveEquipmentExerciseVideoFromLib, deleteEquipmentFromLibrary, saveEquipmentNotes,
+    draftEquipmentBaseWeight, draftEquipmentBaseWeightUnit, saveEquipmentField, removeEquipmentLocation,
+    addEquipmentLocation, openQuickAddSheet, toggleQuickAddRow, setQuickAddSearch, setQuickAddBp, closeQuickAddSheet,
+    reviewDiscoveredEquipment, exitScanReview, addUnlinkedEquipment, dismissUnlinkedEquipment,
+    deleteOrphanFromHistory, linkOrphanToSuggestion, autoLinkAllOrphans, openManualLinkPicker, setManualLinkSearch,
+    selectManualLinkTarget, closeManualLinkPicker, openGymPickerSheet, commitGymPick, closeGymPickerSheet,
+    openBrandPicker, openLinePicker, openFunctionPicker, selectFieldValue, filterFieldPicker, showFieldPickerCustom,
 } from './core/ui/equipment-library-ui.js';
+import './core/ui/machines-page-ui.js';
+import './core/ui/find-machine-ui.js';
 
 // Authentication functions
 import { signIn, signOutUser } from './core/app-initialization.js';
@@ -756,45 +747,21 @@ function updateWithingsUI(connected, lastSync) {
 window.openEquipmentLibrary = openEquipmentLibrary;
 window.openEquipmentDetail = openEquipmentDetail;
 window.backToEquipmentList = backToEquipmentList;
-window.filterEquipmentByLocation = filterEquipmentByLocation;
-window.filterEquipmentBySearch = filterEquipmentBySearch;
 window.assignExerciseToEquipment = assignExerciseToEquipment;
 window.unassignExercise = unassignExercise;
 window.addListedExercises = addListedExercises;
 window.saveEquipmentExerciseVideoFromLib = saveEquipmentExerciseVideoFromLib;
 window.deleteEquipmentFromLibrary = deleteEquipmentFromLibrary;
 window.saveEquipmentNotes = saveEquipmentNotes;
-window.showAddEquipmentFlow = showAddEquipmentFlow;
-window.confirmAddEquipment = confirmAddEquipment;
 window.removeEquipmentLocation = removeEquipmentLocation;
 window.addEquipmentLocation = addEquipmentLocation;
 
-// Equipment library — Pocket Inventory 3-tab IA (My gyms / Library / Catalog)
-window.setEquipmentTab = setEquipmentTab;
-window.openGymsAndMachines = openGymsAndMachines;
-window.openGymDetail = openGymDetail;
-window.openBrandCatalog = openBrandCatalog;
-window.closeGymDetail = closeGymDetail;
-window.openGymMachines = openGymMachines;
-window.setGymBpFilter = setGymBpFilter;
-window.openCatalogMachine = openCatalogMachine;
 window.openQuickAddSheet = openQuickAddSheet;
 window.toggleQuickAddRow = toggleQuickAddRow;
 window.setQuickAddSearch = setQuickAddSearch;
 window.setQuickAddBp = setQuickAddBp;
-window.commitQuickAdd = commitQuickAdd;
 window.closeQuickAddSheet = closeQuickAddSheet;
-window.toggleQuickAddCustom = toggleQuickAddCustom;
-window.setQuickAddCustomName = setQuickAddCustomName;
-window.setQuickAddCustomType = setQuickAddCustomType;
-window.commitQuickAddCustom = commitQuickAddCustom;
 
-// Equipment "Add" stepped flow (Phase 3)
-window.addFlowSetType = addFlowSetType;
-window.addFlowSetName = addFlowSetName;
-window.openAddFlowBrandPicker = openAddFlowBrandPicker;
-window.openAddFlowLinePicker = openAddFlowLinePicker;
-window.openAddFlowFunctionPicker = openAddFlowFunctionPicker;
 
 // Equipment scan-history banner (Phase 6)
 window.reviewDiscoveredEquipment = reviewDiscoveredEquipment;
@@ -808,8 +775,6 @@ window.openManualLinkPicker = openManualLinkPicker;
 window.setManualLinkSearch = setManualLinkSearch;
 window.selectManualLinkTarget = selectManualLinkTarget;
 window.closeManualLinkPicker = closeManualLinkPicker;
-window.closeBrandCatalog = closeBrandCatalog;
-window.setCatalogSearch = setCatalogSearch;
 window.openGymPickerSheet = openGymPickerSheet;
 window.commitGymPick = commitGymPick;
 window.closeGymPickerSheet = closeGymPickerSheet;

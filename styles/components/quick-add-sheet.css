@@ -67,29 +67,6 @@
     cursor: default;
 }
 
-.qa-row__check {
-    width: 20px;
-    height: 20px;
-    border-radius: var(--radius-xs);
-    border: 1.5px solid var(--border-light);
-    background: transparent;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: background var(--anim-fast), border-color var(--anim-fast);
-}
-.qa-row.is-checked .qa-row__check {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: var(--text-on-accent);
-}
-.qa-row.is-checked .qa-row__check::before {
-    content: '✓';
-    font-size: var(--font-xs);
-    font-weight: 700;
-}
-
 .qa-row__icon {
     width: var(--icon-sm);
     height: var(--icon-sm);
@@ -122,9 +99,6 @@
 .qa-row.is-disabled .qa-row__meta {
     color: var(--text-very-muted);
 }
-.qa-row__pill {
-    flex-shrink: 0;
-}
 
 .qa-sheet__empty {
     padding: var(--space-32) var(--space-16);
@@ -143,61 +117,4 @@
     border-radius: var(--radius-pill);
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
-}
-
-/* ---- Sticky action bar: live counter pill + Add button ---- */
-.qa-sheet__action-counter {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 24px;
-    padding: 1px var(--space-6);
-    border-radius: var(--radius-pill);
-    background: var(--bg-app);
-    color: var(--primary);
-    font-size: var(--font-2xs);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    margin-right: var(--space-6);
-}
-
-/* "Can't find it?" — inline custom equipment create (E1). */
-.qa-custom__open {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-6);
-    width: 100%;
-    margin-top: var(--space-12);
-    padding: var(--space-12);
-    background: transparent;
-    border: 1px dashed var(--border-light);
-    border-radius: var(--radius-md);
-    color: var(--text-secondary);
-    font-size: var(--font-sm);
-    font-weight: 600;
-    cursor: pointer;
-}
-.qa-custom__open:active { background: var(--bg-card); }
-.qa-custom {
-    margin-top: var(--space-12);
-    padding: var(--space-12);
-    background: var(--bg-card);
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius-md);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-10);
-}
-.qa-custom__title {
-    font-size: var(--font-sm);
-    font-weight: 700;
-    color: var(--text-strong);
-}
-.qa-custom__types {
-    flex-wrap: wrap;
-}
-.qa-custom__actions {
-    display: flex;
-    gap: var(--space-8);
 }

@@ -5,6 +5,7 @@
 import { registerPlugin } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { FirebaseMessaging } from '@capacitor-firebase/messaging';
+import { Browser } from '@capacitor/browser';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Geolocation } from '@capacitor/geolocation';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
@@ -91,6 +92,9 @@ window.phoneApp = {
 
     /** Someone else's sign-in page (Withings), in the phone's own sheet. Gives the address it ended on, or null. */
     signInPage: async (url) => (await Surf.signInPage({ url, scheme: 'fitbigsurf' })).url || null,
+
+    /** Someone else's web page, in Safari's own sheet over the app. "Done" comes back to where they were. */
+    openPage: (url) => Browser.open({ url }),
 
     /** 'adult' | 'under' | 'unknown': what Apple says about this person's age, if they share it. */
     age: async () => (await Surf.age({ from: 18 })).age,

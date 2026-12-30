@@ -1,0 +1,50 @@
+// The photos somebody took of their machines: saved small on the machine and larger next to it, and shared only from the gym they were taken at - core/data/machine-photos-data.js
+
+import { db, deleteDoc, deleteField, doc, getDoc, setDoc, updateDoc } from './firebase-config.js';
+import { AppState } from '../utils/app-state.js';
+import { sharePhoto, sharesAt, unsharePhoto } from './shared-gyms-data.js';
+
+const mine = (kind, id) => doc(db, 'users', AppState.currentUser.uid, kind, id);
+const cached = (id) => (AppState._cachedEquipment || []).find((e) => e.id === id);
+const onMachine = (equipment, fields) => { for (const e of new Set([equipment, cached(equipment.id)])) if (e) Object.assign(e, fields); };
+
+/**
+ * Would a photo taken now go on this gym's shared list? Only when the gym is
+ * shared and it's the one they're at, so nothing photographed at home does.
+ */
+export const photoIsForAll = (gym, sessionGym) => sharesAt(gym) && !!sessionGym && gym.name === sessionGym;
+
+/**
+ * @param {object} equipment
+ * @param {{thumb: string, full: string}} photo - from ui/machine-photo.js, which leaves the camera's notes out
+ * @param {object|null} gym - the shared gym they're standing in, or null: then it stays theirs
+ */
+export async function savePhoto(equipment, photo, gym) {
+    const had = equipment.photoAt;
+    const at = gym?.id || null;
+    await setDoc(mine('machinePhotos', equipment.id), { ...photo, at });
+    await updateDoc(mine('equipment', equipment.id), { photo: photo.thumb, photoAt: at });
+    onMachine(equipment, { photo: photo.thumb, photoAt: at });
+    if (at) sharePhoto(equipment, gym);
+    else if (had) unsharePhoto(equipment.id);
+}
+
+/** Off their machine, and off every shared list. */
+export async function removePhoto(equipment) {
+    await updateDoc(mine('equipment', equipment.id), { photo: deleteField(), photoAt: deleteField() });
+    await dropPhotoOf(equipment);
+    onMachine(equipment, { photo: undefined, photoAt: undefined });
+}
+
+/** The machine is being deleted, or left the gym its photo is from. */
+export async function dropPhotoOf(equipment) {
+    if (!equipment?.photo) return;
+    await deleteDoc(mine('machinePhotos', equipment.id));
+    if (equipment.photoAt) unsharePhoto(equipment.id);
+}
+
+/** The large one, or null. */
+export async function loadPhoto(equipmentId) {
+    const snap = await getDoc(mine('machinePhotos', equipmentId));
+    return snap.exists() ? snap.data().full : null;
+}

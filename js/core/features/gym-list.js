@@ -4,7 +4,7 @@
 import { asListed, canBeListed, catalogListingId, nameIsFit, newListingId } from './shared-gyms.js';
 
 /** The ids one of your machines could have on a shared list. */
-const idsOf = (m) => [...(m.catalogRef ? [catalogListingId(m.catalogRef)] : []), newListingId(asListed(m))];
+export const idsOf = (m) => [...(m.catalogRef ? [catalogListingId(m.catalogRef)] : []), newListingId(asListed(m))];
 
 /** People said "Not here" about it. */
 export const isDoubted = (l) => l?.state === 'doubted' || l?.state === 'disputed';
@@ -77,6 +77,7 @@ export function ownersList(suggestions, since) {
     const removed = new Set(suggestions.filter((s) => s.kind === 'removed-gym').map((s) => s.id.replace('removed__', '')));
     return {
         disputes: suggestions.filter((s) => s.kind === 'dispute'),
+        twice: suggestions.filter((s) => s.kind === 'same'),
         gyms: gyms.filter((s) => s.status === 'waiting'),
         lately: [
             ...suggestions.filter((s) => s.kind === 'machine' && s.status !== 'settled' && !s.hidden && ['maker', 'people'].includes(s.checked) && s.checkedOn >= since)

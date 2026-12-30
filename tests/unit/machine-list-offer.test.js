@@ -102,6 +102,6 @@ describe('everything else stays as it was', () => {
             expect(JSON.stringify(store.get(KEY + id))).toBe(before);
         }
         await openEquipmentDetail('b2');
-        expect(page()).toContain('No exercises yet');
+        expect(page()).toContain('Nothing yet');
     });
 });

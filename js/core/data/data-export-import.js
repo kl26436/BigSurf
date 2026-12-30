@@ -45,6 +45,7 @@ export const EXPORT_COLLECTIONS = [
     'templates',            // legacy pre-v3 templates (nothing reads them now)
     'programs',
     'equipment',
+    'machinePhotos',        // photos they took of machines
     'locations',
     'customExercises',
     'exerciseOverrides',

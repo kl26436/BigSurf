@@ -238,6 +238,13 @@
         <link rel="modulepreload" href="js/core/features/next-exercise.js">
         <link rel="modulepreload" href="js/core/data/equipment-catalog.js">
         <link rel="modulepreload" href="js/core/workout/set-seeding.js">
+        <link rel="modulepreload" href="js/core/features/find-machine.js">
+        <link rel="modulepreload" href="js/core/data/machine-photos-data.js">
+        <link rel="modulepreload" href="js/core/data/equipment-catalog-firestore.js">
+        <link rel="modulepreload" href="js/core/data/machine-add.js">
+        <link rel="modulepreload" href="js/core/ui/machine-row.js">
+        <link rel="modulepreload" href="js/core/ui/machine-photo.js">
+        <link rel="modulepreload" href="js/core/ui/add-machine-ui.js">
         <link rel="modulepreload" href="js/core/features/barbell.js">
         <link rel="modulepreload" href="js/core/data/starting-weight.js">
         <link rel="modulepreload" href="js/core/workout/bar-sheet.js">
@@ -256,15 +263,16 @@
         <link rel="modulepreload" href="js/core/workout/right-machine-ui.js">
         <link rel="modulepreload" href="js/core/workout/active-workout-ui.js">
         <link rel="modulepreload" href="js/core/ui/move-exercise-sheet.js">
-        <link rel="modulepreload" href="js/core/data/equipment-catalog-firestore.js">
+        <link rel="modulepreload" href="js/core/features/pr-tracker.js">
         <link rel="modulepreload" href="js/core/features/gym-list.js">
+        <link rel="modulepreload" href="js/core/ui/machine-more-ui.js">
+        <link rel="modulepreload" href="js/core/features/equipment-discovery.js">
+        <link rel="modulepreload" href="js/core/features/geocoding.js">
         <link rel="modulepreload" href="js/core/ui/gym-map.js">
         <link rel="modulepreload" href="js/core/ui/shared-gym-ui.js">
         <link rel="modulepreload" href="js/core/ui/gym-place.js">
         <link rel="modulepreload" href="js/core/features/location-ui.js">
-        <link rel="modulepreload" href="js/core/features/geocoding.js">
-        <link rel="modulepreload" href="js/core/features/pr-tracker.js">
-        <link rel="modulepreload" href="js/core/features/equipment-discovery.js">
+        <link rel="modulepreload" href="js/core/ui/machines-page-ui.js">
         <link rel="modulepreload" href="js/core/ui/equipment-library-ui.js">
         <link rel="modulepreload" href="js/core/features/worth-finding.js">
         <link rel="modulepreload" href="js/core/ui/gear-note.js">
@@ -323,6 +331,7 @@
         <link rel="modulepreload" href="js/core/features/week-story.js">
         <link rel="modulepreload" href="js/core/ui/report-card-ui.js">
         <link rel="modulepreload" href="js/core/ui/library-switcher.js">
+        <link rel="modulepreload" href="js/core/ui/find-machine-ui.js">
         <link rel="modulepreload" href="js/core/ui/history-search-ui.js">
         <link rel="modulepreload" href="js/core/workout/past-workout-save.js">
         <link rel="modulepreload" href="js/core/ui/past-exercise-sheet.js">
@@ -1065,6 +1074,18 @@
             </div>
             <nav class="lib-tabs" data-library="equipment" aria-label="Library"></nav>
             <div class="content-section-body" id="equipment-library-content"></div>
+        </section>
+
+        <!-- Find or add a machine -->
+        <section id="find-machine-section" class="content-section pinned-header hidden">
+            <div class="page-header">
+                <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <div class="find-field" id="find-machine-field"></div>
+            </div>
+            <div class="content-section-body" id="find-machine-content"></div>
+            <div class="find-add hidden" id="find-machine-add"></div>
         </section>
 
         <!-- Plate Calculator Page -->

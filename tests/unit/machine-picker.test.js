@@ -296,11 +296,4 @@ describe('Browse by body part', () => {
         await lib.toggleQuickAddRow(ref);
         expect(count()).toBe(2);
     });
-
-    it('from the Equipment page a tap still only ticks', async () => {
-        await lib.openQuickAddSheet('Gym A');
-        lib.toggleQuickAddRow(rowRef());
-        expect(document.getElementById('qa-counter').textContent).toBe('1');
-        expect([...store.keys()].filter(k => k.includes('/equipment/'))).toHaveLength(3);
-    });
 });

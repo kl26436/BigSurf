@@ -13,6 +13,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const detail = await import('../../js/core/ui/exercise-detail-ui.js');
 const lib = await import('../../js/core/ui/equipment-library-ui.js');
+const machines = await import('../../js/core/ui/machines-page-ui.js');
 const loc = await import('../../js/core/features/location-ui.js');
 
 const iso = (daysAgo) => {
@@ -58,26 +59,13 @@ describe('the exercise chart', () => {
     });
 });
 
-describe('Gyms & machines', () => {
-    it('opens on the Gyms tab, whatever tab it was left on', async () => {
-        document.body.innerHTML = '<div id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></div>';
-        lib.setEquipmentTab('catalog');
-        let opened;
-        window.navigateTo = (page) => { opened = page; return lib.openEquipmentLibrary(); };
-        lib.openGymsAndMachines();
-        expect(opened).toBe('equipment');
-        await vi.waitFor(() => expect(document.querySelector('.add-gym-btn')).not.toBeNull());
-        const on = document.querySelector('#equipment-library-content [aria-selected="true"], #equipment-library-content [aria-pressed="true"]');
-        expect(on.textContent).toContain('Gyms');
-    });
-});
-
 describe('the gym page', () => {
     it('has no match distance, keeps the size, and leaves a saved distance alone', async () => {
         document.body.innerHTML = `<div id="location-management-section" class="content-section"><div class="page-header"><button class="page-header__back" onclick="navigateBack()"></button><div class="page-header__title"></div></div>
             <div class="location-management-content"><div id="location-management-list"></div></div></div>`;
         store.set('users/u1/locations/a', { name: 'Gym A', latitude: 30.27, longitude: -97.74, radius: 100, cityState: 'Austin, TX' });
         navigator.geolocation = { getCurrentPosition: (_ok, fail) => fail({ code: 1 }) };
+        window.navigateTo = vi.fn();
         loc.openGymDetails('a');
         await loc.showGymDetails();
         const page = document.getElementById('location-management-list').textContent;
@@ -120,9 +108,8 @@ describe('Tidy up', () => {
     it('is folded at the end of the library, only when a machine has no exercise', async () => {
         document.body.innerHTML = '<div id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></div>';
         store.set('users/u1/equipment/e1', { name: 'Leg Press', exerciseTypes: ['Leg Press'] });
+        machines.showAllMachines();
         await lib.openEquipmentLibrary();
-        lib.setEquipmentTab('gyms');
-        lib.setEquipmentTab('library');
         expect(document.querySelector('.eq-tidy')).toBeNull();
         store.set('users/u1/equipment/e2', { name: 'Mystery', exerciseTypes: [] });
         AppState._cachedEquipment = null;
@@ -131,6 +118,6 @@ describe('Tidy up', () => {
         expect(tidy.open).toBe(false);
         expect(tidy.querySelector('summary').textContent).toBe('Tidy up (1)');
         expect(tidy.textContent).toContain('Mystery');
-        expect(document.getElementById('equip-lib-list-wrap').lastElementChild).toBe(tidy);
+        expect(document.querySelector('.machine-list').lastElementChild).toBe(tidy);
     });
 });

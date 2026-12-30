@@ -55,7 +55,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Finds which of your gyms you’re at when you start a workout, and puts a new gym on the map.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Takes a photo of a machine so your coach can tell which one it is.</string>
+	<string>Takes a photo of a machine, for your list or so your coach can tell which one it is.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Lets you pick a photo of a machine so your coach can tell which one it is.</string>
 	<key>NSMicrophoneUsageDescription</key>
