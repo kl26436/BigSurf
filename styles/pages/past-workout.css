@@ -23,7 +23,8 @@
 }
 /* Wider than the ⋯ under it: it grows to the left. */
 .past-ex__head .segmented { justify-self: end; margin-right: var(--space-4); }
-.past-ex__head > :first-child { text-align: left; }
+.past-ex__head > :first-child,
+.past-ex__head > :nth-child(3) { text-align: left; } /* Weight: clear of the switch */
 .past-ex__sets { margin-bottom: var(--space-20); }
 .past-set {
     padding: var(--space-8) var(--space-4) var(--space-8) var(--space-12);
@@ -55,7 +56,6 @@
     grid-column: 1 / -1;
     padding: var(--space-12) var(--space-8) var(--space-4) 0;
 }
-.past-set__more .segmented button { min-height: 36px; }
 .past-set__line {
     display: flex;
     align-items: center;

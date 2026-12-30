@@ -4810,20 +4810,36 @@ export function awSharedAddCancel() {
  * originalUnit (an autofilled set can be in a different unit than the
  * exercise). The typed plate number travels with the total (D7) — left in
  * the old unit, completion would read 120 kg as 120 lbs of plates.
+ * Switching back gives the numbers there were: rounding twice made 365 lb 365.1.
  */
+const NUMBERS = ['weight', '_plateWeight', '_equipBaseWeight', 'addedWeight', 'bodyWeight', 'bodyWeightUnit'];
+const numbersOf = (set) => Object.fromEntries(NUMBERS.filter((k) => k in set).map((k) => [k, set[k]]));
+const beforeSwitch = new WeakMap(); // set -> { unit, was, now }
+
 function convertSetsUnit(sets, fallbackFrom, toUnit) {
     for (const set of sets || []) {
+        if (!set) continue;
         const from = set.originalUnit || fallbackFrom;
+        if (from === toUnit) { set.originalUnit = toUnit; continue; }
+        const was = numbersOf(set);
+        const last = beforeSwitch.get(set);
+        if (last?.unit === toUnit && JSON.stringify(last.now) === JSON.stringify(was)) {
+            Object.assign(set, last.was, { originalUnit: toUnit });
+            beforeSwitch.set(set, { unit: from, was, now: last.was });
+            continue;
+        }
         if (set.weight != null && set.weight > 0) set.weight = convertWeight(set.weight, from, toUnit);
         if (typeof set._plateWeight === 'number' && set._plateWeight > 0) {
             set._plateWeight = convertWeight(set._plateWeight, from, toUnit);
         }
+        if (set._equipBaseWeight > 0) set._equipBaseWeight = convertWeight(set._equipBaseWeight, from, toUnit);
         if (set.isBodyweight) {
             set.addedWeight = convertWeight(set.addedWeight || 0, from, toUnit);
             set.bodyWeight = convertWeight(set.bodyWeight || 0, set.bodyWeightUnit || 'lbs', toUnit);
             set.bodyWeightUnit = toUnit;
         }
         set.originalUnit = toUnit;
+        beforeSwitch.set(set, { unit: from, was, now: numbersOf(set) });
     }
 }
 
@@ -4871,8 +4887,6 @@ export function awToggleUnit(exerciseIdx) {
     const savedEx = AppState.savedData.exercises[key];
     convertSetsUnit(savedEx?.sets, current, newUnit);
 
-    debouncedSaveWorkoutData(AppState);
-
     // Surgical DOM update — preserve input focus (Phase C polish: don't call renderAll).
     // If the current exercise in view matches, update the unit toggle label + weight
     // column label + every weight input in place. Any other exercise stays stale
@@ -4900,7 +4914,8 @@ export function awToggleUnit(exerciseIdx) {
             if (!input || document.activeElement === input) return;
             // The base in this set's unit (its total is stored in it).
             const base = hasBaseWeight ? equipBaseIn(equipDoc, set.originalUnit || newUnit) : 0;
-            const shown = plateRelativeDisplay(set, base);
+            const raw = plateRelativeDisplay(set, base);
+            const shown = raw != null ? Math.round(raw * 10) / 10 : null;
             if (set._userEdited || set.completed) {
                 input.value = shown != null ? shown : '';
             } else {
@@ -4917,6 +4932,8 @@ export function awToggleUnit(exerciseIdx) {
             if (cardHtml) lastCard.outerHTML = cardHtml;
         }
     }
+
+    debouncedSaveWorkoutData(AppState);
 }
 
 // ===================================================================

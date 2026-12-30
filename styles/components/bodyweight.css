@@ -179,11 +179,6 @@
     min-width: 0;
 }
 
-.equip-base-weight-unit-toggle {
-    display: flex;
-    gap: 6px;
-}
-
 .equip-base-weight-hint {
     font-size: var(--font-xs);
     color: var(--text-muted);

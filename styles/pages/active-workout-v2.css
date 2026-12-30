@@ -657,6 +657,8 @@
     font-weight: 700;
     text-align: center;
 }
+/* Clear of the switch, which reaches in from the right. */
+.aw-sets-header__label:nth-child(3) { text-align: left; }
 /* UD-2 — lb | kg segmented: always visible, 36 px tall (was a 24 px pill).
    Two buttons (Dec 2026): tapping the lit side does nothing; it used to flip.
    Wider than its 44 px column, so it overhangs to the left into the label gap. */
@@ -672,9 +674,11 @@
     min-height: var(--tap-sm);
     border: 1px solid var(--border-light);
     border-radius: var(--radius-pill);
-    overflow: hidden;
 }
 .aw-unit-seg__track button {
+    position: relative; /* its reach is in segmented-control.css */
+    min-width: var(--tap);
+    border-radius: var(--radius-pill);
     display: grid;
     place-items: center;
     padding: 0 10px;

@@ -3471,10 +3471,10 @@ export function openEquipmentBaseWeightSheet(equipmentId) {
                        class="equip-base-weight-input" id="equip-bw-input" aria-label="Starting weight"
                        value="${baseWeightDraft.weight}"
                        oninput="draftEquipmentBaseWeight(this.value)">
-                <div class="equip-base-weight-unit-toggle">
-                    <button class="chip chip--sm unit-chip ${unit === 'lbs' ? 'active' : ''}"
+                <div class="segmented" role="group" aria-label="Weight unit">
+                    <button type="button" data-unit="lbs" class="${unit === 'lbs' ? 'active' : ''}"
                             onclick="draftEquipmentBaseWeightUnit('lbs', this)">lb</button>
-                    <button class="chip chip--sm unit-chip ${unit === 'kg' ? 'active' : ''}"
+                    <button type="button" data-unit="kg" class="${unit === 'kg' ? 'active' : ''}"
                             onclick="draftEquipmentBaseWeightUnit('kg', this)">kg</button>
                 </div>
             </div>
@@ -4636,7 +4636,7 @@ export function draftEquipmentBaseWeight(value) {
 export function draftEquipmentBaseWeightUnit(unit, btn) {
     if (!baseWeightDraft) return;
     baseWeightDraft.unit = unit;
-    btn.parentElement.querySelectorAll('.unit-chip').forEach(b => b.classList.toggle('active', b === btn));
+    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
 }
 
 /** Save a starting weight and the sets logged on that machine. Undo puts both back. */

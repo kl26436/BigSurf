@@ -11,7 +11,10 @@
 }
 
 .segmented button {
+    position: relative;
     flex: 1;
+    min-width: var(--tap);
+    min-height: var(--tap-sm);
     background: transparent;
     border: none;
     color: var(--text-muted);
@@ -20,8 +23,15 @@
     padding: 5px 10px;
     border-radius: var(--radius-pill);
     cursor: pointer;
-    transition: background 150ms, color 150ms;
     white-space: nowrap;
+}
+
+/* A finger's worth of reach above and below the pill (it was 23 px, Dec 2026). */
+.segmented button::after,
+.aw-unit-seg__track button::after {
+    content: '';
+    position: absolute;
+    inset: calc((100% - var(--tap)) / 2) 0;
 }
 
 .segmented button.active {
@@ -36,5 +46,5 @@
 }
 .segmented:has(button:nth-child(6)) button {
     flex: 1 0 auto;
-    min-height: 36px;
 }
+.segmented:has(button:nth-child(6)) button::after { content: none; } /* the other row is right there */

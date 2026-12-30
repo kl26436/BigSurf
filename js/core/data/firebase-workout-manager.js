@@ -1427,7 +1427,12 @@ export class FirebaseWorkoutManager {
             }
 
             await setDoc(docRef, updatedData);
-            this.appState._cachedEquipment = null;
+            // Changed where it is, never emptied: with no list, the lift screen
+            // takes a machine's starting weight for 0 and saves the plates alone.
+            const cached = this.appState._cachedEquipment;
+            if (Array.isArray(cached)) {
+                this.appState._cachedEquipment = cached.map((e) => (e.id === equipmentId ? { ...updatedData, id: equipmentId } : e));
+            }
             return true;
         } catch (error) {
             console.error('❌ Error updating equipment:', error);
