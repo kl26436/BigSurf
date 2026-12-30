@@ -109,7 +109,8 @@ describe('alerts', () => {
     it('the phone itself does the rest alert, without the server', async () => {
         const m = await load();
         expect(await m.scheduleRestNotification(90, 'Bench Press')).toBe('rest');
-        const [seconds, body] = phone.restAlert.mock.calls[0];
+        const [seconds, body, sound] = phone.restAlert.mock.calls[0];
+        expect(sound).toBe(true);
         expect(seconds).toBeGreaterThan(89);
         expect(body).toBe('Time for Bench Press');
         await m.cancelRestNotification();

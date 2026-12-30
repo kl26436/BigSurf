@@ -50,6 +50,8 @@ await build({ entryPoints: [join(here, 'src/phone.js')], outfile: join(www, 'pho
 const page = join(www, 'index.html');
 writeFileSync(page, readFileSync(page, 'utf8').replace('<head>', '<head>\n        <script src="phone.js"></script>'));
 
+cpSync(join(here, 'src/rest-chime.wav'), join(www, 'rest-chime.wav')); // phone.js: restAlert
+
 // The build number shown in Settings, as on the web.
 const git = (args) => { try { return execSync(`git ${args}`, { cwd: root, encoding: 'utf8' }).trim(); } catch { return ''; } };
 writeFileSync(join(www, 'version.json'), `${JSON.stringify({ build: `${git('rev-parse --short HEAD') || 'unknown'} iPhone`, builtAt: new Date().toISOString() })}\n`);

@@ -35,7 +35,8 @@ export const DEFAULT_SETTINGS = {
     restTimerDuration: 90,
     restTimerAutoStart: true,
     restTimerVibration: true,
-    restTimerSound: false,
+    restTimerSound: true,
+    restSoundPicked: false, // they used the switch themselves (see withRestSound)
     // Log RPE (rate of perceived exertion, 6–10) on the heaviest set. Off by
     // default so casual users aren't taxed; opt-in shows one chip row per exercise.
     trackRpe: false,
@@ -124,6 +125,12 @@ const EXPERIENCE_OPTIONS = [
 ];
 
 /**
+ * The chime was off by default, and every save stores the defaults too, so a stored
+ * "off" is nobody's choice unless they used the switch since (Dec 2026).
+ */
+export const withRestSound = (s) => (s.restSoundPicked ? s : { ...s, restTimerSound: true });
+
+/**
  * Load user settings from Firestore and merge with defaults.
  * Called once on app initialization after auth.
  */
@@ -144,7 +151,7 @@ export async function loadUserSettings() {
         // Merge: user overrides take precedence, defaults fill gaps
         // Keys changed before the read landed win over what was stored.
         const early = Object.fromEntries([..._dirtyKeys].map(k => [k, AppState.settings?.[k]]));
-        AppState.settings = { ...DEFAULT_SETTINGS, ...userSettings, ...early };
+        AppState.settings = withRestSound({ ...DEFAULT_SETTINGS, ...userSettings, ...early });
         _settingsLoaded = true;
         // The app doesn't ask for a birthday any more, and doesn't keep one.
         const hadBirthday = Boolean(userSettings.profileBirthday);
@@ -183,6 +190,10 @@ export function updateSetting(key, value) {
     if (!AppState.settings) AppState.settings = { ...DEFAULT_SETTINGS };
     AppState.settings[key] = value;
     _dirtyKeys.add(key);
+    if (key === 'restTimerSound') {
+        AppState.settings.restSoundPicked = true;
+        _dirtyKeys.add('restSoundPicked');
+    }
     applySettingsToConfig();
     debouncedSaveSettings();
 }

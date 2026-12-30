@@ -45,10 +45,16 @@ window.phoneApp = {
         await LocalNotifications.requestPermissions();
         return alertState();
     },
-    /** The rest alert comes from the phone itself: on time, and without signal. */
-    async restAlert(seconds, body) {
+    /** The end of a rest with the app open: heard in silent mode too, and music only goes quieter for it. */
+    chime: () => Surf.chime(),
+    /**
+     * The rest alert comes from the phone itself: on time, and without signal. Its sound is for a
+     * locked phone or another app: with Big Surf open, chime() does it (presentationOptions in
+     * capacitor.config.json leaves it out). Without `sound` the plugin sends a silent alert.
+     */
+    async restAlert(seconds, body, sound = true) {
         await LocalNotifications.schedule({
-            notifications: [{ id: REST, title: 'Rest is over', body, schedule: { at: new Date(Date.now() + seconds * 1000) } }],
+            notifications: [{ id: REST, title: 'Rest is over', body, ...(sound ? { sound: 'rest-chime.wav' } : {}), schedule: { at: new Date(Date.now() + seconds * 1000) } }],
         });
     },
     cancelRestAlert: () => LocalNotifications.cancel({ notifications: [{ id: REST }] }),

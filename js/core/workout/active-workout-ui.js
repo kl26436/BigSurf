@@ -542,7 +542,7 @@ function restBannerDoneInner() {
 
 // The three rest switches in Settings. They were never read: the timer always
 // started and always buzzed, and never chimed (Dec 2026).
-const REST_DEFAULTS = { restTimerAutoStart: true, restTimerSound: false, restTimerVibration: true };
+const REST_DEFAULTS = { restTimerAutoStart: true, restTimerSound: true, restTimerVibration: true };
 function restPref(key) {
     const v = AppState.settings?.[key];
     return typeof v === 'boolean' ? v : REST_DEFAULTS[key];
@@ -572,29 +572,34 @@ export function awRestStart() {
 // audio is set up when the rest starts, from the tap, because phones only
 // allow sound that a tap started.
 let _chimeCtx = null;
-function chimeContext() {
+export function chimeContext() {
     try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return null;
         if (!_chimeCtx) _chimeCtx = new Ctx();
-        if (_chimeCtx.state === 'suspended') _chimeCtx.resume?.().catch(() => {});
+        // 'interrupted' is an iPhone's own word: a call, Siri, or the phone was locked.
+        if (_chimeCtx.state !== 'running') _chimeCtx.resume?.().catch(() => {});
         return _chimeCtx;
     } catch { return null; }
 }
-function playRestChime() {
+// In the iPhone app the phone plays it: also in silent mode, over music. In a browser
+// it mixes with music and follows the silent switch: the way around that stops the music.
+async function playRestChime() {
+    if (phoneApp()) { phoneApp().chime().catch(() => {}); return; }
     const ctx = chimeContext();
     if (!ctx) return;
     try {
-        for (const [at, freq] of [[0, 880], [0.22, 1175]]) {
+        if (ctx.state !== 'running') await ctx.resume(); // else the notes are timed for a clock that stands still
+        for (const [at, freq] of [[0, 880], [0.25, 1175]]) {
             const tone = ctx.createOscillator();
             const gain = ctx.createGain();
             tone.frequency.value = freq;
-            gain.gain.setValueAtTime(0.25, ctx.currentTime + at);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + at + 0.2);
+            gain.gain.setValueAtTime(0.6, ctx.currentTime + at);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + at + 0.6);
             tone.connect(gain);
             gain.connect(ctx.destination);
             tone.start(ctx.currentTime + at);
-            tone.stop(ctx.currentTime + at + 0.2);
+            tone.stop(ctx.currentTime + at + 0.6);
         }
     } catch { /* sound is a bonus */ }
 }
@@ -602,7 +607,7 @@ function playRestChime() {
 function startRestTimer(duration) {
     clearRestTimer();
     restTimerOffered = false;
-    if (restPref('restTimerSound')) chimeContext();
+    if (restPref('restTimerSound') && !phoneApp()) chimeContext();
     // One-shot override from an applied live-coach rest proposal (Phase 6).
     if (AppState._nextRestOverride) {
         duration = AppState._nextRestOverride;
@@ -657,7 +662,9 @@ function onRestTimerComplete() {
     restTimerDone = true;
     drawRestRing();
     if (restPref('restTimerVibration')) haptic('complete');
-    if (restPref('restTimerSound')) playRestChime();
+    // Not for a rest that ran out while the phone was locked: the alert said so then.
+    const late = Date.now() - restTimerEndsAt > 5000;
+    if (restPref('restTimerSound') && !late) playRestChime();
 
     // Swap the banner into its persistent "Ready" state in place. This fires
     // from a timer tick (no renderAll around it), so we update the DOM directly;
@@ -5644,9 +5651,10 @@ function clearDurationTimer() {
     }
 }
 
+// The rest keeps counting: it stopped here until Dec 29, so one that ran out in
+// Settings or on any other page neither chimed nor buzzed. stopRest() ends it.
 function cleanup() {
     clearDurationTimer();
-    clearRestTimer();
     exerciseMenuOpen = false;
     workoutMenuOpen = false;
     closeSheetImmediate();

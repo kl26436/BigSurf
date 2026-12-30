@@ -16,6 +16,12 @@
         "apple.com"
       ]
     },
+    "LocalNotifications": {
+      "presentationOptions": [
+        "banner",
+        "list"
+      ]
+    },
     "FirebaseMessaging": {
       "presentationOptions": [
         "banner",

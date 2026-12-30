@@ -13,7 +13,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const aw = await import('../../js/core/workout/active-workout-ui.js');
-const { renderSettings } = await import('../../js/core/ui/settings-ui.js');
+const { renderSettings, updateSetting, withRestSound } = await import('../../js/core/ui/settings-ui.js');
 
 Element.prototype.scrollIntoView = () => {};
 
@@ -92,16 +92,66 @@ describe('when rest runs out', () => {
         expect(navigator.vibrate).not.toHaveBeenCalled();
     });
 
-    it('is silent by default, and chimes when sound is on', () => {
+    it('chimes by default, and not when sound is off', () => {
         const tones = fakeAudio();
         startWorkout({});
         runOut();
-        expect(tones).toEqual([]);
+        expect(tones).toHaveLength(2);
 
         aw.awRestSkip();
-        startWorkout({ restTimerSound: true });
+        startWorkout({ restTimerSound: false });
         runOut();
-        expect(tones.length).toBeGreaterThan(0);
+        expect(tones).toHaveLength(2);
+    });
+
+    it('wakes audio the iPhone had interrupted before it plays', async () => {
+        fakeAudio();
+        startWorkout({});
+        const audio = aw.chimeContext(); // one for the whole page
+        const notes = vi.spyOn(audio, 'createOscillator');
+        const states = [];
+        audio.resume = async () => { states.push(audio.state); audio.state = 'running'; };
+        audio.state = 'interrupted';
+        await vi.advanceTimersByTimeAsync(91 * 1000);
+        expect(states).toContain('interrupted');
+        expect(notes).toHaveBeenCalledTimes(2);
+    });
+
+    it('counts on when they leave the workout screen, so it chimes in Settings too', () => {
+        fakeAudio();
+        startWorkout({});
+        const notes = vi.spyOn(aw.chimeContext(), 'createOscillator');
+        notes.mockClear();
+        aw.awConfirmExit().catch(() => {}); // the back arrow
+        document.body.innerHTML = '<div id="settings-content"></div>';
+        runOut();
+        expect(notes).toHaveBeenCalledTimes(2);
+    });
+
+    it('in the iPhone app the phone plays the chime, once', () => {
+        window.phoneApp = { chime: vi.fn(async () => {}), buzz: vi.fn(async () => {}), alerts: () => 'denied', cancelRestAlert: async () => {} };
+        try {
+            startWorkout({});
+            runOut();
+            expect(window.phoneApp.chime).toHaveBeenCalledOnce();
+        } finally { aw.awRestSkip(); delete window.phoneApp; }
+    });
+
+    it('says nothing for a rest that ran out while the phone was locked', () => {
+        fakeAudio();
+        startWorkout({});
+        const notes = vi.spyOn(aw.chimeContext(), 'createOscillator');
+        notes.mockClear();
+        vi.setSystemTime(Date.now() + 10 * 60 * 1000); // the timer stood still meanwhile
+        vi.advanceTimersByTime(1000);
+        expect(notes).not.toHaveBeenCalled();
+    });
+
+    it('an "off" that was only the old default becomes on; one they chose stays', () => {
+        expect(withRestSound({ restTimerSound: false }).restTimerSound).toBe(true);
+        AppState.settings = { restTimerSound: true };
+        updateSetting('restTimerSound', false);
+        expect(withRestSound(AppState.settings).restTimerSound).toBe(false);
     });
 });
 

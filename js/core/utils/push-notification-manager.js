@@ -226,7 +226,7 @@ export async function scheduleRestNotification(delaySeconds, exerciseName) {
         if (phoneApp()) {
             const wait = (endsAt - Date.now()) / 1000;
             if (wait <= 0 || phoneApp().alerts() !== 'granted') return null;
-            await phoneApp().restAlert(wait, `Time for ${exerciseName}`); // replaces the one before it
+            await phoneApp().restAlert(wait, `Time for ${exerciseName}`, AppState.settings?.restTimerSound !== false); // replaces the one before it
             return 'rest';
         }
         // Lazy-recover: if the in-memory pushSubscription went missing (PWA reload
