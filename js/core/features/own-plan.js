@@ -128,7 +128,7 @@ export function carryInto(today, was, now) {
     const rows = today.flatMap((r) => {
         const old = find(was, r);
         const stays = find(now, r);
-        if (stays && old && setsLine(old) === setsLine(r) && lc(old.equipment) === lc(r.equipment)) return [stays]; // nothing about it was only for today
+        if (stays && old && setsLine(old) === setsLine(r) && lc(old.equipment) === lc(r.equipment)) return [r.lighter ? { ...stays, lighter: r.lighter } : stays]; // nothing else about it was only for today
         if (stays) return [old && setsLine(old) !== setsLine(stays) ? { ...r, sets: stays.sets, reps: stays.reps, ...(stays.repRange ? { repRange: stays.repRange } : {}) } : r];
         if (!old) return [r]; // only here today anyway
         const heir = now[was.indexOf(old)];
@@ -138,6 +138,9 @@ export function carryInto(today, was, now) {
     });
     return [...rows, ...now.filter(r => !has(was, r) && !has(rows, r) && !taken.has(r))];
 }
+
+/** What's changed for a while, or would be, in the words the coach knows it by. */
+export const forNowTold = (f) => (f ? { why: f.why, until: f.until, has: f.has || [], joint: f.joint || null, gym: f.gym || null } : null);
 
 /**
  * What goes along with a message, as functions/own-plan-talk.js reads it.
@@ -157,12 +160,12 @@ export function ownScreen({ plan, answers, openDay = null, picked = null, where,
                 days: ahead.days.map(d => ({ date: d.date, key: keyOf(d.id), ...(d.fixed ? { fixed: d.fixed } : {}), ...(d.usual ? { usual: keyOf(d.usual) } : {}) })),
                 missed: ahead.missed.map(m => ({ date: m.date, key: keyOf(m.id), to: m.to })),
             } } : {}),
-            offer: offer?.moves ? { moves: offer.moves.map(m => ({ date: m.date, key: keyOf(m.id) })) } : offer ? { today: offer.today === true, days: offer.days.map(d => ({ key: d.key, exercises: plain(d.exercises) })) } : null,
+            offer: offer?.now ? { now: forNowTold(offer.now) } : offer?.card ? null : offer?.moves ? { moves: offer.moves.map(m => ({ date: m.date, key: keyOf(m.id) })) } : offer ? { today: offer.today === true, days: offer.days.map(d => ({ key: d.key, exercises: plain(d.exercises) })) } : null,
         },
     };
 }
 
-const BECAME = { today: 'They took it, just for today.', once: 'They took it, for that day once.', always: 'They took it, from now on.', days: 'They took it, for those days once.', no: 'They said no.', over: 'You offered something else after.' };
+const BECAME = { today: 'They took it, just for today.', once: 'They took it, for that day once.', always: 'They took it, from now on.', days: 'They took it, for those days once.', now: 'They took it. It ends by itself.', answered: 'They answered it, below.', no: 'They said no.', over: 'You offered something else after.' };
 
 /** The talk as the trainer reads it, with what became of each offer. @param {Array} talk - end: 'today'|'once'|'always'|'days'|'no'|'over', none while it's open */
 export function ownTurns(talk, words) {

@@ -381,7 +381,7 @@ export async function getLastSessionDefaults(exerciseName, equipment = null, loc
             if (!data.exercises) continue;
 
             const wLoc = (typeof data.location === 'object' ? data.location?.name : data.location) || '';
-            const recovery = isRecoveryWorkout(data);
+            const light = isRecoveryWorkout(data);
             const locMatches = !!locLC && normName(wLoc) === locLC;
 
             for (const [key, exData] of Object.entries(data.exercises)) {
@@ -393,6 +393,7 @@ export async function getLastSessionDefaults(exerciseName, equipment = null, loc
                     || exData.name;
 
                 if (normName(exName) !== exLC) continue;
+                const recovery = light || exData.lighter > 0; // that exercise only, for a sore joint
 
                 // Equipment fallback: only trust originalWorkout's slot when
                 // its NAME still matches the exercise we just matched. If the

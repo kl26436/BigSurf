@@ -5,7 +5,8 @@
 // (plan-talk.js), with two differences. The trainer also gets what today is and
 // how each exercise has been going. And its tools only offer: the app marks the
 // offer in the plan, and nothing changes until they tap "Just today" or "From
-// now on". Nothing is saved from here. Moving days for once is move-days-talk.js.
+// now on". Nothing is saved from here. Moving days for once is move-days-talk.js,
+// other exercises for a while is for-now-talk.js.
 
 const { coachSettings, PLAIN_WORDS_RULE } = require('./coach-prompts');
 const { personOf, toldNow, draftFromInput } = require('./plan-design');
@@ -17,6 +18,7 @@ const { slotAge } = require('./exercise-clock');
 const { convertToUnit } = require('./coach-outcomes');
 const { plainWords } = require('./coach-words');
 const { movingDays, MOVE_TOOL, MOVE_PROMPT } = require('./move-days-talk');
+const { changingForNow, handOver, FOR_NOW_TOOL, FOR_NOW_PROMPT, HAND_OVER_TOOL, HAND_OVER_PROMPT } = require('./for-now-talk');
 const {
     CHANGE_TOOL, CHOOSING, THEIR_GYM, HURTS, LOOK_FOR, saidIn, rulesWith, personText, planText, placeOf, inText, readChange, tryChange, onlyForOnce, refuse, findsOf, gymLine, clean, same, list,
 } = require('./plan-talk');
@@ -55,6 +57,13 @@ const MOVES_TOO = OWN_TALK_PROMPT
     .replace('make the offer first with offer_change,', 'make the offer first, with offer_change for exercises or move_days for days,')
     .replace('WHAT YOU CAN\'T DO HERE', `${MOVE_PROMPT}\n\nWHAT YOU CAN'T DO HERE`)
     .replace(NO_DAYS, 'Other days every week, how many days there are, or another plan: they change that on the Plan page, under "Change something".');
+
+/** And with workouts that can be different for a while. whole: another part of the coach is there to take the rest. */
+const forNowToo = (prompt, whole) => {
+    const more = prompt.replace('WHAT YOU CAN\'T DO HERE', `${FOR_NOW_PROMPT}\n\nWHAT YOU CAN'T DO HERE`)
+        .replace('something that\'s sore today. Leave it out', 'a bad day. Leave it out').replace(' or move_days for days,', ', move_days for days, or change_for_now for another gym, a trip or something sore,');
+    return whole ? more.replace(/(WHAT YOU CAN'T DO HERE\n)- .*? A workout that/, `$1- ${HAND_OVER_PROMPT}\n- A workout that`) : more;
+};
 
 /** The change tool's own fields, for days that already exist. */
 const { swaps, gym, theyInsist, days } = CHANGE_TOOL.input_schema.properties;
@@ -151,8 +160,10 @@ function ownPlanTalk(data, onScreen, { today, memoryBlock = '' }) {
 
     const moving = movingDays(running, { data, plan, today });
 
+    const forNow = moving && changingForNow(running, { data, plan, rules: () => rules, today, todayKey, maxLearn: answers.experience === 'new' ? 2 : 3 });
+
     const system = [
-        { type: 'text', text: moving ? MOVES_TOO : OWN_TALK_PROMPT },
+        { type: 'text', text: forNow ? forNowToo(MOVES_TOO, forNow.whole) : moving ? MOVES_TOO : OWN_TALK_PROMPT },
         { type: 'text', text: personText(data, person, rules, answers, today) + memoryBlock, cache_control: { type: 'ephemeral' } },
     ];
 
@@ -172,6 +183,8 @@ function ownPlanTalk(data, onScreen, { today, memoryBlock = '' }) {
             ...(just ? [`JUST TODAY ${labelOf(todayKey).split(', ').slice(1).join(', ')} is different: ${just.map(r => `${rowName(r)}, ${setsLine(r)}`).join('; ')}. Next time it’s back to normal.`] : []),
             ...(moving ? [moving.text] : []),
             ...(moving?.open ? [`YOUR OPEN OFFER, not taken yet, for these days once: ${moving.open}`] : []),
+            ...(forNow?.text ? [forNow.text] : []),
+            ...(forNow?.open ? [`YOUR OPEN OFFER, not taken yet, ${forNow.open}`] : []),
             ...(open?.length ? [`YOUR OPEN OFFER, not taken yet, ${running.offer.today ? 'today only' : 'from now on'}: ${open.join(' ')}`] : []),
         ].join('\n');
     }
@@ -199,14 +212,22 @@ function ownPlanTalk(data, onScreen, { today, memoryBlock = '' }) {
     let moved = false;
 
     function moveDays(input) {
-        if (offer) return already();
+        if (offer || changed) return already();
         const got = moving.move(input);
         if (!got.error) moved = true;
         return got;
     }
 
+    let changed = false;
+    function changeForNow(input) {
+        if (offer || moved || changed) return already();
+        const got = forNow.change(input);
+        if (got.actionCard) changed = true;
+        return got;
+    }
+
     function offerChange(input) {
-        if (moved) return already();
+        if (moved || changed) return already();
         const onlyToday = isTrue(input?.only_today);
         const no = (problem) => refuse(OFFERING.no, OFFERING.message, { problems: [problem], hint: 'Fix it and send it again, or tell them why it can’t be done.' });
         // Nothing to fix in it: today just can't be changed, and the answer says so itself (asOffered).
@@ -257,9 +278,9 @@ function ownPlanTalk(data, onScreen, { today, memoryBlock = '' }) {
     }
 
     return {
-        request: { ...coachSettings('medium'), max_tokens: 16000, system, tools: moving ? [OFFER_TOOL, MOVE_TOOL] : [OFFER_TOOL] },
+        request: { ...coachSettings('medium'), max_tokens: 16000, system, tools: [OFFER_TOOL, ...(moving ? [MOVE_TOOL] : []), ...(forNow ? [FOR_NOW_TOOL, ...(forNow.whole ? [HAND_OVER_TOOL] : [])] : [])] },
         messagesFor,
-        executors: { offer_change: offerChange, ...(moving ? { move_days: moveDays } : {}) },
+        executors: { offer_change: offerChange, ...(moving ? { move_days: moveDays } : {}), ...(forNow ? { change_for_now: changeForNow, ...(forNow.whole ? { hand_over: handOver } : {}) } : {}) },
     };
 }
 
@@ -278,7 +299,8 @@ const NO_OFFER = 'That didn’t come through as a change you can tap, so your pl
 
 /** The answer as it may be sent: when every offer was turned down there's nothing to tap, whatever the trainer made of it. */
 function asOffered(text, toolCalls, cards) {
-    const tried = toolCalls.findLast(c => [OFFER_TOOL.name, MOVE_TOOL.name].includes(c.name) && !(text && c.output?.error?.code === NOT_TODAY));
+    const answered = (c) => [NOT_TODAY, 'ask_them'].includes(c.output?.error?.code) || (c.name === FOR_NOW_TOOL.name && !c.output?.error);
+    const tried = toolCalls.findLast(c => [OFFER_TOOL.name, MOVE_TOOL.name, FOR_NOW_TOOL.name].includes(c.name) && !(text && answered(c)));
     return tried && !cards.length ? [text, tried.name === MOVE_TOOL.name ? NO_MOVE : NO_OFFER].filter(Boolean).join('\n\n') : text;
 }
 

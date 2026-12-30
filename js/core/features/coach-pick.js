@@ -30,8 +30,33 @@ const NOT_ONCE = /\b(every|each|always|from now on|permanently|for good|next (we
 /** Do they want a few days different, this once? The plan part has that, on any screen. */
 export const aboutDays = (words) => { const w = String(words || ''); return !NOT_ONCE.test(w) && DAYS.some(re => re.test(w)); };
 
+/** Not at their usual gym. */
+const GYM = /\b(different|another|other|new|hotel|friend[’']?s|closed|closest|this) gym\b|\bgym\b.{0,20}\b(closed|shut)\b|\b(not at|away from) (my|the) (usual |normal )?gym\b/i;
+const THINGS = '(?:dumbbells?|barbells?|bands?|kettlebells?|cables?|a bench|bodyweight|machines?)';
+/** Away, or only some things to train with. */
+const AWAY = [
+    new RegExp(`\\b(only|just)\\b.{0,20}\\b(have|got|has)?\\b.{0,12}\\b${THINGS}\\b`, 'i'),
+    new RegExp(`\\ball i(?:[’']ve got| have| got)\\b.{0,20}\\b${THINGS}\\b`, 'i'), // copy-ok: what people type
+    /\b(travel(?:l?ing)?|on a trip|on the road|on vacation|on holiday|away)\b.{0,30}\b(until|till|through|for|this week)\b/i,
+];
+const JOINT = '(?:shoulders?|elbows?|wrists?|(?:lower )?back|hips?|knees?)';
+const HURTS = '(?:hurts?|hurting|sore|bugging|bothering|bothers|killing|aches?|aching|achy|pain|painful|acting up|tweaked|strained|messed up|worse)';
+const SORE = [
+    new RegExp(`\\bmy\\b.{0,12}\\b${JOINT}\\b.{0,25}\\b${HURTS}\\b`, 'i'),
+    new RegExp(`\\b${HURTS}\\b.{0,12}\\b(my|in the|the)\\b.{0,12}\\b${JOINT}\\b`, 'i'),
+    new RegExp(`\\bsore ${JOINT}\\b`, 'i'),
+];
+
+export const aboutGym = (words) => GYM.test(String(words || ''));
+
+/** Something is different for a while: another gym, a trip, a sore joint. The plan part has that, on any screen. */
+export function aboutNow(words) {
+    const w = String(words || '');
+    return !/\b(build|make) me\b/i.test(w) && [GYM, ...AWAY, ...SORE].some(re => re.test(w));
+}
+
 /** About the plan on the screen, does this need the coach with the whole log? */
-export const needsWholeCoach = (words) => !aboutDays(words) && WHOLE.some(re => re.test(String(words || '')));
+export const needsWholeCoach = (words) => !aboutDays(words) && !aboutNow(words) && WHOLE.some(re => re.test(String(words || '')));
 
 /**
  * What to suggest where there's no plan to talk about. At most three, short,

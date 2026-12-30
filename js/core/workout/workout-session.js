@@ -36,6 +36,7 @@ import { askForDay, asksForDay, daysFromSheet } from './completion-week.js';
 import { setDaysOf, weekIsTheirs, weekNow } from '../ui/own-week-ui.js';
 import { dayNames, daysOf, listed, nameFor } from '../features/own-week.js';
 import { namesAsPlanned } from '../features/session-swap.js';
+import { forNowOn } from '../features/for-now.js';
 import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
 import { copyOf, dropCopy, onlyOnThisPage, setsDone } from '../data/workout-copies.js';
@@ -126,6 +127,7 @@ async function stampSessionIntent({ freestyle = false } = {}) {
             ]);
             const trip = travelOn(AppState.savedData.date, (await loadPlanSummary()).events || []);
             if (trip) intent.travel = { name: trip.name, level: trip.level || 'hotel' };
+            else if (forNowOn(AppState.settings, AppState.savedData.date)?.has) intent.travel = { name: 'A trip', level: 'hotel' };
         } catch { /* no events — a plain session */ }
         AppState.savedData.sessionIntent = intent;
         if (intent.mode === 'deload') {

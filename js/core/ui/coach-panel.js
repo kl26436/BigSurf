@@ -25,6 +25,8 @@
 //   change(card) since(before)          one being tried out changes as they talk
 //   offer(card) show(offer) take(offer, how)   the one they're on only gets an offer
 //   whole              the page that answers what this one can't
+//   ready(words)       looks up what it needs before it can send them
+// An offer can draw itself: card(button), with tap(value) for what's tapped in it
 // The part with the whole log has forDays(): the plan they're on, for moving days
 
 import { AppState } from '../utils/app-state.js';
@@ -34,7 +36,7 @@ import { checkSignal, isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '..
 import { limitFrom, limitWords } from '../features/coach-limits.js';
 import { formatCoachResponse } from '../features/coach-markdown.js';
 import { micButtonHtml, stopSpeaking, ttsToggleHtml } from '../features/coach-voice.js';
-import { aboutDays, needsWholeCoach } from '../features/coach-pick.js';
+import { aboutDays, aboutNow, needsWholeCoach } from '../features/coach-pick.js';
 import { askHTML, turnOnCoach } from './coach-ask.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { clockOf, dayOf, dayOfTalk, earlierRow, fromSaved, linesFor, linesOf, lookingBack, talkDoc, talkId } from '../features/coach-day.js';
@@ -68,7 +70,7 @@ const uid = () => AppState.currentUser?.uid || null;
 
 /**
  * msgs: { who, text, at, on, via, status, lines, undo, undone, failed, remembered, offer, end, said, did, changed, node, page }
- * end: what became of an offer: 'today' | 'once' | 'always' | 'days' | 'no' | 'over', none while it's open
+ * end: what became of an offer: 'today' | 'once' | 'always' | 'days' | 'now' | 'answered' | 'no' | 'over', none while it's open
  * node: drawn by the page that answered, instead of from the words
  */
 function talk() {
@@ -346,6 +348,7 @@ function makeBox() {
         }
         if (does === 'delete') deleteTalk();
         if (does.startsWith('offer-')) answerOffer(does.slice(6));
+        if (does.startsWith('card-')) tapInCard(does);
     });
     if (!document.documentElement.dataset.coachTaps) {
         document.documentElement.dataset.coachTaps = '1';
@@ -482,7 +485,21 @@ async function undo() {
     keep(t);
 }
 
-/** @param {'no'|'today'|'once'|'always'|'days'} how */
+/** A tap inside a card: another day of it, or an answer to what it asks. */
+function tapInCard(does) {
+    const m = openOffer();
+    if (!m?.offer.tap || _talk.stop || _talk.saving) return;
+    const words = m.offer.tap(does.slice(5));
+    if (words) {
+        m.end = 'answered';
+        send(words, { typed: false, to: m.page });
+        return;
+    }
+    draw();
+    _box.querySelector(`.coach-panel__offer [data-do="${does}"]`)?.focus({ preventScroll: true });
+}
+
+/** @param {'no'|'today'|'once'|'always'|'days'|'now'} how */
 async function answerOffer(how) {
     const t = _talk;
     const m = openOffer(t);
@@ -517,12 +534,13 @@ const didHTML = (text, canUndo) => `<div class="coach-panel__did"><span>${escape
 
 /** What the coach would change, with the answers to it, or what became of it. */
 function offerHTML(m, canUndo) {
-    if (!m?.offer || m.end === 'over') return '';
+    if (!m?.offer || m.end === 'over' || m.end === 'answered') return '';
     if (m.end) return didHTML(m.end === 'no' ? 'Left as it was.' : m.undone ? PUT_BACK : m.said, canUndo);
     if (_dock) return ''; // it's for the plan they're on, and this sheet shows another one
     const { lines, rows, foot, today: only, canToday, canAlways, once } = m.offer;
     const wait = _talk.stop || _talk.saving ? 'disabled' : '';
     const button = (how, label, main) => `<button type="button" class="btn ${main ? 'btn-primary' : 'btn-secondary'} btn-sm" data-do="offer-${how}" ${wait}>${label}</button>`;
+    if (m.offer.card) return m.offer.card(button);
     if (rows) return `
         <div class="coach-panel__card">
             <b class="coach-panel__card-title">Nothing has changed yet</b>
@@ -625,7 +643,7 @@ function barText() {
 function waitingText() {
     if (!_talk || _open) return '';
     if (_talk.stop) return 'Your coach is answering…';
-    if (openOffer() && !_dock) return 'A change is waiting for your OK';
+    if (openOffer() && !_dock) return openOffer().offer.asks ? 'Your coach has a question' : 'A change is waiting for your OK';
     return _talk.news;
 }
 
@@ -692,7 +710,10 @@ function draw({ latest = false } = {}) {
     // What they can tap stays in sight, however long the answer is.
     offer.innerHTML = _view ? '' : offerHTML(newest, newest === last);
     offer.hidden = !offer.childElementCount;
-    _box.classList.toggle('coach-panel--days', Boolean(offer.querySelector('.coach-days')));
+    _box.classList.toggle('coach-panel--days', Boolean(offer.querySelector('.coach-days, [data-do="card-go"]')));
+    const shown = `${msgs.length} ${Boolean(offer.querySelector('[data-do="card-all"]'))}`; // a new card, or a day of it, starts at its top
+    if (offer.dataset.shown !== shown) offer.scrollTop = 0;
+    offer.dataset.shown = shown;
     const extra = _box.querySelector('.coach-panel__extra');
     if (extra.dataset.via !== (page?.via || '')) extra.innerHTML = '';
     extra.dataset.via = page?.via || '';
@@ -831,7 +852,7 @@ function backFrom() {
 // ── Asking ───────────────────────────────────────────────────────────
 
 /** Say something to the coach, from the box or from a suggestion. */
-export async function send(raw, { typed = true } = {}) {
+export async function send(raw, { typed = true, to = null } = {}) {
     const said = String(raw || '').trim();
     const t = _talk;
     if (!t || t.stop || t.saving || !said || _view?.rows) return;
@@ -850,9 +871,10 @@ export async function send(raw, { typed = true } = {}) {
     if (typed) { input.value = ''; fit(input); input.blur(); } // the keyboard goes, so the page is in view when it changes
     const picked = t.picked;
     const whole = page.whole && (back || (_off && !picked) || (!picked && page.via === 'own' && needsWholeCoach(said))) ? page.whole : null;
-    // Moving days is the plan's, wherever they say it, and so is what they say next about that card.
-    const waits = !whole && page.forDays && openOffer(t)?.offer.rows && !needsWholeCoach(said) ? openOffer(t).page : null;
-    const by = waits || (!back && page.forDays && aboutDays(said) && await page.forDays()) || whole || page;
+    // Moving days and changing them for a while is the plan's, wherever they say it, and so is what they say next about that card.
+    const asked = openOffer(t)?.offer;
+    const waits = !whole && page.forDays && (asked?.rows || asked?.card) && !needsWholeCoach(said) ? openOffer(t).page : null;
+    const by = to || waits || (!back && page.forDays && (aboutDays(said) || aboutNow(said)) && await page.forDays()) || whole || page;
     if (t.stop) return;
     if (by.send) {
         t.picked = null;
@@ -870,13 +892,13 @@ async function askPlan(page, said, { typed, input, picked, note }) {
     const lines = linesFor(t.msgs, page.via, page.via === 'plan' ? page.on : null);
     const turns = page.turns(lines, said);
     if (note) turns.splice(-1, 0, { role: 'user', content: note });
-    const body = { mode: 'plan', question: said, unit: AppState.globalUnit || 'lbs', today: today(), messages: turns, talk: page.screen(picked) };
     const where = { on: page.on, via: page.via, at: new Date().toISOString(), page };
     const answer = { who: 'it', text: '', status: 'Thinking…', ...where };
     t.msgs.push({ who: 'me', text: picked ? `${picked.name}: ${said}` : said, ...where }, answer);
     t.picked = null;
     const start = page.plan();
     let gone = false;
+    let handed = false; // the part with the whole log answers instead
     const quit = new AbortController();
     t.stop = () => { gone = true; quit.abort(); };
     const show = (opts) => { if (_talk === t) draw(opts); };
@@ -899,6 +921,7 @@ async function askPlan(page, said, { typed, input, picked, note }) {
         remembered: (ev) => { answer.remembered = (ev.notes || []).filter(n => typeof n === 'string'); },
         done: (ev) => { answer.text = ev.fullText || answer.text; },
         action_card: ({ card }) => {
+            if (card?.kind === 'hand_over') { handed = Boolean(page.whole); return; }
             if (card?.kind === 'plan_offer' && page.offer) { offered(card); return; }
             if (card?.kind !== 'plan_change' || !page.change) return;
             const made = page.change(card);
@@ -910,6 +933,9 @@ async function askPlan(page, said, { typed, input, picked, note }) {
     let problem = '';
     try {
         if (!isOnline()) throw Object.assign(new Error('offline'), { said: NEEDS_CONNECTION_COPY });
+        await page.ready?.(said);
+        const body = { mode: 'plan', question: said, unit: AppState.globalUnit || 'lbs', today: today(), messages: turns, talk: page.screen(picked) };
+        if (gone) throw new Error('left');
         await ask(body, quit, (ev) => { if (gone) return; got[ev.type]?.(ev); show(); });
     } catch (e) {
         problem = e.said || FAILED;
@@ -917,6 +943,13 @@ async function askPlan(page, said, { typed, input, picked, note }) {
     }
     t.stop = null;
     answer.status = '';
+    if (handed && !gone && _talk === t) {
+        const mine = t.msgs[t.msgs.indexOf(answer) - 1];
+        t.msgs = t.msgs.filter(m => m !== answer && m !== mine);
+        show();
+        await page.whole.send(said, { note, about: null });
+        return;
+    }
     if (problem) {
         // What did change stays, with its Undo; only the words are missing.
         if (answer.offer) answer.text = 'Here’s what I’d change. The rest of my answer got lost.';

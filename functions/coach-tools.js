@@ -3009,6 +3009,8 @@ const TOOL_STATUS = {
     change_plan: 'Changing your plan…',
     offer_change: 'Looking at what would fit…',
     move_days: 'Looking at your days…',
+    change_for_now: 'Looking at your workouts…',
+    hand_over: 'Looking at your whole log…',
     get_exercise_history: 'Reading your history…',
     list_templates: 'Checking your workouts…',
     get_prs: 'Checking your records…',

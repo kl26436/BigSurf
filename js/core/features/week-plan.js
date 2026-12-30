@@ -207,17 +207,17 @@ export function nextPlanned(plan, satisfied, { today = new Date(), skipId = null
     if (isOrderPlan(plan) && plan.ahead) {
         const now = weekDates(today)[dayKeyOf(today)];
         const d = [...plan.ahead.days, plan.ahead.next].find(x => x.index != null && x.date > now && fits(x.templateId));
-        return d ? { templateId: d.templateId, label: DAY_LABELS[dayKeyOf(new Date(`${d.date}T12:00:00`))] } : null;
+        return d ? { templateId: d.templateId, date: d.date, label: DAY_LABELS[dayKeyOf(new Date(`${d.date}T12:00:00`))] } : null;
     }
     const { effective } = reflowWeek(plan, satisfied, today);
     const todayIdx = DAY_KEYS.indexOf(dayKeyOf(today));
     for (const key of DAY_KEYS.slice(todayIdx + 1)) {
-        if (fits(effective[key])) return { templateId: effective[key], label: DAY_LABELS[key] };
+        if (fits(effective[key])) return { templateId: effective[key], date: weekDates(today)[key], label: DAY_LABELS[key] };
     }
     for (const [i, key] of DAY_KEYS.entries()) {
         const id = workoutOn(plan, addDaysTo(weekDates(today)[key], 7));
         // On a Tuesday, a bare "Friday" would read as this week's.
-        if (fits(id) && id !== 'rest') return { templateId: id, label: i < todayIdx ? DAY_LABELS[key] : `Next ${DAY_LABELS[key]}` };
+        if (fits(id) && id !== 'rest') return { templateId: id, date: addDaysTo(weekDates(today)[key], 7), label: i < todayIdx ? DAY_LABELS[key] : `Next ${DAY_LABELS[key]}` };
     }
     return null;
 }

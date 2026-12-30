@@ -12,6 +12,7 @@ import { countSet, dayNames, daysOf, nameFor, openDays, placedLine, weekOf, week
 import { DAY_KEYS, DAY_LABELS, dayKeyOf, isOwnWeek, loadWeekPlan, saveWeekPlan } from '../features/week-plan.js';
 import { sizeLine } from '../features/home-day.js';
 import { once } from './busy.js';
+import { forNowBandsHTML } from './for-now-ui.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
 
@@ -130,6 +131,7 @@ function drawWeek() {
         : openDays(week).length ? 'Open days are fine. Fill them whenever.' : 'This repeats every week.';
     const tip = weekTip(week, all.map(t => ({ ...t, exercises: normalizeExercisesToArray(t.exercises) })), AppState.exerciseDatabase || []);
     container.innerHTML = `
+        ${forNowBandsHTML()}
         ${tip ? `
         <div class="own-week__tip">
             <span>${escapeHtml(tip.text)}</span>
@@ -256,6 +258,7 @@ function ownWeekInOrder(button) {
 }
 
 if (typeof window !== 'undefined') {
+    window.addEventListener('bigsurf:data-changed', (e) => { if (e.detail?.why === 'for-now' && isShown('own-week-section')) drawWeek(); });
     window.openOwnWeek = openOwnWeek;
     window.openOwnDay = openOwnDay;
     window.closeOwnDay = closeOwnDay;

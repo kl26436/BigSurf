@@ -40,7 +40,7 @@ export function planRows(template, { workouts = [], library = [], unit = 'lbs', 
         const ask = sets ? (reps ? `${Math.max(1, sets + (setDelta || 0))} × ${reps}` : plural(Math.max(1, sets + (setDelta || 0)), 'set')) : '';
         const had = log.get(keyOf(name));
         const load = loadOf(had?.top, unit);
-        const last = load ? `last ${load} ${unitLabel(unit)}` : !had && log.size ? 'new' : '';
+        const last = e.lighter ? `${e.lighter}% lighter` : load ? `last ${load} ${unitLabel(unit)}` : !had && log.size ? 'new' : '';
         return { name, line: [ask, last].filter(Boolean).join(', '), tone: '' };
     });
 }
@@ -122,7 +122,7 @@ const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 
  * day, then whatever comes next.
  * @param {{workouts: object[], templates: object[], weekPlan: object|null, inOrder: object|null, today: string, now?: Date}} about
  *   inOrder: orderView(), for a plan that runs in order
- * @returns {{kind: 'workout'|'rest'|'done'|'pick'|'open', template: object|null, planned: boolean, did: object|null, next: {template: object, when: string}|null,
+ * @returns {{kind: 'workout'|'rest'|'done'|'pick'|'open', template: object|null, planned: boolean, did: object|null, next: {template: object, when: string, date?: string}|null,
  *   missed?: {template: object, day: string}|null}}
  *   pick: the order's next workout was deleted. did: the last workout finished today.
  *   missed: an earlier day's workout to offer on an open or rest day of a week they made themselves.
@@ -136,9 +136,12 @@ export function dayAhead({ workouts, templates, weekPlan, inOrder, today, now = 
     if (inOrder) {
         const t = inOrder.next.template;
         if (!t) return day('pick');
-        if (inOrder.kind !== 'workout') return day(inOrder.kind, null, true, { template: t, when: inOrder.coming.find(d => d.template?.id === t.id)?.when || '' });
+        if (inOrder.kind !== 'workout') {
+            const at = inOrder.coming.find(d => d.template?.id === t.id);
+            return day(inOrder.kind, null, true, { template: t, when: at?.when || '', date: at?.date });
+        }
         const after = inOrder.coming.find(d => d.template);
-        return day('workout', t, true, after ? { template: after.template, when: after.when } : null);
+        return day('workout', t, true, after ? { template: after.template, when: after.when, date: after.date } : null);
     }
 
     const satisfied = weekPlan ? satisfiedDays(weekPlan, workouts.filter(w => finished(w) && w.date >= weekDates(now).mon), templates) : new Set();
@@ -147,7 +150,7 @@ export function dayAhead({ workouts, templates, weekPlan, inOrder, today, now = 
     const upNext = hasPlan ? null : nextWorkout({ templates: live, workouts });
     const after = (skipId) => {
         const up = weekPlan ? nextPlanned(weekPlan, satisfied, { today: now, skipId, known: new Set(live.map(t => t.id)) }) : null;
-        if (up) return { template: find(up.templateId), when: up.label };
+        if (up) return { template: find(up.templateId), when: up.label, date: up.date };
         return upNext && upNext.template.id !== skipId ? { template: upNext.template, when: '' } : null;
     };
 

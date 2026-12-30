@@ -146,6 +146,21 @@ body.coach-open .content-section:not(.hidden) { padding-bottom: calc(66vh + var(
 .coach-panel__card-title { color: var(--primary); }
 /* The coming days, old and new: a row each, and all of them in sight. */
 .coach-panel--days { --coach-room: 78vh; /* fallback */ --coach-room: 78dvh; }
+/* The talk gives way first, then the card scrolls, with its buttons in sight. */
+.coach-panel--days .coach-panel__log { flex-shrink: 1000; }
+.coach-panel--days .coach-panel__offer { flex-shrink: 1; min-height: 0; margin-bottom: var(--space-10); padding-bottom: 0; overflow-y: auto; overscroll-behavior: contain; }
+.coach-panel--days .coach-panel__card { padding-bottom: 0; }
+.coach-panel--days .coach-panel__card-actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: 0;
+    padding: var(--space-10) 0 var(--space-12);
+    background: linear-gradient(var(--primary-bg), var(--primary-bg)), var(--bg-card);
+}
+/* Past the warning signs first. */
+.coach-panel--days .coach-panel__card:has(.coach-ask__score) .coach-panel__card-actions { position: static; }
+/* The questions take the room, and they aren't about today's workout. */
+.coach-panel--days:has(.coach-ask__score) .coach-panel__about { display: none; }
 .coach-days { margin: var(--space-8) 0 0; padding: 0; list-style: none; }
 .coach-day {
     display: flex;
@@ -160,6 +175,20 @@ body.coach-open .content-section:not(.hidden) { padding-bottom: calc(66vh + var(
 .coach-day__name { flex: 1; min-width: 0; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
 .coach-day__name--rest { font-weight: 400; }
 .coach-day__was { flex-shrink: 0; max-width: 34%; font-size: var(--font-xs); color: var(--text-secondary); text-align: right; }
+.coach-day .muscle-pic { flex-shrink: 0; width: 34px; height: 34px; border-radius: var(--radius-md); overflow: hidden; }
+.coach-day__sub { display: block; font-size: var(--font-xs); font-weight: 400; color: var(--text-secondary); }
+/* A day that opens in the card: the whole row is the button. */
+.coach-day--open { width: 100%; padding: 0; border-width: 1px 0 0; border-style: solid; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.coach-days > li:first-child .coach-day--open .coach-day__when { color: var(--primary); }
+.coach-days--short .coach-day__when { flex-basis: 32px; }
+.coach-days__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: var(--space-4); color: var(--text-strong); }
+.coach-days__head .btn { padding-left: 0; }
+/* What it asks first */
+.coach-panel__card .coach-ask__q { margin-top: var(--space-12); font-weight: 600; color: var(--text-strong); }
+.coach-panel__card .chips--wrap { margin-top: var(--space-8); }
+.coach-panel__card .chip { min-height: var(--tap); }
+.coach-ask__score { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--space-6); margin-top: var(--space-8); }
+.coach-ask__score .chip { justify-content: center; min-width: 0; padding: 0; }
 .coach-panel__card-actions { display: flex; gap: var(--space-8); margin-top: var(--space-10); }
 .coach-panel__card-actions .btn {
     flex: 1 1 auto;

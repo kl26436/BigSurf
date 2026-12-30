@@ -128,6 +128,7 @@ function buildExerciseSessions(allWorkouts, exName, displayUnit, { excludeRecove
         for (const [k, ex] of Object.entries(w.exercises)) {
             const name = w.exerciseNames?.[k] || ex?.name || ex?.machine;
             if (name !== exName) continue;
+            if (excludeRecovery && ex.lighter > 0) break; // lighter for a sore joint (for-now.js)
             // AU-12 — one machine's series: a High Row at 320 and a
             // Convergent at 90 are not one lift's history.
             if (machine && !sameMachine(machine.name, machine.id, ex)) continue;

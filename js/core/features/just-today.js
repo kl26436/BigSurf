@@ -8,21 +8,25 @@
 // list: { from, until, ... } in place of the date. It goes with that week's
 // workout, so it still counts when they do it a day early or late.
 //
+// A trip or a sore joint changes every workout for a while: that's for-now.js,
+// and a day of it is found here like the others.
+//
 // Pure. ui/own-plan-ui.js saves it, workout-session.js starts from it.
 
 import { rowName } from './exercise-pool.js';
 import { carryInto, onlySwaps } from './own-plan.js';
+import { forNowNote, forNowOn } from './for-now.js';
 import { setsLine } from './plan-start.js';
 
 const lc = (s) => String(s || '').trim().toLowerCase();
 const rowsOf = (t) => (Array.isArray(t?.exercises) ? t.exercises : []);
 const filled = (r) => ({ ...r, sets: Number(r.sets) || 3, reps: Number(r.reps || r.defaultReps) || 10 });
 const short = (r) => ({ name: rowName(r), sets: r.sets, reps: r.reps, ...(r.repRange ? { repRange: r.repRange } : {}), equipment: r.equipment || null });
-const alike = (a, b) => lc(rowName(a)) === lc(rowName(b)) && setsLine(a) === setsLine(b) && lc(a.equipment) === lc(b.equipment);
+const alike = (a, b) => lc(rowName(a)) === lc(rowName(b)) && setsLine(a) === setsLine(b) && lc(a.equipment) === lc(b.equipment) && !a.lighter === !b.lighter;
 
-/** @param {{date: string, template: object, rows: Array, lines: string[]}} today @returns {object} for settings.justToday */
-export const keepForToday = ({ date, template, rows, lines }) => JSON.parse(JSON.stringify({
-    date, templateId: template.id, was: rowsOf(template).map(filled).map(short), rows, lines,
+/** @param {{date: string, template: object, rows: Array, lines: string[], gym?: string|null}} today - gym: another one than usual @returns {object} for settings.justToday */
+export const keepForToday = ({ date, template, rows, lines, gym = undefined }) => JSON.parse(JSON.stringify({
+    date, templateId: template.id, was: rowsOf(template).map(filled).map(short), rows, lines, gym: gym || undefined,
 }));
 
 const plusDays = (date, n) => {
@@ -57,19 +61,22 @@ export function keepForLater(settings, { date, today, template, rows, lines }) {
 
 /**
  * @param {object} template - the saved workout, as it is now
- * @returns {{rows: Array, lines: string[]}|null} null when today is like any other day
+ * @returns {{rows: Array, lines: string[], note: string}|null} note: what it is, in a few words. null when today is like any other day
  */
 export function todaysVersion(template, settings, today) {
     if (!template?.id) return null;
     const its = (k) => k?.rows?.length && k.templateId === template.id;
     const day = settings?.justToday;
-    const kept = its(day) && day.date === today ? day : (settings?.justLater || []).find(k => its(k) && k.from <= today && today <= k.until);
+    const forNow = forNowOn(settings, today);
+    const ofNow = forNow?.days.find(its);
+    const kept = its(day) && day.date === today ? day : ofNow || (settings?.justLater || []).find(k => its(k) && k.from <= today && today <= k.until);
     if (!kept) return null;
     // The plan may have changed since: that's in today's workout too.
     const now = rowsOf(template).map(filled);
     const rows = carryInto(kept.rows, kept.was || now, now);
     if (!rows.length || (rows.length === now.length && rows.every((r, i) => alike(r, now[i])))) return null;
-    return { rows, lines: kept.lines || [] };
+    const note = kept === ofNow ? forNowNote(forNow) : kept.gym ? `at ${kept.gym}, just today` : 'changed just for today';
+    return { rows, lines: kept.lines || forNow?.lines || [], note };
 }
 
 /**

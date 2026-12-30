@@ -93,6 +93,10 @@ const baseIntent = () => ({
     label: null, week: null, weeks: null, source: 'none', reason: '',
 });
 
+/** What today is for, for one exercise: one that's lighter for a sore joint (for-now.js) gets no bump either. */
+export const intentFor = (exercise, session) => (exercise?.lighter > 0 && session?.mode !== 'deload'
+    ? { ...baseIntent(), mode: 'deload', weightPct: -exercise.lighter, label: 'Lighter', source: 'manual', reason: 'Lighter, for a sore joint' } : session);
+
 /**
  * Precedence: (0) an explicit week override (AP-23b — the user or the coach
  * said "this week is different"; it beats the program's week for its window,

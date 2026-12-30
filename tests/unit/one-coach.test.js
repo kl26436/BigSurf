@@ -11,9 +11,9 @@ const sources = [...files('js'), 'index.html'].map(f => [f, fs.readFileSync(path
 const calls = (re) => sources.flatMap(([f, src]) => src.split('\n').filter(l => re.test(l) && !/^\s*(\/\/|\*|import|export|window\.)/.test(l)).map(() => f));
 
 describe('one way in', () => {
-    it('the bottom bar and the workout screen open it, and Monday’s notification', () => {
+    it('the bottom bar and the workout screen open it, Monday’s notification, and “worse” on Home about something sore', () => {
         expect(calls(/toggleCoach\(\)/).sort()).toEqual(['js/core/ui/navigation.js', 'js/core/ui/navigation.js', 'js/core/workout/active-workout-ui.js']);
-        expect(calls(/openCoach\(\)/).sort()).toEqual(['js/core/features/ai-coach-ui.js', 'js/core/ui/coach-panel.js']);
+        expect(calls(/openCoach\(\)/).sort()).toEqual(['js/core/features/ai-coach-ui.js', 'js/core/ui/coach-panel.js', 'js/core/ui/for-now-ui.js']);
         expect(calls(/bottomNavTo\('ai-coach'\)/)).toEqual(['index.html']);
         expect(calls(/navigateTo\('ai-coach'\)/)).toEqual([]);
     });

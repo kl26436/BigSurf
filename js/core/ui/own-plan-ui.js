@@ -4,7 +4,8 @@
 //
 // The talk itself is coach-panel.js, the marks are coach-marks.js. What an offer
 // does to the plan is features/own-plan.js, saving it is take-offer.js and
-// just-today.js. The coming days can be moved for once (features/move-days.js).
+// just-today.js. The coming days can be moved for once (features/move-days.js),
+// or done differently for a while (features/for-now.js, the cards: for-now-card.js).
 // How many days, or another plan, is the part with the whole log
 // (features/ai-coach-ui.js).
 
@@ -14,9 +15,14 @@ import { offerIsOver } from './coach-panel.js';
 import { workoutTypePicHtml } from './workout-type-picture.js';
 import { firstMark, setMarks } from './coach-marks.js';
 import { rememberFind } from './gear-note.js';
-import { ownPlan, whereNow, withOffer, marked, ownScreen, ownTurns } from '../features/own-plan.js';
+import { ownPlan, whereNow, withOffer, marked, forNowTold, ownScreen, ownTurns } from '../features/own-plan.js';
 import { takeOffer, undoOffer } from '../features/take-offer.js';
 import { keepForLater, keepForToday, nextTime, todaysVersion } from '../features/just-today.js';
+import { forNowOn, keepForNow, rowsWith } from '../features/for-now.js';
+import { machinesTaken, placesFor } from '../features/gyms-around.js';
+import { usualGym } from '../features/gym-profile.js';
+import { buildExerciseSessions, scaleLoadableWeight, weightIncrement } from '../features/progression.js';
+import { askCard, nowCard, pauseCard } from './for-now-card.js';
 import { daysAhead, keepMoved, realChanges } from '../features/move-days.js';
 import { arrange, cardRows, changeLine, dayWord as whichDay, leftOut, onlyThisWeek, workoutOn } from '../features/moved-days.js';
 import { REST, isOrderPlan } from '../features/plan-days.js';
@@ -54,9 +60,9 @@ function readNow(s) {
     const byHand = weekPlan?.byHand === true;
     const ahead = daysAhead({ saved, byHand, settings: AppState.settings, workouts: s.workouts, templates: all, today, running: Boolean(w) });
     if (!isOrderPlan(saved)) for (const d of ahead.days) d.usual = workoutOn(saved, d.date) || REST;
-    const now = { plan, where, today, ahead, byHand, template: its, just: its ? todaysVersion(its, AppState.settings, today) : null };
+    const now = { plan, where, today, ahead, byHand, template: its, just: its ? todaysVersion(its, AppState.settings, today) : null, forNow: forNowOn(AppState.settings, today) };
     // The same object while nothing changed: an offer and an Undo are for the plan as it was then.
-    const sum = JSON.stringify([plan.order, plan.days, now.just, where, today, ahead]);
+    const sum = JSON.stringify([plan.order, plan.days, now.just, where, today, ahead, AppState.settings?.forNow || null]);
     if (s.sum !== sum) Object.assign(s, { sum, now });
     return true;
 }
@@ -103,7 +109,7 @@ const baseOf = (now, offer) => (offer.today ? withToday(now) : now.plan);
 
 /** The offer, day by day, as the page marks it. */
 function marksOf({ now, offer }) {
-    if (!offer || offer.moves) return null; // moved days are all on the card
+    if (!offer || offer.moves || offer.card) return null; // these are all on the card
     const base = baseOf(now, offer);
     const next = withOffer(base, offer);
     return offer.days.map(({ key }) => {
@@ -145,6 +151,21 @@ function movesOffer({ plan, ahead, today }, workouts, card) {
             isOrderPlan(now) ? 'Only these days. The rest of your plan goes on in the same order.' : week ? 'Only this week. Next week is back to normal.' : 'Only these days. After that it’s back to normal.',
         ].filter(Boolean).join(' '),
     };
+}
+
+/** The coach's card for a while, drawn from the plan as it is. */
+function cardForNow({ now, workouts }, card) {
+    const { plan, ahead, today } = now;
+    if (card.now.days.some(d => !plan.days.some(x => x.key === d.key))) return null;
+    const unit = AppState.globalUnit === 'kg' ? 'kg' : 'lbs';
+    const step = weightIncrement(unit, unit === 'kg' ? AppState.settings?.plateKg : AppState.settings?.plateLbs);
+    const heaviest = (name, row) => {
+        const [last] = buildExerciseSessions(workouts, name, unit, { machine: row.equipment ? { name: row.equipment, id: null } : null });
+        const lighter = last?.topWeight > 0 ? scaleLoadableWeight(last.topWeight, 1 - row.lighter / 100, step) : 0;
+        return lighter && lighter < last.topWeight ? { was: last.topWeight, now: lighter, unit: unit === 'kg' ? 'kg' : 'lb' } : null;
+    };
+    const byId = new Map(templates().map(t => [t.id, t]));
+    return { offer: { ...nowCard(card.now, { plan, ahead, today, typeOf: (id) => templateType(byId.get(id)), heaviest }), lines: card.lines || [], on: now } };
 }
 
 /** Between the page's header and the panel, unless it's there already. The panel has its new height once it's drawn. */
@@ -234,6 +255,41 @@ function page(s, { on, atPlan }) {
         const ready = first.id !== first.was && first.id !== REST ? ` ${offer.rows[0].name} is ready to start.` : '';
         return { said: `Done, just for ${offer.week ? 'this week' : 'these days'}.${ready}`, after, undo: () => setJust('movedDays', before) };
     }
+    const isStale = (offer) => AppState.getTodayDateString() !== s.now.today || !readNow(s) || offer.on !== s.now;
+    /** Several settings at once, and back again. */
+    const setAll = async (what) => {
+        const { updateSetting } = await import('./settings-ui.js');
+        for (const [k, v] of Object.entries(what)) updateSetting(k, v);
+        const now = refresh();
+        tell();
+        return now;
+    };
+    /** Another gym today, a trip or a sore joint: the workouts as they are until it's over. */
+    async function takeForNow(offer) {
+        if (isStale(offer)) return { problem: CHANGED };
+        const { plan, today, template, where } = s.now;
+        const { now: card, lines, said } = offer;
+        const before = { justToday: AppState.settings?.justToday || null, forNow: AppState.settings?.forNow || null };
+        if (card.why === 'gym') {
+            if (workoutRunning() || where.state !== 'todo') return { problem: 'That workout has already started, so it stays as it is.' };
+            const there = await machinesTaken(card.gym, rowsWith(template.exercises, card.days[0].rows));
+            const after = await setAll({ justToday: keepForToday({ date: today, template, rows: there.rows, lines, gym: card.gym }) });
+            return { said, after, undo: async () => { await setAll({ justToday: before.justToday }); await there.undo(); } };
+        }
+        // Today's own version was made from the usual exercises, so it doesn't go with this.
+        const after = await setAll({ justToday: null, forNow: keepForNow(AppState.settings, { card, plan, templates: templates(), today, lines }) });
+        return { said, after, undo: () => setAll(before) };
+    }
+    async function pausePlan(offer) {
+        const { savePlan } = await import('../features/plan.js');
+        const pause = async (paused) => {
+            if (!await savePlan(paused ? { paused, pausedAt: new Date().toISOString(), pausedBy: 'coach' } : { paused })) throw new Error('plan not saved');
+            const now = refresh();
+            tell();
+            return now;
+        };
+        return { said: offer.said, after: await pause(true), undo: () => pause(false) };
+    }
     return {
         via: 'own', on,
         about: { label: !atPlan && s.now.where.state === 'todo' ? `today’s ${s.now.plan.days.find(d => d.key === s.now.where.today).name}` : 'your plan' },
@@ -242,12 +298,20 @@ function page(s, { on, atPlan }) {
         hello: () => hello(s),
         asks: () => tryAsking(s, atPlan),
         turns: ownTurns,
-        screen: (picked) => ownScreen({ plan: s.now.plan, answers: s.answers, openDay: picked?.day || s.offer?.days?.[0].key || s.now.where.today || null, picked: picked && !picked.whole ? { day: picked.day, name: picked.name } : null, where: s.now.where, just: s.now.just?.rows || null, offer: s.offer, ahead: s.now.ahead }),
+        ready: async (said) => { s.places = await placesFor(said, { usual: usualGym(s.workouts, { today: s.now.today })?.name || null }); },
+        screen(picked) {
+            const screen = ownScreen({ plan: s.now.plan, answers: s.answers, openDay: picked?.day || s.offer?.days?.[0].key || s.now.where.today || null, picked: picked && !picked.whole ? { day: picked.day, name: picked.name } : null, where: s.now.where, just: s.now.just?.rows || null, offer: s.offer, ahead: s.now.ahead });
+            // What the server needs to change workouts for a while, and to pass on what it can't do.
+            Object.assign(screen.running, { places: s.places || [], now: forNowTold(s.now.forNow), whole: Boolean(this.whole) });
+            return screen;
+        },
         picked(what) {
             for (const el of document.querySelectorAll('[data-coach-day] .home-ex')) el.classList.toggle('is-picked', Boolean(what) && el.querySelector('.home-ex__name')?.textContent.trim() === what.name);
         },
 
         offer(card) {
+            if (card.ask || card.pause) return { offer: { ...(card.ask ? askCard(card.ask) : pauseCard()), lines: card.lines || [], on: s.now } };
+            if (card.now?.days?.length) return cardForNow(s, card);
             const undo = card.finds && card.locationId ? rememberGear(card) : null;
             if (card.moves?.length) {
                 const offer = movesOffer(s.now, s.workouts, card);
@@ -262,11 +326,12 @@ function page(s, { on, atPlan }) {
         show(offer) {
             s.offer = offer;
             setMarks(marksOf(s));
-            if (offer && !offer.moves) showMark();
+            if (offer && !offer.moves && !offer.card) showMark();
         },
 
         async take(offer, how) {
             if (how === 'days') return takeDays(offer);
+            if (how === 'now') return offer.pause ? pausePlan(offer) : takeForNow(offer);
             const { plan, where, today, template } = s.now;
             const day = plan.days.find(d => d.key === where.today);
             const next = withOffer(baseOf(s.now, offer), offer);
@@ -283,7 +348,7 @@ function page(s, { on, atPlan }) {
                 const after = await setJust('justLater', keepForLater(AppState.settings, { date, today, template: its, rows: next.days.find(d => d.key === key).exercises, lines: offer.lines }));
                 return { said: `Done, just for this ${name}. After that it’s back to normal.`, after, undo: () => setJust('justLater', before) };
             }
-            const gym = (await import('../features/gym-profile.js')).usualGym(s.workouts, { today });
+            const gym = usualGym(s.workouts, { today });
             const r = await takeOffer(plan, next, { notHere: offer.notHere, otherGyms: otherGyms(s.workouts, gym, { today }) });
             if (!r.ok) { await freshTemplates(plan); refresh(); tell(); return { problem: r.reason === 'nothing' ? 'Your plan is already like that.' : CHANGED }; }
             const after = refresh();

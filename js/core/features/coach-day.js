@@ -25,11 +25,12 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** "12:15 PM" */
 export const clockOf = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
-const ENDED = { today: 'Just that day.', always: 'From then on.', once: 'Just that day.', days: 'Just that once.' };
+const ENDED = { today: 'Just that day.', always: 'From then on.', once: 'Just that day.', days: 'Just that once.', now: 'You took it.' };
 
 /** What became of a change, for a line that's kept. Its buttons don't come back. */
 function outcome(m) {
     if (m.did) return { did: m.did, ...(m.changed ? { changed: true } : {}) };
+    if (m.offer?.asks) return {}; // a question to tap, not a change
     if (m.offer) {
         const lines = m.offer.lines.join(' ');
         if (m.undone) return { did: `${lines} You put it back.` };

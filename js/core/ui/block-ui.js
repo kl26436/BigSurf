@@ -24,6 +24,8 @@ import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
 import { currentWeekPlan, planNow } from '../features/week-plan.js';
 import { addDaysTo, isOrderPlan, planTemplateIds } from '../features/plan-days.js';
 import { mondayOn } from '../features/moved-days.js';
+import { forNowOn, forNowTag } from '../features/for-now.js';
+import { forNowBandsHTML } from './for-now-ui.js';
 import { todaysVersion } from '../features/just-today.js';
 import { orderView } from '../features/order-view.js';
 import { focusOn } from '../features/focus.js';
@@ -284,7 +286,7 @@ export function planPutDaysBack() {
 }
 
 function weekPartHTML(tl, ctx) {
-    if (_order) return `${orderHeadHTML(_order, tl.header.nextLighter)}${movedHTML()}${orderDaysHTML(_order)}`;
+    if (_order) return `${orderHeadHTML(_order, tl.header.nextLighter)}${movedHTML()}${forNowBandsHTML()}${orderDaysHTML(_order)}`;
     const i = weekIndex(tl.weeks);
     if (i < 0) return '';
     const w = tl.weeks[i];
@@ -293,9 +295,10 @@ function weekPartHTML(tl, ctx) {
         ${weekBarsHTML(tl.weeks, i)}
         ${weekHeadHTML(tl.weeks, i, { chips })}
         ${w.state === 'current' ? movedHTML() : ''}
+        ${w.state === 'past' ? '' : forNowBandsHTML()}
         ${weekDaysHTML(tl.weeks, i, {
         templates: ctx.templates, weekPlan: ctx.weekPlan, today: ctx.today, unit: ctx.unit,
-        placeOf: (date) => { const t = tripOf(date); return t ? `${t.name}, ${LEVEL_LABELS[t.level || 'hotel'].toLowerCase()}` : ''; },
+        placeOf: (date) => { const f = date >= ctx.today && forNowOn(AppState.settings, date); if (f) return forNowTag(f); const t = tripOf(date); return t ? `${t.name}, ${LEVEL_LABELS[t.level || 'hotel'].toLowerCase()}` : ''; },
     })}`;
 }
 
@@ -449,7 +452,7 @@ export function openBlockSession(weekIdx, cellIdx, { orderIndex = null } = {}) {
         id: BLOCK_SESSION_SHEET_ID,
         title: cell.name,
         subtitle: `${w.label} · ${status}${trip ? ` · ${trip.name}` : ''}`,
-        bodyHTML: (just ? `<p class="own-plan__just">${cell.status === 'today' ? 'Just for today. Next time it’s' : 'Just this once. After that it’s'} back to normal.</p>` : '') + (rows.length ? rows.map(r => `
+        bodyHTML: (just ? `<p class="own-plan__just">${forNowOn(AppState.settings, cell.date) ? `${escapeHtml(forNowTag(forNowOn(AppState.settings, cell.date)))}. After that it’s` : cell.status === 'today' ? 'Just for today. Next time it’s' : 'Just this once. After that it’s'} back to normal.</p>` : '') + (rows.length ? rows.map(r => `
                 <div class="js-row">
                     <div class="js-row__info">
                         <div class="js-row__name">${escapeHtml(r.name)}${r.primary ? ' <span class="block-session__main">Main lift</span>' : ''}</div>

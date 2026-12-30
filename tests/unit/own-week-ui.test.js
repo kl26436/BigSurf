@@ -52,6 +52,15 @@ beforeEach(async () => {
 const show = async () => { $('#own-week-section').classList.remove('hidden'); await own.renderOwnWeek(); };
 
 describe('the page', () => {
+    it('says when the workouts are different for a while, with the way back', async () => {
+        const today = AppState.getTodayDateString();
+        AppState.settings = { forNow: { why: 'trip', from: today, until: today, has: ['dumbbells'], days: [{ templateId: 'push', was: [], rows: [] }] } };
+        await show();
+        expect($('.plan-moved').textContent).toContain('Dumbbells only, through');
+        const { endForNow } = await import('../../js/core/ui/for-now-ui.js');
+        await endForNow('trip');
+        await soon(() => expect($('.plan-moved')).toBeNull());
+    });
     it('is seven days, saved as they are filled, with Undo', async () => {
         await show();
         expect(rows()).toEqual(Array(7).fill('Open'));

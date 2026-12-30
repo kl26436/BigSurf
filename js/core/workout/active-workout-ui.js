@@ -13,6 +13,7 @@ import { planDone, findExtras, extrasKey, extraDose, extraRow } from './somethin
 import { Config, debugLog } from '../utils/config.js';
 import { debouncedSaveWorkoutData, saveWaitingWorkout, saveWorkoutData, getLastSessionDefaults, loadAllWorkouts } from '../data/data-manager.js';
 import { buildExerciseSessions, computeOverloadNudge, progressionTarget, sameMachine, weightIncrement, deloadNudgeText } from '../features/progression.js';
+import { intentFor } from '../features/session-intent.js';
 import { selectRotation } from '../features/exercise-rotation.js';
 import { getNextInGroup, isLastInGroupRound, groupExercises, ungroupExercise } from '../features/superset-manager.js';
 import { haptic } from '../utils/haptics.js';
@@ -790,7 +791,7 @@ function checkAutofillMismatch(exercise, idx, savedEx) {
     try {
         const dbg = exercise._autofillDebug;
         if (!dbg || dbg.source !== 'history' || !Array.isArray(exercise._lastSessionSets)) return;
-        const intent = AppState.savedData?.sessionIntent || null;
+        const intent = intentFor(exercise, AppState.savedData?.sessionIntent || null);
         if (AppState.savedData?.sessionLabel && intent?.mode !== 'deload') return;
         const expected = seedSetsFromLastSession(
             exercise._lastSessionSets, exercise._progression, intent, dbg.seedUnit,
@@ -1384,7 +1385,7 @@ function renderLastSessionCard(exerciseName, idx) {
     //     session "Beat it — try N" fallback is gone).
     //   · No nudge yet (autofill hasn't landed, or history couldn't load):
     //     show nothing rather than a guess outside the ladder.
-    const intent = AppState.savedData?.sessionIntent || null;
+    const intent = intentFor(exercise, AppState.savedData?.sessionIntent || null);
     const lastPlatesKnown = plateSets.length > 0
         && plateSets.every(s => typeof s._plateWeight === 'number' && s._equipBaseWeight > 0);
     let nudge;
@@ -5188,7 +5189,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
     const savedEx = AppState.savedData?.exercises?.[key];
     // AP-6: what today's session is for (deload / heavy / build). Set once at
     // start or resume; every seed and nudge below reads it.
-    const intent = AppState.savedData?.sessionIntent || null;
+    const intent = intentFor(exercise, AppState.savedData?.sessionIntent || null);
     // Prefer the equipment the USER actually picked for this exercise (which
     // lives on savedEx after awSelectEquipment) over the template's default.
     // Without this, autofill ran with the template's stale equipment and
@@ -5424,6 +5425,8 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
         }
         if (bar && !sx.bar && sx.equipment) sx.bar = bar;
         if (exercise.group) sx.group = exercise.group;
+        // Lighter for a sore joint: marked, so it doesn't count as getting weaker.
+        if (exercise.lighter > 0) sx.lighter = exercise.lighter; else delete sx.lighter;
         // A deload week's effort cap shows as the RPE "aim" whatever path started it.
         if (intent?.mode === 'deload' && intent.rpeTarget && !exercise._rpeTarget) exercise._rpeTarget = intent.rpeTarget;
 

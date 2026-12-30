@@ -59,13 +59,13 @@ describe('reading', () => {
 
     it('after today: the next weekday, or the next in line', () => {
         const wed = new Date(`${WED}T12:00:00`);
-        expect(nextPlanned(week, new Set(['mon']), { today: wed })).toEqual({ templateId: 'legs', label: 'Friday' });
-        expect(nextPlanned(week, new Set(['mon']), { today: wed, known: new Set(['push']) })).toEqual({ templateId: 'push', label: 'Monday' });
+        expect(nextPlanned(week, new Set(['mon']), { today: wed })).toMatchObject({ templateId: 'legs', label: 'Friday' });
+        expect(nextPlanned(week, new Set(['mon']), { today: wed, known: new Set(['push']) })).toMatchObject({ templateId: 'push', label: 'Monday' });
         h.AppState._weekPlan = order();
         const plan = currentWeekPlan();
         expect(todayCard(plan, new Set(), wed)).toEqual({ kind: 'workout', templateId: 'push' });
-        expect(nextPlanned(plan, new Set(), { today: wed, skipId: 'push' })).toEqual({ templateId: 'pull', label: 'Thursday' });
-        expect(nextPlanned(plan, new Set(), { today: wed, skipId: 'push', known: new Set(['push', 'legs']) })).toEqual({ templateId: 'legs', label: 'Saturday' });
+        expect(nextPlanned(plan, new Set(), { today: wed, skipId: 'push' })).toMatchObject({ templateId: 'pull', label: 'Thursday' });
+        expect(nextPlanned(plan, new Set(), { today: wed, skipId: 'push', known: new Set(['push', 'legs']) })).toMatchObject({ templateId: 'legs', label: 'Saturday' });
     });
 });
 
@@ -74,23 +74,23 @@ describe('next up when this week has nothing left', () => {
     const all = new Set(['mon', 'wed', 'fri']);
 
     it('Sunday night names Monday’s workout, whatever was done this week', () => {
-        expect(nextPlanned(week, all, { today: sunday })).toEqual({ templateId: 'push', label: 'Monday' });
-        expect(nextPlanned(week, new Set(), { today: sunday })).toEqual({ templateId: 'push', label: 'Monday' });
+        expect(nextPlanned(week, all, { today: sunday })).toMatchObject({ templateId: 'push', label: 'Monday' });
+        expect(nextPlanned(week, new Set(), { today: sunday })).toMatchObject({ templateId: 'push', label: 'Monday' });
     });
 
     it('Saturday too, once Saturday’s own workout is done', () => {
         const plan = { days: { mon: 'push', sat: 'arms' }, restDays: ['sun'] };
-        expect(nextPlanned(plan, new Set(['mon', 'sat']), { today: new Date(2027, 0, 16, 12) })).toEqual({ templateId: 'push', label: 'Monday' });
+        expect(nextPlanned(plan, new Set(['mon', 'sat']), { today: new Date(2027, 0, 16, 12) })).toMatchObject({ templateId: 'push', label: 'Monday' });
     });
 
     it('passes over a deleted workout and the one on screen', () => {
-        expect(nextPlanned(week, all, { today: sunday, known: new Set(['pull', 'legs']) })).toEqual({ templateId: 'pull', label: 'Wednesday' });
-        expect(nextPlanned(week, all, { today: sunday, skipId: 'push' })).toEqual({ templateId: 'pull', label: 'Wednesday' });
+        expect(nextPlanned(week, all, { today: sunday, known: new Set(['pull', 'legs']) })).toMatchObject({ templateId: 'pull', label: 'Wednesday' });
+        expect(nextPlanned(week, all, { today: sunday, skipId: 'push' })).toMatchObject({ templateId: 'pull', label: 'Wednesday' });
     });
 
     it('says next week’s day when this week still has a day by that name', () => {
         const fridays = { days: { fri: 'legs' }, restDays: [] };
-        expect(nextPlanned(fridays, new Set(['fri']), { today: new Date(2027, 0, 12, 12) })).toEqual({ templateId: 'legs', label: 'Next Friday' });
+        expect(nextPlanned(fridays, new Set(['fri']), { today: new Date(2027, 0, 12, 12) })).toMatchObject({ templateId: 'legs', label: 'Next Friday' });
     });
 
     it('no plan, or an empty one, still offers nothing', () => {

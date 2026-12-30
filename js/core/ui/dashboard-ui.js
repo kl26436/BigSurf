@@ -12,6 +12,7 @@ import { debugLog, perfMark, perfReport } from '../utils/config.js';
 import { loadAllWorkouts } from '../data/data-manager.js';
 import { decideShowMachines } from './settings-ui.js';
 import { orderView } from '../features/order-view.js';
+import { howIsItHTML } from './for-now-ui.js';
 import { todaysVersion } from '../features/just-today.js';
 import { setThisWeek, weekChangeNow } from '../features/lighter-week.js';
 import { drawMarks } from './coach-marks.js';
@@ -285,7 +286,7 @@ function workoutHtml(about) {
     prepareGuides(rows.map(r => r.name));
     const startCall = session ? `startProgramSession('${arg}')` : notice ? `applyProgramWeekAndStart('${arg}')` : `startWorkout('${arg}')`;
     return `
-        ${titleHtml(nameOf(template), [sizeLine(its, workouts, { asUsual: !just }), just ? 'changed just for today' : '', target?.label ? `${lower(target.label)} targets` : ''].filter(Boolean).join(', '))}
+        ${titleHtml(nameOf(template), [sizeLine(its, workouts, { asUsual: !just }), just ? just.note : '', target?.label ? `${lower(target.label)} targets` : ''].filter(Boolean).join(', '))}
         ${pictureHtml(rows[0]?.name)}
         ${rowsHtml(rows, template.id)}
         ${buttonsHtml([{ label: 'Start', call: startCall, primary: true }, { label: 'Change', call: about.inOrder ? 'openOrderMenu()' : `openHomeChange('${escapeJsArg(template.id)}')`, small: true }])}`;
@@ -359,9 +360,10 @@ function underHtml({ workouts, day }, weight) {
     const about = facts(workouts);
     const progress = progressLine(exerciseTrends(about), setsByMuscle(about));
     const { next } = day;
+    const note = next?.date ? todaysVersion(next.template, AppState.settings, next.date)?.note : ''; // "dumbbells only"
     const change = !weight?.change ? '' : `${weight.change > 0 ? 'Up' : 'Down'} ${Math.abs(weight.change)} in 30 days`;
     return `<div class="home-under dash-rise">
-        ${next ? homeRowHtml(`Next: ${nameOf(next.template)}`, next.when, `editTemplate('${escapeJsArg(next.template.id)}')`) : ''}
+        ${next ? homeRowHtml(`Next: ${nameOf(next.template)}`, [next.when, note].filter(Boolean).join(', '), `editTemplate('${escapeJsArg(next.template.id)}')`) : ''}
         ${weekIsTheirs() && planTemplateIds(AppState._weekPlan).length ? homeRowHtml('Your week', weekLine(weekNow()), 'openOwnWeek()') : ''}
         ${progress ? homeRowHtml(progress.title, progress.line, 'showProgressPage()') : ''}
         ${weight ? homeRowHtml(`${weight.now} ${weight.unit}`, change || 'Your weight', "openMetricDetail('body-weight')") : ''}
@@ -373,7 +375,7 @@ function underHtml({ workouts, day }, weight) {
  * that would be missed most.
  */
 async function extraHtml(about, plan, report) {
-    return unfinishedHtml() || homeScreenRowHtml() || planDoneHtml(about.workouts, plan) || lightWeekHtml(about) || newTodayHtml(about)
+    return unfinishedHtml() || howIsItHTML() || homeScreenRowHtml() || planDoneHtml(about.workouts, plan) || lightWeekHtml(about) || newTodayHtml(about)
         || await suggestionHtml(plan, about.workouts) || report.fresh || report.seen || setupHtml(plan);
 }
 
