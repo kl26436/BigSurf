@@ -1,5 +1,5 @@
 // Admin-SDK-shaped in-memory Firestore for server code (functions/*.js) —
-// collection/doc/get/set(merge)/add, where(== != >= <= > < in)/orderBy/limit, snapshot
+// collection/doc/get/set(merge)/add, where(== != >= <= > < in, 'a.b' too)/orderBy/limit, snapshot
 // .ref/.size/.empty, db.doc(path), db.recursiveDelete(ref). Docs are keyed by full
 // path ('users/u1/workouts/w1').
 // Every write is recorded in `writes` so a test can assert "this turn wrote
@@ -51,7 +51,7 @@ export function fakeAdminDb(seed = {}) {
                 let list = [...docs.keys()]
                     .filter(k => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes('/'))
                     .map(snapOf)
-                    .filter(s => filters.every(f => OPS[f.op](s.data()[f.field], f.value)));
+                    .filter(s => filters.every(f => OPS[f.op](f.field.split('.').reduce((v, k) => v?.[k], s.data()), f.value)));
                 if (order) {
                     list.sort((a, b) => String(a.data()[order.field] ?? '').localeCompare(String(b.data()[order.field] ?? '')));
                     if (order.dir === 'desc') list.reverse();

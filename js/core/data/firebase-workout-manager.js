@@ -33,6 +33,8 @@ import { resolveLocationId } from './location-id-resolver.js';
 import { captureWarning } from '../utils/error-handler.js';
 import { matchOwnedEquipment, parseEquipmentName, knownBrands, catalogMachineFacts } from './equipment-create.js';
 import { resolveCatalogRef } from './equipment-catalog-helpers.js';
+import { newMachineFields } from '../features/machine-finds.js';
+import { getDateString } from '../utils/date-helpers.js';
 import { mergeExerciseOverride, nameMatches, namesDone, usualExercises } from '../features/exercise-taxonomy.js';
 import { muscleNameMatches } from '../features/muscle-map.js';
 import { PATTERNS } from '../features/movement-patterns.js';
@@ -1207,6 +1209,7 @@ export class FirebaseWorkoutManager {
                 ...(equipmentData.startingWeight ? { startingWeight: equipmentData.startingWeight } : {}),
                 ...(equipmentData.uses?.length ? { uses: equipmentData.uses } : {}),
                 ...(equipmentData.listedFor?.length ? { listedFor: equipmentData.listedFor } : {}),
+                ...(equipmentData.lookup ? { lookup: equipmentData.lookup } : {}),
                 exerciseTypes: equipmentData.exerciseTypes || [],
                 exerciseVideos,
                 // Per-exercise machine settings (Tier 3 3.2 / traveler D4):
@@ -1577,12 +1580,20 @@ export class FirebaseWorkoutManager {
                 ...extraFields,
             };
             if (!newEquipment.exerciseTypes?.length && suggested.length) newEquipment.exerciseTypes = suggested;
+            // A machine typed by name that can only be one in the list becomes that one.
+            Object.assign(newEquipment, newMachineFields(newEquipment, this.appState.equipmentCatalog, {
+                // Without the list, nothing says it isn't in there: its page asks later.
+                owner: !!this.appState.equipmentCatalog && this.appState.currentUser?.uid === Config.ADMIN_UID,
+                today: getDateString(),
+                library: this.appState.exerciseDatabase || [],
+            }));
+            const typedWeight = extraFields.catalogRef ? 0 : Number(newEquipment.baseWeight) || 0;
             // What the catalog knows about the machine comes along here, once,
             // for every way of adding one.
-            Object.assign(newEquipment, this._catalogFacts(extraFields.catalogRef, {
+            Object.assign(newEquipment, this._catalogFacts(newEquipment.catalogRef, {
                 linked: newEquipment.exerciseTypes || [],
                 unit: newEquipment.baseWeightUnit,
-            }));
+            }), typedWeight > 0 ? { baseWeight: typedWeight } : {});
             // Options-form callers may pass locations[] (the active-workout
             // "Create <typed name>" path tags the session gym at creation);
             // keep locationIds[] dual-written for them like the string form.

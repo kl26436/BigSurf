@@ -1,0 +1,165 @@
+// What we can find out about a machine someone typed in - core/features/machine-finds.js
+//
+// Free, from the machine list: which of the maker's machines it is. Only a name
+// that can be one machine fills itself in; anything else is asked on the
+// machine's page. When nothing in the list fits, the owner's machine waits for
+// an online search (functions/own-machines.js, which copies nothing over
+// something a person typed or chose).
+//
+// Pure: no Firebase, no DOM. On a machine:
+//   lookup      { state: 'list' | 'waiting' | 'done' | 'failed', on, page, weight: {lb, url, perArmStated}, askedWeight, video }
+//   findsNo     what the person said no to: 'list', 'unsure', 'weight', or a twin's id
+
+import { equipNameKey } from '../data/catalog-search.js';
+import { catalogExercises } from '../data/equipment-catalog-helpers.js';
+import { suggestedBaseWeight } from '../data/equipment-create.js';
+import { exercisesForGear, suggestExercisesForMachine } from './machine-exercise-matcher.js';
+
+/** Where a maker, a starting weight and a video of the exact machine make sense. */
+export const MACHINE_TYPES = ['Plate-Loaded', 'Selectorized', 'Machine', 'Cable'];
+const MOST = 4;
+
+const SAME_WORD = { abdominal: 'ab', abductor: 'abduction', adductor: 'adduction', deltoid: 'delt', pectoral: 'pec', isolateral: 'iso', extention: 'extension' };
+const NO_MEANING = new Set(['the', 'and', 'machine', 'series', 'line', 'plate', 'loaded', 'selectorized', 'lat']);
+
+/** A machine's name as the words that tell it apart: "Iso-Lateral Front Lat Pulldown" → iso, front, pulldown. */
+export function nameWords(name) {
+    const text = equipNameKey(name).replace(/\bpull down\b/g, 'pulldown').replace(/\bpush down\b/g, 'pushdown').replace(/\biso lateral\b/g, 'iso');
+    const words = text.split(' ').map((w) => (w.length > 2 && !w.endsWith('ss') ? w.replace(/(ch|sh|ss)es$|s$/, '$1') : w)).map((w) => SAME_WORD[w] || w);
+    return [...new Set(words.filter((w) => w && !NO_MEANING.has(w)))];
+}
+
+const makerOf = (eq) => (eq?.brand && eq.brand !== 'Unknown' ? equipNameKey(eq.brand) : '');
+/** What it is, without the maker and line in front. */
+function ownWords(eq) {
+    const skip = new Set([...nameWords(eq.brand), ...nameWords(eq.line)]);
+    return eq.function ? nameWords(eq.function) : nameWords(eq.name).filter((w) => !skip.has(w));
+}
+const LOADS = ['Plate-Loaded', 'Selectorized'];
+const otherLoad = (a, b) => LOADS.includes(a) && LOADS.includes(b) && a !== b;
+const otherLine = (a, b) => {
+    const [x, y] = [nameWords(a), nameWords(b)];
+    return x.length > 0 && y.length > 0 && !x.some((w) => y.includes(w));
+};
+const within = (some, all) => some.every((w) => all.includes(w));
+
+/**
+ * The machines in the list this one can be, closest name first.
+ * @param {object} eq - equipment doc
+ * @param {Array} catalog - augmented catalog brands
+ * @returns {{sure: object|null, fits: Array<{catalogRef: string, machine: object, line: object}>, shared: string[]}}
+ *   sure: its name says it and no other machine fits · shared: exercises every one of them does
+ */
+export function listMatches(eq, catalog) {
+    const none = { sure: null, fits: [], shared: [] };
+    const maker = makerOf(eq);
+    if (!maker || eq.catalogRef || !MACHINE_TYPES.includes(eq.equipmentType)) return none;
+    const said = ownWords(eq);
+    if (!said.length) return none;
+    const found = [];
+    for (const brand of (catalog || []).filter((b) => equipNameKey(b.name) === maker)) {
+        for (const line of brand.lines || []) {
+            if (otherLine(eq.line, line.name)) continue;
+            const lineWords = nameWords(line.name);
+            for (const machine of line.machines || []) {
+                if (otherLoad(eq.equipmentType, machine.type || line.type)) continue;
+                const words = nameWords(machine.name);
+                if (!said.some((w) => words.includes(w)) || !within(said, [...words, ...lineWords])) continue;
+                found.push({ catalogRef: machine.id, machine, line, extra: words.filter((w) => !said.includes(w)).length });
+            }
+        }
+    }
+    found.sort((a, b) => a.extra - b.extra || a.machine.name.localeCompare(b.machine.name));
+    return {
+        sure: found.length === 1 && found[0].extra === 0 ? found[0] : null,
+        fits: found.slice(0, MOST),
+        shared: found.map((f) => (f.machine.uses || []).map((u) => u.exercise)).reduce((a, b) => a.filter((x) => b.includes(x)), found[0]?.machine.uses?.map((u) => u.exercise) || []),
+    };
+}
+
+/**
+ * What a machine without exercises is for, as long as nobody has said which one
+ * it is: what every machine it can be does, else what its name says.
+ * @param {Array<object>} library - the person's exercises
+ * @returns {{names: string[], from: 'list'|'name'}|null}
+ */
+export function likelyExercises(eq, catalog, library) {
+    if (eq?.catalogRef || eq?.exerciseTypes?.length || !MACHINE_TYPES.includes(eq?.equipmentType)) return null;
+    const { shared } = eq.findsNo?.includes('list') ? { shared: [] } : listMatches(eq, catalog);
+    const listed = catalogExercises({ uses: shared.map((exercise) => ({ exercise })) }, (library || []).map((ex) => ex.name || ex.machine).filter(Boolean));
+    if (listed.length) return { names: listed, from: 'list' };
+    // "Iso" says how the arms move, not what it's for.
+    const name = String(eq.function || eq.name || '').replace(/\biso([- ]?lateral)?\b/gi, ' ').trim();
+    const named = suggestExercisesForMachine(name, exercisesForGear(library, { name, type: eq.equipmentType }));
+    return named.length ? { names: named, from: 'name' } : null;
+}
+
+/**
+ * What to do with a machine that is being added by name.
+ * @param {object} eq - the new doc
+ * @param {{owner?: boolean, today: string, library?: Array}} opts - owner: only the owner's machines are looked up online
+ * @returns {object} fields to add to it
+ */
+export function newMachineFields(eq, catalog, { owner = false, today, library = [] }) {
+    if (eq.catalogRef || !MACHINE_TYPES.includes(eq.equipmentType) || !makerOf(eq)) return {};
+    const { sure, fits } = listMatches(eq, catalog);
+    if (sure) return { catalogRef: sure.catalogRef, line: eq.line || lineToSay(sure.line, eq), ...loadFields(eq, sure.machine.type || sure.line.type), lookup: { state: 'list', on: today } };
+    const likely = likelyExercises(eq, catalog, library);
+    return {
+        // A guess, so the app doesn't question it (equipment-fit.js#fitProblem) and one tap takes it off.
+        ...(likely ? { exerciseTypes: likely.names, listedFor: likely.names } : {}),
+        ...(owner && !fits.length ? { lookup: { state: 'waiting', on: today } } : {}),
+    };
+}
+
+/** The line's name, unless it only repeats the kind of machine ("Plate-Loaded"). */
+export const lineToSay = (line, eq) => (line?.name && line.name !== eq.equipmentType ? line.name : null);
+
+/**
+ * The list knows how a machine loads; "pulldown" alone was taken for a cable
+ * machine, with the 5 lb a cable stack starts at. Neither was said by anyone.
+ */
+export function loadFields(eq, type) {
+    if (!LOADS.includes(type) || LOADS.includes(eq.equipmentType)) return {};
+    const guess = suggestedBaseWeight(eq.equipmentType, eq.baseWeightUnit === 'kg' ? 'kg' : 'lbs');
+    return { equipmentType: type, ...(guess && Number(eq.baseWeight) === guess ? { baseWeight: 0 } : {}) };
+}
+
+/** Another machine of theirs that looks like the same one, or null. Never two that are different in the list. */
+export function twinOf(eq, owned) {
+    const no = eq?.findsNo || [];
+    const maker = makerOf(eq);
+    const words = ownWords(eq).sort().join(' ');
+    return (owned || []).find((o) => {
+        if (!o?.id || o.id === eq.id || no.includes(o.id) || o.findsNo?.includes(eq.id)) return false;
+        if (eq.catalogRef && o.catalogRef) return eq.catalogRef === o.catalogRef;
+        return !!maker && !!words && MACHINE_TYPES.includes(eq.equipmentType) && makerOf(o) === maker
+            && !otherLoad(eq.equipmentType, o.equipmentType) && !otherLine(eq.line, o.line) && ownWords(o).sort().join(' ') === words;
+    }) || null;
+}
+
+/** A starting weight we know and the machine doesn't have: {lb, from: 'list'|'page', perArmStated}, or null. */
+export function weightFor(eq, listed) {
+    if (Number(eq?.baseWeight) > 0 || eq?.findsNo?.includes('weight')) return null;
+    if (listed?.startingWeight?.lb > 0) return { lb: listed.startingWeight.lb, from: 'list', perArmStated: true };
+    const w = eq?.lookup?.weight;
+    return w?.lb > 0 ? { lb: w.lb, from: 'page', perArmStated: w.perArmStated !== false } : null;
+}
+
+/** One or two sentences on where its details came from. '' when nobody looked. */
+export function findsLine(eq, listed) {
+    const state = eq?.lookup?.state;
+    if (state === 'waiting') return 'Looking it up online. That can take an hour.';
+    if (state === 'failed') return "We couldn't look it up online. You can fill in what you know.";
+    if (state === 'done') {
+        const { video, weight, askedWeight } = eq.lookup;
+        const hasVideo = !!eq.video || Object.values(eq.exerciseVideos || {}).some(Boolean);
+        const got = [video ? 'a video' : '', weight ? 'its starting weight' : ''].filter(Boolean).join(' and ');
+        const not = [hasVideo ? '' : 'video', weight || !askedWeight || eq.equipmentType !== 'Plate-Loaded' ? '' : 'starting weight'].filter(Boolean).join(' or ');
+        if (got) return `Found ${got} online.${not ? ` No ${not} found.` : ''}`;
+        return not ? `We looked online and found no ${not}.` : '';
+    }
+    if (state !== 'list' || !listed) return '';
+    const missing = [listed.startingWeight?.lb > 0 || eq.equipmentType !== 'Plate-Loaded' ? '' : 'starting weight', listed.videos?.[0] ? '' : 'video'].filter(Boolean);
+    return `Filled in from the machine list: ${listed.name}.${missing.length ? ` The list has no ${missing.join(' or ')} for it.` : ''}`;
+}

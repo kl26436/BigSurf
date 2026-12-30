@@ -90,9 +90,9 @@ describe('a machine from the list with nothing under "Used for"', () => {
 });
 
 describe('everything else stays as it was', () => {
-    it('offers nothing on a machine with an exercise, one not from the list, or one the list says nothing about', async () => {
+    it('offers nothing on a machine with an exercise, one of a maker not in the list with a name that says nothing, or one the list says nothing about', async () => {
         save('b1', { exerciseTypes: ['Calf Raise Machine'] });
-        save('b2', { catalogRef: null });
+        save('b2', { catalogRef: null, name: 'Blue one', brand: 'Other Maker' });
         save('b3', { catalogRef: 'acme/plate-loaded/gone' });
         for (const id of ['b1', 'b2', 'b3']) {
             await openEquipmentDetail(id);

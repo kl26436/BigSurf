@@ -155,29 +155,15 @@ async function askModel(model, m, { apiKey, fetchFn }) {
     }
 }
 
-// ── The queue ────────────────────────────────────────────────────────
+// ── The money ────────────────────────────────────────────────────────
 
 /**
- * Look up new machines that are waiting, until time or money runs out.
- * @param {object} deps
- * @param {() => Promise<{addDollars, settle}>} [deps.budget] - opens the whole app's AI budget; throws when it's full
- * @param {(machineId: string) => Promise} deps.refresh - shared-library's, to update the gyms that list it
+ * One month's limit for every kind of lookup (own-machines.js uses it too).
+ * @param {() => Promise<{addDollars, settle}>} [budget] - opens the whole app's AI budget; throws when it's full
+ * @returns {(model: object, run: () => Promise<{cost: number}>) => Promise<object|null>} null: no money left, nothing was asked
  */
-async function lookUpWaiting({ db, apiKey, refresh, fetchFn = fetch, now = () => new Date(), ownerUid = null, budget = null }) {
-    const start = now().getTime();
-    const day = now().toISOString().slice(0, 10);
-    const month = db.collection('machineLookups').doc(`spent-${day.slice(0, 7)}`);
-    const waiting = (await db.collection('catalogSuggestions').where('lookup', '==', 'waiting').get()).docs
-        .sort((a, b) => String(a.data().on).localeCompare(String(b.data().on)));
-    if (!waiting.length) return { done: 0, left: 0 };
-
-    const addedBy = async (machineId) => (await db.collection('gymReports').where('machineId', '==', machineId).get()).docs
-        .map(d => d.data()).filter(r => r.addedOn).sort((a, b) => a.addedOn.localeCompare(b.addedOn))[0]?.userId || null;
-    const today = (await db.collection('machineLookups').where('on', '==', day).get()).docs;
-    let count = today.length;
-    const perPerson = new Map();
-    for (const d of today) { const who = await addedBy(d.id); perPerson.set(who, (perPerson.get(who) || 0) + 1); }
-
+function spender({ db, now, budget = null }) {
+    const month = db.collection('machineLookups').doc(`spent-${now().toISOString().slice(0, 7)}`);
     /** Count the money before spending it, so a crash can't hide it. False when the month is used up. */
     const hold = (dollars) => db.runTransaction(async (tx) => {
         const snap = await tx.get(month);
@@ -190,16 +176,42 @@ async function lookUpWaiting({ db, apiKey, refresh, fetchFn = fetch, now = () =>
         const snap = await tx.get(month);
         tx.set(month, { dollars: Math.max(0, (snap.exists ? snap.data().dollars : held) - held + cost) });
     });
-    const ask = async (model, m) => {
+    return async (model, run) => {
         let shared = null;
         try { shared = budget && await budget(); } catch (e) { console.log(`⏸️ Machine lookup waits: ${e.message}`); return null; }
         const held = await hold(model.keep);
-        const r = held ? await askModel(model, m, { apiKey, fetchFn }) : null;
+        const r = held ? await run() : null;
         if (held) await settle(model.keep, r.cost);
         shared?.addDollars(r?.cost || 0);
         await shared?.settle();
         return r;
     };
+}
+
+// ── The queue ────────────────────────────────────────────────────────
+
+/**
+ * Look up new machines that are waiting, until time or money runs out.
+ * @param {object} deps
+ * @param {() => Promise<{addDollars, settle}>} [deps.budget] - opens the whole app's AI budget; throws when it's full
+ * @param {(machineId: string) => Promise} deps.refresh - shared-library's, to update the gyms that list it
+ */
+async function lookUpWaiting({ db, apiKey, refresh, fetchFn = fetch, now = () => new Date(), ownerUid = null, budget = null }) {
+    const start = now().getTime();
+    const day = now().toISOString().slice(0, 10);
+    const waiting = (await db.collection('catalogSuggestions').where('lookup', '==', 'waiting').get()).docs
+        .sort((a, b) => String(a.data().on).localeCompare(String(b.data().on)));
+    if (!waiting.length) return { done: 0, left: 0 };
+
+    const addedBy = async (machineId) => (await db.collection('gymReports').where('machineId', '==', machineId).get()).docs
+        .map(d => d.data()).filter(r => r.addedOn).sort((a, b) => a.addedOn.localeCompare(b.addedOn))[0]?.userId || null;
+    const today = (await db.collection('machineLookups').where('on', '==', day).get()).docs;
+    let count = today.length;
+    const perPerson = new Map();
+    for (const d of today) { const who = await addedBy(d.id); perPerson.set(who, (perPerson.get(who) || 0) + 1); }
+
+    const spend = spender({ db, now, budget });
+    const ask = (model, m) => spend(model, () => askModel(model, m, { apiKey, fetchFn }));
 
     let done = 0;
     for (const d of waiting) {
@@ -243,4 +255,4 @@ async function lookUpWaiting({ db, apiKey, refresh, fetchFn = fetch, now = () =>
     return { done, left: waiting.length - done };
 }
 
-module.exports = { lookUpWaiting, check, answerIn, needsSecondLook, siteOf, costOf, LIMITS, HAIKU, SONNET };
+module.exports = { lookUpWaiting, askModel, spender, flat, FILLER, slug, plain, API, check, answerIn, needsSecondLook, siteOf, costOf, LIMITS, HAIKU, SONNET };

@@ -3,7 +3,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { showNotification, escapeHtml, escapeAttr, displayWeight, formatSet, unitLabel, escapeJsArg } from './ui-helpers.js';
-import { formatRelative } from '../utils/date-helpers.js';
+import { formatRelative, getDateString } from '../utils/date-helpers.js';
 import { exerciseSorter, groupMachines, machinesAtGym, isFor, musclesHere, musclesOf, searchMachines, SORTS } from '../features/machines-list.js';
 import { muscleKey, muscleName } from '../features/muscle-map.js';
 import { drawMuscleStrip, pickMuscle, pickPart } from './muscle-pictures.js';
@@ -12,7 +12,7 @@ import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
 import { navigateBack, isGoingBack } from './navigation.js';
 import { db, doc, updateDoc, arrayUnion, arrayRemove, deleteField, writeBatch } from '../data/firebase-config.js';
-import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
+import { FirebaseWorkoutManager, catalogPatternForRef } from '../data/firebase-workout-manager.js';
 import { pastWorkoutsChanged } from '../data/data-manager.js';
 import { EQUIPMENT_CATALOG } from '../data/equipment-catalog.js';
 import { findMachines } from '../data/catalog-search.js';
@@ -28,6 +28,7 @@ import { getExercisePRs, inLbs } from '../features/pr-tracker.js';
 import { findBestMatch } from '../features/fuzzy-match.js';
 import { suggestExercisesForMachine, exercisesForGear } from '../features/machine-exercise-matcher.js';
 import { machineTypeLabel } from '../features/machine-display.js';
+import { findsLine, likelyExercises, lineToSay, listMatches, loadFields, MACHINE_TYPES, twinOf, weightFor } from '../features/machine-finds.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { catalogExercises } from '../data/equipment-catalog-helpers.js';
 import { catalogMachineFacts, suggestedBaseWeight, planInlineEquipment } from '../data/equipment-create.js';
@@ -3271,6 +3272,8 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                     </div>
                 </div>
 
+                ${machineFindsHTML(equipment)}
+
                 <!-- 3. LOCATIONS — quiet rows; remove is the row's ONE real action -->
                 <div class="sec-head">
                     <h4>Gyms <span class="count">${locations.length}</span></h4>
@@ -3313,7 +3316,7 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                 <button type="button" class="row-card" onclick="addListedExercises('${escapeJsArg(equipmentId)}')">
                     <div class="row-card__content">
                         <div class="row-card__title">Add ${escapeHtml(listed.exerciseTypes.join(', ').replace(/, ([^,]*)$/, ' and $1'))}</div>
-                        <div class="row-card__subtitle">What this machine is for, from the machine list</div>
+                        <div class="row-card__subtitle">${listed.byName ? 'Going by its name' : 'What this machine is for, from the machine list'}</div>
                     </div>
                     <i class="fas fa-plus row-card__action" aria-hidden="true"></i>
                 </button>` : ''}
@@ -3346,6 +3349,181 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     container.scrollTop = prevScroll;
     hydrateGuidePics(container);
 }
+
+// ── What we found out about it (machine-finds.js) ──
+
+const matchesToAsk = (equipment) => (['list', 'unsure'].some((no) => equipment.findsNo?.includes(no)) ? [] : listMatches(equipment, getCatalogSync()).fits);
+const listedAs = (equipment) => resolveCatalogRef(equipment.catalogRef, getCatalogSync())?.machine || null;
+const inMyUnit = (lb) => {
+    const w = displayWeight(lb, 'lbs', AppState.globalUnit || 'lbs');
+    return `${w.value} ${unitLabel(w.label)}`;
+};
+/** Nothing logged on it, also not in the workout that is open now. */
+const neverLogged = (equipment, sessions) => sessions === 0
+    && !Object.values(AppState.savedData?.exercises || {}).some((ex) => ex?.equipmentId === equipment.id || ex?.equipment === equipment.name);
+
+/** Questions about which machine it is, what we found, and where from. '' when there's nothing to say. */
+function machineFindsHTML(equipment) {
+    if (!MACHINE_TYPES.includes(equipment.equipmentType)) return '';
+    const id = escapeJsArg(equipment.id);
+    const no = (what, label) => `
+        <button type="button" class="btn-icon" onclick="sayNoToFind('${id}', '${escapeJsArg(what)}')" aria-label="${escapeAttr(label)}">
+            <i class="fas fa-times" aria-hidden="true"></i>
+        </button>`;
+    const ask = matchesToAsk(equipment);
+    const parts = [];
+    if (ask.length) {
+        const has = new Set(allEquipment.map((e) => e.catalogRef).filter(Boolean));
+        parts.push(`
+            <div class="sec-head"><h4>${ask.length > 1 ? 'Is it one of these?' : 'Is it this one?'}</h4></div>
+            <div class="group">${ask.map(({ catalogRef, machine, line }) => `
+                <div class="row-card row-card--static">
+                    <div class="row-card__content" role="button" tabindex="0" onclick="pickListMachine('${id}', '${escapeJsArg(catalogRef)}')">
+                        <div class="row-card__title">${escapeHtml(machine.name)}</div>
+                        <div class="row-card__subtitle">${escapeHtml([
+        has.has(catalogRef) ? 'You already have this one' : '',
+        // How to tell it from the others by looking at it.
+        machine.tell || line.name,
+        machine.startingWeight?.lb > 0 ? `Starts at ${inMyUnit(machine.startingWeight.lb)}` : '',
+    ].filter(Boolean).join(' · '))}</div>
+                    </div>
+                    ${machine.videos?.[0] ? `<button type="button" class="btn-icon" onclick="awShowFormVideo('${escapeJsArg(machine.videos[0])}', '${escapeJsArg(machine.name)}')" aria-label="Watch ${escapeAttr(machine.name)}">
+                        <i class="fas fa-play" aria-hidden="true"></i>
+                    </button>` : ''}
+                </div>`).join('')}
+                <button type="button" class="row-card" onclick="sayNoToFind('${id}', 'unsure')">
+                    <div class="row-card__content"><div class="row-card__title">Not sure</div></div>
+                </button>
+                <button type="button" class="row-card" onclick="sayNoToFind('${id}', 'list')">
+                    <div class="row-card__content"><div class="row-card__title">${ask.length > 1 ? 'None of these' : 'No, another one'}</div></div>
+                </button>
+            </div>`);
+    }
+    const unsure = !equipment.catalogRef && equipment.findsNo?.includes('unsure') && !equipment.findsNo.includes('list')
+        && listMatches(equipment, getCatalogSync()).fits.length > 0;
+    if (unsure) {
+        parts.push(`<div class="group equip-finds"><button type="button" class="row-card" onclick="askWhichMachine('${id}')">
+            <div class="row-card__content">
+                <div class="row-card__title">Which one is it?</div>
+                <div class="row-card__subtitle">Its starting weight and video depend on that</div>
+            </div>
+            <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+        </button></div>`);
+    }
+    const twin = twinOf(equipment, allEquipment);
+    if (twin) {
+        parts.push(`
+            <div class="sec-head"><h4>Do you have it twice?</h4></div>
+            <div class="group"><div class="row-card row-card--static">
+                <div class="row-card__content" role="button" tabindex="0" onclick="openEquipmentDetail('${escapeJsArg(twin.id)}')">
+                    <div class="row-card__title">${escapeHtml(twin.name)}</div>
+                    <div class="row-card__subtitle">${twin.locations?.length ? `At ${escapeHtml(twin.locations.join(', '))}` : 'Not at a gym yet'}</div>
+                </div>
+                ${no(twin.id, "They're different machines")}
+            </div></div>
+            <p class="field-helper">If it's the same machine, add this gym to the one you use and delete the other. If not, tap the cross.</p>`);
+    }
+    const weight = weightFor(equipment, listedAs(equipment));
+    const lookable = Config.ADMIN_UID === AppState.currentUser?.uid && !equipment.catalogRef && !ask.length && !unsure && !equipment.lookup
+        && equipment.brand && equipment.brand !== 'Unknown'
+        && (!machineVideos(equipment).length || (equipment.equipmentType === 'Plate-Loaded' && !(equipment.baseWeight > 0)));
+    if (weight || lookable) {
+        parts.push(`<div class="group equip-finds">${weight ? `
+            <div class="row-card row-card--static">
+                <div class="row-card__content" role="button" tabindex="0" onclick="takeFoundWeight('${id}')">
+                    <div class="row-card__title">Use starting weight ${inMyUnit(weight.lb)}</div>
+                    <div class="row-card__subtitle">${weight.from === 'list' ? 'From the machine list' : "From the maker's page"}${weight.perArmStated ? '' : ", which doesn't say if that's one arm or both"}</div>
+                </div>
+                ${no('weight', 'Leave the starting weight as it is')}
+            </div>` : ''}${lookable ? `
+            <button type="button" class="row-card" onclick="lookUpMachineOnline('${id}')">
+                <div class="row-card__content">
+                    <div class="row-card__title">Look it up online</div>
+                    <div class="row-card__subtitle">It isn't in the machine list. We can search for a video, and for some makers the starting weight.</div>
+                </div>
+                <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
+            </button>` : ''}</div>`);
+    }
+    const said = findsLine(equipment, listedAs(equipment));
+    if (said) parts.push(`<p class="field-helper">${escapeHtml(said)}</p>`);
+    return parts.join('');
+}
+
+/** Save fields on a machine and redraw its page. */
+async function saveFinds(equipment, fields) {
+    await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'equipment', equipment.id), fields);
+    // Whoever cached the machines (a workout, the picker) sees it too.
+    [equipment, (AppState._cachedEquipment || []).find((e) => e.id === equipment.id)].forEach((e) => { if (e) Object.assign(e, fields); });
+    if (document.querySelector('.equipment-detail')?.dataset.equipmentId === equipment.id) await openEquipmentDetail(equipment.id);
+}
+
+const withFinds = (equipmentId, fn) => once(`finds-${equipmentId}`, async () => {
+    const equipment = allEquipment.find((e) => e.id === equipmentId);
+    if (!equipment) return;
+    try { await fn(equipment); } catch (error) {
+        console.error('Error saving what was found about a machine:', error);
+        showNotification("Couldn't save that. Try again", 'error');
+    }
+});
+
+/** "It's this one": link it to the list and fill in what's still empty. Undo puts back exactly what was there. */
+window.pickListMachine = (equipmentId, catalogRef) => withFinds(equipmentId, async (equipment) => {
+    const hit = resolveCatalogRef(catalogRef, getCatalogSync());
+    if (!hit?.machine || equipment.catalogRef) return;
+    const facts = catalogMachineFacts(hit.machine, {
+        libraryNames: (AppState.exerciseDatabase || []).map((ex) => ex.name || ex.machine).filter(Boolean),
+        linked: equipment.exerciseTypes || [],
+        unit: equipment.baseWeightUnit === 'kg' ? 'kg' : 'lbs',
+    });
+    const load = loadFields(equipment, hit.machine.type || hit.line?.type);
+    const untouched = neverLogged(equipment, computeEquipmentDetailStats(equipment).sessions);
+    if (!untouched) delete load.baseWeight; // logged sets count it
+    const fresh = untouched && !((load.baseWeight ?? equipment.baseWeight) > 0);
+    const pattern = equipment.pattern ? null : await catalogPatternForRef(catalogRef, AppState.equipmentCatalog);
+    const mine = Object.fromEntries(Object.entries(equipment.exerciseVideos || {}).filter(([, url]) => url));
+    const fields = {
+        catalogRef,
+        lookup: { state: 'list', on: getDateString() },
+        ...load,
+        ...(!equipment.line && lineToSay(hit.line, equipment) ? { line: lineToSay(hit.line, equipment) } : {}),
+        ...(pattern ? { pattern } : {}),
+        ...(facts.uses && !equipment.uses?.length ? { uses: facts.uses } : {}),
+        ...(facts.listedFor ? { listedFor: facts.listedFor } : {}),
+        ...(facts.exerciseTypes ? { exerciseTypes: facts.exerciseTypes } : {}),
+        // Its own general video, if there is one, already shows for every exercise.
+        ...(facts.exerciseVideos && !equipment.video ? { exerciseVideos: { ...facts.exerciseVideos, ...mine } } : {}),
+        // Sets logged before would read differently with it, so then it is offered instead.
+        ...(fresh && facts.baseWeight ? { baseWeight: facts.baseWeight, baseWeightUnit: equipment.baseWeightUnit === 'kg' ? 'kg' : 'lbs', startingWeight: facts.startingWeight } : {}),
+    };
+    const before = Object.fromEntries(Object.keys(fields).map((k) => [k, equipment[k]]));
+    await saveFinds(equipment, fields);
+    showNotification('Filled in from the machine list', 'success', 8000, { label: 'Undo', onClick: () => withFinds(equipmentId, async (eq) => {
+        if (fields.baseWeight && !neverLogged(eq, computeEquipmentDetailStats(eq).sessions)) { showNotification('A set is logged on it now. Change it under Edit', 'info'); return; }
+        await updateDoc(doc(db, 'users', AppState.currentUser.uid, 'equipment', equipmentId), Object.fromEntries(Object.entries(before).map(([k, v]) => [k, v === undefined ? deleteField() : v])));
+        [eq, (AppState._cachedEquipment || []).find((e) => e.id === equipmentId)].forEach((e) => { if (e) Object.assign(e, before); });
+        await openEquipmentDetail(equipmentId);
+    }) });
+});
+
+/** The cross, "Not sure" or "None of these". The owner's machine then waits for an online search. */
+window.sayNoToFind = (equipmentId, what) => withFinds(equipmentId, (equipment) => saveFinds(equipment, {
+    findsNo: [...new Set([...(equipment.findsNo || []), what])],
+    ...(what === 'list' && !equipment.lookup && Config.ADMIN_UID === AppState.currentUser?.uid ? { lookup: { state: 'waiting', on: getDateString() } } : {}),
+}));
+
+/** After "Not sure": show the choices again. */
+window.askWhichMachine = (equipmentId) => withFinds(equipmentId, (equipment) => saveFinds(equipment, { findsNo: (equipment.findsNo || []).filter((no) => no !== 'unsure') }));
+
+window.lookUpMachineOnline = (equipmentId) => withFinds(equipmentId, (equipment) => saveFinds(equipment, { lookup: { state: 'waiting', on: getDateString() } }));
+
+/** Logged sets follow it, and Undo puts both back (starting-weight.js). */
+window.takeFoundWeight = (equipmentId) => {
+    const equipment = allEquipment.find((e) => e.id === equipmentId);
+    const found = equipment && weightFor(equipment, listedAs(equipment));
+    if (!found) return;
+    const unit = AppState.globalUnit === 'kg' ? 'kg' : 'lbs';
+    saveEquipmentBaseWeight({ equipmentId, weight: displayWeight(found.lb, 'lbs', unit).value, unit });
+};
 
 /** "Move to a different exercise" on the machine's page. */
 window.moveMachineToExercise = (id) => moveMachineWorkouts({
@@ -3654,7 +3832,11 @@ async function assignExercise(equipment, exerciseName) {
  * off on purpose leaves no trace.
  */
 function listedExercisesFor(equipment) {
-    if (!equipment?.catalogRef || equipment.exerciseTypes?.length) return null;
+    if (!equipment || equipment.exerciseTypes?.length) return null;
+    if (!equipment.catalogRef) {
+        const likely = likelyExercises(equipment, getCatalogSync(), AppState.exerciseDatabase || []);
+        return likely && { exerciseTypes: likely.names, listedFor: likely.names, byName: likely.from === 'name' };
+    }
     const facts = catalogMachineFacts(resolveCatalogRef(equipment.catalogRef, getCatalogSync())?.machine, {
         libraryNames: (AppState.exerciseDatabase || []).map(ex => ex.name || ex.machine).filter(Boolean),
     });

@@ -35,6 +35,7 @@ const { buildReportCardRequest, reportCardDoc } = require('./report-card-request
 const { deleteUserAccount, deleteUserData } = require('./account-deletion');
 const { makeSharedLibrary, ShareError } = require('./shared-library');
 const { lookUpWaiting } = require('./machine-lookup');
+const { lookUpOwn } = require('./own-machines');
 const { checkBackups } = require('./backup-watch');
 const { clearOldLogs } = require('./old-logs');
 const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, costOf, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
@@ -2239,12 +2240,17 @@ exports.lookUpMachines = functions.runWith({
     timeoutSeconds: 540,
     maxInstances: 1,
 }).pubsub.schedule('every 30 minutes').onRun(async () => {
-    const result = await lookUpWaiting({
-        db, apiKey: anthropicApiKey.value(), refresh: sharedLibrary.refresh, ownerUid: ADMIN_UID,
+    const shared = {
+        db, apiKey: anthropicApiKey.value(), ownerUid: ADMIN_UID,
         // Counted as Kevin's, and stopped only by what everyone may cost together.
         budget: () => openBudget(db, ADMIN_UID, { limits: { ...AI_LIMITS, personDay: Infinity, personMonth: Infinity } }),
-    });
+    };
+    const began = Date.now();
+    const result = await lookUpWaiting({ ...shared, refresh: sharedLibrary.refresh });
     if (result.done || result.left) console.log('🔎 lookUpMachines', JSON.stringify(result));
+    if (Date.now() - began > 150_000) return null; // one machine can take minutes: next time
+    const own = await lookUpOwn(shared);
+    if (own.done || own.left) console.log('🔎 lookUpOwn', JSON.stringify(own));
     return null;
 });
 
