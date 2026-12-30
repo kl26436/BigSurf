@@ -7,6 +7,7 @@ export default defineConfig({
         environment: 'node',
         include: ['tests/coach-eval/**/*.eval.js'],
         globals: true,
+        maxConcurrency: 4,
         testTimeout: 1500000, // three answers, each up to a few minutes
         hookTimeout: 60000,
         fileParallelism: false,
