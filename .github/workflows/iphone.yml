@@ -26,7 +26,8 @@ concurrency:
 jobs:
   try:
     if: github.event_name == 'push'
-    runs-on: xcode-27
+    # The xcode-27 Macs are often all taken. Apple takes Xcode 26 builds too.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +70,7 @@ jobs:
           grep -q applesignin entitlements.txt
           ls "$app/PrivacyInfo.xcprivacy" "$app/public/index.html"
       - name: Open it on a simulated iPhone
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           set -x
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone .*Pro Max"))] | last.udid')
@@ -78,9 +79,12 @@ jobs:
           xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
           mkdir -p shots
           xcrun simctl launch "$phone" fit.bigsurf.app
-          sleep 40
+          sleep 60
           xcrun simctl io "$phone" screenshot shots/open.png
           xcrun simctl spawn "$phone" launchctl list | grep fit.bigsurf.app
+          # The picture itself, small, for whoever can only read the log.
+          sips -s format jpeg -s formatOptions 50 -Z 700 shots/open.png --out shots/small.jpg
+          { set +x; echo PICTURE-START; base64 -i shots/small.jpg | fold -w 200; echo PICTURE-END; set -x; } 2>/dev/null
           # Reads the picture: a white page or an error would be "open" too.
           swift phone/read-screen.swift shots/open.png | tee shots/words.txt
           grep -q 'Sign in with Apple' shots/words.txt
@@ -97,7 +101,7 @@ jobs:
 
   testflight:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     environment: app-store
     steps:
