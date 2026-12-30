@@ -158,7 +158,7 @@ describe('something that’s sore', () => {
             const got = (await talkTo()).change({ ...sore, ...how });
             const rows = day(got, 'day1').rows;
             expect(rows.map(r => r.name)).toEqual(['Flat Barbell Bench Press', 'Incline Dumbbell Press', 'Shoulder Press Machine', 'Lateral Raise Machine', 'Triceps Pushdown']);
-            expect(rows.filter(r => r.lighter).map(r => r.name)).toEqual(['Flat Barbell Bench Press', 'Incline Dumbbell Press', 'Shoulder Press Machine']);
+            expect(rows.filter(r => r.lighter).map(r => r.name)).toEqual(['Flat Barbell Bench Press', 'Incline Dumbbell Press', 'Shoulder Press Machine', 'Lateral Raise Machine']);
             expect(got.result.sayThis).toMatch(/two weeks/);
         }
     });
@@ -173,6 +173,15 @@ describe('something that’s sore', () => {
         expect(got.actionCard).toMatchObject({ kind: 'plan_offer', pause: true });
         expect(got.actionCard.now).toBeUndefined();
         expect(got.result.sayThis).toMatch(/doctor or physical therapist/);
+    });
+    it('a sore shoulder doesn’t keep its side or front raises, and doesn’t get others', async () => {
+        const got = (await talkTo()).change({ ...sore, score: 6, worse_next_morning: true });
+        const names = got.actionCard.now.days.flatMap(d => d.rows.map(r => r.name));
+        expect(names.filter(n => /(lateral|front) raise|upright row/i.test(n))).toEqual([]);
+        const push = got.actionCard.now.days.find(d => d.rows.some(r => r.name === 'Triceps Pushdown'));
+        expect(push.out.includes('Lateral Raise Machine') || push.rows.some(r => r.was === 'Lateral Raise Machine')).toBe(true);
+        const lighter = (await talkTo()).change({ ...sore, score: 4, worse_next_morning: false });
+        expect(lighter.actionCard.now.days.flatMap(d => d.rows).find(r => r.name === 'Lateral Raise Machine').lighter).toBeGreaterThan(0);
     });
     it('a sore knee gets no other squats or lunges, but does get something for the legs', async () => {
         const got = (await talkTo()).change({ ...sore, joint: 'knee', score: 7 });

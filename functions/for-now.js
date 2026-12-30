@@ -78,11 +78,12 @@ const jointsOf = (row, library) => {
     const lib = findInLibrary(rowName(row), library);
     return Array.isArray(lib?.joints) ? lib.joints : likelyJoints({ name: rowName(row), pattern: inferPattern(lib || row), equipment: row.equipment ? { name: row.equipment } : null }, library) || [];
 };
-/** Squats and lunges all bend a loaded knee, also the ones the list doesn't mark. */
-const bendsKnee = (pattern, joint) => joint === 'knee' && pattern === 'knee-dominant';
-const loads = (row, joint, library) => jointsOf(row, library).includes(joint) || bendsKnee(inferPattern(findInLibrary(rowName(row), library) || row), joint);
+/** Squats and lunges all bend a loaded knee, and side and front raises all load the shoulder, also the ones the list doesn't mark. */
+const ALWAYS = { knee: 'knee-dominant', shoulder: 'lateral-delt' };
+const isOn = (pattern, joint) => Boolean(pattern) && ALWAYS[joint] === pattern;
+const loads = (row, joint, library) => jointsOf(row, library).includes(joint) || isOn(inferPattern(findInLibrary(rowName(row), library) || row), joint);
 /** Off a sore joint: also what they do every week, which a plan leaves alone. */
-const offJoint = (pool, joint) => pool.filter(o => !loadsSore(o, { joints: [joint], likely: true }) && !bendsKnee(o.pattern, joint));
+const offJoint = (pool, joint) => pool.filter(o => !loadsSore(o, { joints: [joint], likely: true }) && !isOn(o.pattern, joint));
 
 /** Sets of a muscle, to find something else for it when nothing does the same movement. */
 const mainMuscle = (o) => Object.entries(musclesOf(o)).sort((a, b) => b[1] - a[1])[0]?.[0] || null;

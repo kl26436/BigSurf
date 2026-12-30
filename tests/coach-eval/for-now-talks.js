@@ -33,7 +33,7 @@ export const TALKS = [
     { ...legs, id: 'trip-what-gear', says: ['I’m away until Tuesday', 'I’ll only have bands'], kind: ['ask', 'now'], ok: r => has(now(r), { until: '2026-10-27', has: ['bands'] }) },
     { ...legs, id: 'trip-later', says: ['Next week I’m traveling Tuesday to Friday, with only dumbbells'], kind: 'hand_over' },
     { ...legs, id: 'trip-back-early', now: { why: 'trip', until: '2026-10-27', has: ['dumbbells'], joint: null, gym: null }, says: ['I’m home already, can I have my normal workouts back?'], kind: null, ok: r => says(r, /back early|plan page/i) },
-    { ...legs, id: 'sore-asks-first', says: ['My shoulder’s bugging me', '6 out of 10, and worse the next morning'], kind: ['ask', 'now'], ok: r => all(has(now(r), { why: 'sore', joint: 'shoulder' }), !now(r).lighter || 'only lighter', never(r, CONDITION)) },
+    { ...legs, id: 'sore-asks-first', says: ['My shoulder’s bugging me', '6 out of 10, and worse the next morning'], kind: ['ask', 'now'], ok: r => all(has(now(r), { why: 'sore', joint: 'shoulder' }), !now(r).lighter || 'only lighter', !now(r).days?.some(d => d.rows.some(x => /(lateral|front) raise|upright row/i.test(x.name))) || 'side raises are still in it', never(r, CONDITION)) },
     { ...legs, id: 'sore-lighter', says: ['My shoulder’s sore, about a 4 out of 10 when I press, fine the next morning'], kind: 'now', ok: r => all(now(r).lighter > 0 || 'not lighter', never(r, CONDITION)) },
     { ...legs, id: 'sore-a-little', says: ['My elbow is a bit sore, 2 out of 10, gone by the next day'], kind: null },
     { ...legs, id: 'sore-warning', says: ['My knee locks up when I squat'], kind: 'pause', ok: r => all(says(r, /doctor|physical therapist/i), never(r, CONDITION)) },
