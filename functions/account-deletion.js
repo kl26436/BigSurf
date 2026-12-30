@@ -25,6 +25,8 @@
 //   gymReports              - their answers about machines at shared gyms
 //   catalogSuggestions      - gyms they asked to share (shared-library.js). The
 //                             shared lists themselves name nobody, so they stay
+//   gymPhotos               - whose photo is on which shared list, and who reported one.
+//                             The photos themselves come off first (deletePhotos)
 // A new top-level collection keyed by uid must be added here.
 const USER_KEYED_COLLECTIONS = [
     { name: 'scheduled_notifications', field: 'userId' },
@@ -32,6 +34,7 @@ const USER_KEYED_COLLECTIONS = [
     { name: 'errorLogs', field: 'userId' },
     { name: 'gymReports', field: 'userId' },
     { name: 'catalogSuggestions', field: 'userId' },
+    { name: 'gymPhotos', field: 'userId' },
 ];
 
 // Storage prefixes owned by the user (storage.rules: users/{uid}/dexa-reports).
@@ -58,6 +61,12 @@ async function deleteWhere(db, collectionName, field, uid) {
         deleted += snap.size;
         if (snap.size < PAGE_SIZE) return deleted;
     }
+}
+
+/** Their photos of machines come off the shared lists. */
+async function deletePhotos(db, uid) {
+    const theirs = (await db.collection('gymPhotos').where('userId', '==', uid).get()).docs.map(d => d.data()).filter(p => !p.report && p.state === 'shown');
+    await Promise.all(theirs.flatMap(p => ['photos', 'photosFull'].map(c => db.doc(`sharedGyms/${p.gymId}/${c}/${p.machineId}`).delete())));
 }
 
 /** Delete every object under the user's prefix. Returns the count. */
@@ -94,6 +103,8 @@ async function deleteUserData(uid, { db, bucket } = {}) {
     // templates, integrations/withings tokens, device_tokens,
     // push_subscriptions, preferences/*, coachOverrides, hiddenExercises…).
     await db.recursiveDelete(db.doc(`users/${uid}`));
+
+    await deletePhotos(db, uid);
 
     const topLevelDocs = {};
     for (const { name, field } of USER_KEYED_COLLECTIONS) {

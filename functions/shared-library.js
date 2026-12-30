@@ -9,20 +9,23 @@
 //   sharedGyms/{id}/machines/{mid}   what the machine is, and how sure the list is
 //   gymReports/{gym}__{mid}__{uid}   one person's newest answer. Only the owner reads these.
 //   gymReports/{gym}__{mid}          that it left this list once (a uid-less note)
-//   catalogSuggestions/{id}          kind 'gym' | 'machine' | 'dispute' | 'removed-gym': what the owner can settle
+//   catalogSuggestions/{id}          kind 'gym' | 'machine' | 'dispute' | 'removed-gym' | 'same': what the owner can settle
+// Photos of the machines there are in gym-photos.js.
 const { createHash } = require('crypto');
 const { isDeepStrictEqual } = require('util');
 const {
     mayShareGym, sharedMachine, nameIsFit, whichGym, machineAtGym, provenAtGym, checkedBy, startingWeightOffer,
     catalogListingId, newListingId, canBeListed, asListed, byPrivatePlace,
 } = require('./shared-gyms');
+const { makeGymPhotos } = require('./gym-photos');
 
 const MACHINES_A_DAY = 40; // that one person can add to shared lists
 const AT_ONCE = 10;
 const GONE_A_DAY = 10; // "Not here" per person and gym: a few machines leave a gym at once, not all of them
 const LEAVE_A_DAY = 10; // how many machines people can take off one gym's list a day
+const SAME_A_DAY = 10; // "Listed twice" per person
 const LATE_DAYS = 30; // a workout sent later than this counts from the day it arrives
-const SAID = ['used', 'here', 'gone', 'undo'];
+const SAID = ['used', 'here', 'gone', 'undo', 'added', 'unadd'];
 
 /** Something to tell the person, as opposed to a bug. */
 class ShareError extends Error {
@@ -50,6 +53,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     const suggestions = () => db.collection('catalogSuggestions');
     const gymRef = (id) => db.collection('sharedGyms').doc(id);
     const listingRef = (gymId, machineId) => gymRef(gymId).collection('machines').doc(machineId);
+    const photos = makeGymPhotos({ db, ownerUid, today: () => dayOf(now()) });
     const mine = (uid, name) => db.collection('users').doc(uid).collection(name);
     const dataOf = async (ref, tx = null) => { const s = await (tx ? tx.get(ref) : ref.get()); return s.exists ? s.data() : null; };
 
@@ -146,6 +150,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
                 if (!what || state === 'gone') {
                     // The name goes too, not just the line: this may be here because the name was the problem.
                     tx.delete(listing);
+                    photos.hide(tx, gymId, machineId);
                     if (state === 'gone' && lines[i].exists) {
                         tx.set(reports().doc(`${gymId}__${machineId}`), { gymId, machineId, wasGone: true, on: today, byPeople });
                         if (what && byPeople) tx.set(note, { kind: 'left', gymId, gym: there[i].data().name, machineId, facts: what.facts, on: today });
@@ -216,11 +221,23 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (taken) await refresh(machineId, gymId);
     }
 
+    /** A machine they added today by mistake. Once they've used it, or said more about it, it stays. */
+    async function takeOff(uid, gymId, machineId) {
+        const ref = reports().doc(`${gymId}__${machineId}__${uid}`);
+        const said = await dataOf(ref);
+        if (said?.said !== 'here' || said.chose || said.used || said.addedOn !== dayOf(now())) return;
+        await ref.delete();
+        await dropIfAlone(gymId, machineId);
+        await settleAfter(machineId);
+    }
+
     /** After answers were deleted: a line nobody's answer stands behind goes too. */
     async function dropIfAlone(gymId, machineId) {
         await db.runTransaction(async (tx) => {
             const left = await tx.get(reports().where('gymId', '==', gymId).where('machineId', '==', machineId));
-            if (!left.docs.some(d => d.data().userId)) tx.delete(listingRef(gymId, machineId));
+            if (left.docs.some(d => d.data().userId)) return;
+            tx.delete(listingRef(gymId, machineId));
+            photos.hide(tx, gymId, machineId);
         });
     }
 
@@ -419,6 +436,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (['waiting', 'public', 'approved'].includes((await dataOf(asked))?.status)) await asked.delete();
         const gymId = isId(location.sharedGymId) ? location.sharedGymId : null;
         if (!gymId) return { state: 'removed' };
+        await photos.takeBack(uid, { gymId });
         // In one step with taking the gym away, so nobody can join it in between.
         const { all, own, stays } = await db.runTransaction(async (tx) => {
             const all = (await tx.get(reports().where('gymId', '==', gymId))).docs;
@@ -441,6 +459,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             return { state: 'stays' };
         }
         const machineIds = new Set(own.map(d => d.data().machineId));
+        await photos.dropGym(gymId);
         await db.recursiveDelete(gymRef(gymId));
         for (const d of all) await d.ref.delete();
         for (const id of machineIds) await settleAfter(id);
@@ -450,10 +469,25 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
 
     // ── Answers about one machine ────────────────────────────────────
 
+    /** They just put a machine in their own list at a gym they share: it joins the gym's list at once. */
+    async function addNow(uid, location, gymId, equipmentId) {
+        const eq = isId(equipmentId) && await dataOf(mine(uid, 'equipment').doc(equipmentId));
+        if (!eq || !(eq.locationIds || []).includes(location.id) || await privateBy(uid, location) === 'home') return { state: 'private' };
+        const m = await machineToShare(eq);
+        if (!m) return { state: 'private' };
+        const said = async () => dataOf(reports().doc(`${gymId}__${m.id}__${uid}`));
+        if ((await said())?.said === 'gone') await answer(uid, gymId, m.id, 'here', { from: location.id });
+        else if ((await dataOf(listingRef(gymId, m.id)))) await answer(uid, gymId, m.id, 'here', { adding: true, from: location.id });
+        else await addMachines(uid, location, gymId, equipmentId);
+        if (!(await said())) return { state: 'later' };
+        await refresh(m.id);
+        return { state: (await dataOf(listingRef(gymId, m.id)))?.state || 'gone', machineId: m.id };
+    }
+
     /**
      * "I used it", "It's here", "Not here", and what the label says it starts at.
-     * @param {{locationId: string, said: 'used'|'here'|'gone'|'undo', machineId?: string, equipmentId?: string, lb?: number, on?: string}} ask -
-     *   equipmentId: one of their own · machineId: a line on the gym's list · undo: takes back their "Not here" · on: the day of the workout
+     * @param {{locationId: string, said: 'used'|'here'|'gone'|'undo'|'added'|'unadd', machineId?: string, equipmentId?: string, lb?: number, on?: string}} ask -
+     *   equipmentId: one of their own · machineId: a line on the gym's list · undo: takes back their "Not here" · added: just put in their own list at this gym · unadd: that was a mistake · on: the day of the workout
      */
     async function reportMachine(uid, { locationId, said, machineId = null, equipmentId = null, lb = null, on = null } = {}) {
         if (!SAID.includes(said)) throw new ShareError('invalid-argument', 'Missing answer');
@@ -465,11 +499,12 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (!gymId) throw new ShareError('failed-precondition', 'This gym isn\'t shared');
 
         let id = machineId;
-        if (said === 'undo') {
+        if (said === 'undo' || said === 'unadd') {
             if (!isId(id)) throw new ShareError('invalid-argument', 'Missing machine');
-            await takeBack(uid, gymId, id);
+            await (said === 'undo' ? takeBack : takeOff)(uid, gymId, id);
             return { state: (await dataOf(listingRef(gymId, id)))?.state || 'gone' };
         }
+        if (said === 'added') return addNow(uid, location, gymId, equipmentId);
         if (equipmentId) {
             const eq = isId(equipmentId) && await dataOf(mine(uid, 'equipment').doc(equipmentId));
             const m = eq && await machineToShare(eq);
@@ -479,7 +514,8 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             id = m.id;
             const known = await reports().where('machineId', '==', id).where('gymId', '==', gymId).limit(1).get();
             if (known.empty) {
-                if (said === 'gone') return { state: 'private' };
+                // Nor does anything new go up from a gym with a home of theirs right there.
+                if (said === 'gone' || await privateBy(uid, location) === 'home') return { state: 'private' };
                 const { added } = await addMachines(uid, location, gymId, equipmentId);
                 if (!added) return { state: 'later' };
             }
@@ -494,6 +530,63 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         await refresh(id);
         const line = await dataOf(listingRef(gymId, id));
         return { state: line ? line.state : 'gone' };
+    }
+
+    // ── Photos, and one machine listed twice ─────────────────────────
+
+    /**
+     * Put their own photo of a machine on the gym's list. Only one taken at this very gym
+     * goes up: never one from a home or another gym, though it's the same machine.
+     * @returns {Promise<{state: 'shared'|'private'|'taken'|'refused'|'later'|'unfit'}>}
+     */
+    async function sharePhoto(uid, { locationId, equipmentId } = {}) {
+        const location = await myGym(uid, locationId);
+        const gymId = await linkedGym(location);
+        if (!gymId || !isId(equipmentId) || await privateBy(uid, location) === 'home') return { state: 'private' };
+        const [eq, photo] = await Promise.all([dataOf(mine(uid, 'equipment').doc(equipmentId)), dataOf(mine(uid, 'machinePhotos').doc(equipmentId))]);
+        if (!eq || !photo || photo.at !== locationId || !(eq.locationIds || []).includes(locationId)) return { state: 'private' };
+        const m = await machineToShare(eq);
+        if (!m || !(await dataOf(listingRef(gymId, m.id)))) return { state: 'private' };
+        return { state: await photos.put({ uid, gymId, machineId: m.id, equipmentId, photo }, (tx) => stillShared(tx, uid, locationId, gymId)) };
+    }
+
+    /** They took their photo off the machine, or took a new one somewhere else. */
+    const unsharePhoto = async (uid, { equipmentId } = {}) => {
+        if (!isId(equipmentId)) throw new ShareError('invalid-argument', 'Missing machine');
+        return { state: 'private', removed: await photos.takeBack(uid, { equipmentId }) };
+    };
+
+    /** @param {{locationId: string, machineId?: string, equipmentId?: string, undo?: boolean}} ask */
+    async function reportPhoto(uid, { locationId, machineId = null, equipmentId = null, undo = false } = {}) {
+        // Seeing the list is enough: reporting works with their own sharing off too.
+        const location = isId(locationId) && await dataOf(mine(uid, 'locations').doc(locationId));
+        const gymId = location && await linkedGym(location);
+        const eq = !machineId && isId(equipmentId) && await dataOf(mine(uid, 'equipment').doc(equipmentId));
+        const id = eq ? (await machineToShare(eq))?.id : machineId;
+        if (!gymId || !isId(id)) throw new ShareError('not-found', 'That photo isn\'t there any more');
+        if (undo) return { state: await photos.putBack(gymId, id, uid) ? 'shown' : 'gone' };
+        return { state: await photos.report(uid, gymId, id) };
+    }
+
+    /** "Listed twice": two machines everyone can already see are one. The owner looks. Nothing private goes along. */
+    async function sameMachine(uid, { equipmentId, otherId } = {}) {
+        if (!isId(equipmentId) || !isId(otherId)) throw new ShareError('invalid-argument', 'Missing machine');
+        const listed = async (id) => {
+            const eq = await dataOf(mine(uid, 'equipment').doc(id));
+            const m = eq && await machineToShare(eq);
+            const what = m && await factsOf(m.id);
+            return what ? { id: m.id, name: [what.facts.maker, what.facts.name].join(' ') } : null;
+        };
+        const both = (await Promise.all([listed(equipmentId), listed(otherId)]));
+        if (both.some(m => !m)) return { state: 'private' };
+        if (both[0].id === both[1].id) return { state: 'one' };
+        const [a, b] = both.sort((x, y) => x.id.localeCompare(y.id));
+        const today = dayOf(now());
+        const flagged = (await suggestions().where('userId', '==', uid).get()).docs.filter(d => d.data().kind === 'same' && d.data().on === today).length;
+        if (uid !== ownerUid && flagged >= SAME_A_DAY) return { state: 'enough' };
+        const ref = suggestions().doc(`same__${createHash('sha256').update(`${a.id}/${b.id}`).digest('hex').slice(0, 20)}`);
+        if (!(await dataOf(ref))) await ref.set({ kind: 'same', userId: uid, a, b, on: today });
+        return { state: 'noted' };
     }
 
     // ── What the owner settles ───────────────────────────────────────
@@ -537,6 +630,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
                 kind: 'removed-gym', gym, on: dayOf(now()),
                 machines: (await gymRef(id).collection('machines').get()).docs.map(d => ({ id: d.id, line: d.data() })),
             });
+            await photos.dropGym(id);
             await db.recursiveDelete(gymRef(id));
             await suggestions().doc(`cleared__${id}`).delete();
             return { state: 'removed' };
@@ -564,6 +658,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             // Others are still at this gym, though nothing they said is left to show it.
             if (said.some(d => ![undefined, ownerUid].includes(d.data().userId))) await suggestions().doc(`cleared__${id}`).set({ kind: 'cleared', gymId: id });
             for (const d of [...said, ...disputes, ...lines]) await d.ref.delete();
+            await photos.dropGym(id);
             for (const machineId of machineIds) {
                 await dropIfAlone(id, machineId); // one added this very moment
                 await settleAfter(machineId);
@@ -589,10 +684,27 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             }, { merge: true });
             await refresh(id);
             // refresh only sees gyms with an answer. This one goes everywhere, also where whoever added it has left.
-            if (hidden) for (const g of (await db.collection('sharedGyms').get()).docs) await listingRef(g.id, id).delete();
+            if (hidden) for (const g of (await db.collection('sharedGyms').get()).docs) await db.runTransaction(async (tx) => { tx.delete(listingRef(g.id, id)); photos.hide(tx, g.id, id); });
             return { state: 'settled' };
         },
     };
+
+    Object.assign(OWNER, {
+        photoBack: async ({ id, machineId }) => {
+            if (!isId(machineId) || !(await photos.putBack(id, machineId))) throw new ShareError('not-found', 'That photo isn\'t there any more');
+            return { state: 'shown' };
+        },
+        photoGone: async ({ id, machineId }) => {
+            if (!isId(machineId)) throw new ShareError('invalid-argument', 'Missing choice');
+            await photos.refuse(id, machineId);
+            return { state: 'gone' };
+        },
+        doneSame: async ({ id }) => {
+            const ref = suggestions().doc(id);
+            if ((await dataOf(ref))?.kind === 'same') await ref.delete();
+            return { state: 'done' };
+        },
+    });
 
     async function decideShared(uid, { action, ...rest } = {}) {
         if (uid !== ownerUid) throw new ShareError('permission-denied', 'Only the owner can do that');
@@ -603,10 +715,17 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     /** Everything kept about what one person said, for "download my data". */
     async function myAnswers(uid) {
         const [said, asked] = await Promise.all([reports(), suggestions()].map(c => c.where('userId', '==', uid).get()));
-        return { answers: said.docs.map(d => d.data()), gymsAsked: asked.docs.map(d => d.data()) };
+        return { answers: said.docs.map(d => d.data()), gymsAsked: asked.docs.map(d => d.data()).filter(d => d.kind !== 'same'), saidTwice: asked.docs.map(d => d.data()).filter(d => d.kind === 'same') };
     }
 
-    return { shareGym, leaveGym, reportMachine, decideShared, myAnswers, refresh };
+    /** Everything about photos and doubles comes in through one door. */
+    const PHOTO = { share: sharePhoto, unshare: unsharePhoto, report: reportPhoto, same: sameMachine };
+    async function machinePhoto(uid, { action, ...rest } = {}) {
+        if (!Object.hasOwn(PHOTO, action)) throw new ShareError('invalid-argument', 'Missing choice');
+        return PHOTO[action](uid, rest);
+    }
+
+    return { shareGym, leaveGym, reportMachine, machinePhoto, decideShared, myAnswers, refresh };
 }
 
 module.exports = { makeSharedLibrary, isPublicGym, ShareError, MACHINES_A_DAY };

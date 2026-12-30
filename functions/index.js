@@ -2231,6 +2231,7 @@ const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 300, memor
 exports.shareGym = sharedCall('shareGym', sharedLibrary.shareGym);
 exports.leaveGym = sharedCall('leaveGym', sharedLibrary.leaveGym);
 exports.reportMachine = sharedCall('reportMachine', sharedLibrary.reportMachine);
+exports.machinePhoto = sharedCall('machinePhoto', sharedLibrary.machinePhoto);
 exports.decideShared = sharedCall('decideShared', sharedLibrary.decideShared);
 exports.mySharedAnswers = sharedCall('mySharedAnswers', sharedLibrary.myAnswers);
 

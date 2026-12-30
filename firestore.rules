@@ -101,6 +101,13 @@ service cloud.firestore {
       match /machines/{machineId} {
         allow read: if isIn();
       }
+      // Photos people took of them (functions/gym-photos.js): the picture, and nothing else.
+      match /photos/{machineId} {
+        allow read: if isIn();
+      }
+      match /photosFull/{machineId} {
+        allow read: if isIn();
+      }
     }
 
     // Who said what about a machine at a gym. Never readable by others.
@@ -112,6 +119,11 @@ service cloud.firestore {
     match /catalogSuggestions/{suggestionId} {
       allow read: if isAdmin()
                   || (isIn() && resource.data.get('userId', '') == request.auth.uid);
+    }
+
+    // Whose photo is on which shared list, and the reported ones.
+    match /gymPhotos/{photoId} {
+      allow read: if isAdmin();
     }
 
     // What the background lookups found and cost. The spending limit is counted
