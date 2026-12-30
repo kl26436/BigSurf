@@ -141,6 +141,41 @@
     color: var(--text-on-accent);
 }
 
+/* The Gyms tab (ui/gyms-page-ui.js): the map stays, and what's under it scrolls. */
+.gyms-page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+.gyms-page__map {
+    flex: none;
+    height: clamp(240px, 42dvh, 380px);
+}
+.gyms-page__map .place-map__results { max-height: calc(100% - var(--space-12) - var(--tap) - var(--space-16)); }
+/* No map: the search and the list still work. */
+.gyms-page__map.place-map--none { height: 150px; }
+.gyms-page__map.place-map--none .place-map__none { inset: 84px var(--space-24) auto; }
+.gyms-page__map.place-map--none .place-map__tools { display: none; }
+.gyms-page__under {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--space-16) var(--space-16) calc(var(--nav-clearance) + var(--space-16));
+}
+.gyms-page__under > .btn { margin-top: var(--space-8); }
+.gyms-page__under > .group + .btn { margin-top: var(--space-16); }
+/* The keyboard is up: all the room to what they're typing in. */
+.kb-open .gyms-page:has(.gyms-page__under input:focus) .gyms-page__map { height: 96px; }
+.kb-open .gyms-page:has(.gyms-page__under input:focus) .gyms-page__map > :not(.map-frame) { display: none; }
+.kb-open .gyms-page:has(.place-map__search input:focus) .gyms-page__map { flex: 1; }
+.kb-open .gyms-page:has(.place-map__search input:focus) .gyms-page__under { display: none; }
+.gym-count {
+    font-weight: 600;
+    color: var(--primary);
+    white-space: nowrap;
+}
+
 /* ── Match-radius chip row ── */
 .loc-radius-chips {
     display: flex;
@@ -155,13 +190,6 @@
 }
 
 .loc-share { margin-top: var(--space-8); }
-
-/* ── Equipment-here rows ── */
-.loc-equip-empty {
-    font-size: var(--font-sm);
-    color: var(--text-muted);
-    padding: var(--space-8) 0;
-}
 
 /* ── Destructive action row (centered text button at bottom of edit page) ── */
 .danger-action-row {

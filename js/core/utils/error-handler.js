@@ -74,7 +74,7 @@ export function getAppContext() {
         'muscle-group-detail-section', 'exercise-detail-section', 'composition-detail-section',
         'workout-history-section', 'exercise-manager-section',
         'settings-section', 'plate-calculator-section', 'equipment-library-section',
-        'location-management-section',
+        'location-management-section', 'gyms-section',
     ];
     for (const id of sections) {
         const el = document.getElementById(id);

@@ -192,7 +192,6 @@ import {
     showGymDetails,
     addGymMachines,
     openGymDetails,
-    detectAndAddLocation,
     moveGymPin,
     saveGymPin,
     saveNewLocationFromModal,
@@ -495,7 +494,6 @@ window.handleExerciseCardClick = handleExerciseCardClick;
 window.showGymDetails = showGymDetails;
 window.openGymDetails = openGymDetails;
 window.addGymMachines = addGymMachines;
-window.detectAndAddLocation = detectAndAddLocation;
 window.moveGymPin = moveGymPin;
 window.saveGymPin = saveGymPin;
 window.saveNewLocationFromModal = saveNewLocationFromModal;

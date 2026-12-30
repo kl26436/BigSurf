@@ -52,9 +52,11 @@ The live machine catalog (`equipmentCatalog/`) holds more than `equipment-catalo
 
 ### Progress and its pages
 
-1. **Progress** (`progress-ui.js`), one of the library's three tabs: sets per muscle, what's going up, stuck or down →
+1. **Progress** (`progress-ui.js`), one of the library's four tabs: sets per muscle, what's going up, stuck or down →
 2. **One muscle** (`renderMusclePage`, same file) →
 3. **One exercise** (`exercise-detail-ui.js`): How, Progress, Equipment
+
+The library's tabs are Exercises, Progress, Machines and Gyms (`library-switcher.js`). Gyms (`gyms-page-ui.js`) is the only place to find or add a gym or open a gym's page. The drop-down on Machines only switches which gym's machines show.
 
 Body weight and body composition have their own (`metric-detail-ui.js`, `composition-detail-ui.js`). Home has no stats beyond one progress line. Math comes from `js/core/features/metrics/aggregators.js` and `js/core/features/exercise-trends.js`; all charts are the SVG primitives in `js/core/features/charts/`. Back navigation uses the navStack in navigation.js.
 

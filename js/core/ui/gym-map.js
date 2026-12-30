@@ -17,7 +17,7 @@ const CLOSE_ENOUGH = 0.05;
  * @param {{latitude?, longitude?, place?, address?, span?, radius?, still?, pin?, fixed?, gyms?, gymsOnly?}} at - span in degrees; radius in meters ·
  *   place: Apple's id for it, enough without a position · address: say the street address too ·
  *   pin: false hides the one in the middle · fixed: { latitude, longitude }, a pin that stays there while the map moves ·
- *   gyms: to mark, [{ id, name, latitude, longitude, count, on, other }], other: Apple's, not on the shared list · gymsOnly: no shops
+ *   gyms: to mark, [{ id, name, latitude, longitude, count, on, mine, other }], mine: their own · other: Apple's, not on the shared list · gymsOnly: no shops
  * @param {{onMove?: Function, onFail?: Function, onTap?: Function, onPlace?: Function, onReady?: Function}} [on] - onMove gets { latitude, longitude, span, close } ·
  *   onTap a marked gym's id · onPlace { address, latitude, longitude }, Apple's words: to show, never to save
  * @returns {{show: Function, find: Function, remove: Function}}

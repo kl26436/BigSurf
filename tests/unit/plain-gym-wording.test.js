@@ -71,7 +71,7 @@ describe('the gym page', () => {
         const page = document.getElementById('location-management-list').textContent;
         expect(page).not.toMatch(/Match radius|500m|Pin it here/);
         expect(page).toContain('Move the pin');
-        expect(page).toContain('Size of this gym');
+        expect(page).toMatch(/About this gym[\s\S]*Size/);
         expect(store.get('users/u1/locations/a').radius).toBe(100);
     });
 });
@@ -90,7 +90,7 @@ describe('Gym details', () => {
         window.navigateTo = vi.fn(() => loc.showGymDetails());
         loc.openGymDetails('b');
         expect(window.navigateTo).toHaveBeenCalledWith('gym-details');
-        await vi.waitFor(() => expect(page()).toContain('Size of this gym'));
+        await vi.waitFor(() => expect(page()).toMatch(/About this gym[\s\S]*Size/));
         expect(document.querySelector('.page-header__title').textContent).toBe('Gym B');
         expect(document.querySelector('.page-header__back').getAttribute('onclick')).toBe('navigateBack()');
         expect(page()).toContain('Not on the map yet');

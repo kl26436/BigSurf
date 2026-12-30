@@ -3,7 +3,8 @@
 
 import { isHomeGym } from './shared-gyms.js';
 import { machinesListed, onlyYouSee } from './gym-list.js';
-import { machinesAtGym } from './machines-list.js';
+import { exerciseSorter, groupMachines, machinesAtGym } from './machines-list.js';
+import { exercisesOfListing } from '../data/machine-add.js';
 import { sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { Config } from '../utils/config.js';
 import { gymMap, pinchToZoom } from '../ui/gym-map.js';
@@ -23,7 +24,6 @@ let workoutManager = null;
 let cachedLocations = [];
 let currentLocationName = null;
 
-const ADD_GYM = 'add-gym-sheet';
 const MOVE_PIN = 'move-pin-sheet';
 
 // Initialize workout manager
@@ -35,14 +35,14 @@ function getWorkoutManager() {
 }
 
 // ===================================================================
-// GYM DETAILS (a gym's name, place and size; the list is Gyms & machines)
+// GYM DETAILS (a gym's name, place and size; the list is the Gyms tab)
 // ===================================================================
 
 // Which gym's details the page shows. Kept, so Back from one of its machines
 // comes back to it.
 let detailsId = null;
 
-/** "Gym details" on a gym in Gyms & machines. */
+/** A gym's own page, from the Gyms tab. */
 export function openGymDetails(locationId) {
     detailsId = locationId;
     window.navigateTo('gym-details');
@@ -62,11 +62,11 @@ export async function showGymDetails() {
     if (!AppState._cachedEquipment) AppState._cachedEquipment = await getWorkoutManager().getUserEquipment();
     if (section.classList.contains('hidden')) return; // left while it loaded
     if (cachedLocations.some((l) => l.id === detailsId)) showLocationDetail(detailsId);
-    else window.openGymsAndMachines({ replace: true });
+    else window.navigateTo('gyms', { replace: true });
 }
 
 /** The gym list shows a change made here. */
-const gymsChanged = () => window.refreshGymsPage?.();
+const gymsChanged = () => { window.drawGymsPage?.(); return window.refreshGymsPage?.(); };
 
 /** Deleted, with Undo still showing: the list leaves it out already. */
 export const isGymBeingDeleted = (name) => _pendingLocationDelete?.name === name;
@@ -95,29 +95,29 @@ const nameAndAdd = (name = '', add = 'Add gym') => `
 
 const stepButton = (step, text, kind = 'btn-text') => `<button type="button" class="btn ${kind} btn-full" data-step="${step}">${text}</button>`;
 
-/** "Add a gym": tapped on the map, found by name, or a pin and a name for one that isn't there. */
-export function detectAndAddLocation() {
+/**
+ * What's under the map on the Gyms tab once they picked a gym there, or are putting a pin down for one that isn't on it.
+ * @returns {(step: string, about: object) => string} for placeMap(), in gym-place.js. It keeps the name they typed from step to step.
+ */
+export function addGymFooter() {
     const nameTyped = () => document.getElementById('add-location-name-input')?.value.trim() || '';
     let typed = '';
-    openPlacePicker({
-        id: ADD_GYM,
-        title: 'Add a gym',
-        near: lastGymWithPlace(),
-        add: true,
-        footer(step, { gym, searched, failed }) {
-            typed = nameTyped() || typed;
-            if (step === 'look') return `<p class="place-hint">Tap your gym on the map, or search for it.</p>${stepButton('place', "It's not on the map", 'btn-secondary')}`;
-            if (step === 'place') return `<p class="place-hint">Move the map until the pin is on the gym.</p>${stepButton('spot', 'Put the pin here', 'btn-primary')}${stepButton('look', 'Back to the gyms')}`;
-            if (step === 'spot') return nameAndAdd(typed) + (failed ? '' : stepButton('place', 'Move the pin'));
-            if (gym.listed) return `${pickedHTML(gym)}<button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Use this gym</button>`;
-            // Their own words, not Apple's: its names may be shown, not saved.
-            return pickedHTML(gym) + nameAndAdd(typed || searched, 'Add this gym');
-        },
-    });
+    return (step, { gym, searched, failed }) => {
+        typed = nameTyped() || typed;
+        const back = stepButton('look', 'Back to your gyms');
+        if (step === 'place') return `<p class="place-hint">Move the map until the pin is on the gym.</p>${stepButton('spot', 'Put the pin here', 'btn-primary')}${back}`;
+        if (step === 'spot') return nameAndAdd(typed) + (failed ? back : stepButton('place', 'Move the pin'));
+        if (gym.listed) {
+            return `${pickedHTML(gym)}<button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Add to my gyms</button>
+                ${gym.listed.count ? '<button type="button" class="btn btn-secondary btn-full" onclick="peekAtGym()">See its machines</button>' : ''}${back}`;
+        }
+        // Their own words, not Apple's: its names may be shown, not saved.
+        return pickedHTML(gym) + nameAndAdd(typed || searched, 'Add this gym') + back;
+    };
 }
 
 /** Where to start the map when the phone can't say where it is. */
-const lastGymWithPlace = () => [...(cachedLocations.length ? cachedLocations : AppState._cachedLocations || [])].filter((l) => l.latitude && l.longitude)
+export const gymToStartAt = () => [...(cachedLocations.length ? cachedLocations : AppState._cachedLocations || [])].filter((l) => l.latitude && l.longitude)
     .sort((a, b) => String(b.lastVisit || '').localeCompare(String(a.lastVisit || '')))[0] || null;
 
 /** "Move the pin" on a gym's page. */
@@ -136,7 +136,7 @@ function openGymOnMap(locationId, start) {
         footer: (step) => (step === 'look'
             ? stepButton('place', 'Move the pin', 'btn-secondary')
             : `<p class="place-hint">Move the map until the pin is on the gym.</p><button type="button" class="btn btn-primary btn-full" onclick="saveGymPin('${escapeJsArg(locationId)}')">Save this spot</button>`),
-        near: lastGymWithPlace(),
+        near: gymToStartAt(),
         place: gym.latitude ? null : gym.placeId,
     });
 }
@@ -214,8 +214,7 @@ async function saveNewLocationFromModalNow() {
             cancelLabel: 'Add another',
         });
         if (useExisting) {
-            closeSheet(ADD_GYM);
-            showNotification(`Using ${nearby.name}`, 'success');
+            openGymDetails(nearby.id);
             return;
         }
     }
@@ -237,20 +236,19 @@ async function saveNewLocationFromModalNow() {
             visitCount: 0,
         });
 
-        closeSheet(ADD_GYM);
         await loadLocations();
         const gym = cachedLocations.find((l) => l.id === (saved?.id || saved));
         if (gym && listed.gym) {
             // Not linked is fine: it's saved, private, and can be shared from its details.
             await linkToListed(gym, listed.gym).catch((error) => console.error('❌ Linking a gym failed:', error));
-            // Straight to its machines: that's what they said yes to.
-            if (await gymsChanged()) window.openGymDetail?.(gym.id);
+            openGymDetails(gym.id);
             showNotification(`Added ${name}`, 'success');
             return;
         }
-        if (gym && await gymsChanged()) window.openGymDetail?.(gym.id);
+        // Its own page: its machines are one tap from there.
+        if (gym) openGymDetails(gym.id);
         showNotification(!coords && found ? `Added ${name}. Pick it at your first workout there, and Big Surf knows it from then on` : listed.asked ? `Added ${name}. Only you can see it` : `Added ${name}`, 'success', !coords && found ? 5000 : undefined);
-        if (gym && coords && !listed.asked) askToShare(gym, { onDone: gymsChanged });
+        if (gym && coords && !listed.asked) askToShare(gym, { onDone: () => { if (detailsId === gym.id && document.getElementById('gym-place-map')) showGymDetails(); } });
     } catch (error) {
         console.error('Error adding location:', error);
         showNotification("Couldn't add the gym — try again", 'error');
@@ -276,14 +274,8 @@ export function showLocationDetail(locationId) {
     // Find equipment at this location
     const locationEquip = machinesAtGym(AppState._cachedEquipment || [], location);
 
+    const level = gymLevel(location, locationEquip.length);
     container.innerHTML = `
-        <!-- Name -->
-        <div class="field">
-            <div class="field-label">Name</div>
-            <input class="field-input" id="loc-detail-name" value="${escapeAttr(location.name)}">
-        </div>
-
-        <!-- Map card -->
         <div class="gym-place">
             <div class="gym-place__map" id="gym-place-map"><i class="fas fa-map-marker-alt" aria-hidden="true"></i></div>
             <div class="gym-place__foot">
@@ -295,24 +287,19 @@ export function showLocationDetail(locationId) {
             </div>
         </div>
 
-        <!-- TP-7 b — what kind of gym: the plan assumes its basic gear without mapping it -->
-        <div class="field">
-            <div class="field-label">Size of this gym</div>
-            <div class="loc-radius-chips">
-                ${EQUIPMENT_LEVELS.map(lv => `<div class="chip ${gymLevel(location, locationEquip.length) === lv ? 'active' : ''}" onclick="updateLocationLevel('${escapeJsArg(locationId)}', '${lv}')">${escapeHtml(LEVEL_LABELS[lv])}</div>`).join('')}
-            </div>
-            <p class="loc-level-hint">Dumbbells, cables and the usual machines count as here without adding them. Your plan suggests exercises on them and you pick the machine when you get there.</p>
-            ${isHomeGym(location) ? '<p class="loc-level-hint">Home gyms stay private. Only you can see this one.</p>' : ''}
-        </div>
-        <div class="field">
-            <div class="field-label">What's here (optional)</div>
-            <input class="field-input" id="loc-detail-note" maxlength="200" placeholder="Two cable stacks, a full rack, no leg curl…" value="${escapeAttr(location.equipmentNote || '')}">
-        </div>
-
-        ${sharingHTML(location)}
-
-        <!-- Equipment at this location -->
         <div id="loc-machines">${machinesHereHTML(location, locationEquip)}</div>
+
+        <h2 class="group-label">About this gym</h2>
+        <div class="group">
+            ${aboutRow('Name', location.name, `<input class="field-input" id="loc-detail-name" aria-label="Name" value="${escapeAttr(location.name)}">`)}
+            ${aboutRow('Size', LEVEL_LABELS[level] || 'Not set', `
+                <div class="loc-radius-chips">
+                    ${EQUIPMENT_LEVELS.map(lv => `<button type="button" class="chip ${level === lv ? 'active' : ''}" aria-pressed="${level === lv}" onclick="updateLocationLevel('${escapeJsArg(locationId)}', '${lv}')">${escapeHtml(LEVEL_LABELS[lv])}</button>`).join('')}
+                </div>
+                <p class="loc-level-hint">Dumbbells, cables and the usual machines count as here without adding them. Your plan suggests exercises on them and you pick the machine when you get there.</p>`)}
+            ${aboutRow("What's here", location.equipmentNote || 'Optional', `<input class="field-input" id="loc-detail-note" aria-label="What's here" maxlength="200" placeholder="Two cable stacks, a full rack, no leg curl…" value="${escapeAttr(location.equipmentNote || '')}">`)}
+            ${sharingHTML(location)}
+        </div>
 
         <!-- Delete -->
         <div class="danger-action-row">
@@ -331,6 +318,7 @@ export function showLocationDetail(locationId) {
         try {
             await getWorkoutManager().updateLocation(locationId, { equipmentNote: note });
             location.equipmentNote = note;
+            noteInput.closest('.machine-fold').querySelector('.srow-value').textContent = note || 'Optional';
             showNotification('Saved', 'success', 1000);
         } catch (e) {
             console.error('❌ Gym note save failed:', e);
@@ -352,6 +340,8 @@ export function showLocationDetail(locationId) {
                         currentLocationName = newName;
                     }
                     await loadLocations();
+                    nameInput.closest('.machine-fold').querySelector('.srow-value').textContent = newName;
+                    if (title) title.textContent = newName;
                     showNotification(`Renamed to ${newName}`, 'success', 1500);
                 } catch (e) {
                     console.error('Error renaming location:', e);
@@ -387,6 +377,10 @@ const directionsTo = (gym) => `https://maps.apple.com/directions?${new URLSearch
 /** Who can see this gym, and the way to change it. */
 const onSharedList = (gym) => Config.SHARED_GYMS_ENABLED && !!gym.sharedGymId;
 
+/** "Chest 9 · Back 11 · Legs 14", the most first. */
+const partsOf = (machines) => groupMachines(machines, { sortOf: exerciseSorter(AppState.exerciseDatabase || []) }).groups
+    .sort((a, b) => b.rows.length - a.rows.length).slice(0, 4).map(({ title, rows }) => `${title} ${rows.length}`).join(' · ');
+
 /**
  * The machines on a gym's details. At a shared gym that's what others listed too,
  * the same number as on its own page, and a way there.
@@ -394,15 +388,16 @@ const onSharedList = (gym) => Config.SHARED_GYMS_ENABLED && !!gym.sharedGymId;
  */
 function machinesHereHTML(gym, mine, listings = null, failed = false) {
     const shared = onSharedList(gym);
-    const n = shared && listings ? machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: () => [] }).length : mine.length;
-    const head = `<div class="sec-head"><h4>Machines here <span class="count">${shared && !listings && !n ? '' : n}</span></h4></div>`;
-    if (shared && !listings) return `${head}<div class="loc-equip-empty">${failed ? "Couldn't load the list others see. Open this page again to try." : 'Getting its machines…'}</div>`;
-
-    const alone = shared && gym.shared === true ? onlyYouSee(mine, listings, gym.id) : [];
+    const all = shared && listings ? machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
+    const n = all.length;
+    const alone = shared && listings && gym.shared === true ? onlyYouSee(mine, listings, gym.id) : [];
     const ready = alone.filter((a) => a.why === 'waiting').length;
     const unnamed = alone.filter((a) => a.why === 'unnamed').length;
-    return `${head}
-        <button type="button" class="btn btn-secondary btn-full" onclick="openGymMachines('${escapeJsArg(gym.id)}')">${!n ? 'Add its first machine' : n === 1 ? 'See the machine' : `See all ${n} machines`}</button>
+    const about = shared && !listings ? (failed ? "Couldn't load the list others see" : 'Getting its machines…') : n ? partsOf(all) : 'Add its first one';
+    return `<div class="group"><button type="button" class="srow srow--button srow--clickable" onclick="openGymMachines('${escapeJsArg(gym.id)}')">
+            <span class="srow-info"><span class="srow-name">Machines</span><span class="srow-desc">${escapeHtml(about)}</span></span>
+            <span class="srow-right"><span class="gym-count">${shared && !listings && !n ? '' : n}</span><i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i></span>
+        </button></div>
         ${alone.length ? `<p class="loc-level-hint">Others see ${mine.length - alone.length} of your ${mine.length} machine${mine.length === 1 ? '' : 's'} here.${unnamed ? ` ${unnamed === 1 ? 'One still needs' : `${unnamed} still need`} a maker and a name others would know.` : ''}</p>` : ''}
         ${ready ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="addGymMachines('${escapeJsArg(gym.id)}')">Add ${ready} to the shared list</button>` : ''}`;
 }
@@ -424,16 +419,20 @@ export async function addGymMachines(locationId) {
 }
 
 function sharingHTML(gym) {
+    if (isHomeGym(gym)) return aboutRow('Who sees it', 'Only you', '<p class="loc-level-hint">Home gyms stay private. Only you can see this one.</p>');
     const status = sharingStatus(gym);
     if (!status) return '';
     const button = { share: "It's a public gym", stop: gym.leaving ? 'Try again' : "It's a home or private gym" }[status.action];
-    return `
-        <div class="field">
-            <div class="field-label">Who can see it</div>
-            <p class="loc-level-hint">${escapeHtml(status.text)}</p>
-            ${button ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="changeGymSharing('${escapeJsArg(gym.id)}')">${button}</button>` : ''}
-        </div>`;
+    return aboutRow('Who sees it', gym.shared === true && gym.sharedGymId ? 'Everyone' : 'Only you', `
+        <p class="loc-level-hint">${escapeHtml(status.text)}</p>
+        ${button ? `<button type="button" class="btn btn-secondary btn-small loc-share" onclick="changeGymSharing('${escapeJsArg(gym.id)}')">${button}</button>` : ''}`);
 }
+
+/** One line about the gym: what it is now, and a tap opens the way to change it. */
+const aboutRow = (label, value, inside) => `<details class="machine-fold">
+    <summary class="srow srow--clickable"><span class="srow-info"><span class="srow-name">${label}</span></span><span class="srow-value">${escapeHtml(value)}</span><i class="fas fa-chevron-down srow-chev" aria-hidden="true"></i></summary>
+    <div class="machine-fold__in">${inside}</div>
+</details>`;
 
 export async function changeGymSharing(locationId) {
     const gym = cachedLocations.find((l) => l.id === locationId);

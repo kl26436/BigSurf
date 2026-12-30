@@ -39,6 +39,7 @@ const SECTION_IDS = [
     'equipment-editor-section',    // SH-6 — its legacy equipment editor
     'location-management-section',
     'equipment-library-section',
+    'gyms-section',
     'find-machine-section',
     'plate-calculator-section',
     'settings-section',
@@ -67,7 +68,7 @@ const VIEW_ALIASES = {
     history: 'workout-history-section', 'workout-history': 'workout-history-section',
     workout: 'workout-selector', 'start-workout': 'workout-selector', templates: 'workout-selector', 'workout-management': 'workout-selector',
     'workout-editor': 'workout-editor-section',
-    equipment: 'equipment-library-section', location: 'equipment-library-section', 'gym-details': 'location-management-section',
+    equipment: 'equipment-library-section', location: 'gyms-section', 'gym-details': 'location-management-section',
     exercises: 'exercise-manager-section',
     plan: 'block-section', // TP-3 — the Plan page lives in the old Block section
 };
@@ -255,7 +256,7 @@ export function navigateTo(view, { replace = false, forward = false } = {}) {
     if (view === 'ai-coach') { toggleCoach(); return; }
     foldCoach();
 
-    // The old Gyms page: Gyms & machines is the one list now.
+    // The old Gyms page: the Gyms tab is the one list now.
     if (view === 'location' || view === 'location-management') {
         window.openGymsAndMachines?.({ replace });
         return;
@@ -475,6 +476,13 @@ function routeToView(view) {
         case 'equipment':
         case 'equipment-library':
             showEquipmentLibrary();
+            break;
+
+        case 'gyms':
+            document.getElementById('gyms-section')?.classList.remove('hidden');
+            setBottomNavVisible(true);
+            updateBottomNavActive('more');
+            import('./gyms-page-ui.js').then((m) => m.showGymsPage());
             break;
 
         case 'find-machine':

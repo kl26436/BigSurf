@@ -1077,6 +1077,20 @@
             <div class="content-section-body" id="equipment-library-content"></div>
         </section>
 
+        <!-- Gyms: the map, one search, and your gyms (gyms-page-ui.js) -->
+        <section id="gyms-section" class="content-section pinned-header hidden">
+            <div class="page-header">
+                <div class="page-header__left">
+                    <button class="page-header__back" onclick="navigateBack()" aria-label="Back">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <h1 class="page-header__title">Library</h1>
+                </div>
+            </div>
+            <nav class="lib-tabs" data-library="gyms" aria-label="Library"></nav>
+            <div class="gyms-page" id="gyms-content"></div>
+        </section>
+
         <!-- Find or add a machine -->
         <section id="find-machine-section" class="content-section pinned-header hidden">
             <div class="page-header">

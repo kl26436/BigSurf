@@ -35,6 +35,10 @@ export function suggestMachineExercises(name, type, machine = null) {
     return known.length ? known : suggestExercisesForMachine(name, exercisesForGear(AppState.exerciseDatabase, { name, type }));
 }
 
+/** What a listed machine is used for: what the list says, or what its catalog entry does. */
+export const exercisesOfListing = (l) => l.exercises
+    || suggestMachineExercises(l.name, l.loads, resolveCatalogRef(l.catalogRef, catalogNow())?.machine || null);
+
 /** @returns {Promise<{equipment, isNew, newHere, gym}|null>} newHere: this put it at the gym */
 async function add(name, fields, gym) {
     const before = await owned();

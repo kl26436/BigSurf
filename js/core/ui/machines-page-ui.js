@@ -4,8 +4,7 @@ import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { resolveCatalogRef } from '../data/equipment-catalog-firestore.js';
-import { addFromGymList, catalogNow, suggestMachineExercises } from '../data/machine-add.js';
+import { addFromGymList, catalogNow, exercisesOfListing } from '../data/machine-add.js';
 import { gymPhotos, gymPhotosNow, sendWaiting, sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { exerciseSorter, groupMachines, machineName, machinesAtGym, musclesHere, nextSort, SORTS } from '../features/machines-list.js';
 import { unmappedEquipment } from '../features/equipment-discovery.js';
@@ -22,7 +21,7 @@ import { machineRowHTML, ownRow } from './machine-row.js';
 import { drawMuscleStrip, pickMuscle, pickPart } from './muscle-pictures.js';
 import { askToShare, canOfferSharing, openSharedMachine } from './shared-gym-ui.js';
 import { closeSheet, openSheet, sheetById } from './sheet.js';
-import { escapeAttr, escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
+import { escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
 
 const CONTENT = 'equipment-library-content';
 const GYMS = 'gyms-sheet';
@@ -34,6 +33,7 @@ let pick = NO_PICK;
 let onlyAsked = false;  // just the machines with a question
 let listings = [];      // what others have added at this gym, when it's shared
 let listingsAre = '';   // '', 'loading' or 'failed'
+const listedAt = new Map(); // gym id → its shared list, for the number beside a gym that isn't on show
 let oldNames = 0;       // names in the history that aren't in the library
 
 const content = () => document.getElementById(CONTENT);
@@ -46,7 +46,7 @@ const savedGym = () => gyms().find((l) => l.id === page?.id) || null;
 // ── Which gym ────────────────────────────────────────────────────────
 
 /** Every gym by name: the saved ones, and names only a machine still has. */
-function allGyms() {
+export function allGyms() {
     const here = getSessionGym();
     const saved = gyms();
     const known = new Set(saved.map((l) => l.name));
@@ -77,17 +77,17 @@ export function settleGym() {
     if (!chosen) show(allGyms()[0] || null);
 }
 
-/** More → Gyms & machines: the gym you're at, whatever was open last time. */
+/** More → Gyms & machines: the Gyms tab, and Machines beside it starts at the gym you're at, whatever was open last time. */
 export function openGymsAndMachines({ replace = false } = {}) {
     chosen = false;
     show(null);
-    window.navigateTo('equipment', { replace });
+    window.navigateTo('gyms', { replace });
 }
 
-/** From Gym details: this gym's machines. */
-export function openGymMachines(locationId) {
-    const gym = gyms().find((l) => l.id === locationId);
-    show(gym || null, { picked: true });
+/** From a gym's page or the Gyms tab: its machines. A name alone is a gym only a machine still names. */
+export function openGymMachines(locationId, name = '') {
+    const gym = gyms().find((l) => l.id === locationId) || (name ? { id: null, name } : null);
+    show(gym, { picked: true });
     window.navigateTo('equipment');
 }
 
@@ -157,39 +157,49 @@ function whereHTML() {
 // ── Your gyms ────────────────────────────────────────────────────────
 
 const machines = (n) => `${n} machine${n === 1 ? '' : 's'}`;
+export const lastThere = (g) => (g.isHere ? "You're here" : g.lastVisit ? `Last there ${formatRelative(g.lastVisit)}` : '');
 
 function gymsHTML() {
     const isOn = (g) => !!page && (g.id ? g.id === page.id : g.name === page.name);
     const check = '<i class="fas fa-check machine-line__add" aria-hidden="true"></i>';
     const row = (g) => `
-        <div class="srow gym-row">
-            <button type="button" class="gym-row__pick" onclick="openGymDetail(${g.id ? `'${escapeJsArg(g.id)}'` : `null, '${escapeJsArg(g.name)}'`})" aria-pressed="${isOn(g)}">
-                <span class="srow-info"><span class="srow-name">${escapeHtml(g.name)}</span>
-                <span class="srow-desc">${escapeHtml([g.isHere ? "You're here" : g.lastVisit ? `Last there ${formatRelative(g.lastVisit)}` : '', machines(g.count), g.address].filter(Boolean).join(' · '))}</span></span>
-                ${isOn(g) ? check : ''}
-            </button>
-            ${g.id ? `<button type="button" class="btn-icon" onclick="openGymDetails('${escapeJsArg(g.id)}')" aria-label="Details of ${escapeAttr(g.name)}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` : ''}
-        </div>`;
+        <button type="button" class="srow srow--button srow--clickable gym-row" onclick="openGymDetail(${g.id ? `'${escapeJsArg(g.id)}'` : `null, '${escapeJsArg(g.name)}'`})" aria-pressed="${isOn(g)}">
+            <span class="srow-info"><span class="srow-name">${escapeHtml(g.name)}</span>
+            <span class="srow-desc">${escapeHtml([lastThere(g), machines(g.count), g.address].filter(Boolean).join(' · '))}</span></span>
+            ${isOn(g) ? check : ''}
+        </button>`;
     return `<div id="gym-status" role="status">${whereHTML()}</div>
         <div class="group">${allGyms().map(row).join('')}
             <button type="button" class="srow srow--button srow--clickable" onclick="showAllMachines()" aria-pressed="${!page}">
                 <span class="srow-info"><span class="srow-name">All my machines</span><span class="srow-desc">Every gym · ${machines(equipment().length)}</span></span>${page ? '' : check}
             </button>
         </div>
-        <button type="button" class="add-gym-btn" onclick="addGymPrompt()"><i class="fas fa-plus" aria-hidden="true"></i> Add a gym</button>`;
+        <button type="button" class="btn btn-text btn-full" onclick="navigateTo('gyms', { replace: true })">Find or add a gym</button>`;
 }
 
 export function openGymsSheet() {
     openSheet({ id: GYMS, title: 'Your gyms', bodyHTML: gymsHTML() });
+    lookAround();
+}
+
+/** For a list of gyms that just opened: which one is this, and what town is each in? */
+export function lookAround() {
     if (!where || where.state === 'failed') findMyGym();
     fillInTowns();
+    countShared();
 }
-const drawGyms = () => sheetById(GYMS)?.setBody(gymsHTML());
 
-export async function addGymPrompt() {
-    closeSheet(GYMS, { immediate: true });
-    await window.detectAndAddLocation?.();
+/** A public gym has the machines others listed too: the same number everywhere it's named. */
+async function countShared() {
+    if (!Config.SHARED_GYMS_ENABLED) return;
+    const found = await Promise.all(gyms().filter((g) => g.sharedGymId).map(async (g) => [g.id, await sharedMachinesAt(g.sharedGymId).catch(() => null)]));
+    for (const [id, list] of found) if (list) listedAt.set(id, list);
+    if (found.length) drawGyms();
 }
+const drawGyms = () => {
+    sheetById(GYMS)?.setBody(gymsHTML());
+    window.drawGymsPage?.();
+};
 
 /** The town of a gym that has a place and no address, looked up one at a time and kept. */
 function fillInTowns() {
@@ -207,17 +217,14 @@ function fillInTowns() {
 
 // ── The machines ─────────────────────────────────────────────────────
 
-/** What a listed machine is used for: what the list says, or what its catalog entry does. */
-const exercisesOfListing = (l) => l.exercises
-    || suggestMachineExercises(l.name, l.loads, resolveCatalogRef(l.catalogRef, catalogNow())?.machine || null);
-
 /** Your machines at a gym, then the ones others have added. No gym: all of yours. */
 export function gymMachines(name = page?.name) {
     if (!name) return equipment();
     const gym = gyms().find((l) => l.name === name) || { id: null, name };
     const mine = machinesAtGym(equipment(), gym);
-    return listings.length && page?.name === name
-        ? machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
+    const theirs = page?.name === name && listings.length ? listings : (gym.sharedGymId && listedAt.get(gym.id)) || [];
+    return theirs.length
+        ? machinesListed(mine, theirs, { hidden: gym.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
 }
 
 /** The shared list arrives after the page: your own machines never wait for it. */
@@ -309,7 +316,7 @@ function emptyHTML(gym) {
     const said = (title, hint = '', buttons = '') => `<div class="empty-state-compact"><p>${title}</p>${hint ? `<p class="empty-state-hint">${hint}</p>` : ''}${buttons ? `<div class="empty-state-actions">${buttons}</div>` : ''}</div>`;
     if (listingsAre === 'loading') return said('Getting its machines…');
     if (listingsAre === 'failed') return said("Couldn't load this gym's machines", '', '<button type="button" class="btn btn-secondary btn-small" onclick="retryGymListings()">Try again</button>');
-    if (!allGyms().length) return said('No gyms yet', 'Add the gym you train at, and its machines go on its list.', '<button type="button" class="btn btn-primary btn-small" onclick="addGymPrompt()">Add a gym</button>');
+    if (!allGyms().length) return said('No gyms yet', 'Add the gym you train at, and its machines go on its list.', '<button type="button" class="btn btn-primary btn-small" onclick="navigateTo(&quot;gyms&quot;, { replace: true })">Find your gym</button>');
     if (!page) return said('No machines yet', 'Search for one to add it. The ones you log sets on are added by themselves.');
     // Not at a shared gym: its list is what's really there.
     const copy = !gym?.sharedGymId && gymsWithEquipment(page.name).length
@@ -458,7 +465,6 @@ if (typeof window !== 'undefined') {
     window.retryFindMyGym = retryFindMyGym;
     window.retryGymListings = loadListings;
     window.openGymsSheet = openGymsSheet;
-    window.addGymPrompt = addGymPrompt;
     window.sortMachines = sortMachines;
     window.pickMachinePart = pickMachinePart;
     window.pickMachineMuscle = pickMachineMuscle;

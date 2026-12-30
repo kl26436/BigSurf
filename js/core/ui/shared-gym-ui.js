@@ -388,7 +388,7 @@ export function offerToTellOthers(machine, gym) {
 /**
  * @param {object} l - its line on the shared list
  * @param {{gym: object, exercises: string[], onUse: Function, onChange: Function}} o
- *   onUse: puts it in your own library and returns it, or null · onChange: the list changed
+ *   onUse: puts it in your own library and returns it, or null. Left out, it's only to look at: the gym isn't one of yours · onChange: the list changed
  */
 export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
     const name = `${l.maker} ${l.name}`;
@@ -397,7 +397,7 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
         ? ["Someone couldn't find this", 'It may have moved or gone.']
         : l.proven === false ? ['Added by one person', `Nobody has logged a set on it here yet. If you find it, use it like any other machine.`]
         : l.checked ? null
-            : ['Not checked yet', `We haven't found it on ${l.maker}'s page, and only one person has added or used it. You can use it like any other machine.`];
+            : ['Not checked yet', `We haven't found it on ${l.maker}'s page, and only one person has added or used it.${onUse ? ' You can use it like any other machine.' : ''}`];
     const row = (label, value) => (value ? `<div class="srow"><div class="srow-info"><div class="srow-name">${label}</div></div><span class="srow-value">${escapeHtml(value)}</span></div>` : '');
     // Answers need sharing on; using the machine doesn't.
     const answers = helpsFillLists() && gym.shared === true;
@@ -411,13 +411,13 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
             ${about ? `<p class="share-gym__label">${about[0]}</p><p class="share-gym__text">${escapeHtml(about[1])}</p>` : ''}
             ${l.loads || exercises.length ? `<div class="group">${row('Type', l.loads ? machineTypeLabel(l.loads) : '')}${row('Used for', exercises.slice(0, 3).join(', '))}${row('Model', l.model)}</div>` : ''}
             <div class="share-gym__buttons">
-                ${button('use', 'Use this machine', 'primary')}
+                ${onUse ? button('use', 'Use this machine', 'primary') : ''}
                 ${answers ? `<div class="share-gym__pair">${button('here', "It's here")}${button('gone', 'Not here')}</div>` : ''}
             </div>
             ${answers ? `<p class="share-gym__small">${doubted
         ? '"Not here" hides it for you right away. If two people say so and nobody uses it after that, it leaves the list. The next set logged on it brings it back.'
         : 'Logging a set on it counts as "It\'s here", so you never have to answer.'}</p>` : ''}
-            ${isPhoto(photo) ? '<button type="button" class="btn-text" data-share="photo">Report this photo</button>' : ''}
+            ${isPhoto(photo) && gym.id ? '<button type="button" class="btn-text" data-share="photo">Report this photo</button>' : ''}
             ${Config.PROBLEM_REPORTS_ENABLED ? '<button type="button" class="btn-text" data-share="wrong">Something\'s wrong with this</button>' : ''}
         </div>`,
     });

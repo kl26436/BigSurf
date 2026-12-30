@@ -589,14 +589,6 @@ export function renderSettings() {
             <!-- Manage -->
             <div class="group-label">Manage</div>
             <div class="group">
-                <div class="srow srow--clickable" onclick="openGymsAndMachines()">
-                    <div class="srow-icon ic-primary"><i class="fas fa-location-dot"></i></div>
-                    <div class="srow-info">
-                        <div class="srow-name">Gyms &amp; machines</div>
-                        <div class="srow-desc">Where you train and what's there</div>
-                    </div>
-                    <i class="fas fa-chevron-right srow-chev"></i>
-                </div>
                 <div class="srow srow--clickable" onclick="rebuildPRsFromSettings()">
                     <div class="srow-icon ic-primary"><i class="fas fa-sync-alt"></i></div>
                     <div class="srow-info">

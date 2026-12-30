@@ -231,10 +231,3 @@ body:has(#find-machine-section:not(.hidden)) .app-toast { margin-bottom: 76px; }
 .machine-fold__in { padding: 0 var(--space-12) var(--space-12); }
 .machine-fold .srow-value { overflow: hidden; max-width: 45vw; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ── Your gyms ── */
-.gym-row { gap: 0; padding: 0; }
-.gym-row + .srow--button { padding-left: var(--space-16); }
-.gym-row__pick { display: flex; flex: 1; align-items: center; gap: var(--space-10); min-width: 0; min-height: 60px; padding: var(--space-10) 0 var(--space-10) var(--space-16); background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.gym-row__pick .srow-info { flex: 1; min-width: 0; }
-.gym-row__pick .srow-name,
-.gym-row__pick .srow-desc { display: block; }

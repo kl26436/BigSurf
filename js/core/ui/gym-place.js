@@ -1,7 +1,8 @@
-// A gym on the big map: one sheet for adding a gym, looking at one, and moving its pin.
+// A gym on the big map: finding and adding one on the Gyms page, and a sheet for looking at one and moving its pin.
 //
 // Moving the map never moves a pin. Adding a gym starts by looking: the map shows
-// the gyms Apple knows and the ones on Big Surf's shared list, and a tap picks one.
+// your own gyms, the ones on Big Surf's shared list and the ones Apple knows, and a
+// tap picks one.
 // Only "It's not on the map" or "Move the pin" brings a pin that sits in the middle
 // while the map moves under it, and it stays only when they press the button for it.
 //
@@ -109,20 +110,39 @@ export const pickedHTML = (g) => `
  * @param {object} [options.near] - a gym to start at when the phone can't say
  * @param {string} [options.place] - Apple's id for a gym that has no position yet
  */
-export function openPlacePicker({ id, title, footer, add = false, start = 'look', at = null, near: around = null, place = null }) {
+export function openPlacePicker({ id, title, ...options }) {
+    let close = () => {};
+    const sheet = openSheet({ id, title, size: 'full', className: 'place-sheet', footerHTML: ' ', bodyHTML: '<div class="place-map" id="place-map"></div>', onClose: () => close() });
+    // A search takes the footer's room while the keyboard is up. The gym's name is
+    // typed in that footer, and hiding it closed the keyboard at once.
+    sheet.el.addEventListener('focusin', (e) => sheet.el.classList.toggle('sheet--keep-footer', !!e.target.closest('.sheet__footer')));
+    close = placeMap({ el: sheet.el, box: sheet.body.querySelector('.place-map'), setFooter: sheet.setFooter }, options).remove;
+    return sheet;
+}
+
+/**
+ * The map itself, in a sheet or on a page.
+ * @param {{el: HTMLElement, box: HTMLElement, setFooter: (html: string) => void}} surface - el holds both the map's box and what's under it
+ * @param {object} options - as for openPlacePicker, and:
+ * @param {() => Array<{id, name, count, latitude?, longitude?, placeId?, sharedGymId?}>} [options.mine] - their own gyms, to mark in white
+ * @param {(id: string) => void} [options.onMine] - one of them was picked
+ * @param {boolean} [options.locate] - false: the phone is only asked when they tap for it
+ * @param {boolean} [options.still] - the phone's answer doesn't move the map
+ * @param {boolean} [options.stays] - on a page: without a map it still starts by looking, at the list under it
+ * @returns {{back: Function, mark: Function, view: Function, isOn: Function, remove: Function}} back: to looking, as it was left · view: what the map shows
+ */
+export function placeMap({ el, box, setFooter }, { footer, add = false, start = 'look', at = null, near: around = null, place = null, mine = () => [], onMine = () => {}, locate = true, stays = false, still = false }) {
     map?.remove();
     step = start;
     spot = at;
     gym = null;
     phone = null;
-    let moved = false;     // they moved the map, so a late answer from the phone doesn't
+    let moved = still;     // they moved the map, so a late answer from the phone doesn't
     let satellite = false;
     let failed = false;
     const placeholder = add ? 'Search a gym, an address or a town…' : 'Search an address or a town…';
-    const sheet = openSheet({
-        id, title, size: 'full', className: 'place-sheet', footerHTML: footer(step, { gym, searched: '', failed }),
-        bodyHTML: `
-            <div class="place-map" id="place-map">
+    setFooter(footer(step, { gym, searched: '', failed }));
+    box.innerHTML = `
                 <p class="place-map__none"></p>
                 <form class="field-search place-map__search">
                     <i class="fas fa-search" aria-hidden="true"></i>
@@ -132,17 +152,10 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
                 <div class="place-map__tools">
                     <button type="button" class="btn-icon btn-icon--filled" data-do="satellite" aria-label="Satellite picture" aria-pressed="false"><i class="fas fa-layer-group" aria-hidden="true"></i></button>
                     <button type="button" class="btn-icon btn-icon--filled" data-do="here" aria-label="Go to where I am"><i class="fas fa-crosshairs" aria-hidden="true"></i></button>
-                </div>
-            </div>`,
-        onClose: () => { clearTimeout(resting); map?.remove(); map = null; },
-    });
-    // A search takes the footer's room while the keyboard is up. The gym's name is
-    // typed in that footer, and hiding it closed the keyboard at once.
-    sheet.el.addEventListener('focusin', (e) => sheet.el.classList.toggle('sheet--keep-footer', !!e.target.closest('.sheet__footer')));
-    const box = sheet.body.querySelector('.place-map');
+                </div>`;
     const results = box.querySelector('.place-map__results');
     const input = box.querySelector('input');
-    const here = () => document.contains(box);
+    const here = () => document.contains(box) && map === own;
 
     const wide = add ? AREA : DOOR;
     const first = at || around || { latitude: 39.5, longitude: -98.35, span: 45 }; // the whole country
@@ -152,6 +165,7 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
     let apples = [];        // gyms Apple knows, on the map now
     let lookedAt = null;    // where shared gyms were looked up
     let resting = null;
+    let own = null;         // this one's map: another may have taken its place
 
     const go = (to, span = wide) => {
         left = shown;
@@ -166,15 +180,26 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
     function onMap() {
         const both = apples.map((a) => ({ ...a, listed: sameListed(a, listed) }));
         const alone = listed.filter((l) => !both.some((b) => b.listed?.id === l.id)).map((l) => ({ id: null, name: l.name, address: l.town, latitude: l.latitude, longitude: l.longitude, listed: l }));
-        const all = [...alone, ...both];
+        const all = [...alone, ...both].map((g) => ({ ...g, mine: ownOf(g) }));
         if (gym && !all.some(isPicked)) all.push({ ...gym, id: gym.placeId });
-        return all;
+        // Theirs where they put it, once. One without a place of its own is where Apple has it.
+        const placed = mine().filter((m) => m.latitude && m.longitude);
+        return [...placed.map((m) => ({ id: null, name: m.name, latitude: m.latitude, longitude: m.longitude, mine: m })),
+            ...all.filter((g, i) => !g.mine || (!placed.some((m) => m.id === g.mine.id) && all.findIndex((o) => o.mine?.id === g.mine.id) === i))];
     }
-    const markId = (g) => (g.listed ? `listed-${g.listed.id}` : g.id);
+    /** Which of their own gyms a place is, or null. */
+    function ownOf(g) {
+        const all = mine();
+        const same = all.find((m) => (!!g.id && m.placeId === g.id) || (!!g.listed && m.sharedGymId === g.listed.id));
+        if (same) return same;
+        const close = sameListed(g, all.filter((m) => m.latitude && m.longitude).map(({ id, name, latitude, longitude }) => ({ id, name, latitude, longitude })));
+        return (close && all.find((m) => m.id === close.id)) || null;
+    }
+    const markId = (g) => (g.mine ? `mine-${g.mine.id}` : g.listed ? `listed-${g.listed.id}` : g.id);
     function mark() {
         if (!add) return;
         const gyms = step === 'look' || step === 'gym' ? onMap() : [];
-        map?.show({ gyms: gyms.map((g) => ({ id: markId(g), name: g.listed?.name || g.name, latitude: (g.listed || g).latitude, longitude: (g.listed || g).longitude, count: g.listed?.count || 0, on: isPicked(g), other: !g.listed })) });
+        map?.show({ gyms: gyms.map((g) => ({ id: markId(g), name: g.mine?.name || g.listed?.name || g.name, latitude: (g.listed || g).latitude, longitude: (g.listed || g).longitude, count: (g.mine || g.listed)?.count || 0, on: isPicked(g), mine: !!g.mine, other: !g.listed && !g.mine })) });
     }
     /** The map has stopped somewhere: which gyms are there? */
     function rested() {
@@ -203,7 +228,7 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
             if (shown && shown.span < TOO_WIDE && shown.span > DOOR) go(shown, DOOR);
         }
         showPins();
-        sheet.setFooter(footer(step, { gym, searched: '', failed, ...about }));
+        setFooter(footer(step, { gym, searched: '', failed, ...about }));
     }
     function showPins() {
         const down = step === 'spot' ? spot : step === 'look' && at ? at : null;
@@ -224,22 +249,25 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
     }
     const showPicked = () => to('gym', { searched: input.value.trim() });
 
-    sheet.el.addEventListener('click', (e) => {
-        const next = e.target.closest('[data-step]')?.dataset.step;
+    const onStep = (e) => {
+        let next = e.target.closest('[data-step]')?.dataset.step;
         if (!next) return;
-        if (next === 'spot' && !spot) {
+        if (next === 'place' && failed && add) next = 'spot'; // no map to put a pin on
+        if (next === 'spot' && !spot && !failed) {
             showNotification('Zoom in and put the pin on the gym first', 'warning');
             return;
         }
         if (next === 'place' && step === 'spot' && spot) go(spot, DOOR);
         to(next);
         if (next === 'look') rested();
-    });
+    };
+    el.addEventListener('click', onStep);
 
     map = gymMap(box, { ...(place ? { place, span: DOOR } : shown), pin: step === 'place', gymsOnly: add, ...(step === 'look' && at ? { fixed: at } : {}) }, {
         onReady: rested,
         onPlace: (where) => { shown = shown || { latitude: where.latitude, longitude: where.longitude, span: DOOR }; },
         onMove(where) {
+            if (box.closest('.hidden')) return; // another page is up, and a map without a size says odd things
             const { latitude, longitude, span, close } = where;
             if (near(shown, where)) { // our own move arriving, or a zoom
                 left = null;
@@ -259,6 +287,7 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
             const it = onMap().find((g) => markId(g) === markedId);
             if (!it || isPicked(it)) return;
             moved = true;
+            if (it.mine) { onMine(it.mine.id); return; }
             pick({ listed: it.listed || undefined, placeId: it.id || null, name: it.name, address: it.address, latitude: it.latitude, longitude: it.longitude });
         },
         onFail() {
@@ -267,9 +296,10 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
             box.querySelector('.place-map__none').textContent = add
                 ? "The map didn't load. You can still add the gym."
                 : "The map didn't load. At the gym now? Tap the crosshairs, then save.";
-            to(add ? 'spot' : 'place');
+            to(!add ? 'place' : stays ? 'look' : 'spot');
         },
     });
+    own = map;
 
     async function goWhereIAm(asked) {
         const found = await getCurrentPosition();
@@ -286,7 +316,7 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
         go(found, step === 'place' ? DOOR : wide);
         if (asked && failed) showNotification('Found you', 'success');
     }
-    finding = at || place ? null : goWhereIAm(false);
+    finding = at || place || !locate ? null : goWhereIAm(false);
 
     box.querySelector('[data-do="here"]').addEventListener('click', () => { finding = goWhereIAm(true); });
     box.querySelector('[data-do="satellite"]').addEventListener('click', (e) => {
@@ -313,7 +343,10 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
                 .catch((error) => { console.error('❌ Address search failed:', error); return null; }),
         ]);
         if (input.value.trim() !== query || !here()) return;
-        rows = searchRows(query, add ? gyms || null : null, places || [], shown && shown.span < TOO_WIDE ? shown : phone);
+        // Their own first: this search is also how they find one again.
+        const theirs = mine().filter((m) => words(query).some((w) => words(m.name).join(' ').includes(w))).slice(0, 3);
+        rows = [...theirs.map((m) => ({ mine: m, name: m.name, address: 'One of your gyms' })),
+            ...searchRows(query, add ? gyms || null : null, places || [], shown && shown.span < TOO_WIDE ? shown : phone).filter((r) => !r.id || !theirs.some((m) => m.id === ownOf(r)?.id))];
         if (!rows.length) {
             say(!places && !gyms?.length ? "Search didn't work. Try again." : `${add ? 'Nothing found' : 'No address matches'}. Try the street and the town.`);
             return;
@@ -329,6 +362,7 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
         if (!it) return;
         results.innerHTML = '';
         input.blur();
+        if (it.mine || (it.id && ownOf(it))) { onMine((it.mine || ownOf(it)).id); return; }
         moved = true;
         if (it.id) {
             go(it, AREA / 2);
@@ -341,5 +375,22 @@ export function openPlacePicker({ id, title, footer, add = false, start = 'look'
         else if (step !== 'look') to('look');
         go(it, placing ? DOOR : wide);
     });
-    return sheet;
+    return {
+        back() {
+            input.value = '';
+            results.innerHTML = '';
+            to('look');
+            if (shown) map?.show(shown); // it had no size while another page was up
+            rested();
+        },
+        mark,
+        view: () => shown,
+        isOn: () => map === own && !failed,
+        remove() {
+            clearTimeout(resting);
+            el.removeEventListener('click', onStep);
+            own?.remove();
+            if (map === own) map = null;
+        },
+    };
 }
