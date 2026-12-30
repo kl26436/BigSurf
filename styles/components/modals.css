@@ -179,6 +179,7 @@ dialog.modal {
        #workout-completion-modal logged 12 occlusion warnings between 7/07
        and 9/04 for this reason. */
     padding: 0 0 var(--kb-inset, 0px);
+    overflow: clip; /* only the .modal-content scrolls, or bringing a field into view moves the whole window */
     margin: 0;
     background: transparent;
     color: var(--text-primary);
@@ -245,6 +246,7 @@ dialog.modal:not([open]) {
     border-radius: var(--radius-lg);
     border: 1px solid var(--border-subtle);
 }
+.kb-open .modal > .modal-content-small { margin-bottom: 0; } /* centered, its top went under the clock */
 .close-btn:active {
     color: var(--text-strong);
 }
@@ -271,6 +273,7 @@ dialog.modal:not([open]) {
     height: 100dvh;
     overflow-y: hidden;
 }
+.kb-open #add-exercise-modal > .modal-content { height: 100%; } /* what the keyboard leaves */
 
 /* Modals that appear above exercise library modal (which gets z-index 1100 inline) */
 #location-selector-modal,

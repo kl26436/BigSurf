@@ -177,6 +177,8 @@ body.workout-active .bottom-nav__fab i {
     overflow: clip; /* clip instead of hidden — hidden breaks sticky in children */
     padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); /* Room for bottom nav */
 }
+/* Keyboard up: the bottom bar is behind it, and the body ends above it. */
+.kb-open .full-page-section { padding-bottom: var(--kb-inset, 0px); }
 .full-page-section.hidden {
     display: none;
 }

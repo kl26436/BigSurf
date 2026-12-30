@@ -51,6 +51,9 @@ export function openPlacePicker({ id, title, footerHTML, at = null, near: start 
             </div>`,
         onClose: () => { map?.remove(); map = null; },
     });
+    // A search takes the footer's room while the keyboard is up. The gym's name is
+    // typed in that footer, and hiding it closed the keyboard at once.
+    sheet.el.addEventListener('focusin', (e) => sheet.el.classList.toggle('sheet--keep-footer', !!e.target.closest('.sheet__footer')));
     const box = sheet.body.querySelector('.place-map');
     const results = box.querySelector('.place-map__results');
     const input = box.querySelector('input');

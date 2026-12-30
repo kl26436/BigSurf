@@ -30,6 +30,9 @@ body:has(#bottom-nav.hidden) .coach-panel { bottom: 0; padding-bottom: calc(var(
     max-height: calc(100vh - var(--kb-height, 0px) - var(--safe-top) - var(--tap)); /* fallback */
     max-height: calc(100dvh - var(--kb-height, 0px) - var(--safe-top) - var(--tap));
 }
+/* Little room is left: the suggestions wait and the cards scroll, or the box they type in is pushed under the keyboard. */
+.kb-open .coach-panel:not(.coach-panel--docked) .coach-panel__asks { display: none; }
+.kb-open .coach-panel:not(.coach-panel--docked) .coach-panel__extra:not(:empty) { flex-shrink: 1; min-height: 0; overflow-y: auto; }
 /* Under the body of a full sheet: a plan they're trying out. */
 .coach-panel--docked {
     --coach-room: 45vh; /* fallback */

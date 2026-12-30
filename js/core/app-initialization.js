@@ -27,7 +27,7 @@ import { readAccess, wasIn } from './data/access.js';
 import { checkSignal } from './data/offline.js';
 import { openFromPhone } from './data/no-signal-launch.js';
 import { putBackLostSets, followCopies } from './data/workout-sync.js';
-import { settleKeyboardRoom, updateKeyboardRoom } from './ui/keyboard-room.js';
+import { fieldOverhang, keepFieldInSight, settleKeyboardRoom, updateKeyboardRoom } from './ui/keyboard-room.js';
 
 // ===================================================================
 // LOADING SCREEN MANAGEMENT
@@ -149,7 +149,7 @@ function installKeyboardAwareFocusHandler() {
             // have fired). Verify against the visualViewport and manually
             // scroll the nearest scrollable ancestor if the input is still
             // occluded.
-            requestAnimationFrame(() => forceScrollInputIntoView(t));
+            requestAnimationFrame(() => keepFieldInSight(t));
         }, 300);
 
         // Silent health check for the recurring "search results hidden under
@@ -160,37 +160,6 @@ function installKeyboardAwareFocusHandler() {
         // screen still fails despite the last round of fixes.
         setTimeout(() => scheduleKeyboardOcclusionCheck(t), 600);
     });
-}
-
-// Fallback for iOS Safari + top-layer <dialog>: walk up looking for the nearest
-// element that actually scrolls, then set its scrollTop so the input sits above
-// the keyboard with a small breathing pad.
-function forceScrollInputIntoView(input) {
-    if (!input || !input.isConnected) return;
-    if (document.activeElement !== input) return;
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const rect = input.getBoundingClientRect();
-    const bottomPad = 16;
-    // Visible band in layout-viewport coords is [offsetTop, offsetTop+height]
-    // — iOS scrolls the layout viewport when it brings an input into view, so
-    // ignoring offsetTop flagged (and tried to scroll) inputs that were fine.
-    const overhang = Math.round(rect.bottom - (vv.offsetTop + vv.height) + bottomPad);
-    if (overhang <= 0) return; // already visible; nothing to do
-
-    // Find the closest scrollable ancestor. A scrollable element has
-    // overflow-y auto|scroll AND scrollHeight > clientHeight. Fall back to
-    // the document element if nothing scrolls internally.
-    let el = input.parentElement;
-    while (el && el !== document.body) {
-        const cs = getComputedStyle(el);
-        const canScroll = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
-        if (canScroll) break;
-        el = el.parentElement;
-    }
-    const scroller = (el && el !== document.body) ? el : document.scrollingElement || document.documentElement;
-    if (!scroller) return;
-    scroller.scrollTop = scroller.scrollTop + overhang;
 }
 
 // Rate-limit the keyboard-occlusion detector to once per 5 minutes. Was
@@ -214,7 +183,7 @@ async function scheduleKeyboardOcclusionCheck(input) {
     // more than a hair. On iOS Safari, when the keyboard covers the input,
     // rect.bottom stays at its layout-viewport position but vv.height
     // shrinks — the diff is the occluded distance.
-    // Same offsetTop-aware band as forceScrollInputIntoView — three of the
+    // Same offsetTop-aware band as keepFieldInSight — three of the
     // Aug/Sep "occlusion" hits had offsetTop 119–236 and were false positives.
     const overhang = Math.round(rect.bottom - (vv.offsetTop + vv.height));
     if (overhang <= 8) return;
@@ -294,8 +263,7 @@ function installKeyboardInsetTracker() {
             if (now - _lastFollowupAt < 500) return;
             const el = document.activeElement;
             if (!el || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
-            const rect = el.getBoundingClientRect();
-            if (rect.bottom > vv.offsetTop + vv.height - 8) {
+            if (fieldOverhang(el)) {
                 _lastFollowupAt = now;
                 // This is the pass that actually lands after the keyboard
                 // finishes animating (the focusin one-shot at 300ms often
@@ -303,7 +271,7 @@ function installKeyboardInsetTracker() {
                 // scroller: scrollIntoView no-ops inside top-layer <dialog>s,
                 // which is why the completion-modal notes box kept firing the
                 // occlusion detector Jul–Sep despite the 7/15 fix.
-                forceScrollInputIntoView(el);
+                keepFieldInSight(el);
             }
         });
     };
