@@ -7,6 +7,22 @@ import { Config } from '../utils/config.js';
 const isClosed = (coords, closed) => !!coords && (closed || []).some((p) =>
     calculateDistance(coords.latitude, coords.longitude, p.latitude, p.longitude) <= Config.GPS_CONFIDENT_MATCH_METERS);
 
+const APART = 50; // meters between two gyms at least, to call one of them the closest
+
+/**
+ * The one of these gyms they're clearly at, or null: the phone isn't sure enough, it's too far,
+ * or another is about as close, as in a building with several.
+ * @param {{latitude, longitude, accuracy}|null} coords
+ * @param {Array<{latitude, longitude}>} gyms
+ */
+export function clearlyAt(coords, gyms) {
+    if (!coords || !(coords.accuracy <= Config.GPS_CONFIDENT_MATCH_METERS)) return null;
+    const [first, second] = gyms.map((gym) => ({ gym, away: calculateDistance(coords.latitude, coords.longitude, gym.latitude, gym.longitude) }))
+        .sort((a, b) => a.away - b.away);
+    if (!first || first.away > Config.GPS_CONFIDENT_MATCH_METERS) return null;
+    return second && second.away - first.away < Math.max(APART, coords.accuracy) ? null : first.gym;
+}
+
 /**
  * @param {{coords?: object|null, nearbyMatches?: object[]}} detected - detectLocation()'s result
  * @param {{hasSavedGyms?: boolean, closed?: object[], closedWithoutGps?: boolean}} known

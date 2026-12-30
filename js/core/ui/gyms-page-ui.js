@@ -44,7 +44,7 @@ function yoursHTML() {
 }
 
 /** Their own gyms, for the map. */
-const mine = () => allGyms().filter((g) => g.id).map((g) => {
+export const gymsForMap = () => allGyms().filter((g) => g.id).map((g) => {
     const { latitude, longitude, placeId, sharedGymId } = saved(g.id) || {};
     return { id: g.id, name: g.name, count: g.count, latitude, longitude, placeId, sharedGymId };
 });
@@ -76,7 +76,7 @@ function start(box) {
         box: box.querySelector('.place-map'),
         setFooter: (html) => { box.querySelector('.gyms-page__under').innerHTML = html; },
     }, {
-        add: true, stays: true, mine,
+        add: true, stays: true, mine: gymsForMap,
         onMine: (id) => window.openGymDetails(id),
         near: before || gymToStartAt(),
         still: !!before,

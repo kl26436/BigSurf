@@ -336,6 +336,7 @@ async function startWorkoutNow(workoutType, { planWeek = true, templateId = null
     // coach's one-session tweaks pass planWeek: false and apply their own.
     if (planWeek) await applyPlanWeek();
     renderActiveWorkout();
+    if (gymAsk) import('./gym-ask-ui.js').then((m) => m.nameTheGym()).catch((error) => console.warn('Naming the gym failed:', error)); // nothing waits for it
 
     // Initialize window.inProgressWorkout so saveWorkoutData can update it
     // This ensures exercise additions/deletions persist when closing/reopening workout
@@ -483,6 +484,7 @@ async function startFreestyleWorkoutNow(focus, seedExercises) {
     startWorkoutTimer();
     await loadAutofillForAllExercises();
     renderActiveWorkout();
+    if (gymAsk) import('./gym-ask-ui.js').then((m) => m.nameTheGym()).catch((error) => console.warn('Naming the gym failed:', error)); // nothing waits for it
 
     window.inProgressWorkout = { ...AppState.savedData, originalWorkout: AppState.currentWorkout };
     await saveWorkoutData(AppState);
@@ -2378,47 +2380,59 @@ export async function confirmWorkoutLocationChange() {
         }
     }
 
-    if (locationName) {
-        setSessionLocation(locationName);
-        updateLocationIndicator(locationName);
-
-        // Update saved workout data
-        if (AppState.savedData) {
-            AppState.savedData.location = locationName;
-            delete AppState.savedData.gymAsk;
-            await saveWorkoutData(AppState);
-        }
-
-        // Re-render the V2 wizard so the header shows the corrected gym
-        if (AppState.currentWorkout) refreshWorkoutForGym();
-
-        // Equipment already used this session was associated with the old gym.
-        // Add the corrected gym to the ones they picked here (idempotent); one
-        // filled in from the plan may only be at their usual gym. The old
-        // association is left alone — it may be a real one from past sessions;
-        // the equipment library is the place to prune it.
-        try {
-            const { workoutManager } = window._locationSelectorData || {};
-            const exercises = AppState.savedData?.exercises || {};
-            const usedNames = new Set();
-            for (const key of Object.keys(exercises)) {
-                const ex = exercises[key];
-                if (ex?.equipment && ex.equipmentPicked && (ex.sets || []).some((s) => s.completed)) {
-                    usedNames.add(ex.equipment.toLowerCase());
-                }
-            }
-            if (workoutManager && usedNames.size > 0) {
-                const allEquipment = await workoutManager.getUserEquipment();
-                for (const eq of allEquipment) {
-                    if (eq.name && usedNames.has(eq.name.toLowerCase())) {
-                        await workoutManager.addLocationToEquipment(eq.id, locationName);
-                    }
-                }
-            }
-        } catch (err) {
-            console.error('❌ Error re-associating equipment with corrected location:', err);
-        }
-    }
+    if (locationName) await setWorkoutGym(locationName);
 
     closeWorkoutLocationSelector();
+}
+
+/** The workout is at this gym, whatever it thought before. */
+async function setWorkoutGym(locationName) {
+    setSessionLocation(locationName);
+    updateLocationIndicator(locationName);
+
+    // Update saved workout data
+    if (AppState.savedData) {
+        AppState.savedData.location = locationName;
+        delete AppState.savedData.gymAsk;
+        await saveWorkoutData(AppState);
+    }
+
+    // Re-render the V2 wizard so the header shows the corrected gym
+    if (AppState.currentWorkout) refreshWorkoutForGym();
+
+    // Equipment already used this session was associated with the old gym.
+    // Add the corrected gym to the ones they picked here (idempotent); one
+    // filled in from the plan may only be at their usual gym. The old
+    // association is left alone — it may be a real one from past sessions;
+    // the equipment library is the place to prune it.
+    try {
+        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+        const workoutManager = new FirebaseWorkoutManager(AppState);
+        const exercises = AppState.savedData?.exercises || {};
+        const usedNames = new Set();
+        for (const key of Object.keys(exercises)) {
+            const ex = exercises[key];
+            if (ex?.equipment && ex.equipmentPicked && (ex.sets || []).some((s) => s.completed)) {
+                usedNames.add(ex.equipment.toLowerCase());
+            }
+        }
+        if (usedNames.size > 0) {
+            const allEquipment = await workoutManager.getUserEquipment();
+            for (const eq of allEquipment) {
+                if (eq.name && usedNames.has(eq.name.toLowerCase())) {
+                    await workoutManager.addLocationToEquipment(eq.id, locationName);
+                }
+            }
+        }
+    } catch (err) {
+        console.error('❌ Error re-associating equipment with corrected location:', err);
+    }
+}
+
+/** A saved gym they said they're at, from the question on the lift screen. */
+export async function useGymInWorkout(gym) {
+    if (!AppState.savedData) return;
+    const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+    new FirebaseWorkoutManager(AppState).updateLocationVisit(gym.id); // not awaited: it catches its own errors
+    await setWorkoutGym(gym.name);
 }

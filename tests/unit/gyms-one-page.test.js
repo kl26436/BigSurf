@@ -42,8 +42,8 @@ const status = () => $('#gym-status')?.textContent.trim().replace(/\s+/g, ' ');
 const list = () => $('#equipment-library-content').textContent;
 const onShow = () => $('.gym-switch__name')?.textContent;
 const gymNames = () => [...document.querySelectorAll('#gyms-sheet .gym-row .srow-name')].map((e) => e.textContent);
-/** From More, then the Machines tab. */
-const toMachines = () => { page.openGymsAndMachines(); nav.navigateTo('equipment', { replace: true }); };
+/** From More. */
+const toMachines = () => page.openMachinesPage();
 /** Your gyms, as the sheet behind the gym's name has them now. */
 const myGyms = () => { closeSheet('gyms-sheet', { immediate: true }); page.openGymsSheet(); const names = gymNames(); closeSheet('gyms-sheet', { immediate: true }); return names; };
 const shown = (id) => !document.getElementById(id).classList.contains('hidden');

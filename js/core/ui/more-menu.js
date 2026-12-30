@@ -4,7 +4,7 @@
 // rendered from one model, so it gets what every sheet gets (Escape, system
 // back, swipe-down, focus, page lock, stacking under toasts) and the static
 // #more-menu with its own drag handler and z-index above the toasts is gone.
-// Six rows. Goals and the report card open from Progress, logging a weight from
+// Seven rows, one for each library tab. Goals and the report card open from Progress, logging a weight from
 // Body, checking the log from History, the plate calculator from a workout.
 // Nothing here duplicates the tab bar (Coach, Workouts) or Settings' rows.
 
@@ -22,7 +22,8 @@ const ROW_ACTIONS = {
     progress: () => window.showProgressPage?.(),
     body: () => window.showCompositionDetail?.(),
     exercises: () => window.navigateTo?.('exercises'),
-    gyms: () => window.openGymsAndMachines?.(),
+    machines: () => window.openMachinesPage?.(),
+    gyms: () => window.navigateTo?.('gyms'),
     settings: () => window.navigateTo?.('settings'),
     report: () => window.openProblemReport?.(),
     reports: () => window.openProblemReports?.(),
@@ -46,7 +47,8 @@ export function moreMenuGroups({ gymCount = null, lastWeight = null, readsReport
                 { id: 'progress', title: 'Progress', status: 'Goals, report card and records' },
                 { id: 'body', title: 'Body', status: weight },
                 { id: 'exercises', title: 'Exercises', status: 'How to do them, and your numbers' },
-                { id: 'gyms', title: 'Gyms & machines', status: gymsStatus },
+                { id: 'machines', title: 'Machines', status: "What's at your gym" },
+                { id: 'gyms', title: 'Gyms', status: gymsStatus },
                 // Sign out and the error log live in Settings.
                 { id: 'settings', title: 'Settings', status: 'Rest timer, units, account' },
             ],

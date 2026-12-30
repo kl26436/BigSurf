@@ -257,10 +257,7 @@ export function navigateTo(view, { replace = false, forward = false } = {}) {
     foldCoach();
 
     // The old Gyms page: the Gyms tab is the one list now.
-    if (view === 'location' || view === 'location-management') {
-        window.openGymsAndMachines?.({ replace });
-        return;
-    }
+    if (view === 'location' || view === 'location-management') view = 'gyms';
 
     // Flush any pending inline template edit BEFORE we tear down or hide the
     // current view. Without this, a user who typed a new sets/reps/weight on

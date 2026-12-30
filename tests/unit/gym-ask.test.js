@@ -7,15 +7,17 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const { store, gps } = vi.hoisted(() => ({ store: new Map(), gps: { coords: null, asked: 0 } }));
 vi.mock('../../js/core/data/firebase-config.js', async () => {
     const { createFirestoreMock } = await import('../fixtures/firestore-mock.js');
-    return createFirestoreMock(store);
+    return { ...createFirestoreMock(store), functions: {}, httpsCallable: () => async () => ({ data: {} }) };
 });
 vi.mock('../../js/core/ui/ui-helpers.js', async (orig) => ({ ...(await orig()), showNotification: () => {} }));
 vi.mock('../../js/core/ui/navigation.js', async (orig) => ({ ...(await orig()), navigateTo: () => {}, enterSection: () => {} }));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
-const { decideGym } = await import('../../js/core/features/gym-ask.js');
+const { clearlyAt, decideGym } = await import('../../js/core/features/gym-ask.js');
 const { resetLocationState, getSessionLocation } = await import('../../js/core/features/location-service.js');
 const { startWorkout, startFreestyleWorkout, awCloseGymAsk } = await import('../../js/core/workout/workout-session.js');
+const { awAtListedGym, awFindGym, awNotAtListedGym, awNotAtGym, awSaveGymHere } = await import('../../js/core/workout/gym-ask-ui.js');
+const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
 const { renderAll } = await import('../../js/core/workout/active-workout-ui.js');
 
 Element.prototype.scrollIntoView = () => {};
@@ -71,7 +73,7 @@ describe('starting a workout', () => {
         await expect(startWorkout('Push')).resolves.toBe(true);
         expect(document.querySelector('dialog[open], .sheet')).toBeNull();
         expect(AppState.savedData.gymAsk).toEqual({ kind: 'which', ...here });
-        expect(bar().textContent).toMatch(/Which gym is this\?\s*Add gym/);
+        expect(bar().textContent).toMatch(/Which gym is this\?\s*Find it/);
         expect(document.querySelector('.aw-set-row')).not.toBeNull();
     });
 
@@ -114,6 +116,107 @@ describe('starting a workout', () => {
         await startWorkout('Push');
         expect(gps.asked).toBe(0);
         expect(bar().textContent).toMatch(/Choose/);
+    });
+});
+
+describe('clearly at one gym', () => {
+    const at = (latitude, name) => ({ name, latitude, longitude: here.longitude });
+    const sure = { ...here, accuracy: 20 };
+    it.each([
+        ['one right there', sure, [at(36.1002, 'A')], 'A'],
+        ['the other well away', sure, [at(36.1002, 'A'), at(36.1012, 'B')], 'A'],
+        ['two in one building', sure, [at(36.1002, 'A'), at(36.1004, 'B')], undefined],
+        ['the phone is not sure enough to tell them apart', { ...here, accuracy: 120 }, [at(36.1002, 'A'), at(36.1012, 'B')], undefined],
+        ['the phone is only roughly right', { ...here, accuracy: 400 }, [at(36.1002, 'A')], undefined],
+        ['down the road', sure, [at(36.103, 'A')], undefined],
+        ['none', sure, [], undefined],
+        ['no position', null, [at(36.1002, 'A')], undefined],
+    ])('%s', (_name, coords, gyms, want) => expect(clearlyAt(coords, gyms)?.name).toBe(want));
+});
+
+describe('a first workout at a gym that isn\'t saved', () => {
+    const gymsSaved = () => [...store.entries()].filter(([k]) => /^users\/u1\/locations\/[^/]+$/.test(k)).map(([, d]) => d);
+    const frame = () => document.querySelector('.map-frame');
+    const says = (data) => window.dispatchEvent(new MessageEvent('message', { data, origin: location.origin, source: frame().contentWindow }));
+    /** Apple's map answers with these gyms. */
+    const mapUp = (places) => {
+        vi.spyOn(frame().contentWindow, 'postMessage').mockImplementation((m) => { if (m.map === 'find') setTimeout(() => says({ map: 'found', n: m.n, places })); });
+        says({ map: 'here' });
+        says({ map: 'ready' });
+    };
+    const sheet = () => document.querySelector('#which-gym-sheet .sheet__footer')?.textContent.replace(/\s+/g, ' ');
+    const publicGym = (at = near) => store.set('sharedGyms/S', { name: 'Iron Hall', town: 'Las Vegas, NV', ...at });
+    beforeEach(() => { closeAllSheets(); gps.coords = here; });
+
+    it('a public gym right there is named in the bar, and Yes makes it theirs without leaving the workout', async () => {
+        publicGym();
+        await startWorkout('Push');
+        await vi.waitFor(() => expect(bar().textContent).toMatch(/Are you at Iron Hall\?\s*Yes\s*No/));
+        expect(gymsSaved()).toEqual([]);
+        await awAtListedGym();
+        expect(gymsSaved()).toMatchObject([{ name: 'Iron Hall', sharedGymId: 'S', shared: true }]);
+        expect(AppState.savedData.location).toBe('Iron Hall');
+        expect(bar()).toBeNull();
+    });
+
+    it('No opens the map, and it isn\'t asked there again', async () => {
+        publicGym();
+        await startWorkout('Push');
+        await vi.waitFor(() => expect(bar().textContent).toContain('Iron Hall'));
+        awNotAtListedGym();
+        expect(document.getElementById('which-gym-sheet')).toBeTruthy();
+        await vi.waitFor(() => expect(AppState.settings.gymAskClosed).toEqual([here]));
+        closeAllSheets();
+        store.clear();
+        publicGym();
+        AppState.savedData = {};
+        AppState.currentWorkout = null;
+        resetLocationState();
+        await startWorkout('Push');
+        await new Promise((r) => { setTimeout(r, 60); });
+        expect(bar()).toBeNull();
+        expect(gymsSaved()).toEqual([]);
+    });
+
+    it('two public gyms about as close: neither is named', async () => {
+        publicGym();
+        store.set('sharedGyms/T', { name: 'Steel Hall', town: '', latitude: here.latitude - 0.0004, longitude: here.longitude });
+        await startWorkout('Push');
+        await new Promise((r) => { setTimeout(r, 60); });
+        expect(bar().textContent).toMatch(/Which gym is this\?\s*Find it/);
+    });
+
+    it('one only Apple knows: the map has it picked, the person confirms and names it', async () => {
+        await startWorkout('Push');
+        awFindGym();
+        mapUp([{ id: 'I1', name: 'Apple Name Gym', address: '1 Main St', ...near }, { id: 'I2', name: 'Other', address: '', ...away }]);
+        await vi.waitFor(() => expect(sheet()).toMatch(/Apple Name Gym.*1 Main St.*Yes, I'm here/), { timeout: 3000 });
+        const input = document.getElementById('add-location-name-input');
+        expect(input.value).toBe(''); // Apple's name may be shown, not saved
+        await awSaveGymHere();
+        expect(gymsSaved()).toEqual([]);
+        input.value = 'My Iron';
+        await awSaveGymHere();
+        expect(gymsSaved()).toMatchObject([{ name: 'My Iron', placeId: 'I1', ...here }]);
+        expect(JSON.stringify([...store])).not.toContain('Apple Name');
+        expect(AppState.savedData.location).toBe('My Iron');
+    });
+
+    it('several in one building: none is picked for them', async () => {
+        await startWorkout('Push');
+        awFindGym();
+        mapUp([{ id: 'I1', name: 'One', address: '', ...near }, { id: 'I2', name: 'Two', address: '', latitude: 36.0996, longitude: here.longitude }]);
+        await new Promise((r) => { setTimeout(r, 900); });
+        expect(sheet()).toMatch(/Tap your gym on the map/);
+    });
+
+    it('not at a gym: nothing is saved but the spot, and it stays quiet there', async () => {
+        await startWorkout('Push');
+        awFindGym();
+        awNotAtGym();
+        await vi.waitFor(() => expect(AppState.settings.gymAskClosed).toEqual([here]));
+        expect(bar()).toBeNull();
+        expect(gymsSaved()).toEqual([]);
     });
 });
 

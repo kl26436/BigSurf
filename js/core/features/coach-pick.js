@@ -44,7 +44,7 @@ export const isWeekReview = (words) => /^(how did my week go|review my week)\??$
 
 const PLACES = {
     'dashboard': 'on Home', 'block-section': 'on your plan', 'active-workout': 'in your workout', 'workout-history-section': 'on History', 'goals-section': 'on Goals',
-    'progress-section': 'on Progress', 'workout-selector': 'on Workouts', 'reportcard-section': 'on your report card', 'equipment-library-section': 'on Gyms & machines', 'own-week-section': 'on your week', 'plan-start': 'on a new plan',
+    'progress-section': 'on Progress', 'workout-selector': 'on Workouts', 'reportcard-section': 'on your report card', 'equipment-library-section': 'on Machines', 'gyms-section': 'on Gyms', 'own-week-section': 'on your week', 'plan-start': 'on a new plan',
 };
 /** Where something was said, as it reads after the time: "12:15 PM, on Home". */
 export const placeWords = (view, { exercise = '', workout = '' } = {}) => (view === 'exercise-detail-section' && exercise ? `on ${exercise}`

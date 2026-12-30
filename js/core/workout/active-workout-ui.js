@@ -296,14 +296,22 @@ function renderGymAskBar() {
     const buttons = confirm
         ? `<button type="button" class="btn btn-primary btn-small" onclick="awCloseGymAsk()">Yes</button>
            <button type="button" class="btn btn-secondary btn-small" onclick="changeWorkoutLocation()">Change</button>`
-        : `<button type="button" class="btn btn-primary btn-small" onclick="changeWorkoutLocation()">${ask.latitude != null ? 'Add gym' : 'Choose'}</button>
+        : ask.listed ? `<button type="button" class="btn btn-primary btn-small" onclick="awAtListedGym()">Yes</button>
+           <button type="button" class="btn btn-secondary btn-small" onclick="awNotAtListedGym()">No</button>`
+        : `<button type="button" class="btn btn-primary btn-small" onclick="${ask.latitude != null ? 'awFindGym()">Find it' : 'changeWorkoutLocation()">Choose'}</button>
            <button type="button" class="aw-gym-ask__close" onclick="awCloseGymAsk()" aria-label="Don't ask here"><i class="fas fa-times" aria-hidden="true"></i></button>`;
     return `
         <div class="aw-gym-ask" id="aw-gym-ask" role="group" aria-label="Gym">
             <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
-            <span class="aw-gym-ask__text">${confirm ? `Are you at ${escapeHtml(gym)}?` : `${ask.notFound ? "Couldn't find you. " : ''}Which gym is this?`}</span>
+            <span class="aw-gym-ask__text">${confirm || ask.listed ? `Are you at ${escapeHtml(confirm ? gym : ask.listed.name)}?` : `${ask.notFound ? "Couldn't find you. " : ''}Which gym is this?`}</span>
             ${buttons}
         </div>`;
+}
+
+/** The question changed. Only the bar is drawn again, or a number being typed would go. */
+export function refreshGymAskBar() {
+    const bar = document.getElementById('aw-gym-ask');
+    if (bar) bar.outerHTML = renderGymAskBar();
 }
 
 /** First rest of a new user: a buzz when it's over, asked where it makes sense. Once. */

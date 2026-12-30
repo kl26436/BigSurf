@@ -71,7 +71,7 @@ export async function resolveSessionGym() {
 }
 
 /**
- * Look for the person now, for a screen that shows the answer (Gyms & machines).
+ * Look for the person now, for a screen that shows the answer (Machines and Gyms).
  * @returns {Promise<{state: 'matched'|'unmatched'|'failed', gym?: string, error?: string}>}
  */
 export async function locateGym(saved) {

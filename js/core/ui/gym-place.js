@@ -16,6 +16,7 @@ import { listedAround, listedAs, sameListed } from './shared-gym-ui.js';
 import { escapeHtml, showNotification } from './ui-helpers.js';
 import { functions, httpsCallable } from '../data/firebase-config.js';
 import { helpsFillLists } from '../data/shared-gyms-data.js';
+import { clearlyAt } from '../features/gym-ask.js';
 import { calculateDistance, geoErrorText, getCurrentPosition, getLastGeoError } from '../features/location-service.js';
 import { Config } from '../utils/config.js';
 
@@ -128,10 +129,11 @@ export function openPlacePicker({ id, title, ...options }) {
  * @param {(id: string) => void} [options.onMine] - one of them was picked
  * @param {boolean} [options.locate] - false: the phone is only asked when they tap for it
  * @param {boolean} [options.still] - the phone's answer doesn't move the map
+ * @param {boolean} [options.nearest] - they say they're at a gym now: the one they're clearly at is picked, for them to confirm
  * @param {boolean} [options.stays] - on a page: without a map it still starts by looking, at the list under it
  * @returns {{back: Function, mark: Function, view: Function, isOn: Function, remove: Function}} back: to looking, as it was left · view: what the map shows
  */
-export function placeMap({ el, box, setFooter }, { footer, add = false, start = 'look', at = null, near: around = null, place = null, mine = () => [], onMine = () => {}, locate = true, stays = false, still = false }) {
+export function placeMap({ el, box, setFooter }, { footer, add = false, start = 'look', at = null, near: around = null, place = null, mine = () => [], onMine = () => {}, locate = true, stays = false, still = false, nearest = false }) {
     map?.remove();
     step = start;
     spot = at;
@@ -157,7 +159,7 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
     const input = box.querySelector('input');
     const here = () => document.contains(box) && map === own;
 
-    const wide = add ? AREA : DOOR;
+    const wide = !add ? DOOR : nearest ? AREA / 2 : AREA;
     const first = at || around || { latitude: 39.5, longitude: -98.35, span: 45 }; // the whole country
     let shown = place ? null : { latitude: first.latitude, longitude: first.longitude, span: first.span || wide };
     let left = null;        // where the map was before our own move: it can say so once more on its way
@@ -216,6 +218,10 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
         if (known && lookedAt === spotNow) listed = known;
         if (found && shown === spotNow) apples = found;
         mark();
+        if (!nearest || !found || !phone || moved || step !== 'look') return;
+        nearest = false; // once: after that it's up to them
+        const it = clearlyAt(phone, onMap());
+        if (it && !it.mine) pickMarked(it);
     }
 
     // ── Steps ──
@@ -235,6 +241,7 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
         map?.show({ pin: step === 'place', fixed: down && { latitude: down.latitude, longitude: down.longitude } });
         mark();
     }
+    const pickMarked = (it) => pick({ listed: it.listed || undefined, placeId: it.id || null, name: it.name, address: it.address, latitude: it.latitude, longitude: it.longitude });
     function pick(it) {
         gym = it;
         showPicked();
@@ -287,8 +294,8 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
             const it = onMap().find((g) => markId(g) === markedId);
             if (!it || isPicked(it)) return;
             moved = true;
-            if (it.mine) { onMine(it.mine.id); return; }
-            pick({ listed: it.listed || undefined, placeId: it.id || null, name: it.name, address: it.address, latitude: it.latitude, longitude: it.longitude });
+            if (it.mine) onMine(it.mine.id);
+            else pickMarked(it);
         },
         onFail() {
             failed = true;

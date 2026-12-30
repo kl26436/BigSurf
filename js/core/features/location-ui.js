@@ -25,6 +25,7 @@ let cachedLocations = [];
 let currentLocationName = null;
 
 const MOVE_PIN = 'move-pin-sheet';
+const SAVE = 'saveNewLocationFromModal()';
 
 // Initialize workout manager
 function getWorkoutManager() {
@@ -86,33 +87,35 @@ async function loadLocations() {
     }
 }
 
-const nameAndAdd = (name = '', add = 'Add gym') => `
+const nameAndAdd = (name = '', add = 'Add gym', save = SAVE) => `
     <div class="field">
         <label class="field-label" for="add-location-name-input">Your name for it</label>
         <input type="text" id="add-location-name-input" class="field-input" autocomplete="off" maxlength="80" value="${escapeAttr(name)}">
     </div>
-    <button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">${add}</button>`;
+    <button type="button" class="btn btn-primary btn-full" onclick="${save}">${add}</button>`;
 
 const stepButton = (step, text, kind = 'btn-text') => `<button type="button" class="btn ${kind} btn-full" data-step="${step}">${text}</button>`;
 
 /**
  * What's under the map on the Gyms tab once they picked a gym there, or are putting a pin down for one that isn't on it.
+ * @param {{atIt?: boolean}} [o] - atIt: a workout there has started, and this is where they say which gym it is
  * @returns {(step: string, about: object) => string} for placeMap(), in gym-place.js. It keeps the name they typed from step to step.
  */
-export function addGymFooter() {
+export function addGymFooter({ atIt = false } = {}) {
+    const save = atIt ? 'awSaveGymHere()' : SAVE;
     const nameTyped = () => document.getElementById('add-location-name-input')?.value.trim() || '';
     let typed = '';
     return (step, { gym, searched, failed }) => {
         typed = nameTyped() || typed;
-        const back = stepButton('look', 'Back to your gyms');
+        const back = stepButton('look', atIt ? 'Another gym' : 'Back to your gyms');
         if (step === 'place') return `<p class="place-hint">Move the map until the pin is on the gym.</p>${stepButton('spot', 'Put the pin here', 'btn-primary')}${back}`;
-        if (step === 'spot') return nameAndAdd(typed) + (failed ? back : stepButton('place', 'Move the pin'));
+        if (step === 'spot') return nameAndAdd(typed, 'Add gym', save) + (failed ? atIt ? '' : back : stepButton('place', 'Move the pin'));
         if (gym.listed) {
-            return `${pickedHTML(gym)}<button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Add to my gyms</button>
-                ${gym.listed.count ? '<button type="button" class="btn btn-secondary btn-full" onclick="peekAtGym()">See its machines</button>' : ''}${back}`;
+            return `${pickedHTML(gym)}<button type="button" class="btn btn-primary btn-full" onclick="${save}">${atIt ? "Yes, I'm here" : 'Add to my gyms'}</button>
+                ${gym.listed.count && !atIt ? '<button type="button" class="btn btn-secondary btn-full" onclick="peekAtGym()">See its machines</button>' : ''}${back}`;
         }
         // Their own words, not Apple's: its names may be shown, not saved.
-        return pickedHTML(gym) + nameAndAdd(typed || searched, 'Add this gym') + back;
+        return pickedHTML(gym) + nameAndAdd(typed || searched, atIt ? "Yes, I'm here" : 'Add this gym', save) + back;
     };
 }
 
@@ -179,7 +182,25 @@ export function saveNewLocationFromModal(...args) {
     return once('gym-save', () => saveNewLocationFromModalNow(...args));
 }
 
-async function saveNewLocationFromModalNow() {
+/** One from the shared list becomes one of theirs. @returns {Promise<object>} the saved gym */
+export async function addListedGym(listed, { placeId = null, name = null } = {}) {
+    await loadLocations();
+    const had = cachedLocations.find((l) => l.sharedGymId === listed.id);
+    if (had) return had;
+    const saved = await getWorkoutManager().saveLocation({
+        name: name || nameForListed(listed, cachedLocations.map((l) => l.name)) || listed.name,
+        latitude: listed.latitude, longitude: listed.longitude, placeId, radius: 150, visitCount: 0,
+    });
+    await loadLocations();
+    const gym = cachedLocations.find((l) => l.id === (saved?.id || saved));
+    if (!gym) throw new Error('The gym was not saved');
+    // Not linked is fine: it's saved, private, and can be shared from its details.
+    await linkToListed(gym, listed).catch((error) => console.error('❌ Linking a gym failed:', error));
+    return gym;
+}
+
+/** onSaved: what to do with the gym, new or found. here: where they said they are, when the phone can't say better now. */
+async function saveNewLocationFromModalNow({ here = null, onSaved = (gym) => openGymDetails(gym.id) } = {}) {
     const found = pickedGym();
     const input = document.getElementById('add-location-name-input');
     const locationName = found?.listed ? found.listed.name : input?.value?.trim();
@@ -200,7 +221,8 @@ async function saveNewLocationFromModalNow() {
     // first workout there fills in.
     // A shared gym has the place people gave it. One from Apple's search gets the
     // phone's, if it's there: Apple's own position may be shown but not saved.
-    const coords = found?.listed || pickedPlace() || (found ? await phoneAt(found) : await placeFound());
+    const isHere = here && (!found || calculateDistance(here.latitude, here.longitude, found.latitude, found.longitude) <= 1000);
+    const coords = found?.listed || pickedPlace() || (found ? await phoneAt(found) : await placeFound()) || (isHere ? here : null);
     const spot = coords || found;
 
     // Same-spot guard: creating a second gym
@@ -214,7 +236,7 @@ async function saveNewLocationFromModalNow() {
             cancelLabel: 'Add another',
         });
         if (useExisting) {
-            openGymDetails(nearby.id);
+            await onSaved(nearby);
             return;
         }
     }
@@ -225,12 +247,17 @@ async function saveNewLocationFromModalNow() {
     const name = (listed.gym && nameForListed(listed.gym, cachedLocations.map((l) => l.name))) || locationName;
 
     try {
+        if (listed.gym) {
+            await onSaved(await addListedGym(listed.gym, { placeId: found?.placeId, name }));
+            showNotification(`Added ${name}`, 'success');
+            return;
+        }
         // Save location with or without GPS
         const manager = getWorkoutManager();
         const saved = await manager.saveLocation({
             name,
-            latitude: (coords || listed.gym)?.latitude || null,
-            longitude: (coords || listed.gym)?.longitude || null,
+            latitude: coords?.latitude || null,
+            longitude: coords?.longitude || null,
             placeId: found?.placeId || null,
             radius: 150,
             visitCount: 0,
@@ -238,15 +265,8 @@ async function saveNewLocationFromModalNow() {
 
         await loadLocations();
         const gym = cachedLocations.find((l) => l.id === (saved?.id || saved));
-        if (gym && listed.gym) {
-            // Not linked is fine: it's saved, private, and can be shared from its details.
-            await linkToListed(gym, listed.gym).catch((error) => console.error('❌ Linking a gym failed:', error));
-            openGymDetails(gym.id);
-            showNotification(`Added ${name}`, 'success');
-            return;
-        }
-        // Its own page: its machines are one tap from there.
-        if (gym) openGymDetails(gym.id);
+        // By default its own page: its machines are one tap from there.
+        if (gym) await onSaved(gym);
         showNotification(!coords && found ? `Added ${name}. Pick it at your first workout there, and Big Surf knows it from then on` : listed.asked ? `Added ${name}. Only you can see it` : `Added ${name}`, 'success', !coords && found ? 5000 : undefined);
         if (gym && coords && !listed.asked) askToShare(gym, { onDone: () => { if (detailsId === gym.id && document.getElementById('gym-place-map')) showGymDetails(); } });
     } catch (error) {

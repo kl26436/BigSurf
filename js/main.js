@@ -25,6 +25,7 @@ import {
     openBrandPicker, openLinePicker, openFunctionPicker, selectFieldValue, filterFieldPicker, showFieldPickerCustom,
 } from './core/ui/equipment-library-ui.js';
 import './core/ui/machines-page-ui.js';
+import './core/workout/gym-ask-ui.js';
 import './core/ui/find-machine-ui.js';
 
 // Authentication functions

@@ -77,11 +77,11 @@ export function settleGym() {
     if (!chosen) show(allGyms()[0] || null);
 }
 
-/** More → Gyms & machines: the Gyms tab, and Machines beside it starts at the gym you're at, whatever was open last time. */
-export function openGymsAndMachines({ replace = false } = {}) {
+/** More → Machines: the gym you're at, whatever was open last time. */
+export function openMachinesPage() {
     chosen = false;
     show(null);
-    window.navigateTo('gyms', { replace });
+    window.navigateTo('equipment');
 }
 
 /** From a gym's page or the Gyms tab: its machines. A name alone is a gym only a machine still names. */
@@ -457,7 +457,7 @@ export function openListedMachine(listingId) {
 }
 
 if (typeof window !== 'undefined') {
-    window.openGymsAndMachines = openGymsAndMachines;
+    window.openMachinesPage = openMachinesPage;
     window.openGymMachines = openGymMachines;
     window.openGymDetail = openGymDetail;
     window.showAllMachines = showAllMachines;
