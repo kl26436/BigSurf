@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { asked } = vi.hoisted(() => ({ asked: { places: [] } }));
 vi.mock('../../js/core/data/firebase-config.js', () => ({ functions: {}, httpsCallable: () => async () => ({ data: { results: asked.places } }) }));
 
-const { gymMap } = await import('../../js/core/ui/gym-map.js');
+const { gymMap, pinchToZoom } = await import('../../js/core/ui/gym-map.js');
 const { openPlacePicker, pickedPlace, placeFound } = await import('../../js/core/ui/gym-place.js');
 const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
 
@@ -51,6 +51,48 @@ describe('the frame', () => {
         make({ onFail });
         vi.advanceTimersByTime(13000);
         expect(onFail).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('two fingers on the picture', () => {
+    const host = () => document.getElementById('host');
+    const touch = (type, ...xs) => {
+        const e = new Event(type, { bubbles: true, cancelable: true });
+        e.touches = xs.map((clientX) => ({ clientX, clientY: 0 }));
+        host().dispatchEvent(e);
+        return e;
+    };
+    let show;
+    beforeEach(() => {
+        vi.stubGlobal('requestAnimationFrame', (f) => f());
+        show = vi.fn();
+        pinchToZoom(host(), { show }, { latitude: 1, longitude: 2, span: 0.006 });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('zoom it around the pin, and the next pinch goes on from there', () => {
+        touch('touchstart', 100, 200);
+        expect(touch('touchmove', 50, 250).defaultPrevented).toBe(true);
+        expect(show).toHaveBeenLastCalledWith({ latitude: 1, longitude: 2, span: 0.003, still: true });
+        touch('touchend', 50);
+        touch('touchend');
+        touch('touchstart', 50, 250);
+        touch('touchmove', 100, 200);
+        expect(show.mock.lastCall[0].span).toBeCloseTo(0.006);
+    });
+
+    it('stop where the pin would go, and at a few houses', () => {
+        touch('touchstart', 0, 400);
+        touch('touchmove', 0, 1);
+        expect(show.mock.lastCall[0].span).toBeLessThan(0.1);
+        touch('touchmove', 0, 90000);
+        expect(show.mock.lastCall[0].span).toBeGreaterThan(0);
+    });
+
+    it('leave one finger to the page', () => {
+        touch('touchstart', 100);
+        expect(touch('touchmove', 150).defaultPrevented).toBe(false);
+        expect(show).not.toHaveBeenCalled();
     });
 });
 

@@ -6,7 +6,7 @@ import { machinesListed, onlyYouSee } from './gym-list.js';
 import { machinesAtGym } from './machines-list.js';
 import { sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { Config } from '../utils/config.js';
-import { gymMap } from '../ui/gym-map.js';
+import { gymMap, pinchToZoom } from '../ui/gym-map.js';
 import { openPlacePicker, pickedPlace, placeFound } from '../ui/gym-place.js';
 import { closeSheet } from '../ui/sheet.js';
 import { showNotification, escapeHtml, escapeAttr, escapeJsArg } from '../ui/ui-helpers.js';
@@ -326,12 +326,13 @@ export function showLocationDetail(locationId) {
         });
     }
 
-    // A still picture; "Move the pin" opens the one that moves. The circle is the
-    // area where the app takes you to be at this gym.
+    // Two fingers zoom it, a tap opens the big one. The circle is the area where the
+    // app takes you to be at this gym.
     if (hasGPS) {
-        gymMap(document.getElementById('gym-place-map'), {
-            latitude: location.latitude, longitude: location.longitude, span: 0.0055, still: true, radius: location.radius || 150,
-        });
+        const host = document.getElementById('gym-place-map');
+        const at = { latitude: location.latitude, longitude: location.longitude, span: 0.0055 };
+        pinchToZoom(host, gymMap(host, { ...at, still: true, radius: location.radius || 150 }), at);
+        host.addEventListener('click', () => moveGymPin(locationId));
     }
 }
 

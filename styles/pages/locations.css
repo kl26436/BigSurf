@@ -15,7 +15,7 @@
 }
 .map-frame--on .map-frame { opacity: 1; }
 
-/* On a gym's page: a still picture, the town, and the way to move the pin. */
+/* On a gym's page: a picture that two fingers zoom, the town, and the way to move the pin. */
 .gym-place {
     background: var(--bg-card);
     border-radius: var(--radius-md);
@@ -31,6 +31,7 @@
     background: var(--bg-card-hi);
     color: var(--primary);
     font-size: var(--font-xl);
+    touch-action: pan-y; /* one finger scrolls the page, two are pinchToZoom's */
 }
 .gym-place__map .map-frame { pointer-events: none; }
 .gym-place__foot {

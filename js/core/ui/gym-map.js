@@ -1,6 +1,8 @@
 // A gym on Apple's map, in a frame (clip/map/index.html says why). Two uses: the
-// picture on a gym's page, which stays still, and a big one to put the pin on a gym.
+// picture on a gym's page, which only zooms, and a big one to put the pin on a gym.
 // The app asks the frame to show a place; the frame says where the middle is.
+// The picture gets no touches itself, or the page couldn't scroll past it: pinchToZoom()
+// reads two fingers on it here and asks the frame for a closer or wider view.
 
 import { phoneApp, WEBSITE } from '../utils/phone-app.js';
 
@@ -58,4 +60,35 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {} } = {}) 
         },
         remove() { gone = true; end(); frame.remove(); },
     };
+}
+
+/** As close and as far as the picture goes, in degrees. Further out the frame hides the pin. */
+const CLOSEST = 0.0008;
+const WIDEST = 0.09;
+
+/**
+ * Two fingers on the picture zoom it around the pin. One finger still scrolls the page.
+ * @param {HTMLElement} host - the picture's box
+ * @param {{show: Function}} map - from gymMap()
+ * @param {{latitude, longitude, span}} at - what it shows now
+ */
+export function pinchToZoom(host, map, { latitude, longitude, span }) {
+    let from = null; // the fingers' distance and the span when they landed
+    let asked = false;
+    const apart = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const mine = (e) => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); };
+    const start = (e) => {
+        from = e.touches.length === 2 ? { apart: apart(e.touches) || 1, span } : null;
+        if (from) mine(e);
+    };
+    host.addEventListener('touchstart', start, { passive: false });
+    host.addEventListener('touchmove', (e) => {
+        if (!from || e.touches.length !== 2) return;
+        mine(e);
+        span = Math.min(WIDEST, Math.max(CLOSEST, (from.span * from.apart) / (apart(e.touches) || 1)));
+        if (asked) return;
+        asked = true;
+        requestAnimationFrame(() => { asked = false; map.show({ latitude, longitude, span, still: true }); });
+    }, { passive: false });
+    for (const by of ['touchend', 'touchcancel']) host.addEventListener(by, start, { passive: false });
 }
