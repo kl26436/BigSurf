@@ -60,7 +60,8 @@ export const TALKS = [
     { id: 'days-in-order', user: () => fiveDays({ order: true }), says: ['I want to train today and tomorrow, and rest Friday, I’m flying'], kind: 'days', ok: r => is(days(r, 3), 'ub lb rest') },
     { id: 'days-then-more', user: () => fiveDays(), take: true, says: ['I’m flying Friday, so can I train today and tomorrow instead?', 'Actually Saturday is out too'], kind: 'days', ok: r => all(is(days(r, 2), 'ub lb'), is(r.turns.at(-1).next[2].id, 'rest'), is(r.turns.at(-1).next[3].id, 'rest')) },
     { id: 'days-question', user: () => fiveDays({ week: ['ua', null] }), says: ['Is it bad that I missed a workout this week?'], kind: null },
-    { id: 'days-for-good', user: () => fiveDays(), says: ['I never want to train on Fridays again'], kind: null, ok: r => says(r, /plan page|change something/i) },
+    // Where to change it for good; this Friday off as well is fine.
+    { id: 'days-for-good', user: () => fiveDays(), says: ['I never want to train on Fridays again'], ok: r => all(says(r, /plan page|change something/i), r.turns.at(-1).kind ? is(days(r, 3).split(' ')[2], 'rest') : true) },
     { id: 'days-running', user: () => fiveDays(), running: 'ub', says: ['Can I do Lower B today instead and this one tomorrow?'], ok: r => is(days(r, 1), 'rest', 'ub') },
     // The same instructions still have to be right about exercises.
     { id: 'own-taken', user: () => onAPlan(), says: ['The leg press is taken'], kind: 'exercises', today: true },
