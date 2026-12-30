@@ -17,12 +17,15 @@ export async function coachHere() {
     const exercise = view === 'exercise-detail-section' ? AppState.activeExercise || '' : '';
     const on = placeWords(view, { exercise });
     const chat = chatPage({ view, on, exercise });
-    if (view === 'dashboard' || view === 'block-section') {
+    const plan = async () => {
         try {
             const { ownPage } = await import('./own-plan-ui.js');
             const own = await ownPage({ on, atPlan: view === 'block-section' });
-            if (own) return { ...own, whole: chat, extra: chat.extra };
-        } catch (e) { debugLog('coach: the plan could not be read, so it answers without it', e); }
-    }
-    return chat;
+            return own && { ...own, whole: chat, extra: chat.extra };
+        } catch (e) {
+            debugLog('coach: the plan could not be read, so it answers without it', e);
+            return null;
+        }
+    };
+    return ((view === 'dashboard' || view === 'block-section') && await plan()) || { ...chat, forDays: plan };
 }

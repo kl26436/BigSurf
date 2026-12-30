@@ -4,6 +4,7 @@
 
 import { escapeHtml, escapeAttr, escapeJsArg, unitLabel } from './ui-helpers.js';
 import { workoutTypePicHtml } from './workout-type-picture.js';
+import { DAY_LABELS } from '../features/week-plan.js';
 import { weekBars, weekSays, weekDays, templateType } from '../features/plan-week.js';
 
 /** One bar per week. The one on screen is filled; tapping another shows it. */
@@ -80,7 +81,7 @@ export function weekDaysHTML(weeks, i, { templates = [], weekPlan = null, today,
         if (!d.cells.length) return planDayHTML({ label: d.label, title: d.open ? 'Nothing planned' : 'Rest', today: d.today });
         return d.cells.map(({ cell, index }) => planDayHTML({
             label: d.label, title: cell.name, today: d.today, workoutId: cell.status === 'done' ? null : cell.templateId,
-            line: [mainLine(cell, unit), placeOf(cell.date)].filter(Boolean).join('. '),
+            line: [cell.movedFrom && cell.status !== 'done' ? `Moved from ${DAY_LABELS[cell.movedFrom]}` : '', mainLine(cell, unit), placeOf(cell.date)].filter(Boolean).join('. '),
             type: templateType(byId.get(cell.templateId), cell.name),
             state: cell.status === 'done' ? 'done' : null,
             open: `openBlockSession(${i}, ${index})`,

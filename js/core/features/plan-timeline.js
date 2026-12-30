@@ -17,6 +17,7 @@
 
 import { buildBlockModel, addDays } from './block-view.js';
 import { isOrderPlan, orderDaysBetween, describeOrder } from './plan-days.js';
+import { movedWeek, movedWords } from './moved-days.js';
 import { weekKindOf } from './plain-language.js';
 import { isManualDeloadActive } from './session-intent.js';
 import { goalsWithStatus, goalName, shortDate, STATUS_LABELS } from './goal-progress.js';
@@ -123,7 +124,7 @@ export function programRuns(programs = []) {
 
 function projectedCells(weekStart, weekPlan, templates, workouts, today) {
     const byId = new Map((templates || []).map(t => [t.id, t]));
-    const days = weekPlan?.days || {};
+    const days = weekPlan?.usual?.days || weekPlan?.days || {};
     const startIdx = dayIdx(weekStart);
     if (isOrderPlan(weekPlan)) {
         return orderDaysBetween(weekPlan, { workouts, templates, today, from: weekStart, to: addDays(weekStart, 6) }).map((x) => {
@@ -131,14 +132,16 @@ function projectedCells(weekStart, weekPlan, templates, workouts, today) {
             return { day: d, dayLabel: DAY_LABELS[d], date: x.date, templateId: x.templateId, name: byId.get(x.templateId)?.name || x.templateId, status: x.status === 'planned' ? 'projected' : x.status, primary: null, workoutId: x.workoutId, doneOn: x.status === 'done' ? x.date : null };
         });
     }
-    return DAY_KEYS.filter(d => days[d] && days[d] !== 'rest').map((d) => {
-        const date = addDays(weekStart, (DAY_KEYS.indexOf(d) - startIdx + 7) % 7);
-        const name = byId.get(days[d])?.name || days[d];
+    const planned = DAY_KEYS.filter(d => days[d] && days[d] !== 'rest')
+        .map(d => ({ date: addDays(weekStart, (DAY_KEYS.indexOf(d) - startIdx + 7) % 7), templateId: days[d] })).sort((a, b) => a.date.localeCompare(b.date));
+    return movedWeek(planned, weekPlan?.moved, { from: weekStart, to: addDays(weekStart, 6) }).map(({ date, templateId, from }) => {
+        const d = DAY_KEYS[dayIdx(date)];
+        const name = byId.get(templateId)?.name || templateId;
         const done = (workouts || []).find(w => w?.date === date && w.completedAt && !w.cancelledAt);
         let status = 'projected';
         if (date <= today) status = done ? 'done' : date === today ? 'today' : 'missed';
-        return { day: d, dayLabel: DAY_LABELS[d], date, templateId: days[d], name, status, primary: null, workoutId: done?.id || null, doneOn: done?.date || null };
-    }).sort((a, b) => a.date.localeCompare(b.date));
+        return { day: d, dayLabel: DAY_LABELS[d], date, templateId, name, status, primary: null, workoutId: done?.id || null, doneOn: done?.date || null, ...(from ? { movedFrom: DAY_KEYS[dayIdx(from)] } : {}) };
+    });
 }
 
 /**
@@ -262,13 +265,15 @@ export function buildPlanTimeline({
  * wave/program is never named. '' without a plan or a split.
  */
 export function formatPlanContext({ plan = null, weekPlan = null, templates = [], timeline = null, goalsRows = [], events = [], today } = {}) {
-    const days = weekPlan?.days || {};
+    const days = weekPlan?.usual?.days || weekPlan?.days || {};
     const byId = new Map((templates || []).map(t => [t.id, t]));
     const split = DAY_KEYS.filter(d => days[d] && days[d] !== 'rest').map(d => `${DAY_LABELS[d]} ${byId.get(days[d])?.name || days[d]}`);
     if (!plan && !split.length) return '';
     const parts = [];
     if (isOrderPlan(weekPlan)) parts.push(`next in line, not tied to weekdays. ${describeOrder(weekPlan, templates)}`);
     else if (split.length) parts.push(`${split.length} day${split.length === 1 ? '' : 's'} (${split.join(' · ')})`);
+    const moved = movedWords(weekPlan, templates, today);
+    if (moved) parts.push(`days moved for this once: ${moved}`);
     if (plan) {
         parts.push(describeCadence(cadenceOf(plan)));
         if (plan.paused) parts.push('paused — it does not continue on its own');

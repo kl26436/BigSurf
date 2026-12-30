@@ -9,6 +9,7 @@
 // offers them. Idempotent: a retry finds the wave already rolled.
 
 const { weekViewOf } = require('./plan-days');
+const { withMoved } = require('./moved-days');
 const { rollWindow, draftNextWave, rolledProgramDoc } = require('./plan-roller');
 const { applyRotation, fillAlternates, rotationHistory, DEFAULT_VARIETY_CADENCE } = require('./exercise-rotation');
 const { reportWeek, DEFAULT_TIME_ZONE } = require('./report-card');
@@ -46,8 +47,9 @@ async function loadPlanData(userRef, { today }) {
     return {
         plan: plan && { ...plan, avoid: { ...plan.avoid, names: leftOut(notes, plan) }, hurts: notes.hurts || [] },
         notes,
-        // An order reads as this week's days everywhere that asks by weekday.
-        weekPlan: weekPlanSnap.exists ? weekViewOf(weekPlanSnap.data() || null, { workouts, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today }) : null,
+        // An order reads as this week's days everywhere that asks by weekday. Days
+        // moved for once are beside a weekday plan, not in it: the Sunday job repeats its days.
+        weekPlan: weekPlanSnap.exists ? weekViewOf(withMoved(weekPlanSnap.data() || null, settings, today), { workouts, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today }) : null,
         programs: progSnap.docs.map(d => ({ id: d.id, ...d.data() })),
         templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })),
         workouts,

@@ -12,6 +12,7 @@ const { PROGRAMS, GEAR, GOALS: PLAN_GOALS, EXPERIENCE } = require('./program-cat
 const { JOINTS, GYM_SIZES } = require('./plan-start');
 const { VARIETY_CHOICES } = require('./change-words');
 const { planOptions, offerPrograms, designPlan, latestPreview, applyPlanDraft } = require('./plan-design');
+const { withMoved, thisWeekOf, workoutOn, movedWords } = require('./moved-days');
 const { isOrderPlan, weekViewOf, describeOrder, workoutsPerWeek, planTemplateIds, orderDaysBetween } = require('./plan-days');
 const {
     applyPrescriptionFields, prescriptionFieldErrors, ROLES, PATTERNS, PROGRESSIONS,
@@ -1091,7 +1092,8 @@ function matchName(typed, names, min = 0.75) {
     return { name: null, nearest: scored.slice(0, 3).map(x => x.n) };
 }
 
-const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+/** The saved plan as this week goes, with days that were moved for once. */
+const weekNow = (plan, settings, ctx) => thisWeekOf(weekViewOf(withMoved(plan, settings, ctx.today), ctx), ctx.today);
 function addDays(dateStr, n) {
     const d = new Date(`${dateStr}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + n);
@@ -1169,7 +1171,7 @@ async function computeUserVerdicts({ db, userId, today = null, unit = null, scop
     return computeVerdicts({
         workouts: all.filter(w => w.completedAt && !w.cancelledAt),
         templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })),
-        weekPlan: weekViewOf(plan && { ...plan, days: plan.days || {}, restDays: plan.restDays || [] }, { workouts: all, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: date }),
+        weekPlan: weekNow(plan && { ...plan, days: plan.days || {}, restDays: plan.restDays || [] }, settings, { workouts: all, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: date }),
         program: progSnap.empty ? null : progSnap.docs[0].data(),
         manualDeload: weekOverrideOf(settings),
         intent: live?.sessionIntent || null,
@@ -1263,7 +1265,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 return {
                     workouts: all.filter(w => w.completedAt && !w.cancelledAt),
                     live: live || null,
-                    weekPlan: planSnap.exists ? weekViewOf(planSnap.data() || null, { workouts: all, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: date }) : null,
+                    weekPlan: planSnap.exists ? weekNow(planSnap.data() || null, settings, { workouts: all, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: date }) : null,
                     programId: progSnap.empty ? null : progSnap.docs[0].id,
                     settings, program, intent, equipment, gym,
                     plates: unit === 'kg' ? settings.plateKg : settings.plateLbs,
@@ -1427,7 +1429,6 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                 const from = proposal.from || date;
                 const weeks = proposal.weeks || 1;
                 const names = new Map(ctx.templates.map(t => [t.id, t.name || t.id]));
-                const days = ctx.weekPlan?.days || {};
                 const inOrder = isOrderPlan(ctx.weekPlan);
                 const sessions = inOrder
                     ? orderDaysBetween(ctx.weekPlan, { workouts: ctx.workouts, templates: ctx.templates, today: date, from, to: addDays(from, weeks * 7 - 1) })
@@ -1435,8 +1436,7 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     : [];
                 for (let i = 0; !inOrder && i < weeks * 7; i++) {
                     const d = addDays(from, i);
-                    const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
-                    const tid = days[DAY_ORDER[(dow + 6) % 7]];
+                    const tid = workoutOn(ctx.weekPlan, d);
                     if (tid && tid !== 'rest') sessions.push({ date: d, name: names.get(tid) || tid });
                 }
                 const preview = getSessionIntent({ today: from, manualDeload: { from, weeks, weightPct: proposal.weightPct, setDelta: proposal.setDelta, label: proposal.label } });
@@ -2691,6 +2691,14 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     if (tSnap.exists) names = new Map([[days[t.day], tSnap.data().name || days[t.day]]]);
                 } catch { /* id stands in for the name */ }
             }
+            // Days they moved for once are beside the plan (moved-days.js).
+            const setSnap = await userDoc().collection('preferences').doc('settings').get();
+            const plan = withMoved(snap.data(), setSnap.exists ? setSnap.data() : {}, t.date);
+            if (plan.moved) {
+                const all = (await userDoc().collection('workoutTemplates').get()).docs.map(d => ({ id: d.id, ...d.data() }));
+                const id = workoutOn(plan, t.date);
+                return { days, restDays, today: t, todayPlanned: plannedForDay({ days: { [t.day]: id } }, t.day, new Map(all.map(x => [x.id, x.name]))), movedForOnce: movedWords(plan, all, t.date), note: '`days` is the plan as usual. Days in movedForOnce are different this once.' };
+            }
             return { days, restDays, today: t, todayPlanned: plannedForDay({ days, restDays }, t.day, names) };
         },
 
@@ -3000,6 +3008,7 @@ function liveToolDefinitions() {
 const TOOL_STATUS = {
     change_plan: 'Changing your plan…',
     offer_change: 'Looking at what would fit…',
+    move_days: 'Looking at your days…',
     get_exercise_history: 'Reading your history…',
     list_templates: 'Checking your workouts…',
     get_prs: 'Checking your records…',

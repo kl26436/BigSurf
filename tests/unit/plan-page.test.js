@@ -76,7 +76,8 @@ vi.mock('../../js/core/features/goals.js', () => ({
     loadEvents: async () => [{ id: 'e1', name: 'Trip', date: '2026-12-19', peakWeeks: 2 }],
 }));
 
-const { renderBlockPage, backToThisWeek, planShowWeek, openPlanMenu, blockDiscuss, openBlockSession, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotateApply } = await import('../../js/core/ui/block-ui.js');
+const { renderBlockPage, backToThisWeek, planShowWeek, planPutDaysBack, openPlanMenu, blockDiscuss, openBlockSession, saveSessionToMyWorkouts, openPlanSettings, planSettingPick, savePlanSettings, openRotateSheet, rotateApply } = await import('../../js/core/ui/block-ui.js');
+const { shapeOf } = await import('../../js/core/features/moved-days.js');
 const { openStays, planMark, planPutBack, planPutDayBack, planMakeChanges } = await import('../../js/core/ui/plan-changes-ui.js');
 const { showNotification } = await import('../../js/core/ui/ui-helpers.js');
 
@@ -226,6 +227,26 @@ describe('Plan page', () => {
         expect(names).toContainEqual(['Leg Press', true]);
         expect(names).toContainEqual(['Hack Squat', false]);
         delete h.AppState.settings.justToday;
+    });
+
+    it('days moved for once say so, and one tap puts them back', async () => {
+        const days = { '2026-10-08': 'rest', '2026-10-09': 'legs' };
+        h.AppState.settings.movedDays = { at: '2026-10-08T08:00:00.000Z', shape: shapeOf(h.AppState._weekPlan), from: '2026-10-08', until: '2026-10-11', days, gone: {} };
+        await renderBlockPage();
+        expect(text()).toContain('Days moved, just for this week.');
+        expect(text()).toMatch(/Fri\s*Legs\s*Moved from Thursday/);
+        bars().forEach((b, i) => { if (b.getAttribute('aria-pressed') !== 'true') { planShowWeek(i); expect(text()).not.toContain('Moved from'); } });
+        backToThisWeek();
+        await renderBlockPage();
+        expect(document.querySelector('.plan-moved .btn').getAttribute('onclick')).toBe('planPutDaysBack()');
+        await planPutDaysBack();
+        expect(h.AppState.settings.movedDays).toBeNull();
+        await renderBlockPage();
+        expect(text()).not.toContain('Days moved');
+        expect(text()).not.toContain('Moved from');
+        showNotification.mock.calls.at(-1)[3].onClick();
+        expect(h.AppState.settings.movedDays.days).toEqual(days);
+        delete h.AppState.settings.movedDays;
     });
 
     it('with nothing planned, it offers the questions; a plan taken back counts as nothing', async () => {

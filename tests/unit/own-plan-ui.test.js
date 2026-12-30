@@ -29,6 +29,7 @@ const panel = await import('../../js/core/ui/coach-panel.js');
 const { rowsHtml } = await import('../../js/core/ui/home-ui.js');
 const { drawMarks } = await import('../../js/core/ui/coach-marks.js');
 const { todaysVersion } = await import('../../js/core/features/just-today.js');
+const { withMoved, workoutOn } = await import('../../js/core/features/moved-days.js');
 const { clearPlanCache } = await import('../../js/core/features/plan.js');
 const library = JSON.parse(readFileSync('data/exercises.json', 'utf8'));
 Element.prototype.scrollIntoView = () => {};
@@ -355,6 +356,92 @@ describe('what the trainer would change', () => {
         say('These two feel the same');
         await until(() => expect(words()).toContain('Here’s what I’d change. The rest of my answer got lost.'));
         expect(button('From now on')).toBeTruthy();
+    });
+});
+
+describe('other days, this once', () => {
+    // Wednesday is legs, Monday was missed. Legs goes to tomorrow, today is a rest day.
+    const card = (moves = [[TODAY, 'rest'], ['2027-01-07', 'day3']]) => ({ kind: 'plan_offer', moves: moves.map(([date, key]) => ({ date, key })), lines: [] });
+    const days = () => [...box().querySelectorAll('.coach-day')].map(tidy);
+    const moved = (c = card(), w = 'I can’t train today') => { offers(c, 'I’d do legs tomorrow.'); say(w); return until(() => expect(words()).toContain('Nothing has changed yet')); };
+    const onDate = (date) => workoutOn(withMoved(h.AppState._weekPlan, h.AppState.settings, TODAY), date);
+
+    it('sends the coming days along', async () => {
+        say('Why this one?');
+        await until(() => expect(words()).toContain('Sure.'));
+        const { ahead } = h.sent[0].talk.running;
+        expect(ahead.days.map(d => d.key)).toEqual(['day3', 'rest', 'rest', 'rest', 'rest', 'day1', 'rest']);
+        expect(ahead.missed).toEqual([{ date: '2027-01-04', key: 'day1', to: expect.anything() }].map(m => ({ ...m, to: ahead.missed[0].to })));
+    });
+    it('are on one card, old and new, and nothing is saved', async () => {
+        const had = plansOnly();
+        await moved();
+        expect(days().slice(0, 2)).toEqual(['Today Rest was Legs', 'Tomorrow Legs was rest']);
+        expect(words()).toContain('Only this week. Next week is back to normal. Leave it Change this week');
+        expect(box().classList.contains('coach-panel--days')).toBe(true);
+        expect(rows()).toEqual(LEGS.map(e => e.name));
+        expect([plansOnly(), h.AppState.settings.movedDays]).toEqual([had, undefined]);
+    });
+    it('Change this week keeps them beside the plan, and Undo takes them away', async () => {
+        await moved();
+        const plan = structuredClone(h.AppState._weekPlan);
+        tap('Change this week');
+        await until(() => expect(words()).toContain('Done, just for this week.'));
+        expect([onDate(TODAY), onDate('2027-01-07'), onDate('2027-01-13')]).toEqual(['rest', 'legs', 'legs']);
+        expect(h.AppState._weekPlan).toEqual(plan);
+        expect(h.changed).toBe(1);
+        expect(words()).not.toContain('Change this week');
+        h.reply = () => stream([{ type: 'done', fullText: 'Good.' }]);
+        say('Thanks');
+        await until(() => expect(words()).toContain('Good.'));
+        expect(h.sent[1].messages[1].content).toContain('(You offered: Today: rest. Tomorrow: Legs. They took it, for those days once.)');
+        expect(h.sent[1].talk.running.ahead.days.slice(0, 2)).toMatchObject([{ key: 'rest', usual: 'day3' }, { key: 'day3', usual: 'rest' }]);
+        tap('Undo');
+        await until(() => expect(h.AppState.settings.movedDays).toBeNull());
+        expect(words()).toContain('Put back the way it was.');
+    });
+    it('says it when today’s is ready to start', async () => {
+        await moved(card([[TODAY, 'day1'], ['2027-01-07', 'day3']]));
+        tap('Change this week');
+        await until(() => expect(words()).toContain('Done, just for this week. Push is ready to start.'));
+    });
+    it('says what’s left out', async () => {
+        await moved(card([[TODAY, 'rest']]));
+        expect(words()).toContain('Legs is left out this time. Only this week.');
+    });
+    it('Leave it leaves it', async () => {
+        await moved();
+        tap('Leave it');
+        expect(words()).toContain('Left as it was.');
+        expect(h.AppState.settings.movedDays).toBeUndefined();
+    });
+    it('not once today’s workout has started', async () => {
+        await moved();
+        started();
+        tap('Change this week');
+        await until(() => expect(words()).toContain('Your plan changed while we were talking, so I left it alone.'));
+        expect(h.AppState.settings.movedDays).toBeUndefined();
+    });
+    it('days that are like that already are no offer', async () => {
+        offers(card([[TODAY, 'day3']]), 'It’s like that.');
+        say('Legs today');
+        await until(() => expect(words()).toContain('It’s like that.'));
+        expect(words()).not.toContain('Nothing has changed yet');
+    });
+    it('from another screen it’s still the plan’s part that answers, and what they say next about it', async () => {
+        const { page } = { page: { ...whole, on: 'on History', forDays: () => ui.ownPage({ on: 'on History', atPlan: false }) } };
+        startOver();
+        h.here = async () => page;
+        await open();
+        await moved(card(), 'I’m flying on Friday, so can I do it tomorrow?');
+        expect(h.whole).toEqual([]);
+        say('And what about the day after?');
+        await until(() => expect(h.sent.length).toBe(2));
+        await until(() => expect(input().placeholder).toBe('Or something else…'));
+        say('How much did I bench last month?');
+        await until(() => expect(h.whole.length).toBe(1));
+        tap('Change this week');
+        await until(() => expect(onDate('2027-01-07')).toBe('legs'));
     });
 });
 

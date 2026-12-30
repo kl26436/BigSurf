@@ -107,6 +107,20 @@
     line-height: 1.45;
     color: var(--text-secondary);
 }
+/* Days the coach moved for once, with the way back. */
+.plan-moved {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    margin: var(--space-12) 0;
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-md);
+    background: var(--primary-bg);
+    font-size: var(--font-sm);
+    color: var(--text-main);
+}
+.plan-moved .btn { flex-shrink: 0; }
 .plan-week__head .plan-markers { margin: var(--space-10) 0 0; }
 
 /* A day: when, its picture, what it is, and Start on today's. */

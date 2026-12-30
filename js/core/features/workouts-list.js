@@ -7,6 +7,7 @@
 //
 // Pure: template-selection.js draws it.
 
+import { workoutOn } from './moved-days.js';
 import { getTemplatesForDayOfWeek } from './metrics/aggregators.js';
 import { nextWorkout } from './next-workout.js';
 import { addDaysTo, daysBetweenDates, isOrderPlan, MAX_ORDER_DAYS, planAhead, planTemplateIds } from './plan-days.js';
@@ -50,7 +51,7 @@ function nextDates(weekPlan, satisfied, { templates, workouts, today }) {
     const { effective } = reflowWeek(weekPlan, satisfied, at(today));
     for (const key of DAY_KEYS) add(effective[key], week[key]);
     // Done, or no day left for it this week: next week as planned.
-    for (const key of DAY_KEYS) add(weekPlan?.days?.[key], addDaysTo(week[key], 7));
+    for (const key of DAY_KEYS) add(workoutOn(weekPlan, addDaysTo(week[key], 7)), addDaysTo(week[key], 7));
     return dates;
 }
 

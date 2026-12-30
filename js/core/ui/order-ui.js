@@ -5,7 +5,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { REST, isOrderPlan } from '../features/plan-days.js';
-import { loadWeekPlan } from '../features/week-plan.js';
+import { loadWeekPlan, planNow } from '../features/week-plan.js';
 import { orderView, afterSkip, rowsOf, countLine, orderProblem, colorOf, MAX_EDIT_DAYS } from '../features/order-view.js';
 import { orderContext, restToday, skipWorkout, undoSkip, makeNext, putBack, saveRows } from '../features/order-actions.js';
 import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
@@ -61,7 +61,7 @@ const MENU = 'order-menu';
 async function currentView() {
     if (AppState._weekPlan === undefined) await loadWeekPlan();
     const ctx = await orderContext();
-    return { ctx, plan: AppState._weekPlan, view: orderView(AppState._weekPlan, ctx) };
+    return { ctx, plan: AppState._weekPlan, view: orderView(planNow(ctx.today), ctx) };
 }
 
 /** Rest, skip, something else first, or change the order. */

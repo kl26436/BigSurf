@@ -16,7 +16,7 @@ import { todaysVersion } from '../features/just-today.js';
 import { setThisWeek, weekChangeNow } from '../features/lighter-week.js';
 import { drawMarks } from './coach-marks.js';
 import { showFirstUseTip } from '../features/first-use-tips.js';
-import { loadWeekPlan, currentWeekPlan } from '../features/week-plan.js';
+import { loadWeekPlan, currentWeekPlan, planNow } from '../features/week-plan.js';
 import { buildWeekStrip } from '../features/home-model.js';
 import { planTemplateIds } from '../features/plan-days.js';
 import { countSet, weekLine } from '../features/own-week.js';
@@ -232,7 +232,7 @@ function readDay(workouts) {
     const today = AppState.getTodayDateString();
     const templates = AppState.templates;
     const weekPlan = currentWeekPlan({ workouts });
-    const inOrder = orderView(AppState._weekPlan, { workouts, templates, today });
+    const inOrder = orderView(planNow(today), { workouts, templates, today });
     const days = buildWeekStrip({ workouts, weekPlan, templates, today });
     const goal = Math.min(7, Math.max(1, AppState.settings?.weeklyGoal || 5));
     const done = days.filter(d => d.state === 'done').length;

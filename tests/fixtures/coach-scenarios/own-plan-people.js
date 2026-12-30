@@ -4,6 +4,9 @@ import { baseUser, pplHistory, TEMPLATES, GYM } from './build.js';
 import { talker, ANSWERS } from './talk-people.js';
 import { ownPlan, whereNow, ownScreen } from '../../../js/core/features/own-plan.js';
 import { dayAhead } from '../../../js/core/features/home-day.js';
+import { daysAhead } from '../../../js/core/features/move-days.js';
+import { withMoved, workoutOn } from '../../../js/core/features/moved-days.js';
+import { isOrderPlan } from '../../../js/core/features/plan-days.js';
 import { orderView } from '../../../js/core/features/order-view.js';
 
 /** A Friday: leg day, not started, with push and pull done this week. */
@@ -35,13 +38,15 @@ export function onAPlan({ legs = LEGS, order = null, more = {} } = {}) {
     } finally { TEMPLATES.legs.exercises = old; }
 }
 
-/** What the app sends: the plan as it stands, and where they are in it. */
-export function ownTalk(user, { openDay = null, picked = null, running = null, just = null, offer = null, answers = { ...ANSWERS, days: 3 } } = {}) {
-    const { templates, workouts, weekPlan, today } = user;
+/** What the app sends: the plan as it stands, and where they are in it. days: with the coming days, as an app that can move them does. */
+export function ownTalk(user, { openDay = null, picked = null, running = null, just = null, offer = null, answers = { ...ANSWERS, days: 3 }, days = false } = {}) {
+    const { templates, workouts, weekPlan, today, settings = {} } = user;
     const plan = ownPlan({ weekPlan, templates, name: 'Push, pull, legs' });
-    const inOrder = orderView(weekPlan, { workouts, templates, today });
+    const inOrder = orderView(withMoved(weekPlan, settings, today), { workouts, templates, today });
     const day = dayAhead({ workouts, templates, weekPlan, inOrder, today, now: new Date(`${today}T12:00:00`) });
     const where = whereNow(plan, { day, running });
-    return { plan, where, screen: ownScreen({ plan, answers, openDay: openDay || where.today, picked, where, just, offer }) };
+    const ahead = days ? daysAhead({ saved: weekPlan, settings, workouts, templates, today, running: Boolean(running) }) : null;
+    if (ahead && !isOrderPlan(weekPlan)) for (const d of ahead.days) d.usual = workoutOn(weekPlan, d.date) || 'rest';
+    return { plan, where, ahead, screen: ownScreen({ plan, answers, openDay: openDay || where.today, picked, where, just, offer, ahead }) };
 }
 export { baseUser, GYM };

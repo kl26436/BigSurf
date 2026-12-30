@@ -16,7 +16,7 @@ import { buildReportCard, reportWeek, optionStillValid, dayIndex, DEFAULT_TIME_Z
 import { weekStory, weeksTrained, plannedFor, daysAfter } from '../features/week-story.js';
 import { shortDate, goalsWithStatus, goalName } from '../features/goal-progress.js';
 import { addDaysTo } from '../features/plan-days.js';
-import { currentWeekPlan } from '../features/week-plan.js';
+import { currentWeekPlan, planNow } from '../features/week-plan.js';
 import { weekOverrideOf } from '../features/session-intent.js';
 import { setThisWeek } from '../features/lighter-week.js';
 import { changeTitle, sentence } from '../features/change-words.js';
@@ -318,7 +318,7 @@ function goalsHTML() {
 // ── Next week ───────────────────────────────────────────────────────
 
 function nextHTML(v) {
-    const ahead = daysAfter(v.week, { weekPlan: AppState._weekPlan, workouts: _data.workouts, templates: _data.templates, today: _data.today });
+    const ahead = daysAfter(v.week, { weekPlan: planNow(_data.today), workouts: _data.workouts, templates: _data.templates, today: _data.today });
     const begun = _data.today > v.week.to;
     const up = v.card?.upcoming || {};
     const o = weekOverrideOf(AppState.settings);

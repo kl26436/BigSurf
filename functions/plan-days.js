@@ -158,6 +158,34 @@ function restsAfter(order, index) {
 }
 
 /**
+ * Days that were settled for once (moved-days.js) keep what was put on them,
+ * and the rest of the order goes around them. One whose workout was done or
+ * skipped since is an ordinary day again.
+ */
+function pinDays(plan, days, { workouts, templates, today }) {
+    const { order, pins } = plan;
+    const queue = days.map(d => d.index);
+    const since = pins.at.slice(0, 10);
+    const over = eventsOf({ ...plan, place: null }, workouts, templates).filter(e => (e.at ? e.at > pins.at : e.date >= since)).map(e => e.id);
+    const pinned = {};
+    for (const date of Object.keys(pins.days).sort()) {
+        const id = pins.days[date];
+        const gone = over.indexOf(id);
+        if (gone >= 0) over.splice(gone, 1);
+        else if (date !== today || plan.restedOn !== today) pinned[date] = id;
+    }
+    for (const d of days) {
+        const at = isWorkout(pinned[d.date]) ? queue.findIndex(i => i != null && order[i] === pinned[d.date]) : -1;
+        if (pinned[d.date] === REST) {
+            if (queue[0] == null) queue.shift(); // its own rest day is this one
+            d.index = null;
+        } else [d.index] = queue.splice(Math.max(0, at), 1);
+        if (d.index === undefined) d.index = null;
+        d.templateId = d.index == null ? REST : order[d.index];
+    }
+}
+
+/**
  * What today is, and the days that follow. One entry per day: rest days that
  * were already taken aren't handed out again.
  * @returns {{today:{kind:'workout'|'rest'|'done', index:number|null, templateId:string|null},
@@ -191,7 +219,10 @@ function planAhead(plan, { workouts = [], templates = [], today, count = 14 } = 
         if (isWorkout(order[i]) ? done.has(i) : (i < furthest || spent.has(i))) continue;
         push(isWorkout(order[i]) ? i : null);
     }
-    while (days.length < count + 1) for (let i = 0; i < order.length; i++) push(isWorkout(order[i]) ? i : null);
+    // A pinned day can take its workout from further on.
+    const enough = count + 1 + (plan.pins ? order.length : 0);
+    while (days.length < enough) for (let i = 0; i < order.length; i++) push(isWorkout(order[i]) ? i : null);
+    if (plan.pins) pinDays(plan, days, { workouts, templates, today });
 
     const nextDay = days.find(d => d.index != null);
     const kind = doneToday ? 'done' : (days[0].index == null ? 'rest' : 'workout');

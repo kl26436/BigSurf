@@ -5,6 +5,7 @@
 //
 // Pure. Weights come back as numbers in the display unit; the page formats them.
 
+import { workoutOn } from './moved-days.js';
 import { buildExerciseSessions, machineKey } from './progression.js';
 import { addDaysTo, isOrderPlan, planAhead, workoutsPerWeek } from './plan-days.js';
 import { dayIndex } from './report-card.js';
@@ -148,7 +149,7 @@ export function daysAfter(week, { weekPlan = null, workouts = [], templates = []
     if (isOrderPlan(weekPlan)) {
         days = planAhead(weekPlan, { workouts, templates, today, count: 15 }).days.map(d => ({ date: d.date, id: d.index == null ? null : d.templateId }));
     } else {
-        days = WEEKDAYS.map((key, i) => ({ date: addDaysTo(from, i), id: weekPlan?.days?.[key] }));
+        days = WEEKDAYS.map((_, i) => ({ date: addDaysTo(from, i), id: workoutOn(weekPlan, addDaysTo(from, i)) }));
         const trainedToday = workouts.some(w => finished(w) && w.date === today);
         days = days.filter(d => d.date > today || (d.date === today && !trainedToday));
     }

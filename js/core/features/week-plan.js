@@ -7,7 +7,8 @@
 // when asked. Pure logic lives here (unit-tested); Firestore access uses
 // dynamic imports so tests can import this module without firebase.
 
-import { isOrderPlan, weekViewOf } from './plan-days.js';
+import { addDaysTo, isOrderPlan, weekViewOf } from './plan-days.js';
+import { thisWeekOf, withMoved, workoutOn } from './moved-days.js';
 import { AppState } from '../utils/app-state.js';
 
 export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -176,20 +177,21 @@ export function isOwnWeek(saved, program, templates = []) {
     return !templates.some(t => t?.planOwned && DAY_KEYS.some(d => saved?.days?.[d] === t.id));
 }
 
+/** The saved plan with any days that were moved for once beside it (moved-days.js). */
+export const planNow = (today = null) => withMoved(AppState._weekPlan || null, AppState.settings, today || AppState.getTodayDateString());
+
 /**
  * The saved plan as this week's days — what every screen should read. A plan
  * that runs in order comes back as the days it lands on this week, with
  * `ahead` for what's next; a weekday plan comes back as saved, marked `byHand`
- * (never saved) when those days are theirs (isOwnWeek). Read
+ * (never saved) when those days are theirs (isOwnWeek). Days that were moved
+ * for once are in it, with the plan's own under `usual`. Read
  * `AppState._weekPlan` itself only to save or to test for `undefined`.
  */
 export function currentWeekPlan({ workouts = null, templates = null, today = null } = {}) {
     const all = templates || AppState.workoutPlans || AppState.templates || [];
-    const view = weekViewOf(AppState._weekPlan || null, {
-        workouts: workouts || AppState.workouts || [],
-        templates: all,
-        today: today || AppState.getTodayDateString(),
-    });
+    const day = today || AppState.getTodayDateString();
+    const view = thisWeekOf(weekViewOf(planNow(day), { workouts: workouts || AppState.workouts || [], templates: all, today: day }), day);
     return view && isOwnWeek(view, AppState._activeProgram, all) ? { ...view, byHand: true } : view;
 }
 
@@ -213,7 +215,7 @@ export function nextPlanned(plan, satisfied, { today = new Date(), skipId = null
         if (fits(effective[key])) return { templateId: effective[key], label: DAY_LABELS[key] };
     }
     for (const [i, key] of DAY_KEYS.entries()) {
-        const id = plan?.days?.[key];
+        const id = workoutOn(plan, addDaysTo(weekDates(today)[key], 7));
         // On a Tuesday, a bare "Friday" would read as this week's.
         if (fits(id) && id !== 'rest') return { templateId: id, label: i < todayIdx ? DAY_LABELS[key] : `Next ${DAY_LABELS[key]}` };
     }

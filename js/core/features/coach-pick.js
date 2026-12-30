@@ -14,8 +14,24 @@ const WHOLE = [
     /\bbuild me\b|\bmake me a (plan|workout)\b/i,
 ];
 
+const DAY = '(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:the|this) weekend|this week)';
+/** Days that are in the way, or that they want different this once: "I'm flying on Friday". */
+const DAYS = [
+    /\b(redo|rearrange|reshuffle|shuffle|rework|reorgani[sz]e|change|switch|move)\b.{0,30}\b(my|the|this) (week|days)\b/i,
+    /\brest of (my|the|this) week\b/i,
+    new RegExp(`\\b(swap|switch)\\b.{0,30}\\b${DAY}\\b`, 'i'),
+    new RegExp(`\\b(move|swap|switch|push|shift|bring|do|train)\\b.{0,60}\\b(to|with|on|until|instead of|instead)\\b.{0,20}\\b${DAY}\\b`, 'i'),
+    new RegExp(`\\b(fly|flying|flight|travel(?:l?ing)?|trip|away|vacation|holiday|busy|rest|off|skip|missed|miss|can[’']?t|cannot|won[’']?t|not going)\\b.{0,60}\\b${DAY}\\b`, 'i'), // copy-ok: what people type
+    new RegExp(`\\b${DAY}\\b.{0,40}\\b(fly|flying|flight|travel(?:l?ing)?|trip|away|vacation|holiday|busy|rest|off|skip|missed|can[’']?t|cannot|won[’']?t)\\b`, 'i'), // copy-ok: what people type
+];
+/** For good, or further off than the coming days. */
+const NOT_ONCE = /\b(every|each|always|from now on|permanently|for good|next (week|month)|(two|three|\d+|few) (weeks|months))\b/i;
+
+/** Do they want a few days different, this once? The plan part has that, on any screen. */
+export const aboutDays = (words) => { const w = String(words || ''); return !NOT_ONCE.test(w) && DAYS.some(re => re.test(w)); };
+
 /** About the plan on the screen, does this need the coach with the whole log? */
-export const needsWholeCoach = (words) => WHOLE.some(re => re.test(String(words || '')));
+export const needsWholeCoach = (words) => !aboutDays(words) && WHOLE.some(re => re.test(String(words || '')));
 
 /**
  * What to suggest where there's no plan to talk about. At most three, short,

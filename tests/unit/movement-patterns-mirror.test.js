@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { toCommonJs } from '../../scripts/mirror-transform.mjs';
 
 const MIRRORS = [
+    // Days moved for once: everything that asks what's on a day reads them the same way.
+    ['js/core/features/moved-days.js', 'functions/moved-days.js'],
     ['js/core/features/movement-patterns.js', 'functions/movement-patterns.js'],
     // LB-3 — one body-part taxonomy; training-rules imports it, list_exercises reads it.
     ['js/core/features/exercise-taxonomy.js', 'functions/exercise-taxonomy.js'],

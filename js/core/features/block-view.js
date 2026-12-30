@@ -7,6 +7,7 @@
 // same call the active-workout seeder makes, so the page and the set rows
 // can't disagree.
 
+import { movedWeek } from './moved-days.js';
 import { isOrderPlan, orderDaysBetween, workoutsPerWeek } from './plan-days.js';
 import { getSessionIntent, isManualDeloadActive, manualDeloadEnd } from './session-intent.js';
 import { buildExerciseSessions, progressionTarget, weightIncrement } from './progression.js';
@@ -143,6 +144,9 @@ export function buildBlockModel({
             };
         });
     const startIdx = dayIndex(start);
+    /** One week's days, with any that were moved for once. */
+    const daysIn = (from, to) => movedWeek(splitDays.map(sd => ({ ...sd, date: addDays(from, (DAY_KEYS.indexOf(sd.day) - startIdx + 7) % 7) })), weekPlan?.moved, { from, to })
+        .map(({ date, templateId, from: was }) => ({ day: DAY_KEYS[dayIndex(date)], label: DAY_LABELS[DAY_KEYS[dayIndex(date)]], templateId, name: byId.get(templateId)?.name || templateId, date, ...(was ? { from: was } : {}) }));
 
     const weekRows = [];
     for (let w = 1; w <= weeks; w++) {
@@ -154,8 +158,8 @@ export function buildBlockModel({
         const used = new Set();
         // A plan with fixed days that began mid-week: the days before that were never planned.
         const planned = (c) => c.status !== 'missed' || !program.daysFrom || c.date >= program.daysFrom;
-        const cells = order ? orderCells(wStart, wEnd) : splitDays.map((sd) => {
-            const date = addDays(wStart, (DAY_KEYS.indexOf(sd.day) - startIdx + 7) % 7);
+        const cells = order ? orderCells(wStart, wEnd) : daysIn(wStart, wEnd).map((sd) => {
+            const { date } = sd;
             const tpl = byId.get(sd.templateId);
             // The planned workout counts wherever in the week it was done —
             // the week plan reflows missed days; the grid follows the work.
@@ -170,6 +174,7 @@ export function buildBlockModel({
             return {
                 day: sd.day, dayLabel: sd.label, date, templateId: sd.templateId, name: sd.name,
                 status, workoutId: match?.id || null, doneOn: match?.date || null, primary,
+                ...(sd.from ? { movedFrom: DAY_KEYS[dayIndex(sd.from)] } : {}),
             };
         }).filter(planned);
         const ovActive = override && [0, 1, 2, 3, 4, 5, 6].some(i => isManualDeloadActive(override, addDays(wStart, i)));

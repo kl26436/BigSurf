@@ -216,6 +216,13 @@ Settings stored in Firestore: `users/{userId}/preferences/settings`
 - Each setting saves immediately via debounced Firestore write
 - Onboarding flow runs on first login (checks `hasCompletedOnboarding` flag)
 
+### Days moved for once
+The coach can move a few days ("I'm flying on Friday"). The plan doc never changes: the dates are kept in `settings.movedDays` (`features/moved-days.js`, mirrored) and end on their own.
+
+- To ask what's on a day, use `currentWeekPlan()` / `planNow()` in `week-plan.js`, or `workoutOn(plan, date)`. Never read `AppState._weekPlan.days` for "what's on Thursday". Editing the plan does use the saved days.
+- When days are moved, `usual` on the week view holds the plan's own days. Whatever repeats the plan into later weeks reads `usual`.
+- `move-days.js` works out the coming days and what's kept. `functions/move-days-talk.js` is the coach's side and only offers. `own-plan-ui.js` saves it, `coach-panel.js` draws the card.
+
 ### In-Progress Workout Detection
 
 On launch, `checkForInProgressWorkoutEnhanced` looks for an unfinished workout dated today, however old, and Home offers to resume it. Nothing closes one left open on an earlier day (docs/open-work.md).

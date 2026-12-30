@@ -21,8 +21,9 @@ import { travelOn, genericFallbacks, LEVEL_LABELS } from '../features/gym-profil
 import { standIns, sureFirst } from '../features/exercise-pool.js';
 import { unsureLine } from './gear-note.js';
 import { extrasFor, recentlyOut } from '../features/exercise-clock.js';
-import { currentWeekPlan } from '../features/week-plan.js';
-import { isOrderPlan, planTemplateIds } from '../features/plan-days.js';
+import { currentWeekPlan, planNow } from '../features/week-plan.js';
+import { addDaysTo, isOrderPlan, planTemplateIds } from '../features/plan-days.js';
+import { mondayOn } from '../features/moved-days.js';
 import { todaysVersion } from '../features/just-today.js';
 import { orderView } from '../features/order-view.js';
 import { focusOn } from '../features/focus.js';
@@ -256,8 +257,34 @@ function weekIndex(weeks) {
     return now >= 0 ? now : weeks.findIndex(w => w.state !== 'past');
 }
 
+/** Days the coach moved for once, with the way back. */
+function movedHTML() {
+    const plan = planNow(_ctx.today);
+    const kept = plan?.moved || plan?.pins;
+    if (!kept || !Object.keys(kept.days).some(d => d >= _ctx.today)) return '';
+    const past = addDaysTo(mondayOn(_ctx.today), 6) < Object.keys(kept.days).sort().at(-1);
+    return `
+        <div class="plan-moved">
+            <span>Days moved, just for ${past || plan.pins ? 'these days' : 'this week'}.</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="planPutDaysBack()">Put it back</button>
+        </div>`;
+}
+
+export function planPutDaysBack() {
+    return once('plan-days-back', async () => {
+        const { updateSetting } = await import('./settings-ui.js');
+        const was = AppState.settings?.movedDays || null;
+        const set = (value) => { // the page draws itself when it hears about it
+            updateSetting('movedDays', value);
+            window.dispatchEvent(new CustomEvent('bigsurf:data-changed', { detail: { what: 'plan', why: 'moved-days' } }));
+        };
+        set(null);
+        showNotification('Your days are back to normal', 'success', 6000, { label: 'Undo', onClick: () => set(was) });
+    });
+}
+
 function weekPartHTML(tl, ctx) {
-    if (_order) return `${orderHeadHTML(_order, tl.header.nextLighter)}${orderDaysHTML(_order)}`;
+    if (_order) return `${orderHeadHTML(_order, tl.header.nextLighter)}${movedHTML()}${orderDaysHTML(_order)}`;
     const i = weekIndex(tl.weeks);
     if (i < 0) return '';
     const w = tl.weeks[i];
@@ -265,6 +292,7 @@ function weekPartHTML(tl, ctx) {
     return `
         ${weekBarsHTML(tl.weeks, i)}
         ${weekHeadHTML(tl.weeks, i, { chips })}
+        ${w.state === 'current' ? movedHTML() : ''}
         ${weekDaysHTML(tl.weeks, i, {
         templates: ctx.templates, weekPlan: ctx.weekPlan, today: ctx.today, unit: ctx.unit,
         placeOf: (date) => { const t = tripOf(date); return t ? `${t.name}, ${LEVEL_LABELS[t.level || 'hotel'].toLowerCase()}` : ''; },
@@ -774,6 +802,7 @@ async function saveSessionToMyWorkoutsNow(templateId) {
 if (typeof window !== 'undefined') {
     window.openBlockPage = openBlockPage;
     window.planShowWeek = planShowWeek;
+    window.planPutDaysBack = planPutDaysBack;
     window.openPlanMenu = openPlanMenu;
     window.closePlanMenu = closePlanMenu;
     window.openBlockSession = openBlockSession;

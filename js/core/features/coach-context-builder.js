@@ -7,6 +7,7 @@
 // identical block from the same data — a scenario fixture produces exactly
 // what production would send for that user.
 
+import { movedWords } from './moved-days.js';
 import { RULE_THRESHOLDS, averageWeeklyVolume } from './training-rules.js';
 import { weightIncrement } from './progression.js';
 import { convertWeight } from '../ui/ui-helpers.js';
@@ -108,7 +109,9 @@ export function buildTrainingContext({
         summary += `\nPlan: next in line, not tied to weekdays. A day that isn't trained waits, so never call one missed. ${describeOrder(weekPlan, templates || [])}\n`;
         if (weekPlan.ahead) summary += `Coming up: ${weekPlan.ahead.days.slice(0, 7).map(d => `${d.date} ${nameOf(d.templateId)}`).join(' · ')}\n`;
     } else if (weekPlan) {
-        summary += `\nWeek plan: ${summarizeWeekPlan(weekPlan, templates || [])}\n`;
+        summary += `\nWeek plan: ${summarizeWeekPlan({ ...weekPlan, ...weekPlan.usual }, templates || [])}\n`;
+        const moved = movedWords(weekPlan, templates, today);
+        if (moved) summary += `Moved for this once, the plan itself stays: ${moved}\n`;
         try {
             const plannedTotal = DAY_KEYS.filter(d => weekPlan.days?.[d]).length;
             if (plannedTotal > 0) {

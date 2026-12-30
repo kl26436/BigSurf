@@ -4,20 +4,26 @@
 //
 // The talk itself is coach-panel.js, the marks are coach-marks.js. What an offer
 // does to the plan is features/own-plan.js, saving it is take-offer.js and
-// just-today.js. Exercises, sets and their order only: how many days, or another
-// plan, is the part with the whole log (features/ai-coach-ui.js).
+// just-today.js. The coming days can be moved for once (features/move-days.js).
+// How many days, or another plan, is the part with the whole log
+// (features/ai-coach-ui.js).
 
 import { AppState } from '../utils/app-state.js';
 import { showNotification } from './ui-helpers.js';
 import { offerIsOver } from './coach-panel.js';
+import { workoutTypePicHtml } from './workout-type-picture.js';
 import { firstMark, setMarks } from './coach-marks.js';
 import { rememberFind } from './gear-note.js';
 import { ownPlan, whereNow, withOffer, marked, ownScreen, ownTurns } from '../features/own-plan.js';
 import { takeOffer, undoOffer } from '../features/take-offer.js';
 import { keepForLater, keepForToday, nextTime, todaysVersion } from '../features/just-today.js';
+import { daysAhead, keepMoved, realChanges } from '../features/move-days.js';
+import { arrange, cardRows, changeLine, dayWord as whichDay, leftOut, onlyThisWeek, workoutOn } from '../features/moved-days.js';
+import { REST, isOrderPlan } from '../features/plan-days.js';
+import { templateType } from '../features/plan-week.js';
 import { otherGyms } from '../features/machine-switch.js';
 import { workoutRunning } from '../features/plan-use.js';
-import { currentWeekPlan, loadWeekPlan } from '../features/week-plan.js';
+import { currentWeekPlan, loadWeekPlan, planNow } from '../features/week-plan.js';
 import { orderView } from '../features/order-view.js';
 import { dayAhead, usualMinutes } from '../features/home-day.js';
 import { answersFrom } from '../features/program-catalog.js';
@@ -35,7 +41,7 @@ function readNow(s) {
     const all = templates();
     const plan = ownPlan({ weekPlan: AppState._weekPlan, templates: all, name: s.name });
     if (!plan) return false;
-    const inOrder = orderView(AppState._weekPlan, { workouts: s.workouts, templates: all, today });
+    const inOrder = orderView(planNow(today), { workouts: s.workouts, templates: all, today });
     const weekPlan = currentWeekPlan({ workouts: s.workouts, templates: all, today });
     // Its log says which workout it is; one found again after the app was closed is only a log.
     const w = workoutRunning() ? (AppState.currentWorkout ? AppState.savedData : window.inProgressWorkout) || {} : null;
@@ -44,9 +50,13 @@ function readNow(s) {
         running: w ? { templateId: w.templateId || null, workoutType: w.workoutType } : null,
     });
     const its = where.state === 'todo' ? all.find(t => t.id === plan.days.find(d => d.key === where.today).templateId) : null;
-    const now = { plan, where, today, template: its, just: its ? todaysVersion(its, AppState.settings, today) : null };
+    const saved = AppState._weekPlan;
+    const byHand = weekPlan?.byHand === true;
+    const ahead = daysAhead({ saved, byHand, settings: AppState.settings, workouts: s.workouts, templates: all, today, running: Boolean(w) });
+    if (!isOrderPlan(saved)) for (const d of ahead.days) d.usual = workoutOn(saved, d.date) || REST;
+    const now = { plan, where, today, ahead, byHand, template: its, just: its ? todaysVersion(its, AppState.settings, today) : null };
     // The same object while nothing changed: an offer and an Undo are for the plan as it was then.
-    const sum = JSON.stringify([plan.order, plan.days, now.just, where, today]);
+    const sum = JSON.stringify([plan.order, plan.days, now.just, where, today, ahead]);
     if (s.sum !== sum) Object.assign(s, { sum, now });
     return true;
 }
@@ -93,7 +103,7 @@ const baseOf = (now, offer) => (offer.today ? withToday(now) : now.plan);
 
 /** The offer, day by day, as the page marks it. */
 function marksOf({ now, offer }) {
-    if (!offer) return null;
+    if (!offer || offer.moves) return null; // moved days are all on the card
     const base = baseOf(now, offer);
     const next = withOffer(base, offer);
     return offer.days.map(({ key }) => {
@@ -109,6 +119,32 @@ function onceFor({ plan, where, today }, offer) {
     if (key === where.today && where.state === 'todo') return null;
     const next = nextTime(plan, key, today);
     return next && { key, ...next };
+}
+
+/** Other days for once, as the card shows them, or null when nothing would be different. */
+function movesOffer({ plan, ahead, today }, workouts, card) {
+    const idOf = (key) => (key === REST ? REST : plan.days.find(d => d.key === key)?.templateId);
+    const asked = card.moves.map(m => ({ date: m.date, id: idOf(m.key) }));
+    const moves = realChanges(ahead.days, asked);
+    if (!moves.length || asked.some(m => !m.id)) return null;
+    const now = planNow(today);
+    const next = arrange(now, ahead.days, moves, { workouts, templates: templates(), today, nowIso: new Date().toISOString() });
+    const byId = new Map(templates().map(t => [t.id, t]));
+    const nameOf = (id) => (id === REST ? 'Rest' : byId.get(id)?.name || 'Workout');
+    const out = [...new Set(leftOut(now, next))].map(nameOf);
+    const week = onlyThisWeek(next, today);
+    return {
+        moves, next, week,
+        lines: [changeLine(next, nameOf, today), ...(out.length ? [`Left out this time: ${out.join(', ')}.`] : [])],
+        rows: cardRows(next).map(d => ({
+            day: whichDay(d.date, today), name: nameOf(d.id), pic: d.id === REST ? '' : workoutTypePicHtml(templateType(byId.get(d.id))),
+            was: d.fixed === 'done' ? 'done' : d.id === d.was ? 'stays' : `was ${d.was === REST ? 'rest' : nameOf(d.was)}`, moved: d.id !== d.was,
+        })),
+        foot: [
+            out.length ? `${out.join(' and ')} ${out.length > 1 ? 'are' : 'is'} left out this time.` : '',
+            isOrderPlan(now) ? 'Only these days. The rest of your plan goes on in the same order.' : week ? 'Only this week. Next week is back to normal.' : 'Only these days. After that it’s back to normal.',
+        ].filter(Boolean).join(' '),
+    };
 }
 
 /** Between the page's header and the panel, unless it's there already. The panel has its new height once it's drawn. */
@@ -185,6 +221,19 @@ function page(s, { on, atPlan }) {
         tell();
         return now;
     };
+    /** The days as they'd be, kept beside the plan. */
+    async function takeDays(offer) {
+        const changed = AppState.getTodayDateString() !== s.now.today || !readNow(s) || offer.on !== s.now;
+        if (changed) return { problem: CHANGED };
+        const { ahead, byHand, today } = s.now;
+        const before = AppState.settings?.movedDays || null;
+        const after = await setJust('movedDays', keepMoved({
+            saved: AppState._weekPlan, byHand, settings: AppState.settings, ahead, next: offer.next, changes: offer.moves, today, nowIso: new Date().toISOString(),
+        }));
+        const first = offer.next[0];
+        const ready = first.id !== first.was && first.id !== REST ? ` ${offer.rows[0].name} is ready to start.` : '';
+        return { said: `Done, just for ${offer.week ? 'this week' : 'these days'}.${ready}`, after, undo: () => setJust('movedDays', before) };
+    }
     return {
         via: 'own', on,
         about: { label: !atPlan && s.now.where.state === 'todo' ? `today’s ${s.now.plan.days.find(d => d.key === s.now.where.today).name}` : 'your plan' },
@@ -193,13 +242,17 @@ function page(s, { on, atPlan }) {
         hello: () => hello(s),
         asks: () => tryAsking(s, atPlan),
         turns: ownTurns,
-        screen: (picked) => ownScreen({ plan: s.now.plan, answers: s.answers, openDay: picked?.day || s.offer?.days[0].key || s.now.where.today || null, picked: picked && !picked.whole ? { day: picked.day, name: picked.name } : null, where: s.now.where, just: s.now.just?.rows || null, offer: s.offer }),
+        screen: (picked) => ownScreen({ plan: s.now.plan, answers: s.answers, openDay: picked?.day || s.offer?.days?.[0].key || s.now.where.today || null, picked: picked && !picked.whole ? { day: picked.day, name: picked.name } : null, where: s.now.where, just: s.now.just?.rows || null, offer: s.offer, ahead: s.now.ahead }),
         picked(what) {
             for (const el of document.querySelectorAll('[data-coach-day] .home-ex')) el.classList.toggle('is-picked', Boolean(what) && el.querySelector('.home-ex__name')?.textContent.trim() === what.name);
         },
 
         offer(card) {
             const undo = card.finds && card.locationId ? rememberGear(card) : null;
+            if (card.moves?.length) {
+                const offer = movesOffer(s.now, s.workouts, card);
+                return offer && { offer: { ...offer, on: s.now } };
+            }
             if (!card.days?.length) return undo ? { gear: { after: s.now, undo } } : null;
             const offer = { today: card.today === true, days: card.days, lines: card.lines || [], canToday: card.canToday === true, canAlways: card.canAlways === true, notHere: card.notHere || [], on: s.now };
             offer.once = onceFor(s.now, offer);
@@ -209,10 +262,11 @@ function page(s, { on, atPlan }) {
         show(offer) {
             s.offer = offer;
             setMarks(marksOf(s));
-            if (offer) showMark();
+            if (offer && !offer.moves) showMark();
         },
 
         async take(offer, how) {
+            if (how === 'days') return takeDays(offer);
             const { plan, where, today, template } = s.now;
             const day = plan.days.find(d => d.key === where.today);
             const next = withOffer(baseOf(s.now, offer), offer);

@@ -93,7 +93,7 @@ export function draftNextWave({
     const last = runs.length ? runs[runs.length - 1].program : null;
     // An order keeps its order; its days this week are not a split to repeat.
     const order = isOrderPlan(weekPlan) ? weekPlan.order : (!weekPlan?.days && Array.isArray(last?.order) ? last.order : null);
-    const split = order ? {} : Object.fromEntries(DAY_KEYS.map(d => [d, (weekPlan?.days || last?.split || {})[d] || null]));
+    const split = order ? {} : Object.fromEntries(DAY_KEYS.map(d => [d, (weekPlan?.usual?.days || weekPlan?.days || last?.split || {})[d] || null]));
     const sessionIds = planTemplateIds(order || split);
     if (!sessionIds.length) return null;
 

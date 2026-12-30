@@ -141,9 +141,11 @@ export function carryInto(today, was, now) {
 
 /**
  * What goes along with a message, as functions/own-plan-talk.js reads it.
- * @param {{plan, answers, openDay, picked, where: {today, state}, just?: Array|null, offer?: {today: boolean, days: Array}|null}} now
+ * @param {{plan, answers, openDay, picked, where: {today, state}, just?: Array|null, offer?: {today: boolean, days: Array}|{moves: Array}|null,
+ *   ahead?: {days: Array<{date, id, fixed?, usual?}>, missed: Array<{date, id, to}>}|null}} now - ahead: move-days.js#daysAhead, so days can be moved for once
  */
-export function ownScreen({ plan, answers, openDay = null, picked = null, where, just = null, offer = null }) {
+export function ownScreen({ plan, answers, openDay = null, picked = null, where, just = null, offer = null, ahead = null }) {
+    const keyOf = (id) => plan.days.find(d => d.templateId === id)?.key || REST;
     const plain = (rows) => talkScreen({ plan: { order: [], days: [{ key: 'x', exercises: rows }] } }).plan.days[0].exercises;
     const screen = talkScreen({ plan, answers, openDay, picked, fromCards: false });
     return {
@@ -151,14 +153,18 @@ export function ownScreen({ plan, answers, openDay = null, picked = null, where,
         plan: { ...screen.plan, ...(plan.dayNames ? { dayNames: plan.dayNames } : {}) },
         running: {
             ...where, ids: Object.fromEntries(plan.days.map(d => [d.key, d.templateId])), just: just ? plain(just) : null,
-            offer: offer ? { today: offer.today === true, days: offer.days.map(d => ({ key: d.key, exercises: plain(d.exercises) })) } : null,
+            ...(ahead ? { ahead: {
+                days: ahead.days.map(d => ({ date: d.date, key: keyOf(d.id), ...(d.fixed ? { fixed: d.fixed } : {}), ...(d.usual ? { usual: keyOf(d.usual) } : {}) })),
+                missed: ahead.missed.map(m => ({ date: m.date, key: keyOf(m.id), to: m.to })),
+            } } : {}),
+            offer: offer?.moves ? { moves: offer.moves.map(m => ({ date: m.date, key: keyOf(m.id) })) } : offer ? { today: offer.today === true, days: offer.days.map(d => ({ key: d.key, exercises: plain(d.exercises) })) } : null,
         },
     };
 }
 
-const BECAME = { today: 'They took it, just for today.', once: 'They took it, for that day once.', always: 'They took it, from now on.', no: 'They said no.', over: 'You offered something else after.' };
+const BECAME = { today: 'They took it, just for today.', once: 'They took it, for that day once.', always: 'They took it, from now on.', days: 'They took it, for those days once.', no: 'They said no.', over: 'You offered something else after.' };
 
-/** The talk as the trainer reads it, with what became of each offer. @param {Array} talk - end: 'today'|'always'|'no'|'over', none while it's open */
+/** The talk as the trainer reads it, with what became of each offer. @param {Array} talk - end: 'today'|'once'|'always'|'days'|'no'|'over', none while it's open */
 export function ownTurns(talk, words) {
     const became = (m) => (m.undone ? 'They took it, and then undid it.' : BECAME[m.end] || 'They haven’t answered yet.');
     return turnsFor(talk.map(m => (m.offer ? { ...m, text: `${m.text}\n(You offered: ${m.offer.lines.join(' ')} ${became(m)})` } : m)), words);

@@ -1024,7 +1024,7 @@ function estimateDurationMinutes(template) {
 /** The days the plan has this workout on: ['Tuesday'], or [] when it isn't in a weekday plan. */
 function planDaysOf(templateId, weekPlan) {
     if (!weekPlan || isOrderPlan(weekPlan)) return [];
-    return DAY_KEYS.filter(d => weekPlan.days?.[d] === templateId).map(d => DAY_LABELS[d]);
+    return DAY_KEYS.filter(d => (weekPlan.usual || weekPlan).days?.[d] === templateId).map(d => DAY_LABELS[d]);
 }
 
 const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '');
@@ -1062,7 +1062,7 @@ function openWorkoutSettings(templateId) {
     if (!template) return;
     const id = escapeAttr(templateId);
     const weekPlan = currentWeekPlan({ workouts: cachedWorkoutHistory });
-    const inPlan = planTemplateIds(weekPlan).includes(templateId);
+    const inPlan = planTemplateIds(weekPlan?.usual || weekPlan).includes(templateId);
     const planned = planDaysOf(templateId, weekPlan);
     const cat = (template.category || 'other').toLowerCase();
     const picked = template.suggestedDays || [];

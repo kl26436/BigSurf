@@ -144,6 +144,22 @@ body.coach-open .content-section:not(.hidden) { padding-bottom: calc(66vh + var(
 }
 .coach-panel__card p { margin: var(--space-4) 0 0; }
 .coach-panel__card-title { color: var(--primary); }
+/* The coming days, old and new: a row each, and all of them in sight. */
+.coach-panel--days { --coach-room: 78vh; /* fallback */ --coach-room: 78dvh; }
+.coach-days { margin: var(--space-8) 0 0; padding: 0; list-style: none; }
+.coach-day {
+    display: flex;
+    align-items: center;
+    gap: var(--space-10);
+    min-height: var(--tap);
+    border-top: 1px solid var(--border-subtle);
+}
+.coach-day__when { flex: 0 0 82px; font-weight: 600; color: var(--text-secondary); }
+.coach-day:first-child .coach-day__when { color: var(--primary); }
+.coach-day .workout-pic { width: 34px; height: 34px; border-radius: var(--radius-md); }
+.coach-day__name { flex: 1; min-width: 0; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.coach-day__name--rest { font-weight: 400; }
+.coach-day__was { flex-shrink: 0; max-width: 34%; font-size: var(--font-xs); color: var(--text-secondary); text-align: right; }
 .coach-panel__card-actions { display: flex; gap: var(--space-8); margin-top: var(--space-10); }
 .coach-panel__card-actions .btn {
     flex: 1 1 auto;
