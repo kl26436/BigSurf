@@ -171,13 +171,62 @@ describe('whose photo shows', () => {
     });
     it.each([
         ['taking it off', (t) => t.snap('ann', 'unshare', { equipmentId: 'b' })],
-        ['no longer sharing the gym', (t) => t.lib.leaveGym('ann', { locationId: 'g' })],
+        ['the gym being private after all', (t) => t.lib.leaveGym('ann', { locationId: 'g' })],
+        ['reporting your own', (t) => t.snap('ann', 'report', { machineId: BELT })],
         ['deleting the account', (t) => deleteUserData('ann', { db: t.db })],
         ['the gym’s list being taken off', (t) => t.lib.decideShared(OWNER, { action: 'removeGym', id: t.has('sharedGyms/')[0][0].split('/')[1] })],
     ])('%s takes it away for everyone', async (_, how) => {
         const t = await withPhoto();
         await how(t);
         expect([...t.shown(), ...t.has('/photosFull/'), ...t.has('gymPhotos/')]).toEqual([]);
+    });
+});
+
+describe('a public gym deleted from somebody’s own gyms', () => {
+    const left = (t) => t.has('gymReports/').filter(([, r]) => r.userId === 'ann');
+    it('keeps its list and photos, erases what they said, and they can still delete the photo', async () => {
+        const t = await withPhoto();
+        for (let i = 0; i < 2; i += 1) { // the second is a lost answer, asked again
+            expect(await t.lib.leaveGym('ann', { locationId: 'g', keep: true })).toEqual({ state: 'stays' });
+            expect(t.shown()).toHaveLength(1);
+            expect(t.lines()).toEqual([BELT]);
+            expect(left(t)).toEqual([]);
+        }
+        expect(JSON.stringify(t.has('sharedGyms/'))).not.toContain('ann');
+        t.db._docs.delete('users/ann/equipment/b');
+        t.db._docs.delete('users/ann/machinePhotos/b');
+        expect(t.shown()).toHaveLength(1);
+        await t.put('users/ann/locations/g', { ...t.db._docs.get('users/ann/locations/g'), shared: true }); // added again
+        expect(await t.snap('ann', 'report', { machineId: BELT })).toEqual({ state: 'deleted' });
+        expect([...t.shown(), ...t.has('/photosFull/'), ...t.has('gymPhotos/')]).toEqual([]);
+    });
+    it('stays without its photos’ owner once the account goes, photo included', async () => {
+        const t = await withPhoto();
+        await t.lib.leaveGym('ann', { locationId: 'g', keep: true });
+        await deleteUserData('ann', { db: t.db });
+        expect([...t.shown(), ...t.has('/photosFull/'), ...t.has('gymPhotos/')]).toEqual([]);
+        expect(t.lines()).toEqual([BELT]);
+    });
+    it.each([
+        ['a home', { equipmentLevel: 'home' }],
+        ['a name that sounds like a home', { name: 'The Garage' }],
+        ['one they had just called private', { leaving: true, shared: false }],
+    ])('%s takes everything of theirs along, whatever the phone says', async (_, over) => {
+        const t = await withPhoto();
+        await t.put('users/ann/locations/g', { ...t.db._docs.get('users/ann/locations/g'), ...over });
+        await t.lib.leaveGym('ann', { locationId: 'g', keep: true });
+        expect([...t.shown(), ...t.has('/photosFull/'), ...t.has('gymPhotos/'), ...t.lines()]).toEqual([]);
+    });
+    it('beside a home of theirs does too', async () => {
+        const t = await withPhoto();
+        await t.put('users/ann/locations/home', { name: 'Home', equipmentLevel: 'home', ...AT });
+        await t.lib.leaveGym('ann', { locationId: 'g', keep: true });
+        expect([...t.shown(), ...t.has('gymPhotos/'), ...t.lines()]).toEqual([]);
+    });
+    it('a gym with nothing on its list goes', async () => {
+        const t = await open({});
+        expect(await t.lib.leaveGym(OWNER, { locationId: 'g', keep: true })).toEqual({ state: 'removed' });
+        expect(t.has('sharedGyms/')).toEqual([]);
     });
 });
 

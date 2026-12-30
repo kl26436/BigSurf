@@ -11,7 +11,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
         ...createFirestoreMock(store), functions: {},
         httpsCallable: (_, name) => async (ask) => {
             if (name !== 'leaveGym') return { data: {} };
-            said.left.push([ask.locationId, store.has(`users/u1/locations/${ask.locationId}`)]);
+            said.keep = ask.keep; said.left.push([ask.locationId, store.has(`users/u1/locations/${ask.locationId}`)]);
             return { data: await said.leave() };
         },
     };
@@ -178,39 +178,57 @@ describe('changes show on the page', () => {
             said.leave = () => ({ state: 'removed' });
             store.set('users/u1/locations/b', { ...store.get('users/u1/locations/b'), shared: true, sharedGymId: 'S9' });
         });
-        it('says so first, and stops sharing before the gym goes', async () => {
+        it('says its list stays for others, and tells the server before the gym goes', async () => {
             await remove();
-            expect(said.confirm).toMatch(/also stops sharing it/);
+            expect(said.confirm).toMatch(/list and photos stay for others/);
             expect(said.left).toEqual([]); // Undo is still up
             await loc.finishGymDelete();
             expect(said.left).toEqual([['b', true]]);
+            expect(said.keep).toBe(true);
             expect(store.has('users/u1/locations/b')).toBe(false);
         });
-        it('brings the gym back when sharing could not be stopped, and stops first the next time too', async () => {
+        it('brings the gym back, still public, when the server could not be told', async () => {
             said.leave = () => { throw Object.assign(new Error('down'), { code: 'functions/unavailable' }); };
             await remove();
             vi.setSystemTime(Date.now() + 60000); // errors only show once in ten seconds
             await loc.finishGymDelete();
             vi.useRealTimers();
-            expect(store.get('users/u1/locations/b')).toMatchObject({ shared: false, leaving: true });
+            expect(store.get('users/u1/locations/b')).toMatchObject({ shared: true, sharedGymId: 'S9' });
             await vi.waitFor(() => expect(myGyms()).toContain('Gym B'));
-            expect($('.app-toast').textContent).toMatch(/Couldn't stop sharing the gym/);
+            expect($('.app-toast').textContent).toMatch(/Couldn't delete the gym/);
         });
-        it('Stop sharing says it is working, with no button to tap twice, then that only you see it', async () => {
+        it('called private after all says it is working, with no button to tap twice, then that only you see it', async () => {
             let go;
             said.leave = () => new Promise((r) => { go = () => r({ state: 'removed' }); });
             page.openGymsAndMachines();
             await vi.waitFor(() => expect(onShow()).toBeTruthy());
             loc.openGymDetails('b');
-            await vi.waitFor(() => expect($('.loc-share')?.textContent).toBe('Stop sharing'));
+            await vi.waitFor(() => expect($('.loc-share')?.textContent).toBe("It's a home or private gym"));
             const stopping = loc.changeGymSharing('b');
-            expect($('#location-management-list').textContent).toContain('Taking it off the shared list');
+            $('[data-share="private"]').click();
+            await vi.waitFor(() => expect($('#location-management-list').textContent).toContain('Taking it off the shared list'));
             expect($('.loc-share')).toBeNull();
             await vi.waitFor(() => expect(go).toBeTruthy());
             go();
             await stopping;
             expect($('#location-management-list').textContent).toContain('Only you can see this gym');
             expect(store.get('users/u1/locations/b')).toMatchObject({ shared: false, leaving: null, sharedGymId: null });
+        });
+        it('called a home after all: off the list, and marked as one. Closing the question changes nothing', async () => {
+            page.openGymsAndMachines();
+            await vi.waitFor(() => expect(onShow()).toBeTruthy());
+            loc.openGymDetails('b');
+            await vi.waitFor(() => expect($('.loc-share')).toBeTruthy());
+            const closed = loc.changeGymSharing('b');
+            $('[data-share="no"]').click();
+            await closed;
+            expect(said.left).toEqual([]);
+            const going = loc.changeGymSharing('b');
+            $('[data-share="home"]').click();
+            await going;
+            expect(said.left).toHaveLength(1);
+            expect(said.keep).toBeUndefined();
+            expect(store.get('users/u1/locations/b')).toMatchObject({ shared: false, equipmentLevel: 'home' });
         });
         it('a gym that isn’t shared is deleted as before', async () => {
             store.set('users/u1/locations/b', { ...store.get('users/u1/locations/b'), shared: false });

@@ -7,6 +7,7 @@ import { gymPhoto, gymPhotos, gymPhotosNow, reportPhoto, sayTheyAreOne, sharesAt
 import { idsOf } from '../features/gym-list.js';
 import { getSessionGym } from '../features/gym-session-context.js';
 import { once } from './busy.js';
+import { confirmSheet } from './confirm-sheet.js';
 import { isPhoto, ownRow, rowsHTML } from './machine-row.js';
 import { takePhoto } from './machine-photo.js';
 import { closeSheet, openSheet } from './sheet.js';
@@ -89,8 +90,19 @@ export function takeMachinePhoto(id) {
     }), { gymName: gym?.name || '' });
 }
 
-const removeShot = (m) => once(`machine-photo-${m.id}`, async () => {
-    closeSheet(MORE);
+const removeShot = async (m) => {
+    closeSheet(MORE, { immediate: true });
+    if (m.photoAt && !(await confirmSheet({
+        title: 'Take this photo down for everyone?',
+        message: "It's on the gym's list, where it helps others find the machine. Take it down if it's a mistake or somebody is in it.",
+        confirmLabel: 'Take it down',
+        cancelLabel: 'Leave it up',
+        destructive: true,
+    }))) return undefined;
+    return once(`machine-photo-${m.id}`, () => removeNow(m));
+};
+
+async function removeNow(m) {
     try {
         await removePhoto(m);
         showNotification('Photo removed', 'success');
@@ -99,13 +111,15 @@ const removeShot = (m) => once(`machine-photo-${m.id}`, async () => {
         showNotification("Couldn't remove the photo. Try again", 'error');
     }
     redraw(m.id);
-});
+}
 
 /** Hidden for everyone until the owner has looked. */
 export const reportPhotoOf = ({ gym, machineId }, after = () => {}) => once('report-photo', async () => {
     try {
-        await reportPhoto({ locationId: gym.id, machineId });
-        showNotification("Thanks. Nobody sees it until we've looked", 'success', 6000, { label: 'Undo', onClick: () => reportPhoto({ locationId: gym.id, machineId, undo: true })
+        const { state } = await reportPhoto({ locationId: gym.id, machineId });
+        if (state === 'deleted') showNotification("That was your own photo, so it's deleted for everyone", 'success', 4000);
+        else if (state === 'enough') showNotification("That's all you can report today. Tell us with Report a problem in Settings", 'warning', 6000);
+        else showNotification("Thanks. Nobody sees it until we've looked", 'success', 6000, { label: 'Undo', onClick: () => reportPhoto({ locationId: gym.id, machineId, undo: true })
             .then(() => gymPhotos(gym.sharedGymId, { fresh: true })).then(after)
             .catch((error) => { console.error('❌ Taking back a photo report failed:', error); showNotification("Couldn't undo that. Try again", 'error'); }) });
     } catch (error) {

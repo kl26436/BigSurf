@@ -63,6 +63,7 @@ function askWhoIsInIt(photo, gymName, done, again) {
         subtitle: `People at ${gymName} will see this photo`,
         bodyHTML: `<img class="machine-shot" src="${escapeAttr(photo.full)}" alt="The photo you took">
             <p class="field-helper">Look at the background and the mirrors too. If you can see a person, take it again or keep it to yourself.</p>
+            <p class="field-helper">Shared, it goes on the gym's list and stays there, without your name.</p>
             <button type="button" class="btn btn-secondary btn-block" onclick="answerPhotoPeople('again')">Take it again</button>
             <button type="button" class="btn-text find-more" onclick="answerPhotoPeople('me')">Keep it just for me</button>`,
         actions: [{ label: "Nobody's in it, share it", onClick: "answerPhotoPeople('nobody')", primary: true }],

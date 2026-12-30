@@ -17,7 +17,7 @@ import { calculateDistance, getSessionLocation, setSessionLocation, findNearbyLo
 import { once } from '../ui/busy.js';
 import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
-import { addTheRest, askIfListed, askToShare, isShared, linkToListed, nameForListed, sharingStatus, stopSharing, takeOffLists } from '../ui/shared-gym-ui.js';
+import { addTheRest, askIfListed, askToShare, askWhichPrivate, isShared, leaveListed, linkToListed, nameForListed, sharingStatus, stopSharing } from '../ui/shared-gym-ui.js';
 
 let workoutManager = null;
 let cachedLocations = [];
@@ -426,7 +426,7 @@ export async function addGymMachines(locationId) {
 function sharingHTML(gym) {
     const status = sharingStatus(gym);
     if (!status) return '';
-    const button = { share: 'Share its machines', stop: 'Stop sharing' }[status.action];
+    const button = { share: "It's a public gym", stop: gym.leaving ? 'Try again' : "It's a home or private gym" }[status.action];
     return `
         <div class="field">
             <div class="field-label">Who can see it</div>
@@ -445,7 +445,9 @@ export async function changeGymSharing(locationId) {
         if (now && detailsId === locationId) showLocationDetail(locationId);
     };
     if (sharingStatus(gym)?.action === 'stop') {
-        const stopping = stopSharing(gym);
+        const kind = gym.leaving ? 'private' : await askWhichPrivate(gym);
+        if (!kind) return;
+        const stopping = kind === 'home' ? updateLocationLevel(gym.id, 'home') : stopSharing(gym);
         repaint(); // says it's working, with nothing to tap twice
         await stopping;
         repaint();
@@ -490,7 +492,7 @@ export async function deleteLocation(locationId) {
 
     const confirmed = await confirmSheet({
         title: `Delete "${location.name}"?`,
-        message: `${isShared(location) ? 'This also stops sharing it. It comes off the shared list, unless others have added to it. ' : ''}Its machines stay in your list, and your past workouts don’t change.`,
+        message: `${isShared(location) && !location.leaving ? "It's a public gym, so its list and photos stay for others, without your name. If it's really a home or private gym, change that in its details first. " : ''}Its machines stay in your list, and your past workouts don’t change.`,
         confirmLabel: 'Delete gym',
         cancelLabel: 'Keep gym',
         destructive: true,
@@ -545,8 +547,8 @@ function deleteWithUndo(location, originalIndex) {
             let sharedStill = isShared(location);
             try {
                 const manager = getWorkoutManager();
-                // First: once the gym is gone there is nothing left to stop sharing with.
-                if (sharedStill) await takeOffLists(location);
+                // First: once the gym is gone, the server can't tell which list it was on.
+                if (sharedStill) await leaveListed(location);
                 sharedStill = false;
                 await manager.deleteLocation(location.id);
                 if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
@@ -561,7 +563,7 @@ function deleteWithUndo(location, originalIndex) {
                 cachedLocations.splice(insertAt, 0, restore);
                 if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
                 gymsChanged();
-                showNotification(sharedStill ? "Couldn't stop sharing the gym, so it's back. Try again with a signal" : "Couldn't delete the gym — it's back", 'error');
+                showNotification(sharedStill ? "Couldn't delete the gym, so it's back. Try again with a signal" : "Couldn't delete the gym — it's back", 'error');
             }
         },
         cancel: () => {

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { store, sent } = vi.hoisted(() => ({ store: new Map(), sent: [] }));
 vi.mock('../../js/core/data/firebase-config.js', async () => ({
-    ...(await import('../fixtures/firestore-mock.js')).createFirestoreMock(store), functions: {},
+    ...(await import('../fixtures/firestore-mock.js')).createFirestoreMock(store), functions: {}, deleteField: () => null,
     httpsCallable: (_, name) => async (ask) => { sent.push({ name, ...ask }); return { data: { state: 'listed', machineId: 'acme--row' } }; },
 }));
 
@@ -15,7 +15,7 @@ const { resetSessionGym } = await import('../../js/core/features/gym-session-con
 const service = await import('../../js/core/features/location-service.js');
 const { hasQuestion } = await import('../../js/core/features/find-machine.js');
 const { closeAllSheets, sheetById } = await import('../../js/core/ui/sheet.js');
-const { photoIsForAll, savePhoto, dropPhotoOf } = await import('../../js/core/data/machine-photos-data.js');
+const { photoIsForAll, savePhoto, dropPhotoOf, removePhoto } = await import('../../js/core/data/machine-photos-data.js');
 const { addOwned, addTyped } = await import('../../js/core/data/machine-add.js');
 const { answerPhotoPeople, takePhoto } = await import('../../js/core/ui/machine-photo.js');
 const form = await import('../../js/core/ui/add-machine-ui.js');
@@ -327,11 +327,21 @@ describe('photos', () => {
         expect([...store.keys()].filter((k) => k.includes('machinePhotos') || k.includes('/equipment/'))).toEqual([]);
     });
 
-    it('leaving the gym or deleting the machine takes it down', async () => {
+    it('deleting the machine, or taking it off the gym, leaves a shared photo on the list', async () => {
+        for (const drop of [dropPhotoOf, (e) => removePhoto(e, { listed: false })]) {
+            const e = eq();
+            await savePhoto(e, PHOTO, gym('shared'));
+            await drop(e);
+            await new Promise((r) => { setTimeout(r, 20); });
+            expect(photoCalls().map((c) => c.action)).not.toContain('unshare');
+            expect(store.has('users/u1/machinePhotos/e1')).toBe(false);
+        }
+    });
+    it('undoing the add takes it down', async () => {
         const e = eq();
         await savePhoto(e, PHOTO, gym('shared'));
         await vi.waitFor(() => expect(photoCalls()).toHaveLength(1));
-        await dropPhotoOf(e);
+        await dropPhotoOf(e, { listed: true });
         await vi.waitFor(() => expect(photoCalls().at(-1)).toMatchObject({ action: 'unshare' }));
         expect(store.has('users/u1/machinePhotos/e1')).toBe(false);
     });

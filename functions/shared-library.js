@@ -16,6 +16,7 @@ const { isDeepStrictEqual } = require('util');
 const {
     mayShareGym, sharedMachine, nameIsFit, whichGym, machineAtGym, provenAtGym, checkedBy, startingWeightOffer,
     catalogListingId, newListingId, canBeListed, asListed, byPrivatePlace,
+    isHomeGym, soundsPrivate,
 } = require('./shared-gyms');
 const { makeGymPhotos } = require('./gym-photos');
 
@@ -419,11 +420,13 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     }
 
     /**
-     * Someone stops sharing, or says it's a home after all. If nobody else has
-     * added anything, the gym goes too, as if it was never shared.
+     * It's a home or a private gym after all: everything they put on its list comes off, photos
+     * too. If nobody else has added anything, the gym goes as well, as if it was never shared.
+     * With `keep` they only took a public gym out of their own list: what they said is erased, and
+     * the list, which is everyone's, stays as it is. Never for a home, whatever the phone says.
      * @returns {Promise<{state: 'removed'|'stays'}>} stays: it's other people's list as well
      */
-    async function leaveGym(uid, { locationId } = {}) {
+    async function leaveGym(uid, { locationId, keep = false } = {}) {
         // Marked first: a share still running adds nothing after this, so what is read below is all there is.
         const location = isId(locationId) && await db.runTransaction(async (tx) => {
             const ref = mine(uid, 'locations').doc(locationId);
@@ -436,7 +439,10 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (['waiting', 'public', 'approved'].includes((await dataOf(asked))?.status)) await asked.delete();
         const gymId = isId(location.sharedGymId) ? location.sharedGymId : null;
         if (!gymId) return { state: 'removed' };
-        await photos.takeBack(uid, { gymId });
+        // Read before `shared` went off, and the same when a lost answer is asked again.
+        const isPublic = keep === true && location.leaving !== true && !isHomeGym(location)
+            && !(soundsPrivate(location.name) && location.publicPlace !== true) && await privateBy(uid, location) !== 'home';
+        if (!isPublic) await photos.takeBack(uid, { gymId });
         // In one step with taking the gym away, so nobody can join it in between.
         const { all, own, stays } = await db.runTransaction(async (tx) => {
             const all = (await tx.get(reports().where('gymId', '==', gymId))).docs;
@@ -444,13 +450,15 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             // Only whoever listed it takes the gym itself off. The others may have nothing on its list right now.
             const theirs = gymId === idFor(uid, locationId) || (own.length > 0 && location.listedGymId === gymId);
             const cleared = (await tx.get(suggestions().doc(`cleared__${gymId}`))).exists;
-            const stays = !theirs || cleared || all.some(d => d.data().userId && d.data().userId !== uid);
+            const hasList = isPublic && !(await tx.get(gymRef(gymId).collection('machines').limit(1))).empty;
+            const stays = hasList || !theirs || cleared || all.some(d => d.data().userId && d.data().userId !== uid);
             if (!stays) tx.delete(gymRef(gymId));
             return { all, own, stays };
         });
         if (stays) {
             const added = own.map(d => d.data()).filter(a => a.addedOn).map(a => a.machineId);
             for (const d of own) await d.ref.delete();
+            if (isPublic) return { state: 'stays' };
             // What only they added goes. The rest stays as it is: no refresh, which would work it out without their answers.
             for (const machineId of added) {
                 await dropIfAlone(gymId, machineId);

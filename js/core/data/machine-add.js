@@ -116,7 +116,7 @@ export function addFromGymList(l, gym, exercises = []) {
 /** Undo: gone from the shared list, and from theirs when it's new. One they had only leaves this gym. */
 export async function undoAdded({ equipment, isNew, newHere, gym, photoSaved = null }) {
     // A photo still on its way is let in first, so it can't turn up after this.
-    if (await photoSaved) await (isNew ? dropPhotoOf : removePhoto)(equipment);
+    if (await photoSaved) await (isNew ? dropPhotoOf : removePhoto)(equipment, { listed: true });
     if (newHere) await takeBackAdded(equipment, gym);
     if (isNew) {
         const rest = (AppState._cachedEquipment || []).filter((e) => e.id !== equipment.id);

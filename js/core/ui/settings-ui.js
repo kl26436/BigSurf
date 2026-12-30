@@ -497,7 +497,7 @@ export function renderSettings() {
                     <div class="srow-icon ic-primary"><i class="fas fa-users"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Help fill in gym lists</div>
-                        <div class="srow-desc">Only at gyms you share. Off: nothing new goes out. To take a gym off, open its details.</div>
+                        <div class="srow-desc">Only at public gyms, never a home or private one. Off: nothing new goes out.</div>
                     </div>
                     ${toggleBtn('shareGymLists', s.shareGymLists !== false, 'Help fill in gym lists')}
                 </div>` : ''}

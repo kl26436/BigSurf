@@ -8,7 +8,7 @@ The short version:
 
 - We use your data to run the app for you. We don’t sell it, show ads, or track you across other apps and websites.
 - The AI coach runs on Anthropic’s Claude. We ask your permission before anything about you is sent to it.
-- Other people see a gym, its machines and the photos you take of them there only if you choose to share that gym. They never see your name or your workouts.
+- Other people see a gym, its machines and the photos you take of them there only if you tell us it’s a public gym. They never see your name or your workouts.
 - You can download your data or delete your account in Settings at any time.
 
 ## What we collect
@@ -25,7 +25,7 @@ Most of it is what you type or choose to connect. You can use the app without an
 | Withings (optional) | Weight, body fat, fat, muscle, water and bone mass, and height. Your recent weigh-ins are fetched each time you open the app. | To save you typing them in |
 | Gyms and machines | The gyms you save, with their address and position on the map, and the machines there | To show the right machines and weights |
 | Machine photos (optional) | Photos you take of a machine. We remove the place, the time and your phone’s details from the file. | To show which machine it is |
-| Shared gyms (optional) | If you share a gym: that you asked, its name and town, which machines you add or use there and on which day, photos you take of them there, machines you say are there or gone, and starting weights you read off a label | To build a list of that gym’s machines for everyone, and keep it right |
+| Public gyms (optional) | If you say a gym is public: that you said so, its name and town, which machines you add or use there and on which day, photos you take of them there, machines you say are there or gone, and starting weights you read off a label | To build a list of that gym’s machines for everyone, and keep it right |
 | Location (optional) | Your phone’s position when you start a workout or add a gym. If you close the “Which gym is this?” question, we save that spot so we don’t ask there again. | To work out which gym you’re at |
 | Coach conversations (optional) | What you write, the answers, and short notes the coach keeps, such as “trains mornings” | To answer you and remember what matters |
 | Notifications (optional) | An address for your phone or browser, and the exercise you’re resting before | To tell you when rest is over or a review is ready |
@@ -51,21 +51,23 @@ These features send data to Anthropic, the company that makes Claude, which retu
 
 Anthropic doesn’t train its models on this data. For the main coach, it keeps each request and answer for at least 30 days and then deletes them. For the other AI features, it deletes them within 30 days. It can keep them longer if the law requires it, or for up to two years if its safety systems flag them. [Anthropic’s own explanation](https://privacy.claude.com/en/articles/7996866) has the details.
 
-We ask once, the first time you use the coach, a machine photo or a body scan. One yes covers all of them and the weekly review. Until you say yes, nothing about you goes to Anthropic. Machine names from shared gyms can, as the next section explains. If you say no, the rest of the app still works. You can change your answer at any time in Settings, under Coach.
+We ask once, the first time you use the coach, a machine photo or a body scan. One yes covers all of them and the weekly review. Until you say yes, nothing about you goes to Anthropic. Machine names from public gyms can, as the next section explains. If you say no, the rest of the app still works. You can change your answer at any time in Settings, under Coach.
 
-## If you share a gym
+## Public gyms
 
-You choose, gym by gym. Nothing is shared until you say so, and gyms you mark as home are never shared.
+We ask once for each gym you add: is it public? Nothing is shared until you say yes. A home or private gym stays yours alone: its machines, its photos and where it is are never shared.
 
-If you share one, other people using Big Surf can see its name, town and position on the map, and its machines with their details, such as a machine’s starting weight and how many people gave it. They can’t see who added them, your workouts, the weights you lift or when you were there. A machine you add at that gym goes on its list right away, and the machines you use there in a workout are added or confirmed.
+A public gym has one list for everyone. Other people using Big Surf can see its name, town and position on the map, and its machines with their details, such as a machine’s starting weight and how many people gave it. They can’t see who added them, your workouts, the weights you lift or when you were there. A machine you add at that gym goes on its list right away, and the machines you use there in a workout are added or confirmed.
 
-If you take a photo of a machine while you’re at that gym, other people see it on the list, without your name. A photo you take anywhere else stays yours. Anyone can report a photo. It’s then hidden from everyone until the maker of Big Surf has looked at it.
+If you take a photo of a machine while you’re at that gym and share it, it goes on the gym’s list, without your name, and stays there. If it’s a mistake or somebody is in it, you can take it down yourself in the app, right away. We keep a private note of whose photo it is, so that only you can do that. A photo you take anywhere else stays yours. Anyone can report a photo. It’s then hidden from everyone until the maker of Big Surf has looked at it.
 
 Before a new gym is listed, we look its name up on OpenStreetMap, in an area of a mile or two around it, to see if it’s a public gym. If that doesn’t settle it, the maker of Big Surf checks it.
 
 To fill in a new machine’s details, our server may send its maker, line and name to Anthropic, whose AI looks them up on the web. Nothing about you is sent with it, so this doesn’t depend on your answer about the coach.
 
-To stop, open the gym’s details and tap Stop sharing, or delete the gym from your list. Either way, your answers about it are erased, and your photos and the machines only you added come off the list. If nobody else has added to or confirmed anything at that gym, the gym comes off too. If others have, the gym and their machines stay, without your name. Turning off “Help fill in gym lists” in Settings stops anything new from being shared. What’s already listed stays until you stop sharing that gym.
+If you said public by mistake, open the gym’s details and tap “It’s a home or private gym”. Your answers about it are erased, and your photos and the machines only you added come off the list. If nobody else has added to or confirmed anything there, the gym comes off too.
+
+If you delete a public gym from your own gyms, your answers about it are erased. The gym’s list stays for everyone, with the machines and photos you added, without your name. Turning off “Help fill in gym lists” in Settings stops anything new from being shared. What’s already listed stays.
 
 ## Who else handles your data
 
@@ -74,9 +76,9 @@ We use other companies to run the app. This is all of them:
 | Company | What it does | What it receives |
 | --- | --- | --- |
 | Google (Firebase) | Sign-in, database, servers and website | Everything stored in the app |
-| Anthropic | The AI features above, and machine look-ups | What the table above lists, and the maker, line and name of machines at shared gyms |
+| Anthropic | The AI features above, and machine look-ups | What the table above lists, and the maker, line and name of machines at public gyms |
 | Apple (Maps) | Shows the map when you add a gym, move its pin or open its details, finds gyms by name, and looks up a gym’s address | The part of the map you look at, which can be around where you are, what you search for when you add a gym, the position of the gym you open, and your IP address |
-| OpenStreetMap | Address search, town names, and checking that a shared gym is public | Addresses you search for, the position of gyms you save, rounded to about 1 km, the name of a gym you ask to share, and your IP address when it looks up a town |
+| OpenStreetMap | Address search, town names, and checking that a gym is public | Addresses you search for, the position of gyms you save, rounded to about 1 km, the name of a gym you say is public, and your IP address when it looks up a town |
 | Withings | Your scale, if you connect it | Your permission to read your measurements |
 | Apple, Google or your browser’s maker | Delivers notifications | An encrypted message and your notification address |
 | Cloudflare (cdnjs) | Delivers icons | Your IP address |
@@ -92,7 +94,7 @@ We share data in two other cases only:
 
 ## Who can see it
 
-Other people using Big Surf can’t see your data, except the gym and machine details and photos you choose to share. The maker of Big Surf can read error logs, problem reports, records of coach conversations, reported photos, and your requests and answers about shared gyms, and can open other account data when needed to fix a fault or answer your request.
+Other people using Big Surf can’t see your data, except the details, machines and photos of gyms you say are public. The maker of Big Surf can read error logs, problem reports, records of coach conversations, reported photos, and your answers about public gyms, and can open other account data when needed to fix a fault or answer your request.
 
 Data is encrypted on its way to our servers and while stored there. No service is perfectly secure. If your data is ever exposed, we’ll tell you as the law requires.
 
@@ -103,8 +105,9 @@ Data is encrypted on its way to our servers and while stored there. No service i
 | Your account, training, body numbers and coach conversations | Until you delete them or your account |
 | Error logs and records of what the coach was shown | 90 days, or until you delete your account |
 | Problem reports | Until we clear them, or you delete your account |
-| Your requests and answers about shared gyms | Until you delete your account, or sooner as “If you share a gym” explains |
-| Machine photos | Until you delete the photo, its machine or your account. A photo you shared comes off the gym’s list then too. |
+| Your answers about public gyms | Until you delete your account, or sooner as “Public gyms” explains |
+| Machine photos you keep to yourself | Until you delete the photo, its machine or your account |
+| Machine photos on a public gym’s list | Until you take the photo down, you delete your account, or we remove it |
 | Shared lists of gyms and machines | Until we remove them. They don’t say who added what. |
 | Rest alerts | About an hour after they’re due |
 | Server logs | About 30 days |

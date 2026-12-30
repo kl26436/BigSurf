@@ -319,8 +319,8 @@ function emptyHTML(gym) {
 
 const shareHTML = (gym) => (canOfferSharing(gym) ? `
     <div class="group"><button type="button" class="row-card" onclick="shareThisGym()">
-        <span class="row-card__content"><span class="row-card__title">Share this gym's machines</span>
-        <span class="row-card__subtitle">See what others found here, and add yours</span></span>
+        <span class="row-card__content"><span class="row-card__title">Is this a public gym?</span>
+        <span class="row-card__subtitle">Then you see what others found here, and they see yours</span></span>
         <i class="fas fa-chevron-right" aria-hidden="true"></i>
     </button></div>` : '');
 

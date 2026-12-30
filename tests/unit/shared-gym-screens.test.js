@@ -60,9 +60,9 @@ describe('sharing a gym', () => {
     it('asks first, says what others see, and sends nothing until they choose', async () => {
         const gym = saved();
         await ui.askToShare(gym);
-        expect(text()).toMatch(/Nobody has added this gym yet.*Your name, your workouts, your weights, or when you were there/);
+        expect(text()).toMatch(/Is this a public gym.*Your name, your workouts, your weights, or when you were there/);
         expect(calls).toEqual([]);
-        tap('Share this gym');
+        tap("Yes, it's public");
         await vi.waitFor(() => expect(calls).toEqual([['shareGym', { locationId: 'g', isNew: true }]]));
         expect(gymDoc().shared).toBe(true);
     });
@@ -70,7 +70,7 @@ describe('sharing a gym', () => {
         const gym = saved();
         expect(ui.canOfferSharing(gym)).toBe(true);
         await ui.askToShare(gym);
-        tap('Keep it private');
+        tap('No, keep it private');
         await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
         expect(calls).toEqual([]);
         expect(ui.canOfferSharing(gym)).toBe(false);
@@ -83,7 +83,7 @@ describe('sharing a gym', () => {
         expect(ui.sharingStatus(saved({ equipmentLevel: 'home', shared: true }))).toBeNull();
         expect(ui.sharingStatus(saved({ shared: false, sharedGymId: null })).text).toBe('Only you can see this gym.');
         // Others use it too, so its list is still up.
-        expect(ui.sharingStatus(saved({ shared: false, sharedGymId: 'S' })).text).toMatch(/stays listed, without your name/);
+        expect(ui.sharingStatus(saved({ shared: false, sharedGymId: 'S' })).text).toMatch(/stays on their list, without your name/);
         AppState.settings.shareGymLists = false;
         await ui.askToShare(saved());
         expect(text()).toBe('');
@@ -93,15 +93,15 @@ describe('sharing a gym', () => {
         const gym = saved({ name: 'The Garage' });
         expect(ui.canOfferSharing(gym)).toBe(false);
         await ui.askToShare(gym);
-        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('Keep it private');
-        tap('Share this gym');
+        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('No, keep it private');
+        tap("Yes, it's public");
         await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: true, publicPlace: true }));
     });
     it('put on the map by hand: starts on private whatever its name, and a home is marked as one', async () => {
         const gym = saved({ name: 'Iron Den', placeId: null });
         await ui.askToShare(gym);
-        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('Keep it private');
-        expect(text()).toContain('Never share a home');
+        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('No, keep it private');
+        expect(text()).toContain('Never for a home');
         tap("It's a home gym");
         await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: false, equipmentLevel: 'home' }));
         expect(calls).toEqual([]);
@@ -150,13 +150,13 @@ describe('sharing a gym', () => {
     it('a machine copied from another gym is not counted as one that goes up', async () => {
         AppState._cachedEquipment = [{ id: 'e', locationIds: ['g'] }, { id: 'f', locationIds: ['g'], copiedTo: ['g'] }];
         await ui.askToShare(saved());
-        expect(text()).toContain('The machine you have here goes on its list');
+        expect(text()).toContain('the machine you have here goes on a list');
     });
     it('with no signal, stays chosen and goes up after the next workout there', async () => {
         const gym = saved();
         await ui.askToShare(gym);
         offline = true;
-        tap('Share this gym');
+        tap("Yes, it's public");
         await vi.waitFor(() => expect(document.querySelector('.app-toast')?.textContent).toMatch(/back online/));
         AppState._cachedLocations = [gym];
         AppState._cachedEquipment = [{ id: 'e', name: 'Row' }];
@@ -173,7 +173,7 @@ describe('sharing a gym', () => {
     it('a refusal puts it back to private', async () => {
         server.answers.shareGym = () => { throw Object.assign(new Error('no'), { code: 'functions/internal' }); };
         await ui.askToShare(saved());
-        tap('Share this gym');
+        tap("Yes, it's public");
         await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
     });
 });
@@ -232,7 +232,7 @@ describe('stopping', () => {
         // Never shared again by itself: it stays off, and the page keeps the button.
         expect(gymDoc()).toMatchObject({ shared: false, leaving: true });
         expect(ui.sharingStatus({ id: 'g', ...gymDoc() })).toMatchObject({ action: 'stop' });
-        expect(document.querySelector('.app-toast').textContent).toMatch(/Couldn't stop sharing/);
+        expect(document.querySelector('.app-toast').textContent).toMatch(/Couldn't take it off/);
         offline = false;
         expect(await ui.stopSharing({ id: 'g', ...gymDoc() })).toBe(true);
         expect(gymDoc()).toMatchObject({ shared: false, leaving: null, sharedGymId: null });
@@ -263,7 +263,7 @@ describe('stopping', () => {
         const wait = held();
         server.answers.shareGym = async () => { await wait.p; throw Object.assign(new Error('Sharing was stopped'), { code: 'functions/failed-precondition' }); };
         await ui.askToShare(gym);
-        tap('Share this gym');
+        tap("Yes, it's public");
         await vi.waitFor(() => expect(calls).toHaveLength(1));
         expect(ui.sharingStatus(gym)).toMatchObject({ text: expect.stringMatching(/Putting its machines/), action: 'stop' });
         await ui.stopSharing({ id: 'g', ...gymDoc() }); // the page's own copy of the gym
@@ -287,7 +287,7 @@ describe('stopping', () => {
         };
         const gym = saved();
         await ui.askToShare(gym);
-        tap('Share this gym');
+        tap("Yes, it's public");
         await vi.waitFor(() => expect(gym.sharedGymId).toBe('S'));
         expect(gymDoc().shared).toBe(true);
         expect(document.body.textContent).not.toMatch(/Couldn't share/);
@@ -461,7 +461,7 @@ describe('a gym by a private place of yours', () => {
     it('the server knows of a home this phone has not read: it stays private', async () => {
         server.answers.shareGym = () => ({ state: 'private' });
         await ui.askToShare(saved());
-        tap('Share this gym');
+        tap("Yes, it's public");
         await vi.waitFor(() => expect(gymDoc().shared).toBe(false));
     });
 });

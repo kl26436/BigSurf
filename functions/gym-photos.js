@@ -92,14 +92,16 @@ function makeGymPhotos({ db, ownerUid, today }) {
         return theirs.length;
     }
 
-    /** Nobody sees it from this moment. The owner decides whether it comes back. */
+    /** Nobody sees it from this moment. The owner decides whether it comes back. Their own is deleted: nobody has to look first. */
     async function report(uid, gymId, machineId) {
-        if (uid !== ownerUid && await doneToday(uid, true) >= REPORTS_A_DAY) return 'enough';
+        const own = (await recordOf(gymId, machineId).get()).data()?.userId === uid;
+        if (!own && uid !== ownerUid && await doneToday(uid, true) >= REPORTS_A_DAY) return 'enough';
         return db.runTransaction(async (tx) => {
             const ref = recordOf(gymId, machineId);
             const [record, small, big] = [await tx.get(ref), ...await Promise.all(seen(gymId, machineId).map(r => tx.get(r)))];
             if (!small.exists) return 'gone';
             hide(tx, gymId, machineId);
+            if (record.data()?.userId === uid) { tx.delete(ref); return 'deleted'; }
             tx.set(ref, { ...(record.exists ? record.data() : { gymId, machineId, on: today() }), state: 'reported', picture: { thumb: small.data().thumb, full: big.data()?.full || small.data().thumb } });
             tx.set(records().doc(`${gymId}__${machineId}__by__${uid}`), { userId: uid, gymId, machineId, report: true, on: today() });
             return 'hidden';

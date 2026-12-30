@@ -1979,7 +1979,7 @@ async function deleteEquipmentFromLibraryNow(equipmentId) {
     const equipment = allEquipment.find(e => e.id === equipmentId);
     const confirmed = await confirmSheet({
         title: `Delete "${equipment?.name || 'this machine'}"?`,
-        message: "This can't be undone.",
+        message: `This can't be undone.${equipment?.photoAt ? " The photo you shared stays on the gym's list. If it's a mistake or somebody is in it, remove the photo first." : ''}`,
         confirmLabel: 'Delete machine',
         cancelLabel: 'Keep it',
         destructive: true,
@@ -2482,9 +2482,9 @@ export async function removeEquipmentLocation(equipmentId, locationName) {
         eq.locations = locations;
         eq.locationIds = payload.locationIds;
         AppState._cachedEquipment = allEquipment;
-        // A photo taken there goes too: it's of the one that stood in that gym.
+        // Your copy of a photo taken there goes too: it's of the one that stood in that gym.
         const left = allLocations.find(l => l.name === locationName);
-        if (eq.photoAt && eq.photoAt === left?.id) await removePhoto(eq);
+        if (eq.photoAt && eq.photoAt === left?.id) await removePhoto(eq, { listed: false });
         // Re-render detail page
         openEquipmentDetail(equipmentId);
         offerToTellOthers(eq, allLocations.find(l => l.name === locationName));

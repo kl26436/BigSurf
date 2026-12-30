@@ -38,11 +38,11 @@ The coach is software, not a person. It runs on Claude, made by Anthropic.
 
 Your workouts, measurements, notes and photos are yours. You give us permission to store, copy and process them only to run Big Surf for you, as our [privacy policy](https://bigsurf.fit/privacy) explains. That permission ends when you delete them, apart from the copies in backups the policy describes.
 
-**Shared gyms and machines are different.** If you share a gym:
+**Public gyms are different.** Their lists of machines are for everyone. If you say a gym is public:
 
-- You let us show its details and its machines’ details to everyone using Big Surf, and copy, correct and combine them with what others add. You also let us keep them after you stop sharing or leave.
-- You let us show the photos you take of its machines there to everyone using Big Surf, until you delete them or stop sharing. Photograph only the machine, with no people in the picture, and only where the gym allows photos.
-- Share only places open to the public, and only facts you believe are true. Never share a private home, or details about a person.
+- You let us show its details and its machines’ details to everyone using Big Surf, and copy, correct and combine them with what others add. You also let us keep them after you delete the gym from your own gyms or leave.
+- The photos you share of its machines are still yours, but they become part of the gym’s list. You let us keep, copy, resize and show them in Big Surf, for free and without your name, also after you delete the gym from your own gyms. That ends only if you take a photo down, because it’s a mistake or somebody is in it, or delete your account. Photograph only the machine, with no people in the picture, and only where the gym allows photos.
+- Say a gym is public only if anyone can join or walk in. Add only facts you believe are true. Never share a private home, or details about a person.
 - Shared details come from other people and from automatic look-ups, and they can be wrong. “Not checked yet” means exactly that. Check the machine itself before you lift.
 - If something is wrong or offensive, tell us with Report a problem in the app, or by email. You can report a photo right where you see it. We can change or remove anything on the shared lists.
 
@@ -76,7 +76,7 @@ Big Surf doesn’t charge you today. If we add paid features, we’ll show the p
 - We may add, change or remove features. If we close Big Surf, we’ll give you at least 30 days’ notice where we can, so you can export your data.
 - You can stop at any time and delete your account in Settings.
 - We may suspend or close an account that breaks these terms, puts others at risk, or where the law requires it. Unless there’s an urgent reason or the law prevents it, we’ll tell you why and give you a chance to export your data.
-- Sections 1, 5, 10, 11 and 12, and what section 4 says about shared gyms and machines, still apply after your account closes.
+- Sections 1, 5, 10, 11 and 12, and what section 4 says about public gyms, still apply after your account closes.
 
 ## 10. No guarantees
 

@@ -58,13 +58,13 @@ export function sharingStatus(gym) {
     if (working.get(gym.id) === 'stopping') return { text: 'Taking it off the shared list…', action: null };
     if (gym.leaving) return { text: "It may still be on the shared list: we couldn't finish taking it off.", action: 'stop' };
     if (working.get(gym.id) === 'sharing') return { text: 'Putting its machines on the shared list…', action: 'stop' };
-    if (gym.shared === true && gym.sharedGymId) return { text: 'Others can see its name, its place and which machines it has.', action: 'stop' };
+    if (gym.shared === true && gym.sharedGymId) return { text: 'A public gym. Its machines, and the photos taken there, are on a list everyone sees, without your name.', action: 'stop' };
     if (gym.shared === true && gym.shareState === 'declined') return { text: "This gym stays private. We couldn't tell that it's a public gym.", action: null };
     if (gym.shared === true) return { text: "Only you can see this gym until we've checked that it's a public one.", action: 'stop' };
-    if (gym.shared === false && gym.sharedGymId) return { text: 'You stopped sharing it. What others use here too stays listed, without your name.', action: helpsFillLists() ? 'share' : null };
+    if (gym.shared === false && gym.sharedGymId) return { text: 'You keep this gym private. What others added here stays on their list, without your name.', action: helpsFillLists() ? 'share' : null };
     if (privatePlaceBy(gym) === 'home') return { text: 'Only you can see this gym. You have a home gym right there, so it stays private.', action: null };
     if (!helpsFillLists()) return { text: 'Only you can see this gym. Sharing is off in Settings.', action: null };
-    if (!hasPlace(gym)) return { text: 'Only you can see this gym. Set its place on the map to share its machines.', action: null };
+    if (!hasPlace(gym)) return { text: 'Only you can see this gym. Set its place on the map if it\'s a public one.', action: null };
     return { text: 'Only you can see this gym.', action: 'share' };
 }
 
@@ -83,7 +83,7 @@ const whatIsSeen = (checked = !isOwner()) => `
     <p class="share-gym__text">The gym's name, where it is, which machines it has, and photos you take of them there.</p>
     <p class="share-gym__label">They never see</p>
     <p class="share-gym__text">Your name, your workouts, your weights, or when you were there.</p>
-    <p class="share-gym__small">${checked ? "We check that it's a public gym before others see it." : 'This goes up right away, because you run the app.'} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} To take a gym back, open its details and tap "Stop sharing".</p></details>`;
+    <p class="share-gym__small">${checked ? "We check that it's a public gym before others see it." : 'This goes up right away, because you run the app.'} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} If you picked the wrong kind of gym, change it in the gym's details.</p></details>`;
 
 /**
  * The choice, when a gym is added or from its page.
@@ -128,16 +128,16 @@ function showNewGym(gym, onDone) {
     const n = machinesAt(gym);
     const closeBy = isOwner() && !!privatePlaceBy(gym);
     const unsure = mayBeAHome(gym);
-    const everyone = button('everyone', 'Share this gym', unsure ? 'secondary' : 'primary');
-    const me = button('me', 'Keep it private', unsure ? 'primary' : 'secondary');
+    const everyone = button('everyone', "Yes, it's public", unsure ? 'secondary' : 'primary');
+    const me = button('me', 'No, keep it private', unsure ? 'primary' : 'secondary');
     const sheet = openSheet({
         id: CHOICE_ID,
-        title: unsure ? 'Share this place?' : 'Nobody has added this gym yet',
+        title: 'Is this a public gym?',
         subtitle: gym.name,
         bodyHTML: `<div class="share-gym">
             <p class="share-gym__text">${unsure
-        ? 'Only share it if anyone can walk in and train there. Never share a home: others would see where it is.'
-        : `${n ? `${yours(n)} on its list, and so does each new one you add.` : 'Start with what you use. Each machine you add here joins the list.'} The next person doesn't start from nothing.`}</p>
+        ? "Only say yes if anyone can join or walk in. Then its machines go on a list everyone sees, without your name, and photos you take of them there can too. Never for a home: others would see where it is."
+        : `Then ${n ? `${yours(n).replace(/^The/, 'the')} on a list everyone sees, and so does each new one you add` : 'each machine you add here goes on a list everyone sees'}, without your name. Photos you take of them there can too.`}</p>
             ${closeBy ? `<p class="share-gym__text">You have a private gym close by, so this one waits in Shared lists until you say yes there.</p>` : ''}
             <div class="share-gym__buttons">${unsure ? me + button('home', "It's a home gym") + everyone : everyone + me}</div>
             ${whatIsSeen(closeBy || !isOwner())}
@@ -317,7 +317,7 @@ async function joinNow(gym, answer, onDone, wanted) {
 }
 
 /**
- * The gym comes off the lists too, unless others have added to it. Says nothing.
+ * Not a public gym after all. It comes off the lists too, unless others have added to it. Says nothing.
  * When it fails, it throws. Nothing more goes up, and the gym stays marked as not off the lists yet.
  * @returns {Promise<'removed'|'stays'>}
  */
@@ -335,6 +335,29 @@ export async function takeOffLists(gym) {
     }
 }
 
+/** Deleting a public gym from your own gyms: what you said about it is erased, and its list stays for everyone. */
+export async function leaveListed(gym) {
+    if (gym.leaving) { await takeOffLists(gym); return; } // they said it's private, and that never got through
+    await leaveGym(gym.id, { keep: true });
+    gym.shared = false;
+}
+
+/** "It's a home or private gym". @returns {Promise<'home'|'private'|null>} null: closed without choosing */
+export const askWhichPrivate = (gym) => new Promise((resolve) => {
+    const pick = (kind) => { resolve(kind); closeSheet(CHOICE_ID, { immediate: true }); };
+    const sheet = openSheet({
+        id: CHOICE_ID,
+        title: 'Which kind is it?',
+        subtitle: gym.name,
+        bodyHTML: `<div class="share-gym">
+            <p class="share-gym__text">Either way, the machines and photos you added come off the shared list. Machines others have here too stay on theirs.</p>
+            <div class="share-gym__buttons">${button('home', "It's a home gym") + button('private', "It's private, like a gym at work") + button('no', "It's public, leave it")}</div>
+        </div>`,
+        onClose: () => resolve(null), // after a choice this changes nothing
+    });
+    wire(sheet, { home: () => pick('home'), private: () => pick('private'), no: () => pick(null) });
+});
+
 export async function stopSharing(gym) {
     if (working.get(gym.id) === 'stopping') return false; // a second tap
     try {
@@ -344,7 +367,7 @@ export async function stopSharing(gym) {
         return true;
     } catch (error) {
         console.error('❌ Stopping sharing failed:', error);
-        showNotification("Couldn't stop sharing — try again", 'error');
+        showNotification("Couldn't take it off the shared list. Try again", 'error');
         return false;
     }
 }

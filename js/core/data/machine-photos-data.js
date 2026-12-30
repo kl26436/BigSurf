@@ -29,18 +29,18 @@ export async function savePhoto(equipment, { nobody, ...photo }, gym) {
     else if (had) unsharePhoto(equipment.id);
 }
 
-/** Off their machine, and off every shared list. */
-export async function removePhoto(equipment) {
+/** Off their machine. `listed`: off the gym's shared list too, for a mistake or somebody in it. */
+export async function removePhoto(equipment, { listed = true } = {}) {
     await updateDoc(mine('equipment', equipment.id), { photo: deleteField(), photoAt: deleteField() });
-    await dropPhotoOf(equipment);
+    await dropPhotoOf(equipment, { listed });
     onMachine(equipment, { photo: undefined, photoAt: undefined });
 }
 
-/** The machine is being deleted, or left the gym its photo is from. */
-export async function dropPhotoOf(equipment) {
+/** The machine is being deleted, or left the gym its photo is from. A shared photo is the gym's by then, and stays on its list. */
+export async function dropPhotoOf(equipment, { listed = false } = {}) {
     if (!equipment?.photo) return;
     await deleteDoc(mine('machinePhotos', equipment.id));
-    if (equipment.photoAt) unsharePhoto(equipment.id);
+    if (listed && equipment.photoAt) unsharePhoto(equipment.id);
 }
 
 /** The large one, or null. */

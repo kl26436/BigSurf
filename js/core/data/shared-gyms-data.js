@@ -78,9 +78,12 @@ export async function shareGym(ask, { wanted = () => true } = {}) {
     return result;
 }
 
-/** Stop sharing. The server takes the gym off the lists too when nobody else has added to it. */
-export async function leaveGym(locationId) {
-    const result = await callAgain('leaveGym', { locationId }, (e) => e.lost);
+/**
+ * It isn't a public gym: what they added comes off its list. The server takes the gym off too when nobody else has added to it.
+ * @param {{keep?: boolean}} [o] - keep: they only deleted it from their own gyms, so its list stays
+ */
+export async function leaveGym(locationId, { keep = false } = {}) {
+    const result = await callAgain('leaveGym', { locationId, ...(keep ? { keep } : {}) }, (e) => e.lost);
     lists.clear();
     return result;
 }
