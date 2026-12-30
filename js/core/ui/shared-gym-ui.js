@@ -143,11 +143,17 @@ export async function listedAround(spot) {
     return withCounts(gyms.sort((a, b) => away(a) - away(b)).slice(0, MARKED));
 }
 
+/** Which of these shared gyms a place on the map is, or null. */
+export function sameListed(place, gyms) {
+    const { answer, gyms: [first] } = whichGym({ ...place, accuracy: 0 }, gyms);
+    return answer === 'same' ? first : null;
+}
+
 /** The shared gym that a place on the map is, or null. */
 export async function listedAs(place) {
     if (!helpsFillLists()) return null;
-    const { answer, gyms } = whichGym({ ...place, accuracy: 0 }, await sharedGymsNear(place).catch(() => []));
-    return answer === 'same' ? (await withCounts(gyms))[0] : null;
+    const same = sameListed(place, await sharedGymsNear(place).catch(() => []));
+    return same ? (await withCounts([same]))[0] : null;
 }
 
 /** Gyms other people added at this spot, and one button for each. */

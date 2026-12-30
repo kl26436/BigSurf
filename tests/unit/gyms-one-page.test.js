@@ -22,6 +22,7 @@ const { AppState } = await import('../../js/core/utils/app-state.js');
 const nav = await import('../../js/core/ui/navigation.js');
 const lib = await import('../../js/core/ui/equipment-library-ui.js');
 const loc = await import('../../js/core/features/location-ui.js');
+const place = await import('../../js/core/ui/gym-place.js');
 const service = await import('../../js/core/features/location-service.js');
 const guides = await import('../../js/core/features/exercise-guides.js');
 const context = await import('../../js/core/features/gym-session-context.js');
@@ -61,6 +62,14 @@ beforeEach(() => {
     store.set('users/u1/locations/b', { name: 'Gym B', latitude: 40, longitude: -75, address: 'Philly, PA', lastVisit: '2026-12-02' });
     store.set('users/u1/equipment/e', { name: 'Row', locations: ['Gym B'] });
 });
+
+/** "It's not on the map": the pin goes where the phone is, and there's a name to type. */
+const putPin = async (name) => {
+    loc.detectAndAddLocation();
+    await place.placeFound();
+    for (const step of ['place', 'spot']) $(`[data-step="${step}"]`).click();
+    $('#add-location-name-input').value = name;
+};
 
 const open = async (want) => {
     lib.openGymsAndMachines();
@@ -205,8 +214,7 @@ describe('changes show on the page', () => {
     it('a new gym shows, and a name already used is caught', async () => {
         answer = { latitude: 10, longitude: 10 };
         await open(/Not near/);
-        loc.detectAndAddLocation();
-        $('#add-location-name-input').value = 'gym a';
+        await putPin('gym a');
         await loc.saveNewLocationFromModal();
         expect([...store.keys()].filter((k) => k.includes('/locations/'))).toHaveLength(2);
         $('#add-location-name-input').value = 'New Gym';
@@ -232,8 +240,7 @@ describe('changes show on the page', () => {
             store.set('sharedGyms/S/machines/new--oakline--belt-squat--plate-loaded', { state: 'listed', maker: 'Oakline', name: 'Belt Squat', loads: 'Plate-Loaded', exercises: ['Belt Squat'] });
             answer = at;
             await open(/Not near/);
-            loc.detectAndAddLocation();
-            $('#add-location-name-input').value = 'Iron Club';
+            await putPin('Iron Club');
         });
         it('is asked about first; yes saves that one gym and opens its machines', async () => {
             const saving = loc.saveNewLocationFromModal();

@@ -104,6 +104,11 @@
     font-size: var(--font-sm);
     color: var(--primary);
 }
+.place-hint {
+    margin: 0 0 var(--space-12);
+    text-align: center;
+    color: var(--text-muted);
+}
 /* The gym they picked, above its button. */
 .place-gym { margin-bottom: var(--space-12); }
 .place-gym__name {

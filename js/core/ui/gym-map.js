@@ -14,14 +14,15 @@ const CLOSE_ENOUGH = 0.05;
 
 /**
  * @param {HTMLElement} host - gets `map-frame--on` once there's a map to see
- * @param {{latitude?, longitude?, place?, address?, span?, radius?, still?, pin?, gyms?}} at - span in degrees; radius in meters ·
+ * @param {{latitude?, longitude?, place?, address?, span?, radius?, still?, pin?, fixed?, gyms?, gymsOnly?}} at - span in degrees; radius in meters ·
  *   place: Apple's id for it, enough without a position · address: say the street address too ·
- *   pin: false hides ours · gyms: shared ones to mark, [{ id, name, latitude, longitude, count, on }]
- * @param {{onMove?: Function, onFail?: Function, onTap?: Function, onPlace?: Function}} [on] - onMove gets { latitude, longitude, close } ·
+ *   pin: false hides the one in the middle · fixed: { latitude, longitude }, a pin that stays there while the map moves ·
+ *   gyms: to mark, [{ id, name, latitude, longitude, count, on, other }], other: Apple's, not on the shared list · gymsOnly: no shops
+ * @param {{onMove?: Function, onFail?: Function, onTap?: Function, onPlace?: Function, onReady?: Function}} [on] - onMove gets { latitude, longitude, span, close } ·
  *   onTap a marked gym's id · onPlace { address, latitude, longitude }, Apple's words: to show, never to save
  * @returns {{show: Function, find: Function, remove: Function}}
  */
-export function gymMap(host, at, { onMove = () => {}, onFail = () => {}, onTap = () => {}, onPlace = () => {} } = {}) {
+export function gymMap(host, at, { onMove = () => {}, onFail = () => {}, onTap = () => {}, onPlace = () => {}, onReady = () => {} } = {}) {
     const home = phoneApp() ? WEBSITE : window.location.origin;
     const frame = document.createElement('iframe');
     frame.className = 'map-frame';
@@ -34,7 +35,7 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {}, onTap =
     let next = at;
     let gone = false;
     let asked = 0;
-    let answer = null; // for the newest search
+    const answers = new Map(); // search number → what to do with its answer
     const send = (what) => frame.contentWindow?.postMessage({ map: 'show', ...what }, home);
     const end = () => { window.removeEventListener('message', hear); clearTimeout(late); };
     const fail = (why) => {
@@ -50,12 +51,12 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {}, onTap =
         if (e.source !== frame.contentWindow || e.origin !== home) return;
         const { map, latitude, longitude, span, why, n, places, id, address } = e.data || {};
         if (map === 'here') { up = true; send(next); }
-        else if (map === 'ready') { clearTimeout(late); host.classList.add('map-frame--on'); }
+        else if (map === 'ready') { clearTimeout(late); host.classList.add('map-frame--on'); onReady(); }
         else if (map === 'failed') fail(why);
-        else if (map === 'found' && n === asked) answer?.(Array.isArray(places) ? places : null);
+        else if (map === 'found') answers.get(n)?.(Array.isArray(places) ? places : null);
         else if (map === 'tapped') onTap(id);
         else if (map === 'place') onPlace({ address: String(address || ''), latitude, longitude });
-        else if (map === 'moved' && Number.isFinite(latitude) && Number.isFinite(longitude)) onMove({ latitude, longitude, close: span < CLOSE_ENOUGH });
+        else if (map === 'moved' && Number.isFinite(latitude) && Number.isFinite(longitude)) onMove({ latitude, longitude, span, close: span < CLOSE_ENOUGH });
     }
     const late = setTimeout(() => fail('took too long'), WAIT_MS);
     window.addEventListener('message', hear);
@@ -65,20 +66,20 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {}, onTap =
         /** Go somewhere else, or change how it looks. */
         show(what) {
             next = { ...next, ...what };
-            if (up) send(what);
+            if (up && !gone) send(what);
         },
         /**
-         * Gyms with this name, the near ones first. Apple's: to show, only the id may be saved.
+         * Gyms with this name, the near ones first. here: only what's on the map now. Apple's: to show, only the id may be saved.
          * @returns {Promise<Array<{id, name, address, latitude, longitude}>|null>} null: no answer
          */
-        find(query) {
-            answer?.(null);
+        find(query, { here = false } = {}) {
             if (!up || gone) return Promise.resolve(null);
-            asked += 1;
+            const n = ++asked;
             return new Promise((resolve) => {
-                const giveUp = setTimeout(() => resolve(null), SEARCH_MS);
-                answer = (found) => { clearTimeout(giveUp); resolve(found); };
-                frame.contentWindow?.postMessage({ map: 'find', query, n: asked }, home);
+                const done = (found) => { clearTimeout(giveUp); answers.delete(n); resolve(found); };
+                const giveUp = setTimeout(() => done(null), SEARCH_MS);
+                answers.set(n, done);
+                frame.contentWindow?.postMessage({ map: 'find', query, here, n }, home);
             });
         },
         remove() { gone = true; end(); frame.remove(); },

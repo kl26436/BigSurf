@@ -1,36 +1,42 @@
-// Putting a gym on the map: one sheet for adding a gym and for moving its pin.
-// The pin stays in the middle and the map moves under it. The sheet starts where
-// the phone is, and the search goes to an address or a town.
+// A gym on the big map: one sheet for adding a gym, looking at one, and moving its pin.
 //
-// Adding a gym also finds gyms by name (Apple) and marks the ones on Big Surf's
-// shared list. Apple's terms: what it finds may be shown beside its map, but only
-// a place's id may be saved. So a gym picked from its search has no position of
-// ours until the person moves the pin or their phone is there.
+// Moving the map never moves a pin. Adding a gym starts by looking: the map shows
+// the gyms Apple knows and the ones on Big Surf's shared list, and a tap picks one.
+// Only "It's not on the map" or "Move the pin" brings a pin that sits in the middle
+// while the map moves under it, and it stays only when they press the button for it.
+//
+// Apple's terms: what it finds may be shown beside its map, but only a place's id
+// may be saved. So a gym picked from Apple's has no position of ours until the
+// phone is there or the person puts the pin on it.
 
 import { gymMap } from './gym-map.js';
 import { openSheet } from './sheet.js';
-import { listedAround, listedAs } from './shared-gym-ui.js';
+import { listedAround, listedAs, sameListed } from './shared-gym-ui.js';
 import { escapeHtml, showNotification } from './ui-helpers.js';
 import { functions, httpsCallable } from '../data/firebase-config.js';
 import { helpsFillLists } from '../data/shared-gyms-data.js';
 import { calculateDistance, geoErrorText, getCurrentPosition, getLastGeoError } from '../features/location-service.js';
 import { Config } from '../utils/config.js';
 
-const STILL_IT = 300;  // meters the pin can be moved and still be on the gym they picked
+const AT_IT = 300;       // meters the phone can be from a gym's place on the map and still be at it
 const LOOK_AGAIN = 1000; // meters the map moves before shared gyms are looked up again
+const REST_MS = 400;     // the map has stopped moving
+const AREA = 0.02;       // degrees: about 2 km, a few gyms in most towns
+const DOOR = 0.004;      // degrees: close enough to see buildings
+const TOO_WIDE = 0.4;    // degrees: further out, the gyms on it would be a random few
+const FAR = 100000;      // meters: another town
 
 let map = null;
+let step = 'look';   // look · gym (picked one) · place (the pin follows the map) · spot (the pin is down)
 let spot = null;     // the place to save: exact, or as the phone gave it (with accuracy)
-let gym = null;      // the gym they picked: { listed } from the shared list, or { placeId } from Apple's search
+let gym = null;      // the gym they picked: { listed } from the shared list, or { placeId } from Apple's
 let phone = null;    // where the phone is
 let finding = null;  // the phone looking for itself
-let moved = false;   // they moved the map, so a late answer from the phone doesn't
-let satellite = false;
 
 const metres = (a, b) => calculateDistance(a.latitude, a.longitude, b.latitude, b.longitude);
 
-/** Where the pin is, or null when it isn't on anything yet. */
-export const pickedPlace = () => spot;
+/** Where the pin is, or null when there's none to save. */
+export const pickedPlace = () => (step === 'place' || step === 'spot' ? spot : null);
 
 /** The gym they picked on the map or from the search: { listed, placeId, name, latitude, longitude } or null. */
 export const pickedGym = () => gym;
@@ -44,22 +50,37 @@ export async function placeFound() {
 /** The phone's own position if it's at this gym now. That one is ours to save. */
 export async function phoneAt(place) {
     await finding;
-    return phone && phone.accuracy <= Config.GPS_CONFIDENT_MATCH_METERS && metres(phone, place) <= STILL_IT ? phone : null;
+    return phone && phone.accuracy <= Config.GPS_CONFIDENT_MATCH_METERS && metres(phone, place) <= AT_IT ? phone : null;
 }
 
 const near = (a, b) => a && Math.abs(a.latitude - b.latitude) < 0.00005 && Math.abs(a.longitude - b.longitude) < 0.00005;
 
 const words = (s) => String(s).toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
 
-/** Gyms named like what they typed first, then addresses and towns, but a town they typed in full leads. Other gyms only when there's nothing else. */
-export function searchRows(query, gyms, places) {
+/** What OpenStreetMap calls a business. Those come from Apple's search, which knows which are near. */
+const BUSINESS = new Set(['leisure', 'shop', 'amenity', 'sport', 'club', 'office', 'tourism', 'craft', 'healthcare']);
+
+/**
+ * Gyms named like what they typed first, then addresses and towns, but a town they typed in full leads.
+ * Other gyms only when there's nothing else.
+ * @param {string} query
+ * @param {Array|null} gyms - Apple's, near ones first; null: it didn't answer
+ * @param {Array} places - OpenStreetMap's, from anywhere in the world
+ * @param {{latitude, longitude}|null} [from] - where the map is: near places go first
+ */
+export function searchRows(query, gyms, places, from = null) {
     const typed = words(query);
-    const named = gyms.filter((g) => { const n = words(g.name).join(' '); return typed.some((w) => n.includes(w)); });
-    const elsewhere = places.map((p) => ({ latitude: Number(p.lat), longitude: Number(p.lon), text: String(p.display_name) }))
-        .filter((p) => !named.some((g) => metres(g, p) < 150)); // the same gym, on the other map
-    const whole = (p) => words(p.text.split(',')[0]).join(' ') === typed.join(' ');
+    const has = (name) => { const n = words(name).join(' '); return typed.some((w) => n.includes(w)); };
+    const named = (gyms || []).filter((g) => has(g.name));
+    const isNear = (p) => !!from && metres(from, p) < FAR;
+    const elsewhere = places
+        .map((p) => ({ latitude: Number(p.lat), longitude: Number(p.lon), text: String(p.display_name), business: BUSINESS.has(p.class) }))
+        .filter((p) => !(p.business && gyms && has(p.text.split(',')[0]))) // a gym with that name, maybe on the other side of the world
+        .filter((p) => !named.some((g) => metres(g, p) < 150)) // the same gym, on the other map
+        .sort((a, b) => isNear(b) - isNear(a));
+    const whole = (p) => !p.business && words(p.text.split(',')[0]).join(' ') === typed.join(' ');
     const rows = [...elsewhere.filter(whole).slice(0, 1), ...named.slice(0, 4), ...elsewhere.filter((p) => !whole(p)).slice(0, 2)];
-    return rows.length ? rows : gyms.slice(0, 4);
+    return rows.length ? rows : (gyms || []).slice(0, 4);
 }
 
 const machines = (n) => `${n} machine${n === 1 ? '' : 's'} listed`;
@@ -79,27 +100,33 @@ export const pickedHTML = (g) => `
     </div>`;
 
 /**
- * @param {{id: string, title: string, footerHTML: string, at?: object, near?: object, place?: string, onGym?: Function}} options
- *   at - where the pin is now; without it the phone is asked. near - a gym to start at when the phone can't say.
- *   place - Apple's id for a gym that has no position yet. onGym - finds gyms too, and is told which one they
- *   picked (or null) and what they searched for.
+ * @param {object} options
+ * @param {(step: string, about: {gym: object|null, searched: string, failed: boolean}) => string} options.footer - what's under the
+ *   map at each step. A button with data-step goes to that step.
+ * @param {boolean} [options.add] - adding a gym: shows and finds gyms, and one can be picked
+ * @param {string} [options.start] - the first step
+ * @param {object} [options.at] - where the pin is now; without it the phone is asked
+ * @param {object} [options.near] - a gym to start at when the phone can't say
+ * @param {string} [options.place] - Apple's id for a gym that has no position yet
  */
-export function openPlacePicker({ id, title, footerHTML, at = null, near: start = null, place = null, onGym = null }) {
+export function openPlacePicker({ id, title, footer, add = false, start = 'look', at = null, near: around = null, place = null }) {
     map?.remove();
+    step = start;
     spot = at;
     gym = null;
     phone = null;
-    moved = false;
-    satellite = false;
-    const placeholder = onGym ? 'Search a gym, an address or a town…' : 'Search an address or a town…';
+    let moved = false;     // they moved the map, so a late answer from the phone doesn't
+    let satellite = false;
+    let failed = false;
+    const placeholder = add ? 'Search a gym, an address or a town…' : 'Search an address or a town…';
     const sheet = openSheet({
-        id, title, size: 'full', className: 'place-sheet', footerHTML,
+        id, title, size: 'full', className: 'place-sheet', footerHTML: footer(step, { gym, searched: '', failed }),
         bodyHTML: `
             <div class="place-map" id="place-map">
                 <p class="place-map__none"></p>
                 <form class="field-search place-map__search">
                     <i class="fas fa-search" aria-hidden="true"></i>
-                    <input type="search" enterkeyhint="search" placeholder="${placeholder}" aria-label="${placeholder.slice(0, -1)}" autocomplete="off"${onGym ? ' autocapitalize="words"' : ''}>
+                    <input type="search" enterkeyhint="search" placeholder="${placeholder}" aria-label="${placeholder.slice(0, -1)}" autocomplete="off"${add ? ' autocapitalize="words"' : ''}>
                 </form>
                 <div class="place-map__results" role="status"></div>
                 <div class="place-map__tools">
@@ -107,7 +134,7 @@ export function openPlacePicker({ id, title, footerHTML, at = null, near: start 
                     <button type="button" class="btn-icon btn-icon--filled" data-do="here" aria-label="Go to where I am"><i class="fas fa-crosshairs" aria-hidden="true"></i></button>
                 </div>
             </div>`,
-        onClose: () => { map?.remove(); map = null; },
+        onClose: () => { clearTimeout(resting); map?.remove(); map = null; },
     });
     // A search takes the footer's room while the keyboard is up. The gym's name is
     // typed in that footer, and hiding it closed the keyboard at once.
@@ -115,67 +142,138 @@ export function openPlacePicker({ id, title, footerHTML, at = null, near: start 
     const box = sheet.body.querySelector('.place-map');
     const results = box.querySelector('.place-map__results');
     const input = box.querySelector('input');
+    const here = () => document.contains(box);
 
-    const first = at || start || { latitude: 39.5, longitude: -98.35, span: 45 }; // the whole country
-    let shown = place ? null : first;
+    const wide = add ? AREA : DOOR;
+    const first = at || around || { latitude: 39.5, longitude: -98.35, span: 45 }; // the whole country
+    let shown = place ? null : { latitude: first.latitude, longitude: first.longitude, span: first.span || wide };
     let left = null;        // where the map was before our own move: it can say so once more on its way
-    let listed = [];        // shared gyms marked on the map
-    let lookedAt = null;    // where they were looked up
-    const go = (to, more = {}) => { left = shown; shown = to; map?.show({ latitude: to.latitude, longitude: to.longitude, span: to.span || 0.004, ...more }); lookAround(to); };
-    const mark = () => map?.show({ gyms: listed.map((g) => ({ id: g.id, name: g.name, latitude: g.latitude, longitude: g.longitude, count: g.count, on: g.id === gym?.listed?.id })), pin: !gym?.listed });
+    let listed = [];        // shared gyms around here
+    let apples = [];        // gyms Apple knows, on the map now
+    let lookedAt = null;    // where shared gyms were looked up
+    let resting = null;
 
-    async function lookAround(around) {
-        if (!onGym || around.span > 1 || (lookedAt && metres(lookedAt, around) < LOOK_AGAIN)) return;
-        lookedAt = around;
-        const found = await listedAround(around);
-        if (lookedAt !== around || !document.contains(box)) return;
-        // The one they picked stays, however far they look.
-        listed = [...found, ...(gym?.listed && !found.some((g) => g.id === gym.listed.id) ? [gym.listed] : [])];
-        if (listed.length) mark();
+    const go = (to, span = wide) => {
+        left = shown;
+        shown = { latitude: to.latitude, longitude: to.longitude, span };
+        map?.show(shown);
+        rested();
+    };
+
+    // ── Gyms on the map ──
+    const isPicked = (g) => !!gym && ((!!g.id && g.id === gym.placeId) || (!!g.listed && g.listed.id === gym.listed?.id));
+    /** Everything to mark: a shared gym once, with Apple's id and address when Apple knows it too. */
+    function onMap() {
+        const both = apples.map((a) => ({ ...a, listed: sameListed(a, listed) }));
+        const alone = listed.filter((l) => !both.some((b) => b.listed?.id === l.id)).map((l) => ({ id: null, name: l.name, address: l.town, latitude: l.latitude, longitude: l.longitude, listed: l }));
+        const all = [...alone, ...both];
+        if (gym && !all.some(isPicked)) all.push({ ...gym, id: gym.placeId });
+        return all;
+    }
+    const markId = (g) => (g.listed ? `listed-${g.listed.id}` : g.id);
+    function mark() {
+        if (!add) return;
+        const gyms = step === 'look' || step === 'gym' ? onMap() : [];
+        map?.show({ gyms: gyms.map((g) => ({ id: markId(g), name: g.listed?.name || g.name, latitude: (g.listed || g).latitude, longitude: (g.listed || g).longitude, count: g.listed?.count || 0, on: isPicked(g), other: !g.listed })) });
+    }
+    /** The map has stopped somewhere: which gyms are there? */
+    function rested() {
+        clearTimeout(resting);
+        if (add) resting = setTimeout(lookAround, REST_MS);
+    }
+    async function lookAround() {
+        const spotNow = shown;
+        if (!here() || !spotNow || spotNow.span > TOO_WIDE || step === 'place' || step === 'spot') return;
+        const shared = lookedAt && metres(lookedAt, spotNow) < LOOK_AGAIN ? null : listedAround(spotNow);
+        if (shared) lookedAt = spotNow;
+        const [found, known] = await Promise.all([map?.find('gym', { here: true }), shared]);
+        if (!here()) return;
+        if (known && lookedAt === spotNow) listed = known;
+        if (found && shown === spotNow) apples = found;
+        mark();
+    }
+
+    // ── Steps ──
+    function to(next, about = {}) {
+        step = next;
+        if (step !== 'gym') gym = null;
+        if (step === 'place') {
+            // Where the map is now, close enough to find the door. Nobody moved it: as good as the phone says.
+            spot = phone && near(shown, phone) ? phone : at && near(shown, at) ? at : shown && shown.span < TOO_WIDE && !place ? { latitude: shown.latitude, longitude: shown.longitude } : null;
+            if (shown && shown.span < TOO_WIDE && shown.span > DOOR) go(shown, DOOR);
+        }
+        showPins();
+        sheet.setFooter(footer(step, { gym, searched: '', failed, ...about }));
+    }
+    function showPins() {
+        const down = step === 'spot' ? spot : step === 'look' && at ? at : null;
+        map?.show({ pin: step === 'place', fixed: down && { latitude: down.latitude, longitude: down.longitude } });
+        mark();
     }
     function pick(it) {
         gym = it;
-        spot = null;
-        moved = true;
-        if (it.listed && !listed.some((g) => g.id === it.listed.id)) listed = [...listed, it.listed];
-        go({ latitude: it.latitude, longitude: it.longitude });
-        mark();
-        onGym(it, input.value.trim());
+        showPicked();
+        if (it.listed !== undefined) return;
+        // The near ones were compared already; this asks for the rest.
+        listedAs(it).then((found) => {
+            if (gym !== it || !here()) return;
+            it.listed = found;
+            if (found && !listed.some((l) => l.id === found.id)) listed = [...listed, found];
+            showPicked();
+        });
     }
-    function unpick() {
-        if (!gym) return;
-        gym = null;
-        mark();
-        onGym(null, '');
-    }
+    const showPicked = () => to('gym', { searched: input.value.trim() });
 
-    map = gymMap(box, place ? { place, span: 0.004 } : { latitude: first.latitude, longitude: first.longitude, span: first.span || 0.004 }, {
-        onPlace: (to) => { shown = shown || to; },
-        onMove(to) {
-            if (near(shown, to)) { left = null; return; } // our own move arriving
-            if (near(left, to)) return;
+    sheet.el.addEventListener('click', (e) => {
+        const next = e.target.closest('[data-step]')?.dataset.step;
+        if (!next) return;
+        if (next === 'spot' && !spot) {
+            showNotification('Zoom in and put the pin on the gym first', 'warning');
+            return;
+        }
+        if (next === 'place' && step === 'spot' && spot) go(spot, DOOR);
+        to(next);
+        if (next === 'look') rested();
+    });
+
+    map = gymMap(box, { ...(place ? { place, span: DOOR } : shown), pin: step === 'place', gymsOnly: add, ...(step === 'look' && at ? { fixed: at } : {}) }, {
+        onReady: rested,
+        onPlace: (where) => { shown = shown || { latitude: where.latitude, longitude: where.longitude, span: DOOR }; },
+        onMove(where) {
+            const { latitude, longitude, span, close } = where;
+            if (near(shown, where)) { // our own move arriving, or a zoom
+                left = null;
+                shown = { latitude, longitude, span };
+                if (step === 'place' && close && !place) spot = spot || { latitude, longitude };
+                rested();
+                return;
+            }
+            if (near(left, where)) return;
             moved = true;
-            shown = to;
-            if (gym && metres(gym, to) > STILL_IT) unpick();
-            spot = to.close && !gym?.listed ? { latitude: to.latitude, longitude: to.longitude } : null;
-            if (to.close) lookAround(to);
+            shown = { latitude, longitude, span };
+            if (step === 'place') spot = close ? { latitude, longitude } : null;
+            rested();
         },
-        onTap(gymId) {
-            const it = listed.find((g) => g.id === gymId);
-            if (it && gym?.listed?.id !== gymId) pick({ listed: it, name: it.name, address: it.town, latitude: it.latitude, longitude: it.longitude });
+        onTap(markedId) {
+            if (step !== 'look' && step !== 'gym') return;
+            const it = onMap().find((g) => markId(g) === markedId);
+            if (!it || isPicked(it)) return;
+            moved = true;
+            pick({ listed: it.listed || undefined, placeId: it.id || null, name: it.name, address: it.address, latitude: it.latitude, longitude: it.longitude });
         },
         onFail() {
+            failed = true;
             box.classList.add('place-map--none');
-            box.querySelector('.place-map__none').textContent = at
-                ? "The map didn't load. At the gym now? Tap the crosshairs, then save."
-                : "The map didn't load. You can still add the gym.";
+            box.querySelector('.place-map__none').textContent = add
+                ? "The map didn't load. You can still add the gym."
+                : "The map didn't load. At the gym now? Tap the crosshairs, then save.";
+            to(add ? 'spot' : 'place');
         },
     });
-    if (!place) lookAround(first);
 
     async function goWhereIAm(asked) {
         const found = await getCurrentPosition();
-        if (!document.contains(box)) return;
+        if (!here()) return;
         if (!found) {
             if (asked) showNotification(geoErrorText(getLastGeoError()?.label), 'warning');
             return;
@@ -183,10 +281,10 @@ export function openPlacePicker({ id, title, footerHTML, at = null, near: start 
         phone = found;
         if (moved && !asked) return;
         moved = false;
-        unpick();
-        spot = found;
-        go(found);
-        if (asked && box.classList.contains('place-map--none')) showNotification('Found you', 'success');
+        if (failed || step === 'place') spot = found;
+        if (step === 'spot' && !failed) return; // the pin is down: it stays, and so does the map
+        go(found, step === 'place' ? DOOR : wide);
+        if (asked && failed) showNotification('Found you', 'success');
     }
     finding = at || place ? null : goWhereIAm(false);
 
@@ -197,6 +295,7 @@ export function openPlacePicker({ id, title, footerHTML, at = null, near: start 
         map?.show({ satellite });
     });
 
+    // ── Search ──
     let rows = [];
     const say = (text) => { results.innerHTML = `<div class="place-map__say">${text}</div>`; };
     const showRows = () => { results.innerHTML = rows.map(rowHTML).join(''); };
@@ -206,15 +305,17 @@ export function openPlacePicker({ id, title, footerHTML, at = null, near: start 
         const query = input.value.trim();
         if (!query) return;
         say('Searching…');
+        // Near means near the phone, or near what the map shows while that isn't known.
+        if (add && !moved) await Promise.race([finding, new Promise((r) => { setTimeout(r, 3000); })]);
         const [gyms, places] = await Promise.all([
-            onGym ? map?.find(query) : [],
+            add ? map?.find(query) : [],
             httpsCallable(functions, 'geocodeAddress')({ query }).then(({ data }) => (Array.isArray(data?.results) ? data.results : []))
                 .catch((error) => { console.error('❌ Address search failed:', error); return null; }),
         ]);
-        if (input.value.trim() !== query || !document.contains(box)) return;
-        rows = searchRows(query, gyms || [], places || []);
+        if (input.value.trim() !== query || !here()) return;
+        rows = searchRows(query, add ? gyms || null : null, places || [], shown && shown.span < TOO_WIDE ? shown : phone);
         if (!rows.length) {
-            say(!places && !gyms?.length ? "Search didn't work. Try again." : `${onGym ? 'Nothing found' : 'No address matches'}. Try the street and the town.`);
+            say(!places && !gyms?.length ? "Search didn't work. Try again." : `${add ? 'Nothing found' : 'No address matches'}. Try the street and the town.`);
             return;
         }
         showRows();
@@ -228,14 +329,17 @@ export function openPlacePicker({ id, title, footerHTML, at = null, near: start 
         if (!it) return;
         results.innerHTML = '';
         input.blur();
+        moved = true;
         if (it.id) {
+            go(it, AREA / 2);
             pick({ listed: it.listed, placeId: it.id, name: it.name, address: it.address, latitude: it.latitude, longitude: it.longitude });
             return;
         }
-        unpick();
-        moved = true;
-        spot = { latitude: it.latitude, longitude: it.longitude };
-        go(spot);
+        // An address or a town: look there. The pin comes along only while they're placing it.
+        const placing = step === 'place' || failed;
+        if (placing) spot = { latitude: it.latitude, longitude: it.longitude };
+        else if (step !== 'look') to('look');
+        go(it, placing ? DOOR : wide);
     });
     return sheet;
 }

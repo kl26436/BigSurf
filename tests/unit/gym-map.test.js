@@ -40,7 +40,7 @@ describe('the frame', () => {
         says(move, { source: window });
         expect(onMove).not.toHaveBeenCalled();
         says(move);
-        expect(onMove).toHaveBeenCalledWith({ latitude: 3, longitude: 4, close: true });
+        expect(onMove).toHaveBeenCalledWith({ latitude: 3, longitude: 4, span: 0.01, close: true });
     });
 
     it('goes away when the map can’t come, at once or after a wait', () => {
@@ -98,110 +98,166 @@ describe('two fingers on the picture', () => {
     });
 });
 
+const step = (name) => document.querySelector(`[data-step="${name}"]`).click();
+const tick = () => new Promise((r) => { setTimeout(r, 20); });
+/** The sheet with a button for every step, as the frame's last answer left it. */
+const open = (over) => {
+    const footer = vi.fn(() => ['look', 'place', 'spot'].map((s) => `<button data-step="${s}"></button>`).join(''));
+    const { body } = openPlacePicker({ id: 'x', title: 'A gym', footer, ...over });
+    says({ map: 'here' });
+    says({ map: 'ready' });
+    const sent = vi.spyOn(frame().contentWindow, 'postMessage');
+    const told = (what) => sent.mock.calls.map(([m]) => m).filter((m) => what in m).at(-1)?.[what];
+    const search = (text) => {
+        body.querySelector('input').value = text;
+        body.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
+    };
+    return { body, footer, sent, told, search };
+};
+const drag = (latitude, longitude, span = 0.004) => says({ map: 'moved', latitude, longitude, span });
+
 describe('putting the pin on a gym', () => {
-    const open = (over) => openPlacePicker({ id: 'x', title: 'Add a gym', footerHTML: '', ...over });
+    beforeEach(() => { asked.places = []; asked.shared = []; });
 
-    it('starts where the phone is, and follows the map from there', async () => {
+    it('moving the map while looking drops nothing and moves nothing', async () => {
         phone = { latitude: 10, longitude: 20, accuracy: 30 };
-        open();
-        expect(await placeFound()).toMatchObject(phone);
-        says({ map: 'moved', latitude: 10, longitude: 20, span: 0.004 }); // its own move arriving
-        expect(pickedPlace().accuracy).toBe(30);
-        says({ map: 'moved', latitude: 10.01, longitude: 20, span: 0.004 });
-        expect(pickedPlace()).toEqual({ latitude: 10.01, longitude: 20 });
-    });
-
-    it('a map moved from far out is no place to save', async () => {
-        open();
+        const { told } = open({ add: true });
         await placeFound();
-        says({ map: 'moved', latitude: 40, longitude: -98, span: 30 });
+        drag(10.01, 20);
+        expect(pickedPlace()).toBeNull();
+        step('place');
+        expect(told('pin')).toBe(true);
+        drag(10.02, 20);
+        expect(pickedPlace()).toEqual({ latitude: 10.02, longitude: 20 });
+        step('spot');
+        expect(told('pin')).toBe(false);
+        expect(told('fixed')).toEqual({ latitude: 10.02, longitude: 20 });
+        drag(10.05, 20); // the pin is down: it stays
+        expect(pickedPlace()).toEqual({ latitude: 10.02, longitude: 20 });
+        step('look');
         expect(pickedPlace()).toBeNull();
     });
 
-    it('goes to an address', async () => {
+    it('a pin nobody moved is where the phone is', async () => {
+        phone = { latitude: 10, longitude: 20, accuracy: 30 };
+        open({ add: true });
+        await placeFound();
+        step('place');
+        expect(pickedPlace().accuracy).toBe(30);
+    });
+
+    it('a map far out is no place to save', async () => {
+        const { footer } = open({ add: true });
+        await placeFound();
+        step('place');
+        drag(40, -98, 30);
+        expect(pickedPlace()).toBeNull();
+        step('spot');
+        expect(footer.mock.lastCall[0]).toBe('place');
+    });
+
+    it('goes to an address, and puts no pin there by itself', async () => {
         asked.places = [{ lat: '30.5', lon: '-97.5', display_name: '1 <b>Main</b> St, Austin, Texas' }];
-        const { body } = open();
-        body.querySelector('input').value = 'main st';
-        body.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
-        await vi.waitFor(() => expect(body.querySelector('[data-place]')).toBeTruthy());
+        const { body, search } = open({ add: true });
+        search('main st');
+        says({ map: 'found', n: 1, places: [] });
+        await vi.waitFor(() => { says({ map: 'found', n: 1, places: [] }); expect(body.querySelector('[data-place]')).toBeTruthy(); });
         expect(body.querySelector('[data-place] b')).toBeNull();
         body.querySelector('[data-place]').click();
+        expect(pickedPlace()).toBeNull();
+        step('place');
         expect(pickedPlace()).toEqual({ latitude: 30.5, longitude: -97.5 });
     });
 
-    it('a gym that has a pin keeps it until the map moves', () => {
+    it('a gym that has a pin: looking keeps it, moving starts from it', () => {
         phone = { latitude: 10, longitude: 20, accuracy: 30 };
         open({ at: { latitude: 5, longitude: 6 } });
+        drag(5.1, 6);
+        expect(pickedPlace()).toBeNull();
+        closeAllSheets();
+        open({ at: { latitude: 5, longitude: 6 }, start: 'place' });
         expect(pickedPlace()).toEqual({ latitude: 5, longitude: 6 });
+    });
+
+    it('no map: the gym can still be added, where the phone is', async () => {
+        phone = { latitude: 10, longitude: 20, accuracy: 30 };
+        const { footer } = open({ add: true });
+        says({ map: 'failed' });
+        await placeFound();
+        expect(footer.mock.lastCall).toMatchObject(['spot', { failed: true }]);
+        expect(pickedPlace()).toMatchObject(phone);
     });
 });
 
 describe('finding a gym', () => {
     const iron = { id: 'I1', name: 'Iron House', address: '1 Main St, Austin, TX', latitude: 30.5, longitude: -97.5 };
+    const spin = { id: 'I2', name: 'Spin Studio', address: '9 Oak St, Austin, TX', latitude: 30.51, longitude: -97.5 };
     const list = { id: 'g1', name: 'Iron House Gym', latitude: 30.5001, longitude: -97.5 };
-    let onGym;
-    const search = async (places = [iron]) => {
-        onGym = vi.fn();
-        const { body } = openPlacePicker({ id: 'x', title: 'Add a gym', footerHTML: '', onGym });
-        says({ map: 'here' });
-        says({ map: 'ready' });
-        const sent = vi.spyOn(frame().contentWindow, 'postMessage');
-        body.querySelector('input').value = 'iron house';
-        body.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
-        const ask = sent.mock.calls.map(([m]) => m).find((m) => m.map === 'find');
-        expect(ask.query).toBe('iron house');
+    /** Opened at a gym's town, with what Apple says is on the map there. */
+    const around = async (places) => {
+        const it = open({ add: true, near: { latitude: 30.5, longitude: -97.5 } });
+        await vi.waitFor(() => expect(it.sent.mock.calls.some(([m]) => m.map === 'find')).toBe(true), 2000);
+        const ask = it.sent.mock.calls.map(([m]) => m).find((m) => m.map === 'find');
+        expect(ask).toMatchObject({ query: 'gym', here: true });
         says({ map: 'found', n: ask.n, places });
-        await vi.waitFor(() => expect(body.querySelector('[data-place]')).toBeTruthy());
-        await new Promise((r) => { setTimeout(r, 20); });
-        return body;
+        await vi.waitFor(() => expect(it.told('gyms')?.length).toBeGreaterThan(0));
+        return it;
     };
     beforeEach(() => { asked.places = []; asked.shared = []; });
 
-    it('picked by name: never gives its position to save, only its id', async () => {
-        (await search()).querySelector('[data-place]').click();
-        expect(pickedPlace()).toBeNull();
+    it('the map marks the gyms there, a shared one once and with its machines', async () => {
+        asked.shared = [list];
+        const { told } = await around([iron, spin]);
+        expect(told('gyms')).toMatchObject([
+            { id: 'listed-g1', name: 'Iron House Gym', count: 2, other: false, on: false },
+            { id: 'I2', name: 'Spin Studio', count: 0, other: true, on: false },
+        ]);
+    });
+
+    it('a tap picks one: its id to save, never its position, and moving the map keeps it', async () => {
+        const { told, footer } = await around([iron, spin]);
+        says({ map: 'tapped', id: 'I1' });
+        await tick();
         expect(pickedGym()).toMatchObject({ placeId: 'I1', listed: null });
-        expect(onGym).toHaveBeenLastCalledWith(pickedGym(), 'iron house');
+        expect(footer.mock.lastCall[0]).toBe('gym');
         expect(pickedHTML(pickedGym())).toContain('Nobody has listed');
-        expect(await phoneAt(iron)).toBeNull();
+        expect(told('gyms').map((g) => g.on)).toEqual([true, false]);
+        drag(30.6, -97.5, 0.02);
+        expect(pickedGym().placeId).toBe('I1');
+        expect(pickedPlace()).toBeNull();
+        says({ map: 'tapped', id: 'I2' });
+        expect(pickedGym().placeId).toBe('I2');
+    });
+
+    it('found by name, with what they typed', async () => {
+        asked.shared = [list];
+        const { body, footer, sent, search } = open({ add: true });
+        search('iron house');
+        await vi.waitFor(() => expect(sent.mock.calls.some(([m]) => m.query === 'iron house')).toBe(true));
+        says({ map: 'found', n: sent.mock.calls.map(([m]) => m).find((m) => m.query === 'iron house').n, places: [iron] });
+        await vi.waitFor(() => expect(body.querySelector('[data-place]')?.textContent).toContain('2 machines listed'));
+        body.querySelector('[data-place]').click();
+        expect(pickedGym().listed.id).toBe('g1');
+        expect(footer.mock.lastCall).toMatchObject(['gym', { searched: 'iron house' }]);
     });
 
     it('the phone there gives the position; the phone at home doesn’t', async () => {
         phone = { latitude: 30.5005, longitude: -97.5, accuracy: 20 };
-        await search();
+        open({ add: true });
         expect(await phoneAt(iron)).toMatchObject(phone);
         expect(await phoneAt({ latitude: 31, longitude: -97.5 })).toBeNull();
     });
 
-    it('a small move keeps the gym and saves the pin, a long one lets it go', async () => {
-        (await search()).querySelector('[data-place]').click();
-        says({ map: 'moved', latitude: 39.5, longitude: -98.35, span: 45 }); // where it was, said late
-        expect(pickedGym()).toBeTruthy();
-        says({ map: 'moved', latitude: 30.501, longitude: -97.5, span: 0.004 });
-        expect(pickedGym().placeId).toBe('I1');
-        expect(pickedPlace()).toEqual({ latitude: 30.501, longitude: -97.5 });
-        says({ map: 'moved', latitude: 30.52, longitude: -97.5, span: 0.004 });
-        expect(pickedGym()).toBeNull();
-        expect(onGym).toHaveBeenLastCalledWith(null, '');
-    });
-
-    it('one on the shared list says so', async () => {
-        asked.shared = [list];
-        const body = await search();
-        expect(body.querySelector('[data-place]').textContent).toContain('2 machines listed');
-        body.querySelector('[data-place]').click();
-        expect(pickedGym().listed.id).toBe('g1');
-        expect(pickedPlace()).toBeNull();
-    });
-
-    it('gyms with that name, then places; a town typed in full leads', () => {
-        const town = (name, lat) => ({ display_name: `${name}, Texas`, lat, lon: '-97.5' });
-        const other = { ...iron, id: 'I2', name: 'Spin Studio', latitude: 31 };
-        const names = (q, gyms, places) => searchRows(q, gyms, places).map((r) => r.id || r.text);
-        expect(names('iron house', [other, iron], [town('Ironwood', '32')])).toEqual(['I1', 'Ironwood, Texas']);
+    it('gyms with that name, then places; a town typed in full leads, a gym across the world doesn’t', () => {
+        const town = (name, lat, over) => ({ display_name: `${name}, Texas`, lat, lon: '-97.5', class: 'boundary', ...over });
+        const names = (q, gyms, places, from) => searchRows(q, gyms, places, from).map((r) => r.id || r.text);
+        expect(names('iron house', [spin, iron], [town('Ironwood', '32')])).toEqual(['I1', 'Ironwood, Texas']);
         expect(names('iron', [iron], [town('Iron', '32')])).toEqual(['Iron, Texas', 'I1']);
         expect(names('iron house', [iron], [town('Iron House', '30.5')])).toEqual(['I1']); // the same place on the other map
-        expect(names('cycling', [other], [])).toEqual(['I2']);
+        const singapore = { display_name: 'Iron House, Orchard Road, Singapore', lat: '1.3', lon: '103.8', class: 'leisure' };
+        expect(names('iron house', [iron], [singapore])).toEqual(['I1']);
+        expect(names('iron house', null, [singapore, town('Iron House Road', '30.6')], iron)).toEqual(['Iron House Road, Texas', singapore.display_name]); // no answer from Apple
+        expect(names('cycling', [spin], [])).toEqual(['I2']);
     });
 });
 

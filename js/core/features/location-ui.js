@@ -88,26 +88,30 @@ async function loadLocations() {
 
 const nameAndAdd = (name = '', add = 'Add gym') => `
     <div class="field">
-        <label class="field-label" for="add-location-name-input">Gym name</label>
+        <label class="field-label" for="add-location-name-input">Your name for it</label>
         <input type="text" id="add-location-name-input" class="field-input" autocomplete="off" maxlength="80" value="${escapeAttr(name)}">
     </div>
     <button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">${add}</button>`;
 
-/** "Add a gym": found by name, picked from the shared ones on the map, or a name and the pin. */
+const stepButton = (step, text, kind = 'btn-text') => `<button type="button" class="btn ${kind} btn-full" data-step="${step}">${text}</button>`;
+
+/** "Add a gym": tapped on the map, found by name, or a pin and a name for one that isn't there. */
 export function detectAndAddLocation() {
     const nameTyped = () => document.getElementById('add-location-name-input')?.value.trim() || '';
     let typed = '';
-    const sheet = openPlacePicker({
+    openPlacePicker({
         id: ADD_GYM,
         title: 'Add a gym',
-        footerHTML: nameAndAdd(),
         near: lastGymWithPlace(),
-        onGym(gym, searched) {
+        add: true,
+        footer(step, { gym, searched, failed }) {
             typed = nameTyped() || typed;
-            if (!gym) sheet.setFooter(nameAndAdd(typed));
-            else if (gym.listed) sheet.setFooter(`${pickedHTML(gym)}<button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Use this gym</button>`);
+            if (step === 'look') return `<p class="place-hint">Tap your gym on the map, or search for it.</p>${stepButton('place', "It's not on the map", 'btn-secondary')}`;
+            if (step === 'place') return `<p class="place-hint">Move the map until the pin is on the gym.</p>${stepButton('spot', 'Put the pin here', 'btn-primary')}${stepButton('look', 'Back to the gyms')}`;
+            if (step === 'spot') return nameAndAdd(typed) + (failed ? '' : stepButton('place', 'Move the pin'));
+            if (gym.listed) return `${pickedHTML(gym)}<button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Use this gym</button>`;
             // Their own words, not Apple's: its names may be shown, not saved.
-            else sheet.setFooter(pickedHTML(gym) + nameAndAdd(typed || searched, 'Add this gym'));
+            return pickedHTML(gym) + nameAndAdd(typed || searched, 'Add this gym');
         },
     });
 }
@@ -117,14 +121,21 @@ const lastGymWithPlace = () => [...(cachedLocations.length ? cachedLocations : A
     .sort((a, b) => String(b.lastVisit || '').localeCompare(String(a.lastVisit || '')))[0] || null;
 
 /** "Move the pin" on a gym's page. */
-export function moveGymPin(locationId) {
+export const moveGymPin = (locationId) => openGymOnMap(locationId, 'place');
+
+/** The big map of one gym. Looking at it can't move the pin: that takes the button. */
+function openGymOnMap(locationId, start) {
     const gym = cachedLocations.find((l) => l.id === locationId);
     if (!gym) return;
+    const known = gym.latitude || gym.placeId;
     openPlacePicker({
         id: MOVE_PIN,
-        title: gym.latitude || gym.placeId ? 'Move the pin' : `Where is ${gym.name}?`,
+        title: known ? gym.name : `Where is ${gym.name}?`,
+        start,
         at: gym.latitude && gym.longitude ? { latitude: gym.latitude, longitude: gym.longitude } : null,
-        footerHTML: `<button type="button" class="btn btn-primary btn-full" onclick="saveGymPin('${escapeJsArg(locationId)}')">Save this spot</button>`,
+        footer: (step) => (step === 'look'
+            ? stepButton('place', 'Move the pin', 'btn-secondary')
+            : `<p class="place-hint">Move the map until the pin is on the gym.</p><button type="button" class="btn btn-primary btn-full" onclick="saveGymPin('${escapeJsArg(locationId)}')">Save this spot</button>`),
         near: lastGymWithPlace(),
         place: gym.latitude ? null : gym.placeId,
     });
@@ -363,7 +374,7 @@ export function showLocationDetail(locationId) {
             },
         });
         if (at) pinchToZoom(host, map, at);
-        host.addEventListener('click', () => moveGymPin(locationId));
+        host.addEventListener('click', () => openGymOnMap(locationId, at ? 'look' : 'place'));
     }
 }
 

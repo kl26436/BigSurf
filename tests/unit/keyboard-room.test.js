@@ -110,7 +110,7 @@ describe('Add a gym', () => {
         vi.doMock('../../js/core/features/location-service.js', () => ({ geoErrorText: () => '', getCurrentPosition: async () => null, getLastGeoError: () => null }));
         vi.doMock('../../js/core/ui/ui-helpers.js', () => ({ escapeHtml: String, showNotification() {} }));
         const { openPlacePicker } = await import('../../js/core/ui/gym-place.js');
-        const { el } = openPlacePicker({ id: 'g', title: 'Add a gym', footerHTML: '<input id="n">' }) || { el: document.getElementById('g') };
+        const { el } = openPlacePicker({ id: 'g', title: 'Add a gym', footer: () => '<input id="n">' }) || { el: document.getElementById('g') };
         const kept = () => el.classList.contains('sheet--keep-footer');
         el.querySelector('#n').focus();
         expect(kept()).toBe(true);
