@@ -366,7 +366,7 @@ export function showLocationDetail(locationId) {
         const host = document.getElementById('gym-place-map');
         const span = 0.0055;
         const at = hasGPS ? { latitude: location.latitude, longitude: location.longitude, span } : null;
-        const map = gymMap(host, { ...(at || { span }), still: true, ...(at ? { radius: location.radius || 150 } : {}), place: location.placeId || null, address: true }, {
+        const map = gymMap(host, { ...(at || { span }), still: true, ...(at ? { radius: location.radius || 150 } : {}), place: location.placeId || null, address: !isHomeGym(location) }, {
             // Looked up each time: Apple's address may be shown here, not saved.
             onPlace(place) {
                 if (place.address && document.contains(host)) container.querySelector('.gym-place__town').textContent = place.address;

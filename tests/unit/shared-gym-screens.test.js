@@ -51,7 +51,7 @@ beforeEach(() => {
     AppState._cachedEquipment = null;
 });
 const saved = (over = {}) => {
-    const gym = { id: 'g', name: 'Iron Hall', ...AT, ...over };
+    const gym = { id: 'g', name: 'Iron Hall', placeId: 'I1', ...AT, ...over };
     store.set('users/ann/locations/g', { ...gym });
     return gym;
 };
@@ -96,6 +96,18 @@ describe('sharing a gym', () => {
         expect(document.querySelector('.sheet .btn-primary').textContent).toBe('Keep it private');
         tap('Share this gym');
         await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: true, publicPlace: true }));
+    });
+    it('put on the map by hand: starts on private whatever its name, and a home is marked as one', async () => {
+        const gym = saved({ name: 'Iron Den', placeId: null });
+        await ui.askToShare(gym);
+        expect(document.querySelector('.sheet .btn-primary').textContent).toBe('Keep it private');
+        expect(text()).toContain('Never share a home');
+        tap("It's a home gym");
+        await vi.waitFor(() => expect(gymDoc()).toMatchObject({ shared: false, equipmentLevel: 'home' }));
+        expect(calls).toEqual([]);
+        AppState._cachedLocations = [gym];
+        const again = { id: 'h', name: 'Second Den', placeId: null, ...AT }; // the same home under another name
+        expect(ui.canOfferSharing(again)).toBe(false);
     });
     it('offers the shared gym that\'s already there', async () => {
         store.set('sharedGyms/S', { name: 'Iron Hall Fitness', town: 'Springfield, OH', ...AT });

@@ -106,27 +106,45 @@ const keepPrivate = (gym, onDone) => once('share-gym', async () => {
     }
 });
 
+/** It's a home: marked as one, so neither it nor another gym right there is ever shared. */
+const itsAHome = (gym, onDone) => once('share-gym', async () => {
+    closeSheet(CHOICE_ID);
+    try {
+        await save(gym, { shared: false, equipmentLevel: 'home' });
+        showNotification(`${gym.name} is a home gym. Only you can see it`, 'success');
+        onDone();
+    } catch (error) {
+        console.error('❌ Marking a home gym failed:', error);
+        showNotification("Couldn't save that. Only you can see it anyway", 'error');
+    }
+});
+
+/** Could it be somebody's home? By its name, or because it was put on the map by hand: Apple's map doesn't vouch for it. */
+const mayBeAHome = (gym) => soundsPrivate(gym.name) || !gym.placeId;
+
 function showNewGym(gym, onDone) {
     const n = machinesAt(gym);
     const closeBy = isOwner() && !!privatePlaceBy(gym);
-    const everyone = button('everyone', 'Share this gym', soundsPrivate(gym.name) ? 'secondary' : 'primary');
-    const me = button('me', 'Keep it private', soundsPrivate(gym.name) ? 'primary' : 'secondary');
+    const unsure = mayBeAHome(gym);
+    const everyone = button('everyone', 'Share this gym', unsure ? 'secondary' : 'primary');
+    const me = button('me', 'Keep it private', unsure ? 'primary' : 'secondary');
     const sheet = openSheet({
         id: CHOICE_ID,
-        title: soundsPrivate(gym.name) ? 'Share this place?' : 'Nobody has added this gym yet',
+        title: unsure ? 'Share this place?' : 'Nobody has added this gym yet',
         subtitle: gym.name,
         bodyHTML: `<div class="share-gym">
-            <p class="share-gym__text">${soundsPrivate(gym.name)
-        ? 'This sounds like a private place. Only share it if anyone can walk in and train there.'
+            <p class="share-gym__text">${unsure
+        ? 'Only share it if anyone can walk in and train there. Never share a home: others would see where it is.'
         : `${n ? `${yours(n)} on its list, and so does each new one you log.` : 'Start with what you use. Each machine you log here joins the list.'} The next person doesn't start from nothing.`}</p>
             ${closeBy ? `<p class="share-gym__text">You have a private gym close by, so this one waits in Shared lists until you say yes there.</p>` : ''}
-            <div class="share-gym__buttons">${soundsPrivate(gym.name) ? me + everyone : everyone + me}</div>
+            <div class="share-gym__buttons">${unsure ? me + button('home', "It's a home gym") + everyone : everyone + me}</div>
             ${whatIsSeen(closeBy || !isOwner())}
         </div>`,
     });
     wire(sheet, {
         everyone: () => join(gym, { isNew: true }, onDone),
         me: () => keepPrivate(gym, onDone),
+        home: () => itsAHome(gym, onDone),
     });
 }
 
