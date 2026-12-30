@@ -85,7 +85,17 @@ describe('the page itself', () => {
         expect(page).toMatch(/id="phone"[\s\S]*Add to Home Screen[\s\S]*Add to Home screen/);
     });
     it('keeps each line about asking for access on its own, so opening to everyone is deleting them', () => {
-        for (const l of page.split('\n').filter((x) => / data-access>/.test(x))) expect(l).toMatch(/^<(p|div)\b.*<\/\1>$/);
+        for (const l of page.split('\n').filter((x) => / data-access>/.test(x))) expect(l).toMatch(/^<(p|div|details)\b.*<\/\1>$/);
+    });
+    it('opens on logging and progress, and the link preview says the same', () => {
+        const title = page.match(/<h1>(.*?)<\/h1>/)[1];
+        expect(title).toBe('Log your lifts. Beat last time.');
+        for (const html of [page, app]) expect(html).toContain(`property="og:title" content="${title}"`);
+    });
+    it('has a picture and a line for each thing to tell the coach', () => {
+        const asks = page.match(/class="ask"/g).length;
+        expect(page.match(/front-page%2Fcoach-[a-z]+\./g)).toHaveLength(asks);
+        expect(vm.runInNewContext(page.match(/const why=(\[.*?\]);/)[1])).toHaveLength(asks);
     });
     it('says nothing we decided not to', () => expect(page.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, '')).not.toMatch(/\bfree\b|\$\d|rating|reviews/i));
 });

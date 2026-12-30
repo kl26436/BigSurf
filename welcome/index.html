@@ -5,13 +5,13 @@
      gets sent here). Pictures and videos are in Storage, never in this repo:
      scripts/load-front-page-media.mjs. -->
 <title>Big Surf: a workout tracker with a coach</title>
-<meta name="description" content="A workout tracker with a coach inside. It remembers every weight, tells you what to lift next, and finds a swap when someone’s on your machine.">
+<meta name="description" content="A workout tracker that remembers every weight, shows you what’s going up, and has a coach in it when you want one.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#050F1C">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bigsurf.fit/">
-<meta property="og:title" content="Machine’s taken? Keep lifting.">
-<meta property="og:description" content="A workout tracker with a coach inside. It remembers every weight, tells you what to lift next, and finds a swap when someone’s on your machine.">
+<meta property="og:title" content="Log your lifts. Beat last time.">
+<meta property="og:description" content="A workout tracker that remembers every weight, shows you what’s going up, and has a coach in it when you want one.">
 <meta property="og:image" content="https://bigsurf.fit/assets/brand/og-front-page.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -56,15 +56,24 @@ nav .btn{min-height:46px;padding:0 18px;font-size:17px;background:var(--foam)}na
 .phone{position:relative;width:min(330px,100%);margin-inline:auto;border-radius:46px;padding:10px;background:#1a2836;box-shadow:inset 0 0 0 1.5px #40566b,0 30px 70px #000a}
 .glass{position:relative;border-radius:37px;overflow:hidden;background:var(--navy);padding-top:16px}
 .glass img{width:100%}
-.glass img+img{position:absolute;left:0;top:16px;opacity:0;transition:opacity .25s}
-.swapped .glass img+img{opacity:1}
-.hit{position:absolute;border:0;border-radius:12px;background:none;cursor:pointer;padding:0;left:50.5%;width:43%;top:80.4%;height:6.6%}
+.screens{position:relative}
+.screens img+img{position:absolute;inset:0;opacity:0;transition:opacity .25s}
+[data-at="1"] img:nth-of-type(2),[data-at="2"] img:nth-of-type(3),[data-at="3"] img:nth-of-type(4),[data-at="4"] img:nth-of-type(5){opacity:1}
+.hit{position:absolute;border:0;border-radius:50%;background:none;cursor:pointer;padding:0;width:48px;height:48px;margin:-24px;left:83.2%;top:46.9%}
+[data-at="1"] .hit{top:62.7%}[data-at="2"] .hit{top:71.4%}
+[data-at="3"] .hit,[data-at="4"] .hit{display:none}
+.again{border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer;min-height:44px;padding:0 6px}
 .hit::after{content:"";position:absolute;inset:0;border-radius:inherit;border:3px solid var(--foam);animation:ring 1.8s ease-out infinite}
-.swapped .hit{left:63%;width:21%;top:69.2%;height:5.6%}
-@keyframes ring{0%{opacity:1;transform:none}80%,100%{opacity:0;transform:scale(1.13,1.4)}}
+@keyframes ring{0%{opacity:1;transform:none}80%,100%{opacity:0;transform:scale(1.5)}}
 .tip{position:relative;text-align:center;margin:16px auto 0;color:var(--foam);font-weight:600;min-height:3.1em;max-width:20em}
 
-.ad{background:#0C1A2B}
+.ad,.coach{background:#0C1A2B}
+.coach .in{display:grid;gap:32px;padding-block:64px}
+.asks{display:grid;gap:10px;width:100%;max-width:420px}
+.ask{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:8px 18px;border:1.5px solid #2a4058;border-radius:18px 18px 4px 18px;background:var(--navy);color:var(--foam);text-align:left;cursor:pointer}
+.ask[aria-pressed=true]{background:#144652;border-color:var(--teal)}
+#why{min-height:7.4em;max-width:420px}
+.talk{position:relative}.shot.talk img{position:absolute;inset:0;object-position:0 100%;opacity:0;transition:opacity .25s}.shot.talk img.on{opacity:1}
 .ad .in{display:grid;gap:32px;padding-block:64px}
 .ad video{width:100%;aspect-ratio:9/16;border-radius:22px;background:var(--navy)}
 .reel{position:relative;width:min(320px,100%);justify-self:center}
@@ -96,7 +105,10 @@ nav .btn{min-height:46px;padding:0 18px;font-size:17px;background:var(--foam)}na
 @media(min-width:800px){.phone-how>div{grid-template-columns:1fr 1fr}}
 .facts{background:#0C1A2B}
 .facts .in{padding-block:64px;display:grid;gap:34px}
-.facts .in>div{display:grid;gap:28px 48px}
+.facts .in>div{display:grid;gap:0 48px;align-items:start}
+.facts details{border-top:1px solid var(--line)}.facts details p{padding:0 0 22px}
+.facts summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;cursor:pointer;list-style:none}.facts summary::-webkit-details-marker{display:none}.facts summary h3{margin:0}
+.facts summary::after{content:"";flex:none;width:9px;height:9px;margin:0 4px 5px;border:solid var(--teal);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}.facts [open] summary::after{transform:rotate(225deg);margin-bottom:-5px}
 
 .end{background:var(--teal);color:var(--navy)}
 .end h2{color:var(--navy)}
@@ -114,6 +126,7 @@ footer .links a{display:inline-flex;align-items:center;min-height:44px;font-size
 @media(max-width:599px){footer .logo{flex:1 0 100%}}
 @media(min-width:800px){
  .open{grid-template-columns:1.15fr .85fr;gap:48px;padding:20px 0 84px}
+ .coach .in{grid-template-columns:1.15fr .85fr;gap:64px;padding-block:84px;align-items:center}
  .ad .in{grid-template-columns:.85fr 1.15fr;gap:64px;padding-block:84px}
  .row{grid-template-columns:1fr 1fr;gap:64px;align-items:center;padding-block:52px}
  .row:nth-child(even) .say{order:2}
@@ -128,49 +141,54 @@ footer .links a{display:inline-flex;align-items:center;min-height:44px;font-size
 <header class="hero" id="top"><canvas id="sea" aria-hidden="true"></canvas><div class="in">
 <nav><a class="logo" href="#top"><img src="/assets/brand/mark-256.png" width="42" height="42" alt="">Big Surf</a><a class="btn" href="/?app">Open the app</a></nav>
 <div class="open">
-<div class="say"><h1>Machine’s taken? Keep lifting.</h1>
-<p>Big Surf is a workout tracker with a coach inside. It remembers every weight, tells you what to lift next, and finds a swap when someone’s on your machine.</p>
+<div class="say"><h1>Log your lifts. Beat last time.</h1>
+<p>Big Surf is a workout tracker. Tap off your sets, see what you did last week, and watch the weight go up. Want help? There’s a coach in it too.</p>
 <div class="acts"><a class="btn" href="/?app">Open the app</a><a class="btn ghost" href="#how">See how it works</a></div>
 <!-- access: delete the two lines marked data-access when the app opens to everyone -->
 <p class="soon" data-access><b>New here?</b> Sign in with Google and ask for access. You may have to wait a bit to be let in.</p>
 <p class="soon">Works in your phone’s browser today. <a href="#phone">Put it on your Home Screen</a> and it opens like any other app. Coming to the US App Store.</p></div>
-<div><div class="phone" id="demo"><div class="glass">
-<img fetchpriority="high" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-card.ad66a314.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="In a leg workout, the coach is told the machine’s taken and offers to swap Leg Press for the Hack Squat Machine.">
-<img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fswapped.02f53fdc.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The workout now shows Hack Squat Machine, with last time’s weights and the next weight filled in.">
-<button class="hit" id="hit" aria-label="Do it: swap to the hack squat"></button></div></div>
-<p class="tip" id="tip" aria-live="polite">Try it. Tap “Do it”.</p></div>
+<div><div class="phone" id="demo" data-at="0"><div class="glass"><div class="screens">
+<img fetchpriority="high" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Flog-0.baddcf23.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="Bench press, three sets to do. Last week was 190 pounds, today is 195.">
+<img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Flog-1.6cbd24f5.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="Set 1 is done and green, five pounds up. The rest timer is running.">
+<img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Flog-2.ce328aea.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="Set 2 is done.">
+<img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Flog-3.e33de21d.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="All three sets are done at 195 pounds.">
+<img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fchart.df10933b.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The bench press chart, climbing from 135 pounds in May to 195 in January.">
+<button class="hit" id="hit" aria-label="Set 1 done"></button></div></div></div>
+<p class="tip" id="tip" aria-live="polite">Try it. Tap the circle to log set 1.</p></div>
 </div></div></header>
 
 <main>
+<div class="in rows">
+<section class="row"><div class="say"><h2>Know it’s working</h2><p>Every workout lands on the calendar. Every lift gets its own chart. Your Home screen tells you what’s going up and what’s stuck, so you know what to work on.</p></div>
+<div class="two" tabindex="0" role="group" aria-label="App screens"><div class="shot" style="aspect-ratio:390/640;--y:0%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcalendar.1d2c4f8b.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="December calendar with workout days in green, and the new bests from each workout below."></div><div class="shot" style="aspect-ratio:390/640;--y:62%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fhome.378e63d6.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="Home: Leg Press, Leg Extension and Calf Raise are going up this month."></div></div></section>
+</div>
 <section class="ad"><div class="in">
 <div class="reel"><video id="vid" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fad.07e12e3b.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fad.361ac8f9.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="Big Surf ad, 16 seconds"></video><button class="btn play" id="play">Play the ad</button></div>
 <div class="say"><h2>See the move. Log the set.</h2><p>New to an exercise? Watch it done before you start, with the muscles it works lit up. Then tick off your sets as you go. The rest timer starts itself.</p></div>
 </div></section>
 
 <div class="in rows">
-<section class="row"><div class="say"><h2>Beat last time</h2><p>Last week’s sets are right there when you start. Hit all your reps and Big Surf fills in a little more weight for next time.</p></div>
-<div class="shot" style="aspect-ratio:390/560;--y:39.5%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fbench2.2e42c4b8.webp?alt=media&amp;token=front-page" alt="Bench press with two sets of 10 at 195 pounds ticked off, five pounds up on last week’s 190."></div></section>
+<section class="row"><div class="say"><h2>No plan? Get one.</h2><p>Say how many days you can really go and how long you’ve got. Pick from three plans and swap any exercise you don’t like.</p><p>Just want today sorted? Grab a ready-made workout and start.</p></div>
+<div class="two" tabindex="0" role="group" aria-label="App screens"><div class="shot" style="aspect-ratio:390/640;--y:4%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fplan-q.d4c6c385.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="Questions about days, time and goals, each answered with one tap."></div><div class="shot" style="aspect-ratio:390/640;--y:4%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fplan.ae33d88f.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="A full body plan listing each exercise with sets and reps."></div></div></section>
+</div>
 
-<section class="row"><div class="say"><h2>It knows your gym</h2><p>Save your gym once and, with location on, Big Surf knows when you’re there. Add the machines you use, or pick from more than 1,000 already in the app, then find one by body part.</p></div>
-<div class="two" tabindex="0" role="group" aria-label="App screens"><div class="shot" style="aspect-ratio:390/600;--y:19%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fgym.70dae884.webp?alt=media&amp;token=front-page" alt="Harbor Gym marked You’re here, with 20 machines, and three other saved gyms below."></div><div class="shot" style="aspect-ratio:390/600;--y:0%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fgym-list.0b0f5e6b.webp?alt=media&amp;token=front-page" alt="The machines at Harbor Gym listed by body part, with muscle pictures to filter them."></div></div></section>
+<section class="coach"><div class="in"><div class="say"><h2>Things come up. Tell your coach.</h2><p>Text it like you’d text a friend who lifts. It shows you what it would change, and nothing moves until you tap yes.</p>
+<div class="asks" role="group" aria-label="What came up">
+<button class="ask" aria-pressed="true" data-n="0">I’m flying on Friday</button>
+<button class="ask" aria-pressed="false" data-n="1">Someone’s on my machine</button></div>
+<p id="why" aria-live="polite"></p></div>
+<div class="shot talk" style="aspect-ratio:390/652"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-days.5e7388d7.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The coach moves Friday’s arm workout to today. Friday becomes a rest day."><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fcoach-swap.bf4051a5.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The coach offers the hack squat in place of the leg press."></div></div></section>
 
-<section class="row"><div class="say"><h2>Two leg presses, two numbers</h2><p>360 on one can be 280 on the next. Tell Big Surf which machine you’re on and it keeps separate weights and seat settings for each.</p><p>Don’t care which machine? Skip it and just log your sets.</p></div>
-<div class="two" tabindex="0" role="group" aria-label="App screens"><div class="shot" style="aspect-ratio:390/520;--y:32%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fpress-a.ab5c54e3.webp?alt=media&amp;token=front-page" alt="Leg press on the Angled Leg Press, seat 4: last time 360 pounds, next 365."></div><div class="shot" style="aspect-ratio:390/520;--y:32%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fpress-b.f62d86cf.webp?alt=media&amp;token=front-page" alt="Leg press on the Seated Leg Press, seat 7: last time 280 pounds, next 285."></div></div></section>
-
-<section class="row"><div class="say"><h2>A plan that fits your week</h2><p>Say how many days you really get to the gym and how long you have. Pick from three plans, then change any exercise you don’t like, or ask your coach to.</p></div>
-<div class="two" tabindex="0" role="group" aria-label="App screens"><div class="shot" style="aspect-ratio:390/660;--y:4%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fplan-q.90d227ba.webp?alt=media&amp;token=front-page" alt="Questions about days, time and goals, each answered with one tap."></div><div class="shot" style="aspect-ratio:390/660;--y:4%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fplan.8f8ee27d.webp?alt=media&amp;token=front-page" alt="A full body plan listing each exercise with sets and reps."></div></div></section>
-
-<section class="row"><div class="say"><h2>Know it’s working</h2><p>Every workout goes on the calendar, and every lift gets its own chart. Open one and see how far you’ve come.</p></div>
-<div class="two" tabindex="0" role="group" aria-label="App screens"><div class="shot" style="aspect-ratio:390/530;--y:9%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fchart.ac6c38d4.webp?alt=media&amp;token=front-page" alt="Leg press chart climbing from 230 to 360 pounds since April."></div><div class="shot" style="aspect-ratio:390/530;--y:0%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fhistory.cb5eda00.webp?alt=media&amp;token=front-page" alt="December calendar with 18 workout days marked green."></div></div></section>
+<div class="in rows">
+<section class="row"><div class="say"><h2>It knows your gym</h2><p>Find your gym on the map. If people there have listed its machines, you see them before you even walk in. If not, add yours. The app already knows more than 2,000.</p><p>Every machine keeps its own numbers, because 360 on one leg press can be 280 on the next. Don’t care which one? Skip it and just log.</p></div>
+<div class="two" tabindex="0" role="group" aria-label="App screens"><div class="shot" style="aspect-ratio:390/620;--y:0%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fmachines.13be99ea.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="The machines at Harbor Gym, listed by muscle with a search box on top."></div><div class="shot" style="aspect-ratio:390/620;--y:0%"><img loading="lazy" src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fmachine.ab05df53.webp?alt=media&amp;token=front-page" width="780" height="1688" alt="Leg press on the Angled Leg Press, seat 4: last time 360 pounds, next 365."></div></div></section>
 </div>
 
 <section class="in how" id="how"><h2>How it works</h2><p>Quick videos that show you where to tap.</p><!-- One video per line. To take one off the page, delete its line. --><div class="vids" id="vids" tabindex="0" role="group" aria-label="How-to videos">
 <figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Ffirst.506bcbef.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Ffirst.aba44089.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="Your first workout, 57 seconds"></video><button aria-label="Play: Your first workout"></button><figcaption>Your first workout<span>New here? Start with this, 57 sec</span></figcaption></figure>
-<figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fgyms.b7e1c402.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fgyms.a61455a1.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="Gyms and machines, 32 seconds"></video><button aria-label="Play: Gyms and machines"></button><figcaption>Gyms and machines<span>Your numbers on each one, 32 sec</span></figcaption></figure>
-<figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fswap.d2d0e561.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fswap.cfcb93ae.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="Swap a machine, 18 seconds"></video><button aria-label="Play: Swap a machine"></button><figcaption>Swap a machine<span>When someone’s on yours, 18 sec</span></figcaption></figure>
+<figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fprog.78a06cee.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fprog.9a6e6bf1.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="See your progress, 21 seconds"></video><button aria-label="Play: See your progress"></button><figcaption>See your progress<span>Your calendar and your charts, 21 sec</span></figcaption></figure>
 <figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fplanv.7071281e.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fplanv.dd092938.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="Make a plan, 26 seconds"></video><button aria-label="Play: Make a plan"></button><figcaption>Make a plan<span>A few questions, three choices, 26 sec</span></figcaption></figure>
-<figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fweek.af0f29a7.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fweek.29d1654f.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="Build your own week, 25 seconds"></video><button aria-label="Play: Build your own week"></button><figcaption>Build your own week<span>Pick what goes on each day, 25 sec</span></figcaption></figure>
-<figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fprog.78a06cee.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fprog.9a6e6bf1.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="See your progress, 21 seconds"></video><button aria-label="Play: See your progress"></button><figcaption>See your progress<span>Your calendar and your charts, 21 sec</span></figcaption></figure></div></section>
+<figure><video src="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fweek.af0f29a7.mp4?alt=media&amp;token=front-page" poster="https://firebasestorage.googleapis.com/v0/b/workout-tracker-b94b6.firebasestorage.app/o/front-page%2Fweek.29d1654f.jpg?alt=media&amp;token=front-page" playsinline preload="none" aria-label="Build your own week, 25 seconds"></video><button aria-label="Play: Build your own week"></button><figcaption>Build your own week<span>Pick what goes on each day, 25 sec</span></figcaption></figure></div></section>
 
 <section class="in phone-how" id="phone"><h2>Put it on your phone</h2><p>It takes about 20 seconds, and on an iPhone it’s the only way it can buzz you when rest is up.</p>
 <div><div><h3>iPhone</h3><ol><li>Open bigsurf.fit in Safari and tap Share, the square with an arrow. On newer iPhones, tap the three dots first.</li><li>Choose Add to Home Screen. It can be further down the list. Then tap Add.</li><li>Open Big Surf from its new icon and sign in once.</li></ol></div>
@@ -178,11 +196,11 @@ footer .links a{display:inline-flex;align-items:center;min-height:44px;font-size
 <p>Did this open inside another app, like Instagram? Open it in Safari or Chrome first, or Google won’t let you sign in.</p></section>
 
 <section class="facts"><div class="in"><h2>Good to know</h2><div>
-<div data-access><h3>Why do I have to ask for access?</h3><p>Big Surf is new, so people are being let in a few at a time. Sign in with Google and ask, and the maker gets a message to let you in. Already have an account? Just sign in.</p></div>
-<div><h3>Do I have to use the coach?</h3><p>No, you can log your lifts and never open it. When you ask, it suggests and nothing in your workout changes until you tap. It’s AI, so it can be wrong, and it isn’t medical advice.</p></div>
-<div><h3>What if I’m new to lifting?</h3><p>Start with a ready-made workout. Exercises come with steps and the mistakes to watch for.</p></div>
-<div><h3>My gym has terrible signal.</h3><p>Keep going. Your sets are kept on your phone and saved to your account once you’re back online.</p></div>
-<div><h3>Who gets my data?</h3><p>No ads, no tracking, and it’s never sold. The coach runs on AI from Anthropic, which gets your training history to answer you and to write your weekly review. The maker of Big Surf can read coach records, error logs and problem reports to fix things. Download or delete your data in Settings. Deleted data leaves the backups within 14 weeks.</p></div>
+<details data-access><summary><h3>Why do I have to ask for access?</h3></summary><p>Big Surf is new, so people are being let in a few at a time. Sign in with Google and ask, and the maker gets a message to let you in. Already have an account? Just sign in.</p></details>
+<details><summary><h3>Do I have to use the coach?</h3></summary><p>No, you can log your lifts and never open it. It asks before anything about you is sent, and nothing in your workout changes until you tap. It’s AI, so it can be wrong, and it isn’t medical advice.</p></details>
+<details><summary><h3>What if I’m new to lifting?</h3></summary><p>Start with a ready-made workout. Exercises come with steps and the mistakes to watch for.</p></details>
+<details><summary><h3>My gym has terrible signal.</h3></summary><p>Keep going. Your sets are kept on your phone and saved to your account once you’re back online.</p></details>
+<details><summary><h3>Who gets my data?</h3></summary><p>No ads, and it’s never sold. If you say yes to the coach, Anthropic’s AI gets your training history to answer you and write your weekly review. If you say a gym is public, others see its machines and the photos you share there, never your name or your workouts. The maker of Big Surf can read coach records, error logs and problem reports, and can open other data to fix a problem. Download or delete yours in Settings. Deleted data leaves the backups within 14 weeks. <a href="/privacy">The whole policy</a></p></details>
 </div></div></section>
 
 <section class="end"><div class="in"><h2>Your next workout is waiting</h2><div><a class="btn" href="/?app">Open the app</a></div></div></section>
@@ -193,9 +211,17 @@ footer .links a{display:inline-flex;align-items:center;min-height:44px;font-size
 
 <script>{
 const $=i=>document.getElementById(i);
-$('hit').onclick=()=>{const s=$('demo').classList.toggle('swapped');
- $('hit').setAttribute('aria-label',s?'Undo the swap':'Do it: swap to the hack squat');
- $('tip').textContent=s?'Swapped, with your last weights filled in. Changed your mind? Tap “Undo”.':'Back on the leg press. Tap “Do it” to swap.'};
+const steps=['Try it. Tap the circle to log set 1.','Five pounds up on last week, and your rest timer’s going. Now set 2.','One more.','That’s 195.'];
+const demo=$('demo'),hit=$('hit'),tip=$('tip');let at=0;
+const go=n=>{at=n;demo.dataset.at=n;hit.setAttribute('aria-label',`Set ${n+1} done`);tip.textContent=steps[n]||'195 now, up from 135 in May. ';
+ if(n===3)setTimeout(()=>go(4),1500);
+ if(n===4){const b=document.createElement('button');b.className='again';b.textContent='Go again';b.onclick=()=>{go(0);hit.focus({preventScroll:true})};tip.append(b)}};
+hit.onclick=()=>at<3&&go(at+1);
+
+const why=['You’d miss a workout. It moves this week around your flight, and next week goes back to normal.','You get to the leg press and somebody’s on it. Don’t stand around. It gives you something else that works the same muscles. Done it before? Your last weights are filled in.'];
+const asks=[...document.querySelectorAll('.ask')],pics=document.querySelectorAll('.talk img');
+const pick=n=>{asks.forEach((a,i)=>a.setAttribute('aria-pressed',i===n));pics.forEach((p,i)=>{p.classList.toggle('on',i===n);p.setAttribute('aria-hidden',i!==n)});$('why').textContent=why[n]};
+asks.forEach((a,i)=>a.onclick=()=>pick(i));pick(0);
 
 const v=$('vid'),p=$('play');
 p.onclick=()=>v.play().catch(()=>{p.textContent='Couldn’t play it. Tap to try again'});
