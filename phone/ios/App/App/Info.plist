@@ -49,6 +49,9 @@
 	<false/>
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<false/>
+	<!-- Never asked for: the location library could, so Apple wants the words. -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Finds which of your gyms you’re at when you start a workout, and puts a new gym on the map.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Finds which of your gyms you’re at when you start a workout, and puts a new gym on the map.</string>
 	<key>NSCameraUsageDescription</key>
