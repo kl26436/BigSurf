@@ -52,7 +52,7 @@ function allGyms() {
     const known = new Set(saved.map((l) => l.name));
     const loose = [...new Set(equipment().flatMap((e) => e.locations || []))].filter((n) => n && !known.has(n) && !isGymBeingDeleted(n));
     return [...saved, ...loose.map((name) => ({ id: null, name }))]
-        .map((l) => ({ id: l.id, name: l.name, lastVisit: l.lastVisit || '', address: l.address || '', isHere: l.name === here, count: machinesAtGym(equipment(), l).length }))
+        .map((l) => ({ id: l.id, name: l.name, lastVisit: l.lastVisit || '', address: l.address || '', isHere: l.name === here, count: gymMachines(l.name).length }))
         .sort((a, b) => b.isHere - a.isHere || String(b.lastVisit).localeCompare(String(a.lastVisit)) || b.count - a.count || a.name.localeCompare(b.name));
 }
 
@@ -257,7 +257,7 @@ export function pickMachineMuscle(muscle) {
 }
 export function showAskedMachines() {
     const asked = gymMachines().filter((m) => !m.listing && hasQuestion(m, catalogNow()));
-    if (asked.length === 1 && !onlyAsked) { openGymMachine(asked[0].id); return; }
+    if (asked.length === 1 && !onlyAsked) { window.openEquipmentDetail(asked[0].id); return; }
     onlyAsked = !onlyAsked;
     pick = NO_PICK;
     drawList();

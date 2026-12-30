@@ -67,7 +67,7 @@ export function ownRow(machine, { onclick, ask = false, maker, where = '', note 
 }
 
 /** The warm box: "Is it one of these?" Rows say how to tell them apart. */
-export function whichOneHTML({ fits, picked = null, onPick, last, onLast, has = new Set() }) {
+export function whichOneHTML({ fits, picked = null, onPick, last, onLast, has = new Set(), more = 0 }) {
     return `
         <section class="which-box" aria-label="Which machine it is">
             <h4 class="which-box__title">${fits.length > 1 ? 'Is it one of these?' : 'Is it this one?'}</h4>
@@ -79,6 +79,7 @@ export function whichOneHTML({ fits, picked = null, onPick, last, onLast, has = 
                     <span class="which-box__about">${escapeHtml([has.has(catalogRef) ? 'You already have this one' : '', machine.tell || line.name, startsAt(machine.startingWeight?.lb)].filter(Boolean).join(' · '))}</span>
                 </span>
             </button>`).join('')}
+            ${more ? `<p class="which-box__more">${more} more fit${more === 1 ? 's' : ''}. Add a word from the label to see yours.</p>` : ''}
             <button type="button" class="which-box__pick which-box__pick--last" onclick="${onLast}">${last}</button>
         </section>`;
 }

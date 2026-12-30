@@ -26,10 +26,10 @@ const slot = (name) => document.querySelector(`#${ID} [data-slot="${name}"]`);
 
 /** The machines in the list it could be, while they type. `sure`: only one fits, word for word. */
 function matches() {
-    if (!form.maker || form.name.trim().length < 2) return { sure: null, fits: [] };
-    // A type they tapped rules others out. A guess from the name doesn't.
-    const type = form.type || 'Machine';
-    if (!MACHINE_TYPES.includes(type)) return { sure: null, fits: [] };
+    if (!form.maker || form.name.trim().length < 2) return { sure: null, fits: [], more: 0 };
+    // A type they tapped rules others out. One that came with a picked machine doesn't: the rows stay where they are.
+    const type = form.saidType || 'Machine';
+    if (!MACHINE_TYPES.includes(type)) return { sure: null, fits: [], more: 0 };
     return listMatches({ brand: form.maker, function: form.name, name: form.name, equipmentType: type }, catalogNow());
 }
 const fits = () => { const { sure, fits: some } = matches(); return some.length ? some : sure ? [sure] : []; };
@@ -65,7 +65,7 @@ function askHTML() {
             ? '<p class="field-helper">That\'s fine. It gets a “Which one?” mark in your list, for when you find out.</p>' : '';
     }
     return whichOneHTML({
-        fits: found, picked: form.ref, has: new Set(owned().map((e) => e.catalogRef).filter(Boolean)),
+        fits: found, more: matches().more, picked: form.ref, has: new Set(owned().map((e) => e.catalogRef).filter(Boolean)),
         onPick: (ref) => `addMachineTap('pick', '${escapeJsArg(ref)}')`,
         last: 'None of these, or not sure', onLast: "addMachineTap('unsure')",
     });
@@ -111,14 +111,14 @@ function draw(...names) {
 export function openAddMachine({ typed = '', maker = '', gym = null, unit = myUnit(), exerciseTypes = [], confirm = 'Add', onAdded = sayAdded, onClose = () => {} } = {}) {
     const makers = makersIn(catalogNow());
     const own = makersOf(owned()).map((name) => ({ name }));
-    const said = splitTyped(typed, { maker, makers: [...makers, ...own] });
+    const said = splitTyped(typed, { maker, makers: [...makers, ...own.filter((o) => !makers.some((m) => makerKey(m.name) === makerKey(o.name)))], catalog: catalogNow() });
     const near = makersOf(gym ? machinesAtGym(owned(), { name: gym }) : owned());
     form = {
         name: said.name, maker: said.maker, makerTyped: '', near: near.length ? near : makers.map((m) => m.name),
-        type: null, lb: '', ref: null, unsure: false, photo: null, gym, unit, exerciseTypes, confirm, onAdded, done: false,
+        type: null, saidType: null, lb: '', ref: null, unsure: false, photo: null, gym, unit, exerciseTypes, confirm, onAdded, done: false,
     };
     // "Cable row" loads by cable. Any other guess waits for a tap.
-    if (/\b(cable|pulley|crossover)\b/i.test(form.name)) form.type = 'Cable';
+    if (/\b(cable|pulley|crossover)\b/i.test(form.name)) form.type = form.saidType = 'Cable';
     const mine = form;
     openSheet({
         id: ID,
@@ -164,7 +164,7 @@ function pick(ref) {
     form.lb = lb ? String(displayWeight(lb, 'lbs', form.unit).value) : '';
     form.fromList = form.lb;
     const type = hit && (hit.machine.type || hit.line.type);
-    form.type = !hit ? null : LOAD_CHOICES.some((c) => c.type === type) ? type : 'Other';
+    form.type = !hit ? form.saidType : LOAD_CHOICES.some((c) => c.type === type) ? type : 'Other';
     document.getElementById('add-machine-lb').value = form.lb;
     draw('ask', 'loads', 'mine', 'go');
 }
@@ -183,6 +183,7 @@ export function addMachineTap(what, value = '', button = null) {
     }
     if (what === 'type') {
         form.type = form.type === value ? null : value;
+        form.saidType = form.ref ? null : form.type;
         draw('loads', ...(form.ref ? [] : ['ask']));
     }
     if (what === 'photo') {
@@ -221,8 +222,9 @@ function addNow(button) {
         closeSheet(ID);
         if (f.photo) {
             const gym = savedGym(f.gym);
-            savePhoto(added.equipment, f.photo, photoIsForAll(gym, getSessionGym()) ? gym : null)
-                .catch((error) => { console.error('❌ Saving a machine photo failed:', error); showNotification("The machine is added, but its photo couldn't be saved", 'error'); });
+            added.photoSaved = savePhoto(added.equipment, f.photo, photoIsForAll(gym, getSessionGym()) ? gym : null)
+                .then(() => true, (error) => { console.error('❌ Saving a machine photo failed:', error); showNotification("The machine is added, but its photo couldn't be saved", 'error'); return false; });
+            added.equipment.photo = f.photo.thumb; // the list has it at once
         }
         await f.onAdded(added);
     }, { button, label: 'Adding…' });

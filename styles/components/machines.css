@@ -90,6 +90,7 @@
     text-align: left;
     cursor: pointer;
 }
+.which-box__more { margin: 0; padding: var(--space-8) var(--space-16); border-top: 1px solid var(--warning-border); font-size: var(--font-sm); color: var(--text-secondary); }
 .which-box__pick--last { min-height: 48px; font-weight: 600; }
 .which-box__dot {
     flex: none;
@@ -180,16 +181,21 @@
 }
 #find-machine-section .page-header { gap: var(--space-4); }
 .find-add { flex: none; padding: var(--space-12) var(--pad-page); border-top: 1px solid var(--border-subtle); background: var(--bg-app); }
+.group-label:has(> .group-label__count) { display: flex; }
 .find-more { display: block; width: 100%; }
+/* "Added …" with its Undo stays clear of the Add button. */
+body:has(#find-machine-section:not(.hidden)) .app-toast { margin-bottom: 76px; }
 .maker-line__count { flex: none; font-size: var(--font-sm); color: var(--text-muted); }
 
 /* ── Add a machine ── */
+#add-machine-sheet .group { margin-bottom: var(--space-16); }
 .add-machine__maker { display: flex; align-items: center; justify-content: space-between; text-align: left; cursor: pointer; }
 .add-machine__maker span:last-child { color: var(--primary); font-size: var(--font-sm); font-weight: 600; }
 .add-machine__weight { display: flex; align-items: center; gap: var(--space-10); }
 .add-machine__weight .field-input { width: 110px; }
 
 /* ── One machine's page ── */
+.equipment-detail > .group { margin-bottom: var(--space-12); }
 .shared-lists__row .machine-shot { max-height: 180px; }
 .machine-shot { display: block; width: 100%; max-height: 260px; margin-bottom: var(--space-12); border-radius: var(--radius-md); object-fit: cover; background: var(--bg-card); }
 .machine-shoot { gap: var(--space-12); margin-bottom: var(--space-12); }
@@ -207,6 +213,7 @@
 
 /* ── Your gyms ── */
 .gym-row { gap: 0; padding: 0; }
+.gym-row + .srow--button { padding-left: var(--space-16); }
 .gym-row__pick { display: flex; flex: 1; align-items: center; gap: var(--space-10); min-width: 0; min-height: 60px; padding: var(--space-10) 0 var(--space-10) var(--space-16); background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .gym-row__pick .srow-info { flex: 1; min-width: 0; }
 .gym-row__pick .srow-name,

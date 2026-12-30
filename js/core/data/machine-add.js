@@ -10,6 +10,7 @@ import { EQUIPMENT_CATALOG } from './equipment-catalog.js';
 import { catalogExercises } from './equipment-catalog-helpers.js';
 import { suggestedBaseWeight } from './equipment-create.js';
 import { FirebaseWorkoutManager } from './firebase-workout-manager.js';
+import { dropPhotoOf, removePhoto } from './machine-photos-data.js';
 import { shareAdded, takeBackAdded } from './shared-gyms-data.js';
 
 let builtIn = null;
@@ -113,7 +114,9 @@ export function addFromGymList(l, gym, exercises = []) {
 }
 
 /** Undo: gone from the shared list, and from theirs when it's new. One they had only leaves this gym. */
-export async function undoAdded({ equipment, isNew, newHere, gym }) {
+export async function undoAdded({ equipment, isNew, newHere, gym, photoSaved = null }) {
+    // A photo still on its way is let in first, so it can't turn up after this.
+    if (await photoSaved) await (isNew ? dropPhotoOf : removePhoto)(equipment);
     if (newHere) await takeBackAdded(equipment, gym);
     if (isNew) {
         const rest = (AppState._cachedEquipment || []).filter((e) => e.id !== equipment.id);

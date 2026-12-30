@@ -73,6 +73,15 @@ describe('the form', () => {
         expect(sheet()).toMatch(/How it loads.*Starting weight/);
     });
 
+    it('knows a maker by the first word of its name, unless machines are called that too', () => {
+        const typed = (t) => { form.openAddMachine({ typed: t, gym: 'Quiet Gym' }); return [document.getElementById('add-machine-name').value, !!document.querySelector('.add-machine__maker')]; };
+        expect(typed('Hammer iso press')).toEqual(['Iso press', true]);
+        expect(sheet()).toContain('Is it one of these?');
+        expect(typed('hammer curl')).toEqual(['Hammer curl', false]);
+        AppState.equipmentCatalog = [...CATALOG, { id: 'pl', slug: 'pl', name: 'Belt Works', lines: [{ id: 'a', slug: 'a', name: 'A', machines: [{ id: 'pl/a/b', slug: 'b', name: 'Row' }] }] }];
+        expect(typed('belt squat')).toEqual(['Belt squat', false]);
+    });
+
     it('asks as soon as the maker is known', () => {
         form.openAddMachine({ typed: 'iso press', gym: 'Quiet Gym' });
         expect(sheet()).not.toContain('Is it one of these?');
@@ -90,6 +99,20 @@ describe('the form', () => {
         expect(machines()).toHaveLength(1);
         expect(machines()[0]).toMatchObject({ catalogRef: REF('incline'), baseWeight: 20, exerciseTypes: ['Incline Press'], locations: ['Quiet Gym'] });
         expect(onAdded).toHaveBeenCalledTimes(1);
+    });
+
+    it('a picked machine says how it loads, and the others stay to choose from', () => {
+        AppState.equipmentCatalog = [{ ...CATALOG[0], lines: [{ ...CATALOG[0].lines[0], machines: [...CATALOG[0].lines[0].machines,
+            ...['Chest', 'Bench', 'Wide', 'Leg', 'Shoulder'].map((n) => ({ ...m(n.toLowerCase(), `Iso-Lateral ${n} Press`, 0, []), type: n === 'Chest' ? 'Selectorized' : 'Plate-Loaded' }))] }] }];
+        form.openAddMachine({ typed: 'hammer strength iso press', gym: 'Quiet Gym' });
+        const rows = () => [...document.querySelectorAll('#add-machine-sheet .which-box__name')].map((e) => e.textContent);
+        const before = rows();
+        expect(sheet()).toContain('3 more fit. Add a word from the label to see yours.');
+        form.addMachineTap('pick', REF('chest'));
+        expect(document.querySelector('#add-machine-sheet [data-slot="loads"] .active').textContent).toBe('Weight stack');
+        expect(rows()).toEqual(before);
+        form.addMachineTyped('name', 'Iso wide press');
+        expect(rows()).toEqual(['Iso-Lateral Wide Press']);
     });
 
     it('not sure: it is added all the same, and stays a question in the list until somebody says', async () => {
@@ -137,6 +160,11 @@ describe('the search', () => {
         find.findMachineTyped('row');
         expect(body()).toContain('Iso-Lateral Row');
         expect(body()).not.toContain('Incline');
+    });
+
+    it('a machine without a label can still be named from a photo', () => {
+        open({ gym: 'Quiet Gym' });
+        expect(document.querySelector('#find-machine-content [onclick="openMachineIdCamera()"]')).toBeTruthy();
     });
 
     it('nothing found: Add takes along what is in the search', () => {
@@ -218,6 +246,17 @@ describe('photos', () => {
         await form.addMachineTap('add');
         await settle();
         expect(sent).toEqual([]);
+    });
+
+    it('undoing the add takes its photo down too, even right away', async () => {
+        const { undoAdded } = await import('../../js/core/data/machine-add.js');
+        const one = await addTyped({ name: 'Row', maker: 'Acme', type: 'Plate-Loaded', gym: 'Iron Hall' });
+        one.photoSaved = savePhoto(one.equipment, PHOTO, gym('shared')).then(() => true);
+        await undoAdded(one);
+        await vi.waitFor(() => expect(photoCalls().at(-1)).toMatchObject({ action: 'unshare', equipmentId: one.equipment.id }));
+        await settle();
+        expect(photoCalls().at(-1).action).toBe('unshare');
+        expect([...store.keys()].filter((k) => k.includes('machinePhotos') || k.includes('/equipment/'))).toEqual([]);
     });
 
     it('leaving the gym or deleting the machine takes it down', async () => {

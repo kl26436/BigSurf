@@ -58,6 +58,8 @@ button.row-card .row-card__content,
 button.row-card .row-card__title,
 button.row-card .row-card__subtitle { display: block; }
 
+button.row-card > .fa-chevron-right { color: var(--text-muted); }
+
 /* Rows with their own insides follow the same line. */
 .group > :not(.srow):not(:last-child) { border-bottom: 1px solid var(--border-subtle); }
 

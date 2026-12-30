@@ -1,6 +1,7 @@
 // Find or add a machine: one search over this gym's machines and the big list, where a maker becomes a tag - core/ui/find-machine-ui.js
 
 import { AppState } from '../utils/app-state.js';
+import { Config } from '../utils/config.js';
 import { addFromList, addOwned, catalogNow } from '../data/machine-add.js';
 import { equipNameKey } from '../data/catalog-search.js';
 import { allListed, findListed, findMakers, findOwn, hasQuestion, makersIn, makersOf, onlyAMaker } from '../features/find-machine.js';
@@ -88,7 +89,8 @@ function startHTML(here) {
     const known = new Map(makers().map((m) => [m.name, m]));
     return block('Added just now', just.map(hereRow))
         + block(s.gym ? 'Makers at this gym' : 'Your makers', makersOf(here).map((name) => makerRow(known.get(name) || { name, machines: 0 })))
-        + block('Every maker', makers().map(makerRow));
+        + block('Every maker', makers().map(makerRow))
+        + (Config.MACHINE_ID_ENABLED ? '<button type="button" class="btn-text find-more" onclick="openMachineIdCamera()"><i class="fas fa-camera" aria-hidden="true"></i> No label? Name it from a photo</button>' : '');
 }
 
 /** Inside a maker with nothing typed: its machines by muscle, a few of each. */

@@ -214,7 +214,7 @@ export function closeMachineIdSheet(immediate = false) {
 }
 
 // Self-wire handlers rendered from this module's own template strings.
-// (openMachineIdCamera renders in equipment-library-ui → wired via main.js.)
+// (openMachineIdCamera renders in ui/find-machine-ui.js → wired via main.js.)
 if (typeof window !== 'undefined') {
     window.useMachineIdAltGuess = useMachineIdAltGuess;
     window.addIdentifiedMachine = addIdentifiedMachine;

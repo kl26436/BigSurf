@@ -49,11 +49,11 @@ const within = (some, all) => some.every((w) => all.includes(w));
  * The machines in the list this one can be, closest name first.
  * @param {object} eq - equipment doc
  * @param {Array} catalog - augmented catalog brands
- * @returns {{sure: object|null, fits: Array<{catalogRef: string, machine: object, line: object}>, shared: string[]}}
- *   sure: its name says it and no other machine fits · shared: exercises every one of them does
+ * @returns {{sure: object|null, fits: Array<{catalogRef: string, machine: object, line: object}>, more: number, shared: string[]}}
+ *   sure: its name says it and no other machine fits · more: how many fit besides these · shared: exercises every one of them does
  */
 export function listMatches(eq, catalog) {
-    const none = { sure: null, fits: [], shared: [] };
+    const none = { sure: null, fits: [], more: 0, shared: [] };
     const maker = makerOf(eq);
     if (!maker || eq.catalogRef || !MACHINE_TYPES.includes(eq.equipmentType)) return none;
     const said = ownWords(eq);
@@ -81,6 +81,7 @@ export function listMatches(eq, catalog) {
     return {
         sure: found.length === 1 && found[0].extra === 0 ? found[0] : null,
         fits: found.slice(0, MOST),
+        more: Math.max(0, found.length - MOST),
         shared: found.map((f) => (f.machine.uses || []).map((u) => u.exercise)).reduce((a, b) => a.filter((x) => b.includes(x)), found[0]?.machine.uses?.map((u) => u.exercise) || []),
     };
 }

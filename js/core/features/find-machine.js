@@ -70,13 +70,27 @@ export function onlyAMaker(typed, makers) {
         || words.every((w) => wordsOf(m.name).some((x) => x.startsWith(w))));
 }
 
+/**
+ * "hammer iso press": the one maker whose name starts with that word. Not when it's a word
+ * machines have too ("power rack"), and a hammer curl is an exercise.
+ */
+function shortMaker(text, makers, catalog) {
+    const [first, ...rest] = text.split(' ');
+    const word = plain(first);
+    if (!rest.length || word.length < 4 || /^hammer curl/i.test(text)) return null;
+    const some = makers.filter((m) => plain(m.name).split(' ')[0] === word);
+    if (some.length !== 1 || allListed(catalog).some((m) => plain(m.name).split(' ').includes(word))) return null;
+    return { maker: some[0].name, name: rest.join(' ') };
+}
+
 /** "hammer strength iso press" → {name: 'Iso press', maker: 'Hammer Strength'}. A maker picked before stays. */
-export function splitTyped(typed, { maker = '', makers = [] } = {}) {
+export function splitTyped(typed, { maker = '', makers = [], catalog = null } = {}) {
     const text = String(typed || '').trim().replace(/\s+/g, ' ');
     const brands = maker ? [maker] : [...makers].map((m) => m.name).sort((a, b) => b.length - a.length);
     const { brand, function: rest } = parseEquipmentName(text, brands);
-    const name = brand ? rest || '' : text;
-    return { name: name.charAt(0).toUpperCase() + name.slice(1), maker: maker || brand || '' };
+    const short = maker || brand ? null : shortMaker(text, makers, catalog);
+    const name = brand ? rest || '' : short?.name || text;
+    return { name: name.charAt(0).toUpperCase() + name.slice(1), maker: maker || brand || short?.maker || '' };
 }
 
 /** The makers of these machines, A to Z. */
