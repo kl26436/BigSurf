@@ -9,7 +9,7 @@
 // Pure — no Firebase, no DOM. Callers pass the owned list and the catalog.
 
 import { composeEquipmentName } from '../utils/equipment-name.js';
-import { equipNameKey, inferEquipmentType } from './catalog-search.js';
+import { equipNameKey, inferEquipmentType, makerKey } from './catalog-search.js';
 import { diceSimilarity } from '../features/fuzzy-match.js';
 import { convertToUnit } from '../features/coach-outcomes.js';
 import { catalogExercises } from './equipment-catalog-helpers.js';
@@ -73,7 +73,7 @@ export function knownBrands(owned = [], catalog = []) {
 /**
  * Split a typed name into {brand, function} when it starts with a known
  * brand ("hammer strength incline press" → Hammer Strength / Incline press).
- * Brand matching ignores case and separators; the brand comes back in its
+ * Brand matching ignores case, spaces and separators; the brand comes back in its
  * canonical spelling. {brand:null, function:null} when nothing matches.
  * @param {string} rawName
  * @param {string[]} brands - from knownBrands()
@@ -81,19 +81,15 @@ export function knownBrands(owned = [], catalog = []) {
 export function parseEquipmentName(rawName, brands = []) {
     const raw = String(rawName || '').trim();
     if (!raw) return { brand: null, function: null };
-    const key = equipNameKey(raw);
+    const words = raw.split(/\s+/);
     for (const brand of brands || []) {
-        const bk = equipNameKey(brand);
-        if (!bk || !(key === bk || key.startsWith(`${bk} `))) continue;
-        // Cut the same number of words off the raw text, keeping its casing.
-        const words = raw.split(/\s+/);
-        const brandWords = bk.split(' ').length;
-        let taken = 0;
+        const bk = makerKey(brand);
+        if (!bk) continue;
+        // Cut the words that say the brand off the raw text, keeping its casing.
+        let said = '';
         let i = 0;
-        while (i < words.length && taken < brandWords) {
-            if (equipNameKey(words[i])) taken += 1;
-            i += 1;
-        }
+        while (i < words.length && said.length < bk.length) said += makerKey(words[i++]);
+        if (said !== bk) continue;
         const rest = words.slice(i).join(' ').replace(/^[—–\-·:]\s*/, '').trim();
         return { brand, function: rest || null };
     }

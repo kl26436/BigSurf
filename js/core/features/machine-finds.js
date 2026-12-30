@@ -10,9 +10,9 @@
 //   lookup      { state: 'list' | 'waiting' | 'done' | 'failed', on, page, weight: {lb, url, perArmStated}, askedWeight, video }
 //   findsNo     what the person said no to: 'list', 'unsure', 'weight', or a twin's id
 
-import { equipNameKey } from '../data/catalog-search.js';
+import { equipNameKey, makerKey } from '../data/catalog-search.js';
 import { catalogExercises } from '../data/equipment-catalog-helpers.js';
-import { suggestedBaseWeight } from '../data/equipment-create.js';
+import { parseEquipmentName, suggestedBaseWeight } from '../data/equipment-create.js';
 import { exercisesForGear, suggestExercisesForMachine } from './machine-exercise-matcher.js';
 
 /** Where a maker, a starting weight and a video of the exact machine make sense. */
@@ -24,12 +24,14 @@ const NO_MEANING = new Set(['the', 'and', 'machine', 'series', 'line', 'plate', 
 
 /** A machine's name as the words that tell it apart: "Iso-Lateral Front Lat Pulldown" → iso, front, pulldown. */
 export function nameWords(name) {
-    const text = equipNameKey(name).replace(/\bpull down\b/g, 'pulldown').replace(/\bpush down\b/g, 'pushdown').replace(/\biso lateral\b/g, 'iso');
+    const text = equipNameKey(name).replace(/\bpull down\b/g, 'pulldown').replace(/\bpush down\b/g, 'pushdown').replace(/\bkick back/g, 'kickback').replace(/\biso lateral\b/g, 'iso');
     const words = text.split(' ').map((w) => (w.length > 2 && !w.endsWith('ss') ? w.replace(/(ch|sh|ss)es$|s$/, '$1') : w)).map((w) => SAME_WORD[w] || w);
     return [...new Set(words.filter((w) => w && !NO_MEANING.has(w)))];
 }
 
-const makerOf = (eq) => (eq?.brand && eq.brand !== 'Unknown' ? equipNameKey(eq.brand) : '');
+const makerOf = (eq) => (eq?.brand && eq.brand !== 'Unknown' ? makerKey(eq.brand) : '');
+/** Who sells another maker's machines, so a label can carry both names. */
+const SELLS = { precor: 'glutebuilder' };
 /** What it is, without the maker and line in front. */
 function ownWords(eq) {
     const skip = new Set([...nameWords(eq.brand), ...nameWords(eq.line)]);
@@ -57,7 +59,7 @@ export function listMatches(eq, catalog) {
     const said = ownWords(eq);
     if (!said.length) return none;
     const found = [];
-    for (const brand of (catalog || []).filter((b) => equipNameKey(b.name) === maker)) {
+    for (const brand of (catalog || []).filter((b) => makerKey(b.name) === maker)) {
         for (const line of brand.lines || []) {
             if (otherLine(eq.line, line.name)) continue;
             const lineWords = nameWords(line.name);
@@ -69,7 +71,13 @@ export function listMatches(eq, catalog) {
             }
         }
     }
-    found.sort((a, b) => a.extra - b.extra || a.machine.name.localeCompare(b.machine.name));
+    if (!found.length && SELLS[maker]) {
+        const { function: rest } = parseEquipmentName(eq.function || '', [SELLS[maker]]);
+        return listMatches({ ...eq, brand: SELLS[maker], function: rest || eq.function }, catalog);
+    }
+    // A bench you bring a barbell to comes after the machines.
+    const bench = (f) => (MACHINE_TYPES.includes(f.machine.type || f.line.type) ? 0 : 1);
+    found.sort((a, b) => bench(a) - bench(b) || a.extra - b.extra || a.machine.name.localeCompare(b.machine.name));
     return {
         sure: found.length === 1 && found[0].extra === 0 ? found[0] : null,
         fits: found.slice(0, MOST),

@@ -14,6 +14,9 @@ export function equipNameKey(name) {
     return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+/** A maker's name however it's spaced: "Glute Builder" and "Glutebuilder" are one. */
+export const makerKey = (name) => equipNameKey(name).replaceAll(' ', '');
+
 /**
  * Every word of the query appears somewhere in `hay`, in any order —
  * "hammer chest" finds "Hammer Strength — Chest Press". A contiguous-substring
