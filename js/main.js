@@ -202,14 +202,11 @@ import {
     addGymMachines,
     openGymDetails,
     detectAndAddLocation,
-    closeAddLocationModal,
+    moveGymPin,
+    saveGymPin,
     saveNewLocationFromModal,
     deleteLocation,
     showLocationDetail,
-    switchLocationMethod,
-    searchLocationAddress,
-    selectAddressResult,
-    applyManualCoords,
 } from './core/features/location-ui.js';
 
 // Location service (GPS-based location detection)
@@ -508,14 +505,11 @@ window.showGymDetails = showGymDetails;
 window.openGymDetails = openGymDetails;
 window.addGymMachines = addGymMachines;
 window.detectAndAddLocation = detectAndAddLocation;
-window.closeAddLocationModal = closeAddLocationModal;
+window.moveGymPin = moveGymPin;
+window.saveGymPin = saveGymPin;
 window.saveNewLocationFromModal = saveNewLocationFromModal;
 window.deleteLocation = deleteLocation;
 window.showLocationDetail = showLocationDetail;
-window.switchLocationMethod = switchLocationMethod;
-window.searchLocationAddress = searchLocationAddress;
-window.selectAddressResult = selectAddressResult;
-window.applyManualCoords = applyManualCoords;
 
 // Modal helpers (used by inline onclick in HTML)
 window.openModal = openModal;

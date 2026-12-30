@@ -46,8 +46,7 @@ beforeEach(() => {
     asks = 0;
     document.body.innerHTML = `<section id="settings-section"></section>
         <section id="equipment-library-section" class="hidden">${HEADER}<div id="equipment-library-content"></div></section>
-        <section id="location-management-section" class="hidden">${HEADER}<div id="location-management-list"></div></section>
-        <dialog id="add-location-modal"><input id="add-location-name-input"></dialog>`;
+        <section id="location-management-section" class="hidden">${HEADER}<div id="location-management-list"></div></section>`;
     AppState.currentUser = { uid: 'u1' };
     AppState.settings = {};
     AppState.savedData = {};
@@ -240,7 +239,6 @@ describe('changes show on the page', () => {
             const saving = loc.saveNewLocationFromModal();
             await vi.waitFor(() => expect(sheet().some((b) => b.textContent.includes('Yes, use Iron Hall'))).toBe(true));
             expect(gyms()).toHaveLength(2);
-            expect($('#add-location-modal').open).toBeFalsy();
             sheet().find((b) => b.textContent.includes('Yes, use Iron Hall')).click();
             await saving;
             expect(gyms()).toHaveLength(3);
@@ -250,7 +248,7 @@ describe('changes show on the page', () => {
         });
         it('no saves theirs, private, and asks nothing more', async () => {
             const saving = loc.saveNewLocationFromModal();
-            await vi.waitFor(() => expect(sheet().length).toBeGreaterThan(0));
+            await vi.waitFor(() => expect(sheet().some((b) => b.textContent.includes('No, add'))).toBe(true));
             sheet().find((b) => b.textContent.includes('No, add Iron Club')).click();
             await saving;
             const mine = [...store.entries()].find(([k, d]) => k.startsWith('users/u1/') && d.name === 'Iron Club')[1];
@@ -260,11 +258,11 @@ describe('changes show on the page', () => {
         });
         it('closing it saves nothing and goes back to what they typed', async () => {
             const saving = loc.saveNewLocationFromModal();
-            await vi.waitFor(() => expect(sheet().length).toBeGreaterThan(0));
-            (await import('../../js/core/ui/sheet.js')).closeAllSheets();
+            await vi.waitFor(() => expect(sheet().some((b) => b.textContent.includes('No, add'))).toBe(true));
+            (await import('../../js/core/ui/sheet.js')).closeTopSheet();
             await saving;
             expect(gyms()).toHaveLength(2);
-            expect($('#add-location-modal').open).toBe(true);
+            expect($('#add-gym-sheet')).toBeTruthy();
             expect($('#add-location-name-input').value).toBe('Iron Club');
         });
         it('details show the whole list, open it, and name the machines only you see', async () => {

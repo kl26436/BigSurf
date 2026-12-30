@@ -59,7 +59,7 @@ const SKIP_FILES = new Set([
 
 // C-1 exceptions: brands, named categories, days, months, acronyms, gym names.
 const EXEMPT = new Set(`
-Big Surf Withings DEXA Google Firebase Apple Android iOS iPhone Chrome Safari Leaflet OpenStreetMap Claude Anthropic YouTube
+Big Surf Withings DEXA Google Firebase Apple Android iOS iPhone Chrome Safari OpenStreetMap Claude Anthropic YouTube
 Push Pull Legs Core Cardio Arms Shoulders Chest Back Glutes Calves Abs Biceps Triceps Quads Hamstrings Other
 Monday Tuesday Wednesday Thursday Friday Saturday Sunday Mon Tue Wed Thu Fri Sat Sun
 January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec

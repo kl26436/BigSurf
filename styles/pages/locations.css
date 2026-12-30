@@ -3,56 +3,115 @@
    Extracted from js/core/features/location-ui.js inline styles.
    ============================================================================ */
 
-/* ── Map card (location detail) ── */
-.loc-map-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 14px;
-    margin-bottom: 14px;
+/* ── The gym on Apple's map (ui/gym-map.js) ── */
+.map-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    opacity: 0; /* until there's a map in it */
+    transition: opacity var(--anim-normal);
 }
-.loc-map-card__canvas {
-    height: 120px;
-    background: linear-gradient(135deg, var(--map-placeholder-start), var(--map-placeholder-end));
-    border-radius: var(--radius-sm);
+.map-frame--on .map-frame { opacity: 1; }
+
+/* On a gym's page: a still picture, the town, and the way to move the pin. */
+.gym-place {
+    background: var(--bg-card);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--space-16);
+    overflow: hidden;
+}
+.gym-place__map {
+    position: relative;
+    height: 180px;
     display: flex;
     align-items: center;
     justify-content: center;
-    position: relative;
-    margin-bottom: var(--space-10);
-    overflow: hidden;
-}
-/* Once Leaflet initialises it replaces the placeholder pin with real tiles +
-   a marker. Keep the pin as a fallback for no-GPS state. */
-.loc-map-card__canvas .leaflet-container {
-    width: 100%;
-    height: 100%;
-    border-radius: var(--radius-sm);
-}
-.loc-map-card__pin {
+    background: var(--bg-card-hi);
     color: var(--primary);
     font-size: var(--font-xl);
 }
-.loc-map-card__info-row {
+.gym-place__map .map-frame { pointer-events: none; }
+.gym-place__foot {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16);
 }
-.loc-map-card__address {
-    font-size: var(--font-sm);
+.gym-place__town {
     color: var(--text-strong);
     font-weight: 600;
 }
-.loc-map-card__use-current {
-    background: var(--primary-bg);
-    border: 1px solid var(--primary-border);
-    color: var(--primary);
+
+/* It's a way in, so it's in the color of one. */
+.gym-place__foot .gym-place__move { color: var(--primary); }
+
+/* Adding a gym, or moving its pin (ui/gym-place.js): the map fills the sheet. */
+.place-sheet .sheet__body {
+    display: flex;
+    padding: 0;
+    overflow: hidden;
+}
+.place-sheet .sheet__footer {
+    flex-direction: column;
+    gap: 0;
+}
+.place-map {
+    position: relative;
+    flex: 1;
+    background: var(--bg-card);
+}
+.place-map__none {
+    display: none;
+    position: absolute;
+    inset: 40% var(--space-24) auto;
+    margin: 0;
+    text-align: center;
+    color: var(--text-muted);
+}
+.place-map--none .place-map__none { display: block; }
+.place-map__search,
+.place-map__results {
+    position: absolute;
+    z-index: 1;
+    left: var(--space-16);
+    right: var(--space-16);
+}
+.place-map__search { top: var(--space-12); }
+.place-map__search input {
     min-height: var(--tap);
-    padding: var(--space-8) var(--space-12);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-xs);
-    font-weight: 600;
-    cursor: pointer;
+    background: var(--bg-surface);
+}
+.place-map__results {
+    top: calc(var(--space-12) + var(--tap) + var(--space-8));
+    max-height: 50%;
+    overflow-y: auto;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+}
+.place-map__results .row-card { width: 100%; padding: var(--space-10) var(--space-16); text-align: left; }
+.place-map__results .row-card__title,
+.place-map__results .row-card__subtitle { display: block; }
+.place-map__say {
+    padding: var(--space-12) var(--space-16);
+    color: var(--text-muted);
+}
+/* Above Apple's own words at the bottom of the map, which have to stay readable. */
+.place-map__tools {
+    position: absolute;
+    z-index: 1;
+    right: var(--space-16);
+    bottom: var(--space-32);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+}
+.place-map__tools .btn-icon { color: var(--primary); }
+.place-map__tools .btn-icon[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--text-on-accent);
 }
 
 /* ── Match-radius chip row ── */
@@ -82,42 +141,6 @@
     margin-top: var(--space-24);
     text-align: center;
 }
-
-/* ── Address search failure state ── */
-.loc-search-error {
-    text-align: center;
-    padding: var(--space-20);
-    color: var(--danger);
-}
-.loc-search-error__hint {
-    font-size: var(--font-sm);
-    margin-top: var(--space-8);
-    opacity: 0.7;
-}
-
-/* ── Manual coordinate entry fallback ── */
-.loc-manual-coords {
-    padding: var(--space-20);
-    text-align: center;
-}
-.loc-manual-coords__prompt {
-    color: var(--text-muted);
-    margin-bottom: var(--space-16);
-}
-.loc-manual-coords__inputs {
-    display: flex;
-    gap: var(--space-10);
-    justify-content: center;
-}
-.loc-manual-coords__input {
-    width: 120px;
-    padding: var(--space-8);
-    border-radius: var(--radius-xs);
-    border: 1px solid var(--border);
-    background: var(--bg-card);
-    color: var(--text-strong);
-}
-.loc-manual-coords__btn { padding: var(--space-8) var(--space-12); }
 
 /* ── Where you are, on Gyms & machines ── */
 #gym-status:not(:empty) { margin-top: var(--space-12); }

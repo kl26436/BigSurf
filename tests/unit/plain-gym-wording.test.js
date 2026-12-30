@@ -82,7 +82,7 @@ describe('the gym page', () => {
         await loc.showGymDetails();
         const page = document.getElementById('location-management-list').textContent;
         expect(page).not.toMatch(/Match radius|500m|Pin it here/);
-        expect(page).toContain('Set to where I am now');
+        expect(page).toContain('Move the pin');
         expect(page).toContain('Size of this gym');
         expect(store.get('users/u1/locations/a').radius).toBe(100);
     });

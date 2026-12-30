@@ -10,6 +10,8 @@ from another server. The website itself still has no build step.
   Awesome in place of the ones from the web. It stops if anything is still loaded from outside.
 - `ios/App/App/SurfPlugin.swift` has the two things no plugin does: Apple's age question, and
   Withings' sign-in page.
+- `/clip/map` on the website is the gym map (Apple's), for the app and the website alike. It has to be
+  live before an app version that uses it.
 - `/clip` on the website plays form videos for the app; `index.html` hands Withings' answer to it.
 
 A change to the website reaches the app with its next version in the App Store, not by

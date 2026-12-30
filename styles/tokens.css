@@ -133,9 +133,6 @@
     --cat-arms-border: rgba(224, 108, 117, 0.25);
     /* Neutral chip tint for informational tags (rgba of --text-muted, kit Mist) */
     --muted-bg: rgba(143, 163, 181, 0.1);
-    /* Placeholder map gradient (location card when no map service available) */
-    --map-placeholder-start: #1a2838;
-    --map-placeholder-end: var(--bg-surface);
 
     /* Stat-specific colors */
     --stat-exercises: var(--primary);

@@ -245,12 +245,6 @@ dialog.modal:not([open]) {
     border-radius: var(--radius-lg);
     border: 1px solid var(--border-subtle);
 }
-.modal-medium {
-    max-width: 500px; /* medium modal constraint */
-    margin: auto;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border-subtle);
-}
 .close-btn:active {
     color: var(--text-strong);
 }

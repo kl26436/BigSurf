@@ -35,7 +35,7 @@ const BUDGETS = {
     emptyClassesOutside: 14,
     // Files that draw a body part as a generic icon instead of its picture.
     categoryIconFiles: 2,
-    // CSS classes that no JS or HTML names (Leaflet adds its own).
+    // CSS classes that no JS or HTML names.
     cssClassesNobodyUses: 0,
     // Weights read "lb", never "lbs" (unitLabel in ui-helpers.js).
     lbsInUi: 0,
@@ -184,7 +184,7 @@ function audit(root = ROOT) {
         const r = rel(root, f);
         for (const t of missingTokens(read(f), defined)) hits.tokensThatDontExist.push(`${t}  (${r})`);
         for (const c of classesIn(read(f))) {
-            if (!used(c) && !c.startsWith('leaflet-')) hits.cssClassesNobodyUses.push(`.${c}  (${r})`);
+            if (!used(c)) hits.cssClassesNobodyUses.push(`.${c}  (${r})`);
             // .is-empty is a state on something else, not a look of its own.
             if (r !== 'styles/components/empty-states.css' && c !== 'is-empty' && /(^|[-_])empty(-state)?$/.test(c)) {
                 hits.emptyClassesOutside.push(`.${c}  (${r})`);

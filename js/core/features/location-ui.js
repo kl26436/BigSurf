@@ -6,13 +6,14 @@ import { machinesListed, onlyYouSee } from './gym-list.js';
 import { machinesAtGym } from './machines-list.js';
 import { sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { Config } from '../utils/config.js';
-import { mapTiles } from '../ui/map-tiles.js';
-import { showNotification, escapeHtml, escapeAttr, openModal, closeModal, escapeJsArg } from '../ui/ui-helpers.js';
+import { gymMap } from '../ui/gym-map.js';
+import { openPlacePicker, pickedPlace, placeFound } from '../ui/gym-place.js';
+import { closeSheet } from '../ui/sheet.js';
+import { showNotification, escapeHtml, escapeAttr, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
 import { AppState } from '../utils/app-state.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { getSessionLocation, setSessionLocation, getCurrentPosition, findNearbyLocation } from './location-service.js';
-import { functions, httpsCallable } from '../data/firebase-config.js';
+import { calculateDistance, getSessionLocation, setSessionLocation, findNearbyLocation } from './location-service.js';
 import { once } from '../ui/busy.js';
 import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
@@ -21,6 +22,9 @@ import { addTheRest, askIfListed, askToShare, isShared, linkToListed, nameForLis
 let workoutManager = null;
 let cachedLocations = [];
 let currentLocationName = null;
+
+const ADD_GYM = 'add-gym-sheet';
+const MOVE_PIN = 'move-pin-sheet';
 
 // Initialize workout manager
 function getWorkoutManager() {
@@ -82,281 +86,64 @@ async function loadLocations() {
     }
 }
 
-// State for add location modal
-let selectedLocationCoords = null;
-let currentLocationMethod = 'gps';
-let addLocationMap = null;
-let addLocationMarker = null;
-
-/**
- * Open the Add Location modal
- */
+/** "Add a gym": the name, and the pin on the map. */
 export function detectAndAddLocation() {
-    const modal = document.getElementById('add-location-modal');
-    const input = document.getElementById('add-location-name-input');
-
-    if (modal) {
-        openModal(modal);
-        if (input) {
-            input.value = '';
-            setTimeout(() => input.focus(), 100);
-        }
-
-        // Reset state
-        selectedLocationCoords = null;
-        currentLocationMethod = 'gps';
-
-        // Reset method tabs
-        switchLocationMethod('gps');
-
-        // Start GPS detection
-        detectGPSForModal();
-    }
+    openPlacePicker({
+        id: ADD_GYM,
+        title: 'Add a gym',
+        footerHTML: `
+            <div class="field">
+                <label class="field-label" for="add-location-name-input">Gym name</label>
+                <input type="text" id="add-location-name-input" class="field-input" autocomplete="off" maxlength="80">
+            </div>
+            <button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Add gym</button>`,
+        near: lastGymWithPlace(),
+    });
 }
 
-/**
- * Switch between location input methods
- */
-export function switchLocationMethod(method) {
-    currentLocationMethod = method;
+/** Where to start the map when the phone can't say where it is. */
+const lastGymWithPlace = () => [...(cachedLocations.length ? cachedLocations : AppState._cachedLocations || [])].filter((l) => l.latitude && l.longitude)
+    .sort((a, b) => String(b.lastVisit || '').localeCompare(String(a.lastVisit || '')))[0] || null;
 
-    // Update tab states
-    document.querySelectorAll('.method-tab').forEach((tab) => tab.classList.remove('active'));
-    const activeTab = document.getElementById(`method-${method}-tab`);
-    if (activeTab) activeTab.classList.add('active');
-
-    // Show/hide content
-    document.querySelectorAll('.location-method-content').forEach((el) => el.classList.add('hidden'));
-    const content = document.getElementById(`location-method-${method}`);
-    if (content) content.classList.remove('hidden');
-
-    // Initialize map if switching to map method
-    if (method === 'map') {
-        initAddLocationMap();
-    }
-
-    // Clear address results when switching
-    if (method !== 'address') {
-        const results = document.getElementById('address-search-results');
-        if (results) results.innerHTML = '';
-    }
+/** "Move the pin" on a gym's page. */
+export function moveGymPin(locationId) {
+    const gym = cachedLocations.find((l) => l.id === locationId);
+    if (!gym) return;
+    openPlacePicker({
+        id: MOVE_PIN,
+        title: gym.latitude ? 'Move the pin' : `Where is ${gym.name}?`,
+        at: gym.latitude && gym.longitude ? { latitude: gym.latitude, longitude: gym.longitude } : null,
+        footerHTML: `<button type="button" class="btn btn-primary btn-full" onclick="saveGymPin('${escapeJsArg(locationId)}')">Save this spot</button>`,
+        near: lastGymWithPlace(),
+    });
 }
 
-/**
- * Detect GPS for the add location modal
- */
-async function detectGPSForModal() {
-    const statusBox = document.getElementById('add-location-gps-status');
-    if (!statusBox) return;
+/** Single-flight (busy.js): a second tap while this runs is ignored. */
+export const saveGymPin = (locationId) => once('gym-pin', () => saveGymPinNow(locationId));
 
-    statusBox.className = 'gps-status-box';
-    statusBox.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Detecting your location…</span>';
-
-    try {
-        const coords = await getCurrentPosition();
-        if (coords) {
-            selectedLocationCoords = coords;
-            statusBox.className = 'gps-status-box success';
-            statusBox.innerHTML = `<i class="fas fa-check-circle"></i><span>Found you (${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)})</span>`;
-            updateSelectedCoordsDisplay();
-        } else {
-            statusBox.className = 'gps-status-box error';
-            statusBox.innerHTML =
-                `<i class="fas fa-exclamation-circle"></i><span>Couldn't find your position — try another method.</span>`;
-        }
-    } catch {
-        statusBox.className = 'gps-status-box error';
-        statusBox.innerHTML =
-            '<i class="fas fa-exclamation-circle"></i><span>Location access denied. Try another method.</span>';
-    }
-}
-
-/**
- * Search for an address using geocoding
- */
-export async function searchLocationAddress() {
-    const input = document.getElementById('location-address-search');
-    const resultsContainer = document.getElementById('address-search-results');
-    const query = input?.value?.trim();
-
-    if (!query) {
-        showNotification('Enter an address to search', 'warning');
+async function saveGymPinNow(locationId) {
+    const gym = cachedLocations.find((l) => l.id === locationId);
+    const spot = pickedPlace();
+    if (!gym) return;
+    if (!spot) {
+        showNotification('Zoom in and put the pin on the gym first', 'warning');
         return;
     }
-
-    resultsContainer.innerHTML =
-        '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i> Searching…</div>';
-
+    // The default radius again: the old one belonged to the old spot. Far from
+    // there it's another town too, which the gym list looks up by itself.
+    const place = { latitude: spot.latitude, longitude: spot.longitude, radius: null };
+    if (!gym.latitude || calculateDistance(gym.latitude, gym.longitude, spot.latitude, spot.longitude) > 3000) Object.assign(place, { address: null, cityState: null });
     try {
-        // Use Firebase Cloud Function to bypass CORS restrictions
-        const geocodeFunc = httpsCallable(functions, 'geocodeAddress');
-        const response = await geocodeFunc({ query: query });
-        const results = response.data.results || [];
-
-        if (!Array.isArray(results) || results.length === 0) {
-            resultsContainer.innerHTML =
-                '<div class="empty-state"><div class="empty-state-title">No addresses match</div><div class="empty-state-description">Try the street and the town.</div></div>';
-            return;
-        }
-
-        resultsContainer.innerHTML = results
-            .map(
-                (result, idx) => `
-            <div class="address-result-item" data-action="selectAddress" data-idx="${idx}" data-lat="${result.lat}" data-lon="${result.lon}" data-display-name="${escapeAttr(result.display_name)}">
-                <div class="address-result-name">${escapeHtml(result.display_name.split(',')[0])}</div>
-                <div class="address-result-address">${escapeHtml(result.display_name)}</div>
-            </div>
-        `
-            )
-            .join('');
-
-        // Event delegation for address results
-        resultsContainer.addEventListener('click', (e) => {
-            const item = e.target.closest('[data-action="selectAddress"]');
-            if (!item) return;
-            const { idx: i, lat, lon, displayName } = item.dataset;
-            selectAddressResult(parseInt(i), parseFloat(lat), parseFloat(lon), displayName);
-        });
+        await getWorkoutManager().updateLocation(locationId, place);
+        Object.assign(gym, place);
+        closeSheet(MOVE_PIN);
+        showNotification('Pin saved', 'success');
+        if (detailsId === locationId) showLocationDetail(locationId);
+        gymsChanged();
     } catch (error) {
-        console.error('Address search error:', error);
-        resultsContainer.innerHTML = `<div class="loc-search-error">
-            <p>Search failed — try again.</p>
-            <p class="loc-search-error__hint">Tip: Try a more specific address or city name</p>
-        </div>`;
+        console.error('❌ Moving the pin failed:', error);
+        showNotification("Couldn't move the pin — try again", 'error');
     }
-}
-
-/**
- * Select an address from search results
- */
-export function selectAddressResult(idx, lat, lon, displayName) {
-    selectedLocationCoords = { latitude: parseFloat(lat), longitude: parseFloat(lon) };
-
-    // Update visual selection
-    document.querySelectorAll('.address-result-item').forEach((el, i) => {
-        el.classList.toggle('selected', i === idx);
-    });
-
-    updateSelectedCoordsDisplay();
-}
-
-/**
- * Initialize the map for pin drop
- */
-function initAddLocationMap() {
-    const container = document.getElementById('add-location-map-container');
-    if (!container) return;
-
-    // Use Leaflet if available, otherwise show a simpler interface
-    if (typeof L !== 'undefined') {
-        // Initialize Leaflet map
-        if (addLocationMap) {
-            addLocationMap.remove();
-        }
-
-        // Default to user's GPS or a default location
-        const defaultLat = selectedLocationCoords?.latitude || 34.0522;
-        const defaultLon = selectedLocationCoords?.longitude || -118.2437;
-
-        container.innerHTML = '';
-        addLocationMap = L.map(container).setView([defaultLat, defaultLon], 15);
-
-        mapTiles(L, { attribution: '&copy; OpenStreetMap' }).addTo(addLocationMap);
-
-        // Add draggable marker
-        addLocationMarker = L.marker([defaultLat, defaultLon], { draggable: true }).addTo(addLocationMap);
-
-        addLocationMarker.on('dragend', function (e) {
-            const pos = e.target.getLatLng();
-            selectedLocationCoords = { latitude: pos.lat, longitude: pos.lng };
-            updateSelectedCoordsDisplay();
-            updatePinCoords(pos.lat, pos.lng);
-        });
-
-        // Click on map to move marker
-        addLocationMap.on('click', function (e) {
-            addLocationMarker.setLatLng(e.latlng);
-            selectedLocationCoords = { latitude: e.latlng.lat, longitude: e.latlng.lng };
-            updateSelectedCoordsDisplay();
-            updatePinCoords(e.latlng.lat, e.latlng.lng);
-        });
-
-        updatePinCoords(defaultLat, defaultLon);
-        if (!selectedLocationCoords) {
-            selectedLocationCoords = { latitude: defaultLat, longitude: defaultLon };
-            updateSelectedCoordsDisplay();
-        }
-    } else {
-        // Fallback: Show coordinate input fields
-        container.innerHTML = `
-            <div class="loc-manual-coords">
-                <p class="loc-manual-coords__prompt">Enter coordinates manually:</p>
-                <div class="loc-manual-coords__inputs">
-                    <input type="number" id="manual-lat" placeholder="Latitude" step="0.00001" inputmode="decimal" class="loc-manual-coords__input">
-                    <input type="number" id="manual-lon" placeholder="Longitude" step="0.00001" inputmode="decimal" class="loc-manual-coords__input">
-                    <button onclick="applyManualCoords()" class="btn btn-secondary loc-manual-coords__btn">Set</button>
-                </div>
-            </div>
-        `;
-    }
-}
-
-/**
- * Apply manually entered coordinates
- */
-export function applyManualCoords() {
-    const lat = parseFloat(document.getElementById('manual-lat')?.value);
-    const lon = parseFloat(document.getElementById('manual-lon')?.value);
-
-    if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
-        selectedLocationCoords = { latitude: lat, longitude: lon };
-        updateSelectedCoordsDisplay();
-        showNotification('Coordinates set', 'success');
-    } else {
-        showNotification('Invalid coordinates', 'warning');
-    }
-}
-
-/**
- * Update pin coordinates display
- */
-function updatePinCoords(lat, lon) {
-    const el = document.getElementById('pin-coordinates');
-    if (el) {
-        el.textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    }
-}
-
-/**
- * Update the selected coordinates display
- */
-function updateSelectedCoordsDisplay() {
-    const display = document.getElementById('selected-coords-display');
-    const text = document.getElementById('selected-coords-text');
-
-    if (display && text && selectedLocationCoords) {
-        display.classList.remove('hidden');
-        text.textContent = `${selectedLocationCoords.latitude.toFixed(5)}, ${selectedLocationCoords.longitude.toFixed(5)}`;
-    }
-}
-
-/**
- * Close the Add Location modal
- */
-export function closeAddLocationModal() {
-    const modal = document.getElementById('add-location-modal');
-    if (modal) {
-        closeModal(modal);
-    }
-
-    // Clean up map
-    if (addLocationMap) {
-        addLocationMap.remove();
-        addLocationMap = null;
-        addLocationMarker = null;
-    }
-
-    selectedLocationCoords = null;
 }
 
 /**
@@ -383,11 +170,9 @@ async function saveNewLocationFromModalNow() {
         return;
     }
 
-    // Use selected coords from any method, or try GPS as fallback
-    let coords = selectedLocationCoords;
-    if (!coords && currentLocationMethod === 'gps') {
-        coords = await getCurrentPosition();
-    }
+    // Where the pin is. No map and no position: saved without a place, which the
+    // first workout there fills in.
+    const coords = pickedPlace() || (await placeFound());
 
     // Same-spot guard: creating a second gym
     // inside an existing gym's radius splits equipment and history.
@@ -400,20 +185,15 @@ async function saveNewLocationFromModalNow() {
             cancelLabel: 'Add another',
         });
         if (useExisting) {
-            closeAddLocationModal();
+            closeSheet(ADD_GYM);
             showNotification(`Using ${nearby.name}`, 'success');
             return;
         }
     }
 
     // One that other people already listed here? Asked before anything is saved.
-    // The add-gym window is on the browser's top layer, so it steps aside meanwhile.
-    const modal = document.getElementById('add-location-modal');
-    const listed = await askIfListed({ name: locationName, latitude: coords?.latitude, longitude: coords?.longitude }, { before: () => closeModal(modal) });
-    if (!listed) {
-        openModal(modal); // closed without choosing: back to what they typed
-        return;
-    }
+    const listed = await askIfListed({ name: locationName, latitude: coords?.latitude, longitude: coords?.longitude });
+    if (!listed) return; // closed without choosing: back to what they typed
     const name = (listed.gym && nameForListed(listed.gym, cachedLocations.map((l) => l.name))) || locationName;
 
     try {
@@ -427,8 +207,7 @@ async function saveNewLocationFromModalNow() {
             visitCount: 0,
         });
 
-        // Close modal and refresh list
-        closeAddLocationModal();
+        closeSheet(ADD_GYM);
         await loadLocations();
         const gym = cachedLocations.find((l) => l.id === (saved?.id || saved));
         if (gym && listed.gym) {
@@ -474,17 +253,11 @@ export function showLocationDetail(locationId) {
         </div>
 
         <!-- Map card -->
-        <div class="loc-map-card">
-            <div class="loc-map-card__canvas">
-                <i class="fas fa-map-marker-alt loc-map-card__pin"></i>
-            </div>
-            <div class="loc-map-card__info-row">
-                <div>
-                    <div class="loc-map-card__address">${escapeHtml(address)}</div>
-                </div>
-                <button class="loc-map-card__use-current" onclick="repinGymHere('${escapeJsArg(locationId)}')">
-                    <i class="fas fa-crosshairs"></i> Set to where I am now
-                </button>
+        <div class="gym-place">
+            <div class="gym-place__map" id="gym-place-map"><i class="fas fa-map-marker-alt" aria-hidden="true"></i></div>
+            <div class="gym-place__foot">
+                <span class="gym-place__town">${escapeHtml(address)}</span>
+                <button type="button" class="btn btn-text gym-place__move" onclick="moveGymPin('${escapeJsArg(locationId)}')">${hasGPS ? 'Move the pin' : 'Put it on the map'}</button>
             </div>
         </div>
 
@@ -553,69 +326,13 @@ export function showLocationDetail(locationId) {
         });
     }
 
-    // Initialise a non-interactive Leaflet mini-map over the .loc-map-card__canvas
-    // placeholder. Non-interactive = no drag/zoom/scroll — matches the spec's
-    // "mini map card" intent (preview only; 'Use current' is the edit path).
+    // A still picture; "Move the pin" opens the one that moves. The circle is the
+    // area where the app takes you to be at this gym.
     if (hasGPS) {
-        setTimeout(() => initLocationDetailMiniMap(location.latitude, location.longitude), 0);
-    }
-}
-
-/**
- * "Set to where I am now" on a gym's page: move THIS gym's pin to where the phone is
- * now (a fresh fix — a cached one may be from another gym), then repaint the
- * page. Matching uses the default radius again.
- */
-export async function repinGymHere(locationId) {
-    const location = cachedLocations.find((loc) => loc.id === locationId);
-    if (!location) return;
-    showNotification('Getting GPS…', 'info');
-    const coords = await getCurrentPosition();
-    if (!coords) {
-        showNotification("Couldn't get your position — check location access", 'error');
-        return;
-    }
-    try {
-        await getWorkoutManager().updateLocation(locationId, {
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            radius: null,
+        gymMap(document.getElementById('gym-place-map'), {
+            latitude: location.latitude, longitude: location.longitude, span: 0.0055, still: true, radius: location.radius || 150,
         });
-        Object.assign(location, { latitude: coords.latitude, longitude: coords.longitude, radius: null });
-        showNotification(`${location.name} is set to where you are`, 'success');
-        showLocationDetail(locationId);
-    } catch (error) {
-        console.error('❌ Re-pin failed:', error);
-        showNotification("Couldn't move the pin — try again", 'error');
     }
-}
-if (typeof window !== 'undefined') window.repinGymHere = repinGymHere;
-
-/** One-shot init for the read-only Leaflet preview inside .loc-map-card__canvas. */
-function initLocationDetailMiniMap(lat, lon) {
-    if (typeof window.L === 'undefined') return; // Leaflet not yet loaded
-    const canvas = document.querySelector('.loc-map-card__canvas');
-    if (!canvas) return;
-
-    // Clear the placeholder pin before mounting the Leaflet container so the
-    // map renders into a clean node.
-    canvas.innerHTML = '';
-
-    const map = window.L.map(canvas, {
-        zoomControl: false,
-        dragging: false,
-        scrollWheelZoom: false,
-        doubleClickZoom: false,
-        touchZoom: false,
-        boxZoom: false,
-        keyboard: false,
-        tap: false,
-        attributionControl: false,
-    }).setView([lat, lon], 15);
-
-    mapTiles(window.L, { maxZoom: 19 }).addTo(map);
-
-    window.L.marker([lat, lon]).addTo(map);
 }
 
 /** Who can see this gym, and the way to change it. */

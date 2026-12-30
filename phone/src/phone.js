@@ -3,7 +3,6 @@
 // browser, so nothing in js/ knows about Capacitor. build-web.mjs bundles this file.
 
 import { registerPlugin } from '@capacitor/core';
-import { CapacitorHttp } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { FirebaseMessaging } from '@capacitor-firebase/messaging';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
@@ -82,13 +81,6 @@ window.phoneApp = {
         } finally {
             await Filesystem.deleteFile({ path: name, directory: Directory.Cache }).catch(() => {});
         }
-    },
-
-    /** A picture from a server that wants to know who's asking (map tiles), as a data: address. */
-    async picture(url) {
-        const res = await CapacitorHttp.get({ url, responseType: 'blob', headers: { Referer: 'https://bigsurf.fit/', 'User-Agent': 'BigSurfFit/1.0 (+https://bigsurf.fit/support)' } });
-        if (res.status !== 200) throw new Error(`Picture ${res.status}`);
-        return `data:image/png;base64,${res.data}`;
     },
 
     /** Someone else's sign-in page (Withings), in the phone's own sheet. Gives the address it ended on, or null. */

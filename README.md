@@ -30,7 +30,7 @@ A workout tracker for the phone: plan your training, log it at the gym, and see 
 | Hosting | Firebase Hosting |
 | AI | Anthropic's Claude, called only from Cloud Functions |
 | Notifications | Web Push |
-| Maps and places | Leaflet and OpenStreetMap |
+| Maps and places | Apple Maps (MapKit JS), addresses from OpenStreetMap |
 | Charts | Hand-written SVG, no chart library |
 | Tests and checks | Vitest, ESLint, Prettier and the project's own design checks |
 

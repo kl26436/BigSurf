@@ -87,7 +87,7 @@ const STATIC_ASSETS = [
 
 // Pages that aren't the app: each is its own file, <address>/index.html, which hosting
 // serves before it falls back to the app. A new one only needs its address here.
-const PLAIN_PAGES = ['/terms', '/privacy', '/health-data', '/support', '/welcome', '/clip'];
+const PLAIN_PAGES = ['/terms', '/privacy', '/health-data', '/support', '/welcome', '/clip', '/clip/map'];
 
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
@@ -130,8 +130,7 @@ self.addEventListener('activate', (event) => {
 //     /__/ auth helper) is NOT intercepted. The Firestore SDK has its own
 //     offline cache and needs real network errors to know it's offline — the
 //     old handler answered failed API calls with a fake 200 JSON body.
-//   • Versioned CDN files (Firebase SDK on gstatic, Font Awesome, Chart.js,
-//     Leaflet) never change at a given URL → cache first. The old handler sent
+//   • Versioned CDN files (Firebase SDK on gstatic, Font Awesome) never change at a given URL → cache first. The old handler sent
 //     the gstatic SDK modules down the "network first, fake JSON offline"
 //     path, so the app couldn't boot without a connection.
 //   • Our own JS and the page itself → the version saved on the phone when it
@@ -161,7 +160,6 @@ const IMMUTABLE_CDN_HOSTS = [
   'www.gstatic.com',
   'cdnjs.cloudflare.com',
   'cdn.jsdelivr.net',
-  'unpkg.com',
 ];
 
 function hostMatches(hostname, list) {

@@ -60,7 +60,7 @@ describe('the site', () => {
             const rule = site.headers.find((h) => h.headers.some((x) => x.key === 'X-Frame-Options'));
             const re = new RegExp(rule.regex);
             for (const p of ['/', '/index.html', '/welcome', '/privacy', '/anything/else', '/c', '/cl', '/cli', '/coach', '/client']) expect(re.test(p)).toBe(true);
-            for (const p of ['/__/auth/iframe', '/__/auth/handler', '/__/firebase/init.json', '/clip', '/clip/']) expect(re.test(p)).toBe(false);
+            for (const p of ['/__/auth/iframe', '/__/auth/handler', '/__/firebase/init.json', '/clip', '/clip/', '/clip/map/']) expect(re.test(p)).toBe(false);
         }
     });
 });

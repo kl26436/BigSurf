@@ -103,11 +103,8 @@
 
         <!-- Stylesheets -->
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
-        <link rel="stylesheet" href="assets/leaflet/leaflet.css" />
         <link rel="stylesheet" href="styles/index.css" />
 
-        <!-- Leaflet 1.9.4 for maps: our own copy, so no other server runs code in the app -->
-        <script src="assets/leaflet/leaflet.js"></script>
 
         <!-- PF-4: the static module graph, fetched in parallel. Generated — run `npm run build:preload`. -->
         <!-- modulepreload:start -->
@@ -259,7 +256,8 @@
         <link rel="modulepreload" href="js/core/ui/move-exercise-sheet.js">
         <link rel="modulepreload" href="js/core/data/equipment-catalog-firestore.js">
         <link rel="modulepreload" href="js/core/features/gym-list.js">
-        <link rel="modulepreload" href="js/core/ui/map-tiles.js">
+        <link rel="modulepreload" href="js/core/ui/gym-map.js">
+        <link rel="modulepreload" href="js/core/ui/gym-place.js">
         <link rel="modulepreload" href="js/core/ui/shared-gym-ui.js">
         <link rel="modulepreload" href="js/core/features/location-ui.js">
         <link rel="modulepreload" href="js/core/features/geocoding.js">
@@ -758,115 +756,6 @@
         <dialog id="add-exercise-modal" class="modal">
             <div class="modal-content" id="add-exercise-modal-content">
                 <!-- Populated dynamically by showCreateExerciseForm() -->
-            </div>
-        </dialog>
-
-        <!-- Add Location Modal -->
-        <dialog id="add-location-modal" class="modal">
-            <div class="modal-content modal-medium">
-                <div class="modal-header">
-                    <h3>Add a gym</h3>
-                    <button class="close-btn" aria-label="Close" onclick="closeAddLocationModal()">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <!-- Location Name -->
-                    <div class="form-group">
-                        <label>Gym name</label>
-                        <input
-                            type="text"
-                            id="add-location-name-input"
-                            class="field-input"
-                            placeholder="e.g., LA Fitness Downtown"
-                            autocomplete="off"
-                        />
-                    </div>
-
-                    <!-- Location Method Tabs -->
-                    <div class="location-method-tabs">
-                        <button
-                            class="method-tab active"
-                            onclick="switchLocationMethod('gps')"
-                            id="method-gps-tab"
-                        >
-                            <i class="fas fa-crosshairs"></i> Use current GPS
-                        </button>
-                        <button
-                            class="method-tab"
-                            onclick="switchLocationMethod('address')"
-                            id="method-address-tab"
-                        >
-                            <i class="fas fa-search"></i> Search address
-                        </button>
-                        <button class="method-tab" onclick="switchLocationMethod('map')" id="method-map-tab">
-                            <i class="fas fa-map-pin"></i> Pin on Map
-                        </button>
-                    </div>
-
-                    <!-- GPS Method -->
-                    <div id="location-method-gps" class="location-method-content">
-                        <div class="gps-status-box" id="add-location-gps-status">
-                            <i class="fas fa-spinner fa-spin"></i>
-                            <span>Detecting your location…</span>
-                        </div>
-                    </div>
-
-                    <!-- Address Search Method -->
-                    <div id="location-method-address" class="location-method-content hidden">
-                        <div class="form-group">
-                            <label>Search address</label>
-                            <div class="search-input-wrapper">
-                                <input
-                                    type="text"
-                                    id="location-address-search"
-                                    class="field-input"
-                                    placeholder="Enter address, city, or place name…"
-                                    autocomplete="off"
-                                    onkeydown="
-                                        if (event.key === 'Enter') {
-                                            event.preventDefault();
-                                            searchLocationAddress();
-                                        }
-                                    "
-                                />
-                                <button
-                                    class="search-btn"
-                                    onclick="searchLocationAddress()"
-                                    aria-label="Search"
-                                >
-                                    <i class="fas fa-search"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div id="address-search-results" class="address-results"></div>
-                    </div>
-
-                    <!-- Map Pin Method -->
-                    <div id="location-method-map" class="location-method-content hidden">
-                        <p class="method-description">Drag the pin or tap the map where the gym is</p>
-                        <div id="add-location-map-container" class="add-location-map">
-                            <div class="map-placeholder">
-                                <i class="fas fa-map-marked-alt"></i>
-                                <span>Map will load here</span>
-                            </div>
-                        </div>
-                        <div id="pin-coordinates" class="pin-coords"></div>
-                    </div>
-
-                    <!-- Selected Coordinates Display -->
-                    <div id="selected-coords-display" class="selected-coords hidden">
-                        <i class="fas fa-map-marker-alt"></i>
-                        <span id="selected-coords-text">No spot picked yet</span>
-                    </div>
-
-                    <div class="modal-actions">
-                        <button class="btn btn-secondary" onclick="closeAddLocationModal()">Close</button>
-                        <button class="btn btn-primary" onclick="saveNewLocationFromModal()">
-                            <i class="fas fa-plus"></i> Add gym
-                        </button>
-                    </div>
-                </div>
             </div>
         </dialog>
 

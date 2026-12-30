@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<!-- Apple's map, for the gym screens (js/core/ui/gym-map.js puts this page in a frame).
+     A page of its own because Apple's map token only works on our web addresses, which the
+     iPhone app's pages don't have, and so Apple's code never runs among the app's own.
+     It draws only when Big Surf asks, and says only where the middle of the map is. -->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Map — Big Surf Fit</title>
+    <style>
+        html, body { margin: 0; height: 100%; background: #0C1A2B; overflow: hidden; }
+        #map { position: absolute; inset: 0; }
+        /* The pin stays in the middle and the map moves under it. Its tip is the spot. */
+        #pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); pointer-events: none; filter: drop-shadow(0 4px 8px rgba(5, 15, 28, 0.6)); }
+        #pin svg { display: block; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div id="pin" hidden><svg width="40" height="50" viewBox="0 0 40 50" aria-hidden="true"><path d="M20 49S38 31 38 19A18 18 0 1 0 2 19C2 31 20 49 20 49Z" fill="#1FA9B5" stroke="#050F1C" stroke-width="2"/><path d="M14 19H26M13 13.5V24.5M27 13.5V24.5M9 16V22M31 16V22" stroke="#050F1C" stroke-width="3" stroke-linecap="round"/></svg></div>
+    <script>
+        (function () {
+            // Made on developer.apple.com (Services, Maps, Tokens). Not secrets: every visitor's
+            // browser gets them, and Apple accepts each one only from its own address.
+            var TOKEN = {
+                'bigsurf.fit': 'eyJraWQiOiIyVjkzSDhCNE00IiwidHlwIjoiSldUIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiJWTUxBVFQ2NVJXIiwiaWF0IjoxNzk4NTk1NzExLCJvcmlnaW4iOiJiaWdzdXJmLmZpdCIsInNjb3BlIjoibWFwa2l0X2pzIn0.xbRFRARimdwSUvAkihH2puGIbGxaJoGG724UmCEhq5UmCvjVI8_zE5U2tN9syI6yZqHyNnASU2m7q7_yrBArUg',
+                'dev.bigsurf.fit': 'eyJraWQiOiJHMlhNSjUzODI5IiwidHlwIjoiSldUIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiJWTUxBVFQ2NVJXIiwiaWF0IjoxNzk4NTk1NzExLCJvcmlnaW4iOiJkZXYuYmlnc3VyZi5maXQiLCJzY29wZSI6Im1hcGtpdF9qcyJ9.LtlcfZ9xtB2H7WwzC4vH-i3osSwmRgVhUFWjtWtRuXXM2seYz2AJWiHupVxb5ODf7yxCNo5VqRB4gH2C3WQ07g',
+                'workout-tracker-b94b6.web.app': 'eyJraWQiOiJBTEdVNTkyUzc4IiwidHlwIjoiSldUIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiJWTUxBVFQ2NVJXIiwiaWF0IjoxNzk4NTk1NzExLCJvcmlnaW4iOiJ3b3Jrb3V0LXRyYWNrZXItYjk0YjYud2ViLmFwcCIsInNjb3BlIjoibWFwa2l0X2pzIn0.JvAe7S2awumK6utFCrGfWftJrdIXee5DFIJ66KnCz59tQKI0rXbs-BpciaYZzRW8Mhdc1PbdsQmQOOhp4zvMjw',
+                'bigsurfdev.web.app': 'eyJraWQiOiI0MjNUODc5Q0tWIiwidHlwIjoiSldUIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiJWTUxBVFQ2NVJXIiwiaWF0IjoxNzk4NTk1NzExLCJvcmlnaW4iOiJiaWdzdXJmZGV2LndlYi5hcHAiLCJzY29wZSI6Im1hcGtpdF9qcyJ9.BIdPyXz0_JCvNM2TE4i6VyiGuqGm-hTcjJJM5wKCjZhedpzjLwiq89Z86qCHiLadcwVwUaG5nvoYSX34uDw0TQ',
+            }[location.hostname];
+            var APP = /^(capacitor:\/\/(localhost|dev\.bigsurf\.fit))$/;
+            var app = null, map = null, loading = null, circle = null;
+
+            function tell(what) { if (app) window.parent.postMessage(what, app); }
+
+            function apple() {
+                loading = loading || new Promise(function (ok, no) {
+                    if (!TOKEN) return no(new Error('No token'));
+                    window.appleIsHere = function () {
+                        if (!window.mapkit || !window.mapkit.Map) return no(new Error('Not loaded'));
+                        window.mapkit.addEventListener('error', function (e) { tell({ map: 'failed', why: String(e.status || '') }); });
+                        ok(window.mapkit);
+                    };
+                    var s = document.createElement('script');
+                    s.src = 'https://cdn.apple-mapkit.com/mk/6/mapkit.core.js';
+                    s.crossOrigin = 'anonymous';
+                    s.dataset.callback = 'appleIsHere';
+                    s.dataset.libraries = 'map,overlays';
+                    s.dataset.token = TOKEN;
+                    s.onerror = function () { no(new Error('Not reached')); };
+                    document.head.append(s);
+                });
+                return loading;
+            }
+
+            function region(at) {
+                var d = at.span || 0.006;
+                return { center: { latitude: at.latitude, longitude: at.longitude }, span: { latitudeDelta: d, longitudeDelta: d } };
+            }
+
+            function draw(mapkit, at) {
+                if (!map) {
+                    map = new mapkit.Map('map', {
+                        region: region(at), colorScheme: mapkit.ColorScheme.Dark, tintColor: '#1FA9B5',
+                        isScrollEnabled: !at.still, isZoomEnabled: !at.still, isRotationEnabled: false,
+                        // Shops and cafés help find the gym; on the small picture they're clutter.
+                        showsPointsOfInterest: !at.still,
+                        showsZoomControl: false, showsMapTypeControl: false, showsUserLocationControl: false,
+                        showsCompass: mapkit.FeatureVisibility.Hidden, showsScale: mapkit.FeatureVisibility.Hidden,
+                    });
+                    document.getElementById('pin').hidden = at.span > 0.1; // too far out to point at a building
+                    map.addEventListener('region-change-end', function () {
+                        var c = map.center;
+                        document.getElementById('pin').hidden = map.region.span.latitudeDelta > 0.1;
+                        tell({ map: 'moved', latitude: c.latitude, longitude: c.longitude, span: map.region.span.latitudeDelta });
+                    });
+                    tell({ map: 'ready' });
+                } else if (at.latitude != null) {
+                    if (map.setRegionAnimated) map.setRegionAnimated(new mapkit.CoordinateRegion(new mapkit.Coordinate(at.latitude, at.longitude), new mapkit.CoordinateSpan(at.span || 0.006, at.span || 0.006)), !at.still);
+                }
+                if (at.satellite != null) map.mapType = at.satellite ? mapkit.MapType.Hybrid : mapkit.MapType.Standard;
+                if (at.radius) {
+                    if (circle) map.removeOverlay(circle);
+                    circle = new mapkit.CircleOverlay(new mapkit.Coordinate(at.latitude, at.longitude), at.radius, {
+                        style: new mapkit.Style({ fillColor: '#1FA9B5', fillOpacity: 0.18, strokeColor: '#1FA9B5', strokeOpacity: 0.7, lineWidth: 1.5 }),
+                    });
+                    map.addOverlay(circle);
+                }
+            }
+
+            window.addEventListener('message', function (e) {
+                if (e.source !== window.parent || !(e.origin === location.origin || APP.test(e.origin))) return;
+                if (!e.data || e.data.map !== 'show') return;
+                app = e.origin;
+                apple().then(function (mapkit) { draw(mapkit, e.data); }).catch(function (err) { tell({ map: 'failed', why: err.message }); });
+            });
+            // Nothing in it, so anyone may hear it.
+            if (window.parent !== window) window.parent.postMessage({ map: 'here' }, '*');
+        })();
+    </script>
+</body>
+</html>
