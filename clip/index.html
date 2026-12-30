@@ -17,7 +17,7 @@
 <body>
     <script>
         (function () {
-            var PLAYERS = /^https:\/\/(www\.youtube\.com\/embed\/|player\.vimeo\.com\/video\/|www\.instagram\.com\/|www\.tiktok\.com\/player\/)/;
+            var PLAYERS = /^https:\/\/(www\.youtube\.com\/embed\/|player\.vimeo\.com\/video\/|www\.instagram\.com\/|www\.tiktok\.com\/player\/|fast\.wistia\.net\/embed\/iframe\/)/;
             var src = new URLSearchParams(location.search).get('v') || '';
             if (!PLAYERS.test(src)) return;
             var frame = document.createElement('iframe');

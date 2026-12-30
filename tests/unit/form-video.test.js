@@ -51,6 +51,12 @@ describe('videoSource: how the app can play a link', () => {
             .toEqual(embed('https://www.tiktok.com/player/v1/7301234567890123456', { site: 'TikTok', tall: true }));
     });
 
+    it("plays Precor's own videos, which are on Wistia", () => {
+        expect(videoSource('https://fast.wistia.net/embed/iframe/t9ebgr40qu'))
+            .toEqual(embed('https://fast.wistia.net/embed/iframe/t9ebgr40qu', { site: 'Wistia' }));
+        expect(videoSource('https://fast.wistia.net/embed/channel/5zh9mmna5r')).toMatchObject({ kind: 'link' });
+    });
+
     it('plays a video file, and shows an animation as a picture', () => {
         expect(videoSource('https://cdn.example.com/row.SD-480p.MP4?v=1')).toMatchObject({ kind: 'file' });
         expect(videoSource('https://firebasestorage.googleapis.com/v0/b/x/o/animations%2Frow.gif?alt=media&token=t'))

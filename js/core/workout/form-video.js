@@ -11,12 +11,13 @@ import { escapeAttr, escapeHtml } from '../ui/ui-helpers.js';
 const SITE_NAMES = {
     'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'youtube-nocookie.com': 'YouTube',
     'vimeo.com': 'Vimeo', 'instagram.com': 'Instagram', 'tiktok.com': 'TikTok',
+    'fast.wistia.net': 'Wistia', // Precor's own how-to videos
 };
 
 /**
  * How the app can play a link. The one place that knows about video sites, so
  * every video slot plays the same things:
- *   embed: the site's own player in a frame (YouTube, Vimeo, Instagram, TikTok)
+ *   embed: the site's own player in a frame (YouTube, Vimeo, Instagram, TikTok, Wistia)
  *   file:  a video file (mp4, webm, mov, m4v)
  *   image: an animation or picture (gif, webp, png, jpg)
  *   link:  a page that can only be opened outside the app
@@ -57,6 +58,9 @@ export function videoSource(url) {
     } else if (site === 'TikTok') {
         const id = path.match(/\/video\/(\d+)/)?.[1];
         if (id) return as('embed', `https://www.tiktok.com/player/v1/${id}`, true);
+    } else if (site === 'Wistia') {
+        const id = path.match(/^\/embed\/iframe\/(\w+)\/?$/)?.[1];
+        if (id) return as('embed', `https://fast.wistia.net/embed/iframe/${id}`);
     }
 
     if (/\.(mp4|webm|mov|m4v)$/i.test(path)) return as('file');

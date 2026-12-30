@@ -180,6 +180,7 @@ describe('pages on the website', () => {
         const page = readFileSync('clip/index.html', 'utf8');
         const allowed = new RegExp(page.match(/PLAYERS = \/(.*)\/;/)[1]);
         expect(allowed.test(src)).toBe(true);
+        expect(allowed.test('https://fast.wistia.net/embed/iframe/t9ebgr40qu')).toBe(true);
         expect(allowed.test('https://evil.example/?https://www.youtube.com/embed/')).toBe(false);
         expect(allowed.test('javascript:alert(1)')).toBe(false);
     });

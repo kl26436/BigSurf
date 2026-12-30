@@ -77,7 +77,7 @@ We use other companies to run the app. This is all of them:
 | Withings | Your scale, if you connect it | Your permission to read your measurements |
 | Apple, Google or your browser’s maker | Delivers notifications | An encrypted message and your notification address |
 | Cloudflare (cdnjs) | Delivers icons | Your IP address |
-| YouTube, Vimeo, Instagram and TikTok | Play exercise videos | Your IP address and what you play, once you open a video. They may set cookies. |
+| YouTube, Vimeo, Instagram, TikTok and Wistia | Play exercise videos | Your IP address and what you play, once you open a video. They may set cookies. |
 | Namecheap and our email provider | Deliver email sent to support@bigsurf.fit | Your email address and what you write |
 
 Google and Anthropic handle the personal parts of your data. Their contracts with us require them to protect it and to use it only to provide their service. The others get only what this table lists.
