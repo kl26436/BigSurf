@@ -18,7 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Backend**: Firebase (Firestore for data, Firebase Auth for authentication)
 - **Testing**: Vitest (`npm test` to run, `npm run test:watch` for watch mode)
 - **No build process**: Direct ES6 module imports in browser
-- **CDN**: Firebase SDK 10.7.1, Font Awesome 6.0.0. Maps are Apple's (MapKit JS), only inside `clip/map/index.html`, a page of its own shown in a frame by `js/core/ui/gym-map.js`. No chart library — every chart is hand-rolled inline SVG in `js/core/features/charts/`
+- **CDN**: Firebase SDK 10.7.1, Font Awesome 6.0.0. Maps are Apple's (MapKit JS), only inside `clip/map/index.html`, a page of its own shown in a frame by `js/core/ui/gym-map.js`. What Apple finds (names, addresses, positions) may be shown beside its map but never saved, only a place's id (`placeId` on a gym); saved positions come from the phone, a pin the person moved, OpenStreetMap or a shared gym. No chart library — every chart is hand-rolled inline SVG in `js/core/features/charts/`
 
 ## Application Architecture
 

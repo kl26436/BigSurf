@@ -1712,6 +1712,7 @@ export class FirebaseWorkoutManager {
             // location.equipment[] catalog-ref array is no longer written — Phase
             // 8b step 4 made the equipment collection the single source of truth.)
             if (locationData.address) locationToSave.address = locationData.address;
+            if (locationData.placeId) locationToSave.placeId = locationData.placeId; // Apple's id for the gym (ui/gym-place.js)
 
             await setDoc(docRef, locationToSave);
 

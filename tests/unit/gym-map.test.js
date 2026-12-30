@@ -3,11 +3,13 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { asked } = vi.hoisted(() => ({ asked: { places: [] } }));
+const { asked } = vi.hoisted(() => ({ asked: { places: [], shared: [] } }));
 vi.mock('../../js/core/data/firebase-config.js', () => ({ functions: {}, httpsCallable: () => async () => ({ data: { results: asked.places } }) }));
 
+vi.mock('../../js/core/data/shared-gyms-data.js', async (orig) => ({ ...(await orig()), helpsFillLists: () => true, sharedGymsNear: async () => asked.shared, sharedMachinesAt: async () => [{ id: 'm1' }, { id: 'm2' }] }));
+
 const { gymMap, pinchToZoom } = await import('../../js/core/ui/gym-map.js');
-const { openPlacePicker, pickedPlace, placeFound } = await import('../../js/core/ui/gym-place.js');
+const { openPlacePicker, phoneAt, pickedGym, pickedHTML, pickedPlace, placeFound, searchRows } = await import('../../js/core/ui/gym-place.js');
 const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
 
 const page = readFileSync('clip/map/index.html', 'utf8');
@@ -131,6 +133,75 @@ describe('putting the pin on a gym', () => {
         phone = { latitude: 10, longitude: 20, accuracy: 30 };
         open({ at: { latitude: 5, longitude: 6 } });
         expect(pickedPlace()).toEqual({ latitude: 5, longitude: 6 });
+    });
+});
+
+describe('finding a gym', () => {
+    const iron = { id: 'I1', name: 'Iron House', address: '1 Main St, Austin, TX', latitude: 30.5, longitude: -97.5 };
+    const list = { id: 'g1', name: 'Iron House Gym', latitude: 30.5001, longitude: -97.5 };
+    let onGym;
+    const search = async (places = [iron]) => {
+        onGym = vi.fn();
+        const { body } = openPlacePicker({ id: 'x', title: 'Add a gym', footerHTML: '', onGym });
+        says({ map: 'here' });
+        says({ map: 'ready' });
+        const sent = vi.spyOn(frame().contentWindow, 'postMessage');
+        body.querySelector('input').value = 'iron house';
+        body.querySelector('form').dispatchEvent(new Event('submit', { cancelable: true }));
+        const ask = sent.mock.calls.map(([m]) => m).find((m) => m.map === 'find');
+        expect(ask.query).toBe('iron house');
+        says({ map: 'found', n: ask.n, places });
+        await vi.waitFor(() => expect(body.querySelector('[data-place]')).toBeTruthy());
+        await new Promise((r) => { setTimeout(r, 20); });
+        return body;
+    };
+    beforeEach(() => { asked.places = []; asked.shared = []; });
+
+    it('picked by name: never gives its position to save, only its id', async () => {
+        (await search()).querySelector('[data-place]').click();
+        expect(pickedPlace()).toBeNull();
+        expect(pickedGym()).toMatchObject({ placeId: 'I1', listed: null });
+        expect(onGym).toHaveBeenLastCalledWith(pickedGym(), 'iron house');
+        expect(pickedHTML(pickedGym())).toContain('Nobody has listed');
+        expect(await phoneAt(iron)).toBeNull();
+    });
+
+    it('the phone there gives the position; the phone at home doesn’t', async () => {
+        phone = { latitude: 30.5005, longitude: -97.5, accuracy: 20 };
+        await search();
+        expect(await phoneAt(iron)).toMatchObject(phone);
+        expect(await phoneAt({ latitude: 31, longitude: -97.5 })).toBeNull();
+    });
+
+    it('a small move keeps the gym and saves the pin, a long one lets it go', async () => {
+        (await search()).querySelector('[data-place]').click();
+        says({ map: 'moved', latitude: 39.5, longitude: -98.35, span: 45 }); // where it was, said late
+        expect(pickedGym()).toBeTruthy();
+        says({ map: 'moved', latitude: 30.501, longitude: -97.5, span: 0.004 });
+        expect(pickedGym().placeId).toBe('I1');
+        expect(pickedPlace()).toEqual({ latitude: 30.501, longitude: -97.5 });
+        says({ map: 'moved', latitude: 30.52, longitude: -97.5, span: 0.004 });
+        expect(pickedGym()).toBeNull();
+        expect(onGym).toHaveBeenLastCalledWith(null, '');
+    });
+
+    it('one on the shared list says so', async () => {
+        asked.shared = [list];
+        const body = await search();
+        expect(body.querySelector('[data-place]').textContent).toContain('2 machines listed');
+        body.querySelector('[data-place]').click();
+        expect(pickedGym().listed.id).toBe('g1');
+        expect(pickedPlace()).toBeNull();
+    });
+
+    it('gyms with that name, then places; a town typed in full leads', () => {
+        const town = (name, lat) => ({ display_name: `${name}, Texas`, lat, lon: '-97.5' });
+        const other = { ...iron, id: 'I2', name: 'Spin Studio', latitude: 31 };
+        const names = (q, gyms, places) => searchRows(q, gyms, places).map((r) => r.id || r.text);
+        expect(names('iron house', [other, iron], [town('Ironwood', '32')])).toEqual(['I1', 'Ironwood, Texas']);
+        expect(names('iron', [iron], [town('Iron', '32')])).toEqual(['Iron, Texas', 'I1']);
+        expect(names('iron house', [iron], [town('Iron House', '30.5')])).toEqual(['I1']); // the same place on the other map
+        expect(names('cycling', [other], [])).toEqual(['I2']);
     });
 });
 

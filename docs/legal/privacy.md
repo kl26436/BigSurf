@@ -72,7 +72,7 @@ We use other companies to run the app. This is all of them:
 | --- | --- | --- |
 | Google (Firebase) | Sign-in, database, servers and website | Everything stored in the app |
 | Anthropic | The AI features above, and machine look-ups | What the table above lists, and the maker, line and name of machines at shared gyms |
-| Apple (Maps) | Shows the map when you add a gym, move its pin or open its details | The part of the map you look at, which can be around where you are, and your IP address |
+| Apple (Maps) | Shows the map when you add a gym, move its pin or open its details, finds gyms by name, and looks up a gym’s address | The part of the map you look at, which can be around where you are, what you search for when you add a gym, the position of the gym you open, and your IP address |
 | OpenStreetMap | Address search, town names, and checking that a shared gym is public | Addresses you search for, the position of gyms you save, rounded to about 1 km, the name of a gym you ask to share, and your IP address when it looks up a town |
 | Withings | Your scale, if you connect it | Your permission to read your measurements |
 | Apple, Google or your browser’s maker | Delivers notifications | An encrypted message and your notification address |

@@ -3,7 +3,9 @@
 <!-- Apple's map, for the gym screens (js/core/ui/gym-map.js puts this page in a frame).
      A page of its own because Apple's map token only works on our web addresses, which the
      iPhone app's pages don't have, and so Apple's code never runs among the app's own.
-     It draws only when Big Surf asks, and says only where the middle of the map is. -->
+     It draws and searches only when Big Surf asks, and says where the middle of the map is
+     and what it found. What Apple finds may be shown beside its map but not saved: only a
+     place's id may (the developer agreement, attachment 6, and Apple's page on Place IDs). -->
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,6 +18,11 @@
         /* The pin stays in the middle and the map moves under it. Its tip is the spot. */
         #pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); pointer-events: none; filter: drop-shadow(0 4px 8px rgba(5, 15, 28, 0.6)); }
         #pin svg { display: block; }
+        /* A gym on Big Surf's shared list, with how many machines it has. */
+        .gym { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+        .gym b { display: flex; align-items: center; gap: 5px; padding: 4px 10px; border: 2px solid #050F1C; border-radius: 16px; background: #1FA9B5; color: #050F1C; font: 700 14px/18px -apple-system, system-ui, sans-serif; }
+        .gym i { border: 7px solid transparent; border-top-color: #1FA9B5; border-bottom: 0; margin-top: -1px; }
+        .gym--on b { padding: 7px 14px; border-radius: 20px; font-size: 17px; }
     </style>
 </head>
 <body>
@@ -32,7 +39,7 @@
                 'bigsurfdev.web.app': 'eyJraWQiOiI0MjNUODc5Q0tWIiwidHlwIjoiSldUIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiJWTUxBVFQ2NVJXIiwiaWF0IjoxNzk4NTk1NzExLCJvcmlnaW4iOiJiaWdzdXJmZGV2LndlYi5hcHAiLCJzY29wZSI6Im1hcGtpdF9qcyJ9.BIdPyXz0_JCvNM2TE4i6VyiGuqGm-hTcjJJM5wKCjZhedpzjLwiq89Z86qCHiLadcwVwUaG5nvoYSX34uDw0TQ',
             }[location.hostname];
             var APP = /^(capacitor:\/\/(localhost|dev\.bigsurf\.fit))$/;
-            var app = null, map = null, loading = null, circle = null;
+            var app = null, map = null, loading = null, circle = null, pinOff = false, marks = [];
 
             function tell(what) { if (app) window.parent.postMessage(what, app); }
 
@@ -48,7 +55,7 @@
                     s.src = 'https://cdn.apple-mapkit.com/mk/6/mapkit.core.js';
                     s.crossOrigin = 'anonymous';
                     s.dataset.callback = 'appleIsHere';
-                    s.dataset.libraries = 'map,overlays';
+                    s.dataset.libraries = 'map,annotations,overlays,services';
                     s.dataset.token = TOKEN;
                     s.onerror = function () { no(new Error('Not reached')); };
                     document.head.append(s);
@@ -61,6 +68,55 @@
                 return { center: { latitude: at.latitude, longitude: at.longitude }, span: { latitudeDelta: d, longitudeDelta: d } };
             }
 
+            function pin() { document.getElementById('pin').hidden = pinOff || map.region.span.latitudeDelta > 0.1; } // too far out to point at a building
+
+            function plain(place) {
+                var c = place.coordinate;
+                return {
+                    id: place.id || null, name: place.name || '',
+                    address: [place.fullThoroughfare, place.locality, place.administrativeAreaCode].filter(Boolean).join(', '),
+                    latitude: c && c.latitude, longitude: c && c.longitude,
+                };
+            }
+
+            /** Gyms by name, the ones near the map's middle first. */
+            function find(mapkit, ask) {
+                var gyms = mapkit.PointOfInterestFilter.including([mapkit.PointOfInterestCategory.FitnessCenter]);
+                return new mapkit.Search({ region: map.region, includeAddresses: false, includePointsOfInterest: true, pointOfInterestFilter: gyms })
+                    .search(ask.query)
+                    .then(function (r) { return r.places.filter(function (p) { return p.id && p.coordinate; }).map(plain); })
+                    .catch(function () { return null; })
+                    .then(function (places) { tell({ map: 'found', n: ask.n, places: places }); });
+            }
+
+            /** The street address, for the page to show: of a place Apple knows, or of the spot. */
+            function address(mapkit, at) {
+                var asked = at.place
+                    ? new mapkit.PlaceLookup().getPlace(at.place)
+                    : new mapkit.Geocoder().reverseLookup(new mapkit.Coordinate(at.latitude, at.longitude)).then(function (r) { return r.results[0]; });
+                return asked.then(function (p) {
+                    var it = plain(p);
+                    tell({ map: 'place', address: it.address, latitude: it.latitude, longitude: it.longitude });
+                    return it;
+                });
+            }
+
+            function markGyms(mapkit, gyms) {
+                map.removeAnnotations(marks);
+                marks = gyms.map(function (g) {
+                    return new mapkit.Annotation(new mapkit.Coordinate(g.latitude, g.longitude), function () {
+                        var el = document.createElement('div');
+                        el.className = g.on ? 'gym gym--on' : 'gym';
+                        el.innerHTML = '<b><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M5 6H13M4 1V11M14 1V11M1 3.5V8.5M17 3.5V8.5" stroke="#050F1C" stroke-width="2.4" stroke-linecap="round"/></svg></b><i></i>';
+                        if (g.count) el.firstChild.append(String(g.count));
+                        el.setAttribute('role', 'button');
+                        el.setAttribute('aria-label', g.name);
+                        return el;
+                    }, { data: { id: g.id }, calloutEnabled: false });
+                });
+                map.addAnnotations(marks);
+            }
+
             function draw(mapkit, at) {
                 if (!map) {
                     map = new mapkit.Map('map', {
@@ -71,10 +127,13 @@
                         showsZoomControl: false, showsMapTypeControl: false, showsUserLocationControl: false,
                         showsCompass: mapkit.FeatureVisibility.Hidden, showsScale: mapkit.FeatureVisibility.Hidden,
                     });
-                    document.getElementById('pin').hidden = at.span > 0.1; // too far out to point at a building
+                    map.addEventListener('select', function (e) {
+                        var id = e.annotation && e.annotation.data && e.annotation.data.id;
+                        if (id) tell({ map: 'tapped', id: id });
+                    });
                     map.addEventListener('region-change-end', function () {
                         var c = map.center;
-                        document.getElementById('pin').hidden = map.region.span.latitudeDelta > 0.1;
+                        pin();
                         tell({ map: 'moved', latitude: c.latitude, longitude: c.longitude, span: map.region.span.latitudeDelta });
                     });
                     tell({ map: 'ready' });
@@ -89,13 +148,23 @@
                     });
                     map.addOverlay(circle);
                 }
+                if (at.pin != null) pinOff = !at.pin;
+                pin();
+                if (at.gyms) markGyms(mapkit, at.gyms);
             }
 
             window.addEventListener('message', function (e) {
                 if (e.source !== window.parent || !(e.origin === location.origin || APP.test(e.origin))) return;
-                if (!e.data || e.data.map !== 'show') return;
+                if (!e.data || (e.data.map !== 'show' && e.data.map !== 'find')) return;
                 app = e.origin;
-                apple().then(function (mapkit) { draw(mapkit, e.data); }).catch(function (err) { tell({ map: 'failed', why: err.message }); });
+                apple().then(function (mapkit) {
+                    var at = e.data;
+                    if (at.map === 'find') return map ? find(mapkit, at) : tell({ map: 'found', n: at.n, places: null });
+                    // A gym saved without a position: Apple's own, only to look at.
+                    if (at.place && at.latitude == null) return address(mapkit, at).then(function (it) { draw(mapkit, Object.assign({}, at, { latitude: it.latitude, longitude: it.longitude })); });
+                    draw(mapkit, at);
+                    if (at.address) address(mapkit, at).catch(function () { /* the town stays */ });
+                }).catch(function (err) { tell({ map: 'failed', why: err.message }); });
             });
             // Nothing in it, so anyone may hear it.
             if (window.parent !== window) window.parent.postMessage({ map: 'here' }, '*');

@@ -133,6 +133,23 @@ function showNewGym(gym, onDone) {
 /** How many machines each has listed, to recognise it by. No number is fine. */
 const withCounts = (gyms) => Promise.all(gyms.map(async (g) => ({ ...g, count: await sharedMachinesAt(g.id).then((m) => m.length).catch(() => 0) })));
 
+const MARKED = 5; // each costs reading its machine list
+
+/** The nearest shared gyms around a spot, for the map, with how many machines each lists. */
+export async function listedAround(spot) {
+    if (!helpsFillLists()) return [];
+    const away = (g) => Math.hypot(g.latitude - spot.latitude, (g.longitude - spot.longitude) * Math.cos((spot.latitude * Math.PI) / 180));
+    const gyms = await sharedGymsNear(spot).catch(() => []);
+    return withCounts(gyms.sort((a, b) => away(a) - away(b)).slice(0, MARKED));
+}
+
+/** The shared gym that a place on the map is, or null. */
+export async function listedAs(place) {
+    if (!helpsFillLists()) return null;
+    const { answer, gyms } = whichGym({ ...place, accuracy: 0 }, await sharedGymsNear(place).catch(() => []));
+    return answer === 'same' ? (await withCounts(gyms))[0] : null;
+}
+
 /** Gyms other people added at this spot, and one button for each. */
 function nearbyHTML(near, no, afterwards) {
     const about = (g) => [g.town, g.count ? `${g.count} machine${g.count === 1 ? '' : 's'} listed` : ''].filter(Boolean).join(' · ');

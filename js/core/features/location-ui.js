@@ -7,7 +7,7 @@ import { machinesAtGym } from './machines-list.js';
 import { sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { Config } from '../utils/config.js';
 import { gymMap, pinchToZoom } from '../ui/gym-map.js';
-import { openPlacePicker, pickedPlace, placeFound } from '../ui/gym-place.js';
+import { openPlacePicker, phoneAt, pickedGym, pickedHTML, pickedPlace, placeFound } from '../ui/gym-place.js';
 import { closeSheet } from '../ui/sheet.js';
 import { showNotification, escapeHtml, escapeAttr, escapeJsArg } from '../ui/ui-helpers.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
@@ -86,18 +86,29 @@ async function loadLocations() {
     }
 }
 
-/** "Add a gym": the name, and the pin on the map. */
+const nameAndAdd = (name = '', add = 'Add gym') => `
+    <div class="field">
+        <label class="field-label" for="add-location-name-input">Gym name</label>
+        <input type="text" id="add-location-name-input" class="field-input" autocomplete="off" maxlength="80" value="${escapeAttr(name)}">
+    </div>
+    <button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">${add}</button>`;
+
+/** "Add a gym": found by name, picked from the shared ones on the map, or a name and the pin. */
 export function detectAndAddLocation() {
-    openPlacePicker({
+    const nameTyped = () => document.getElementById('add-location-name-input')?.value.trim() || '';
+    let typed = '';
+    const sheet = openPlacePicker({
         id: ADD_GYM,
         title: 'Add a gym',
-        footerHTML: `
-            <div class="field">
-                <label class="field-label" for="add-location-name-input">Gym name</label>
-                <input type="text" id="add-location-name-input" class="field-input" autocomplete="off" maxlength="80">
-            </div>
-            <button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Add gym</button>`,
+        footerHTML: nameAndAdd(),
         near: lastGymWithPlace(),
+        onGym(gym, searched) {
+            typed = nameTyped() || typed;
+            if (!gym) sheet.setFooter(nameAndAdd(typed));
+            else if (gym.listed) sheet.setFooter(`${pickedHTML(gym)}<button type="button" class="btn btn-primary btn-full" onclick="saveNewLocationFromModal()">Use this gym</button>`);
+            // Their own words, not Apple's: its names may be shown, not saved.
+            else sheet.setFooter(pickedHTML(gym) + nameAndAdd(typed || searched, 'Add this gym'));
+        },
     });
 }
 
@@ -111,10 +122,11 @@ export function moveGymPin(locationId) {
     if (!gym) return;
     openPlacePicker({
         id: MOVE_PIN,
-        title: gym.latitude ? 'Move the pin' : `Where is ${gym.name}?`,
+        title: gym.latitude || gym.placeId ? 'Move the pin' : `Where is ${gym.name}?`,
         at: gym.latitude && gym.longitude ? { latitude: gym.latitude, longitude: gym.longitude } : null,
         footerHTML: `<button type="button" class="btn btn-primary btn-full" onclick="saveGymPin('${escapeJsArg(locationId)}')">Save this spot</button>`,
         near: lastGymWithPlace(),
+        place: gym.latitude ? null : gym.placeId,
     });
 }
 
@@ -126,13 +138,15 @@ async function saveGymPinNow(locationId) {
     const spot = pickedPlace();
     if (!gym) return;
     if (!spot) {
-        showNotification('Zoom in and put the pin on the gym first', 'warning');
+        showNotification(gym.placeId && !gym.latitude ? 'Drag the map until the pin is on the door, then save' : 'Zoom in and put the pin on the gym first', 'warning');
         return;
     }
     // The default radius again: the old one belonged to the old spot. Far from
     // there it's another town too, which the gym list looks up by itself.
     const place = { latitude: spot.latitude, longitude: spot.longitude, radius: null };
-    if (!gym.latitude || calculateDistance(gym.latitude, gym.longitude, spot.latitude, spot.longitude) > 3000) Object.assign(place, { address: null, cityState: null });
+    const apart = gym.latitude ? calculateDistance(gym.latitude, gym.longitude, spot.latitude, spot.longitude) : null;
+    if (apart === null || apart > 3000) Object.assign(place, { address: null, cityState: null });
+    if (apart > 500) place.placeId = null; // another building than the one they found by name
     try {
         await getWorkoutManager().updateLocation(locationId, place);
         Object.assign(gym, place);
@@ -155,8 +169,9 @@ export function saveNewLocationFromModal(...args) {
 }
 
 async function saveNewLocationFromModalNow() {
+    const found = pickedGym();
     const input = document.getElementById('add-location-name-input');
-    const locationName = input?.value?.trim();
+    const locationName = found?.listed ? found.listed.name : input?.value?.trim();
 
     if (!locationName) {
         showNotification('Add a gym name', 'warning');
@@ -165,18 +180,21 @@ async function saveNewLocationFromModalNow() {
 
     // Check if name already exists
     await loadLocations();
-    if (cachedLocations.some((loc) => loc.name.toLowerCase() === locationName.toLowerCase())) {
+    if (!found?.listed && cachedLocations.some((loc) => loc.name.toLowerCase() === locationName.toLowerCase())) {
         showNotification('You already have a gym with that name', 'warning');
         return;
     }
 
     // Where the pin is. No map and no position: saved without a place, which the
     // first workout there fills in.
-    const coords = pickedPlace() || (await placeFound());
+    // A shared gym has the place people gave it. One from Apple's search gets the
+    // phone's, if it's there: Apple's own position may be shown but not saved.
+    const coords = found?.listed || pickedPlace() || (found ? await phoneAt(found) : await placeFound());
+    const spot = coords || found;
 
     // Same-spot guard: creating a second gym
     // inside an existing gym's radius splits equipment and history.
-    const nearby = findNearbyLocation(cachedLocations, coords);
+    const nearby = findNearbyLocation(cachedLocations, spot);
     if (nearby) {
         const useExisting = await confirmSheet({
             title: `You already saved ${nearby.name} here`,
@@ -192,7 +210,7 @@ async function saveNewLocationFromModalNow() {
     }
 
     // One that other people already listed here? Asked before anything is saved.
-    const listed = await askIfListed({ name: locationName, latitude: coords?.latitude, longitude: coords?.longitude });
+    const listed = found?.listed ? { gym: found.listed, asked: true } : await askIfListed({ name: locationName, latitude: spot?.latitude, longitude: spot?.longitude });
     if (!listed) return; // closed without choosing: back to what they typed
     const name = (listed.gym && nameForListed(listed.gym, cachedLocations.map((l) => l.name))) || locationName;
 
@@ -201,8 +219,9 @@ async function saveNewLocationFromModalNow() {
         const manager = getWorkoutManager();
         const saved = await manager.saveLocation({
             name,
-            latitude: coords?.latitude || null,
-            longitude: coords?.longitude || null,
+            latitude: (coords || listed.gym)?.latitude || null,
+            longitude: (coords || listed.gym)?.longitude || null,
+            placeId: found?.placeId || null,
             radius: 150,
             visitCount: 0,
         });
@@ -219,8 +238,8 @@ async function saveNewLocationFromModalNow() {
             return;
         }
         gymsChanged({ look: true });
-        showNotification(listed.asked ? `Added ${name}. Only you can see it` : `Added ${name}`, 'success');
-        if (gym && !listed.asked) askToShare(gym, { onDone: gymsChanged });
+        showNotification(!coords && found ? `Added ${name}. Pick it at your first workout there, and Big Surf knows it from then on` : listed.asked ? `Added ${name}. Only you can see it` : `Added ${name}`, 'success', !coords && found ? 5000 : undefined);
+        if (gym && coords && !listed.asked) askToShare(gym, { onDone: gymsChanged });
     } catch (error) {
         console.error('Error adding location:', error);
         showNotification("Couldn't add the gym — try again", 'error');
@@ -240,7 +259,8 @@ export function showLocationDetail(locationId) {
     if (title) title.textContent = location.name;
 
     const hasGPS = location.latitude && location.longitude;
-    const address = location.cityState || location.address || (hasGPS ? 'On the map' : 'Not on the map yet');
+    const onMap = hasGPS || !!location.placeId;
+    const address = location.cityState || location.address || (onMap ? 'On the map' : 'Not on the map yet');
 
     // Find equipment at this location
     const locationEquip = machinesAtGym(AppState._cachedEquipment || [], location);
@@ -256,8 +276,11 @@ export function showLocationDetail(locationId) {
         <div class="gym-place">
             <div class="gym-place__map" id="gym-place-map"><i class="fas fa-map-marker-alt" aria-hidden="true"></i></div>
             <div class="gym-place__foot">
-                <span class="gym-place__town">${escapeHtml(address)}</span>
-                <button type="button" class="btn btn-text gym-place__move" onclick="moveGymPin('${escapeJsArg(locationId)}')">${hasGPS ? 'Move the pin' : 'Put it on the map'}</button>
+                <p class="gym-place__town">${escapeHtml(address)}</p>
+                <div class="gym-place__do">
+                    ${onMap ? `<a class="btn btn-text" href="${escapeAttr(directionsTo(location))}" target="_blank" rel="noopener">Directions</a>` : ''}
+                    <button type="button" class="btn btn-text" onclick="moveGymPin('${escapeJsArg(locationId)}')">${onMap ? 'Move the pin' : 'Put it on the map'}</button>
+                </div>
             </div>
         </div>
 
@@ -328,13 +351,27 @@ export function showLocationDetail(locationId) {
 
     // Two fingers zoom it, a tap opens the big one. The circle is the area where the
     // app takes you to be at this gym.
-    if (hasGPS) {
+    if (onMap) {
         const host = document.getElementById('gym-place-map');
-        const at = { latitude: location.latitude, longitude: location.longitude, span: 0.0055 };
-        pinchToZoom(host, gymMap(host, { ...at, still: true, radius: location.radius || 150 }), at);
+        const span = 0.0055;
+        const at = hasGPS ? { latitude: location.latitude, longitude: location.longitude, span } : null;
+        const map = gymMap(host, { ...(at || { span }), still: true, ...(at ? { radius: location.radius || 150 } : {}), place: location.placeId || null, address: true }, {
+            // Looked up each time: Apple's address may be shown here, not saved.
+            onPlace(place) {
+                if (place.address && document.contains(host)) container.querySelector('.gym-place__town').textContent = place.address;
+                if (!at) pinchToZoom(host, map, { latitude: place.latitude, longitude: place.longitude, span });
+            },
+        });
+        if (at) pinchToZoom(host, map, at);
         host.addEventListener('click', () => moveGymPin(locationId));
     }
 }
+
+/** Opens Apple Maps: the app on an iPhone, its website elsewhere. */
+const directionsTo = (gym) => `https://maps.apple.com/directions?${new URLSearchParams({
+    destination: gym.latitude ? `${gym.latitude},${gym.longitude}` : gym.name,
+    ...(gym.placeId ? { 'destination-place-id': gym.placeId } : {}),
+})}`;
 
 /** Who can see this gym, and the way to change it. */
 const onSharedList = (gym) => Config.SHARED_GYMS_ENABLED && !!gym.sharedGymId;

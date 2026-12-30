@@ -7,17 +7,21 @@
 import { phoneApp, WEBSITE } from '../utils/phone-app.js';
 
 const WAIT_MS = 12000;
+const SEARCH_MS = 6000;
 
 /** Further out than this, the pin isn't on a building, so it's not a place to save. */
 const CLOSE_ENOUGH = 0.05;
 
 /**
  * @param {HTMLElement} host - gets `map-frame--on` once there's a map to see
- * @param {{latitude, longitude, span?, radius?, still?}} at - span in degrees; radius in meters
- * @param {{onMove?: Function, onFail?: Function}} [on] - onMove gets { latitude, longitude, close }
- * @returns {{show: Function, remove: Function}}
+ * @param {{latitude?, longitude?, place?, address?, span?, radius?, still?, pin?, gyms?}} at - span in degrees; radius in meters ·
+ *   place: Apple's id for it, enough without a position · address: say the street address too ·
+ *   pin: false hides ours · gyms: shared ones to mark, [{ id, name, latitude, longitude, count, on }]
+ * @param {{onMove?: Function, onFail?: Function, onTap?: Function, onPlace?: Function}} [on] - onMove gets { latitude, longitude, close } ·
+ *   onTap a marked gym's id · onPlace { address, latitude, longitude }, Apple's words: to show, never to save
+ * @returns {{show: Function, find: Function, remove: Function}}
  */
-export function gymMap(host, at, { onMove = () => {}, onFail = () => {} } = {}) {
+export function gymMap(host, at, { onMove = () => {}, onFail = () => {}, onTap = () => {}, onPlace = () => {} } = {}) {
     const home = phoneApp() ? WEBSITE : window.location.origin;
     const frame = document.createElement('iframe');
     frame.className = 'map-frame';
@@ -29,6 +33,8 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {} } = {}) 
     let up = false;
     let next = at;
     let gone = false;
+    let asked = 0;
+    let answer = null; // for the newest search
     const send = (what) => frame.contentWindow?.postMessage({ map: 'show', ...what }, home);
     const end = () => { window.removeEventListener('message', hear); clearTimeout(late); };
     const fail = (why) => {
@@ -42,10 +48,13 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {} } = {}) 
     };
     function hear(e) {
         if (e.source !== frame.contentWindow || e.origin !== home) return;
-        const { map, latitude, longitude, span, why } = e.data || {};
+        const { map, latitude, longitude, span, why, n, places, id, address } = e.data || {};
         if (map === 'here') { up = true; send(next); }
         else if (map === 'ready') { clearTimeout(late); host.classList.add('map-frame--on'); }
         else if (map === 'failed') fail(why);
+        else if (map === 'found' && n === asked) answer?.(Array.isArray(places) ? places : null);
+        else if (map === 'tapped') onTap(id);
+        else if (map === 'place') onPlace({ address: String(address || ''), latitude, longitude });
         else if (map === 'moved' && Number.isFinite(latitude) && Number.isFinite(longitude)) onMove({ latitude, longitude, close: span < CLOSE_ENOUGH });
     }
     const late = setTimeout(() => fail('took too long'), WAIT_MS);
@@ -57,6 +66,20 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {} } = {}) 
         show(what) {
             next = { ...next, ...what };
             if (up) send(what);
+        },
+        /**
+         * Gyms with this name, the near ones first. Apple's: to show, only the id may be saved.
+         * @returns {Promise<Array<{id, name, address, latitude, longitude}>|null>} null: no answer
+         */
+        find(query) {
+            answer?.(null);
+            if (!up || gone) return Promise.resolve(null);
+            asked += 1;
+            return new Promise((resolve) => {
+                const giveUp = setTimeout(() => resolve(null), SEARCH_MS);
+                answer = (found) => { clearTimeout(giveUp); resolve(found); };
+                frame.contentWindow?.postMessage({ map: 'find', query, n: asked }, home);
+            });
         },
         remove() { gone = true; end(); frame.remove(); },
     };
