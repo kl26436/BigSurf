@@ -173,7 +173,7 @@ body.coach-open .content-section:not(.hidden) > :has(> .page-header)::after { co
     border-top: 1px solid var(--border-subtle);
 }
 .coach-day__when { flex: 0 0 82px; font-weight: 600; color: var(--text-secondary); }
-.coach-day:first-child .coach-day__when { color: var(--primary); }
+li.coach-day:first-child .coach-day__when { color: var(--primary); }
 .coach-day .workout-pic { width: 34px; height: 34px; border-radius: var(--radius-md); }
 .coach-day__name { flex: 1; min-width: 0; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
 .coach-day__name--rest { font-weight: 400; }
@@ -184,8 +184,12 @@ body.coach-open .content-section:not(.hidden) > :has(> .page-header)::after { co
 .coach-day--open { width: 100%; padding: 0; border-width: 1px 0 0; border-style: solid; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .coach-days > li:first-child .coach-day--open .coach-day__when { color: var(--primary); }
 .coach-days--short .coach-day__when { flex-basis: 32px; }
-.coach-days__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); margin-top: var(--space-4); color: var(--text-strong); }
-.coach-days__head .btn { padding-left: 0; }
+.coach-day--open > i { flex-shrink: 0; font-size: var(--font-xs); color: var(--text-secondary); }
+/* What's in it, under its day */
+.coach-day__in { padding: 0 0 var(--space-8) var(--space-12); border-left: 2px solid var(--primary); }
+.coach-day__in .coach-days { margin-top: 0; }
+.coach-day__in .coach-day:first-child { border-top: 0; }
+.coach-day__in .btn { min-height: var(--tap); padding-left: 0; color: var(--primary); }
 /* What it asks first */
 .coach-panel__card .coach-ask__q { margin-top: var(--space-12); font-weight: 600; color: var(--text-strong); }
 .coach-panel__card .chips--wrap { margin-top: var(--space-8); }

@@ -494,7 +494,7 @@ async function undo() {
     keep(t);
 }
 
-/** A tap inside a card: another day of it, or an answer to what it asks. */
+/** A tap inside a card: a day of it, a workout to open, or an answer to what it asks. */
 function tapInCard(does) {
     const m = openOffer();
     if (!m?.offer.tap || _talk.stop || _talk.saving) return;
@@ -546,26 +546,10 @@ function offerHTML(m, canUndo) {
     if (!m?.offer || m.end === 'over' || m.end === 'answered') return '';
     if (m.end) return didHTML(m.end === 'no' ? 'Left as it was.' : m.undone ? PUT_BACK : m.said, canUndo);
     if (_dock) return ''; // it's for the plan they're on, and this sheet shows another one
-    const { lines, rows, foot, today: only, canToday, canAlways, once } = m.offer;
+    const { lines, today: only, canToday, canAlways, once } = m.offer;
     const wait = _talk.stop || _talk.saving ? 'disabled' : '';
     const button = (how, label, main) => `<button type="button" class="btn ${main ? 'btn-primary' : 'btn-secondary'} btn-sm" data-do="offer-${how}" ${wait}>${label}</button>`;
     if (m.offer.card) return m.offer.card(button);
-    if (rows) return `
-        <div class="coach-panel__card">
-            <b class="coach-panel__card-title">Nothing has changed yet</b>
-            <ul class="coach-days">${rows.map(r => `
-                <li class="coach-day${r.moved ? ' is-moved' : ''}">
-                    <span class="coach-day__when">${escapeHtml(r.day)}</span>
-                    ${r.pic}
-                    <span class="coach-day__name${r.pic ? '' : ' coach-day__name--rest'}">${escapeHtml(r.name)}</span>
-                    <span class="coach-day__was">${escapeHtml(r.was)}</span>
-                </li>`).join('')}</ul>
-            <p>${escapeHtml(foot)}</p>
-            <div class="coach-panel__card-actions">
-                ${button('no', 'Leave it')}
-                ${button('days', m.offer.week ? 'Change this week' : 'Change these days', true)}
-            </div>
-        </div>`;
     return `
         <div class="coach-panel__card">
             <b class="coach-panel__card-title">Nothing has changed yet</b>
@@ -720,7 +704,7 @@ function draw({ latest = false } = {}) {
     offer.innerHTML = _view ? '' : offerHTML(newest, newest === last);
     offer.hidden = !offer.childElementCount;
     _box.classList.toggle('coach-panel--days', Boolean(offer.querySelector('.coach-days, [data-do="card-go"]')));
-    const shown = `${msgs.length} ${Boolean(offer.querySelector('[data-do="card-all"]'))}`; // a new card, or a day of it, starts at its top
+    const shown = String(msgs.length); // a new card starts at its top
     if (offer.dataset.shown !== shown) offer.scrollTop = 0;
     offer.dataset.shown = shown;
     if (offer.querySelector('.workout-pic, .muscle-pic')) readPictures();
@@ -883,7 +867,7 @@ export async function send(raw, { typed = true, to = null } = {}) {
     const whole = page.whole && (back || (_off && !picked) || (!picked && page.via === 'own' && needsWholeCoach(said))) ? page.whole : null;
     // Moving days and changing them for a while is the plan's, wherever they say it, and so is what they say next about that card.
     const asked = openOffer(t)?.offer;
-    const waits = !whole && page.forDays && (asked?.rows || asked?.card) && !needsWholeCoach(said) ? openOffer(t).page : null;
+    const waits = !whole && page.forDays && asked?.card && !needsWholeCoach(said) ? openOffer(t).page : null;
     const by = to || waits || (!back && page.forDays && (aboutDays(said) || aboutNow(said)) && await page.forDays()) || whole || page;
     if (t.stop) return;
     if (by.send) {

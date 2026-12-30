@@ -11,7 +11,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { showNotification } from './ui-helpers.js';
-import { offerIsOver } from './coach-panel.js';
+import { foldCoach, offerIsOver } from './coach-panel.js';
 import { workoutTypePicHtml } from './workout-type-picture.js';
 import { firstMark, setMarks } from './coach-marks.js';
 import { rememberFind } from './gear-note.js';
@@ -22,7 +22,7 @@ import { forNowOn, keepForNow, rowsWith } from '../features/for-now.js';
 import { machinesTaken, placesFor } from '../features/gyms-around.js';
 import { usualGym } from '../features/gym-profile.js';
 import { buildExerciseSessions, scaleLoadableWeight, weightIncrement } from '../features/progression.js';
-import { askCard, nowCard, pauseCard } from './for-now-card.js';
+import { askCard, movesCard, nowCard, pauseCard } from './for-now-card.js';
 import { daysAhead, keepMoved, realChanges } from '../features/move-days.js';
 import { arrange, cardRows, changeLine, dayWord as whichDay, leftOut, onlyThisWeek, workoutOn } from '../features/moved-days.js';
 import { REST, isOrderPlan } from '../features/plan-days.js';
@@ -127,6 +127,13 @@ function onceFor({ plan, where, today }, offer) {
     return next && { key, ...next };
 }
 
+/** The workout's own page. The card waits, and one line above the bottom bar brings it back. */
+async function openPage(templateId) {
+    const { showWorkoutEditor } = await import('./template-selection.js');
+    foldCoach();
+    showWorkoutEditor(templateId);
+}
+
 /** Other days for once, as the card shows them, or null when nothing would be different. */
 function movesOffer({ plan, ahead, today }, workouts, card) {
     const idOf = (key) => (key === REST ? REST : plan.days.find(d => d.key === key)?.templateId);
@@ -139,18 +146,24 @@ function movesOffer({ plan, ahead, today }, workouts, card) {
     const nameOf = (id) => (id === REST ? 'Rest' : byId.get(id)?.name || 'Workout');
     const out = [...new Set(leftOut(now, next))].map(nameOf);
     const week = onlyThisWeek(next, today);
-    return {
+    const exercisesOn = (d) => {
+        const t = byId.get(d.id);
+        return t ? todaysVersion(t, AppState.settings, d.date)?.rows || plan.days.find(x => x.templateId === t.id)?.exercises || [] : [];
+    };
+    const offer = {
         moves, next, week,
         lines: [changeLine(next, nameOf, today), ...(out.length ? [`Left out this time: ${out.join(', ')}.`] : [])],
         rows: cardRows(next).map(d => ({
             day: whichDay(d.date, today), name: nameOf(d.id), pic: d.id === REST ? '' : workoutTypePicHtml(templateType(byId.get(d.id))),
             was: d.fixed === 'done' ? 'done' : d.id === d.was ? 'stays' : `was ${d.was === REST ? 'rest' : nameOf(d.was)}`, moved: d.id !== d.was,
+            exercises: exercisesOn(d), page: d.id === REST ? '' : d.id,
         })),
         foot: [
             out.length ? `${out.join(' and ')} ${out.length > 1 ? 'are' : 'is'} left out this time.` : '',
             isOrderPlan(now) ? 'Only these days. The rest of your plan goes on in the same order.' : week ? 'Only this week. Next week is back to normal.' : 'Only these days. After that it’s back to normal.',
         ].filter(Boolean).join(' '),
     };
+    return { ...offer, ...movesCard(offer, openPage) };
 }
 
 /** The coach's card for a while, drawn from the plan as it is. */
@@ -165,7 +178,7 @@ function cardForNow({ now, workouts }, card) {
         return lighter && lighter < last.topWeight ? { was: last.topWeight, now: lighter, unit: unit === 'kg' ? 'kg' : 'lb' } : null;
     };
     const byId = new Map(templates().map(t => [t.id, t]));
-    return { offer: { ...nowCard(card.now, { plan, ahead, today, typeOf: (id) => templateType(byId.get(id)), heaviest }), lines: card.lines || [], on: now } };
+    return { offer: { ...nowCard(card.now, { plan, ahead, today, typeOf: (id) => templateType(byId.get(id)), heaviest, openPage }), lines: card.lines || [], on: now } };
 }
 
 /** Between the page's header and the panel, unless it's there already. The panel has its new height once it's drawn. */

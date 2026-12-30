@@ -1,6 +1,6 @@
-// The coach's cards for a while: another gym today, a trip, a sore joint. Old
-// and new side by side, like the card for moved days. And the short questions
-// it needs answered first, to tap instead of type.
+// The coach's cards about days and workouts: a few days moved, another gym today,
+// a trip, a sore joint. Old and new side by side, and a tap on a day shows what's
+// in it. And the short questions it needs answered first, to tap instead of type.
 //
 // Each is an offer as the panel (coach-panel.js) shows it: card(button) is what
 // it looks like, tap(value) is a tap inside it, which returns words to send or
@@ -22,17 +22,33 @@ const weekday = (date) => say(date, { weekday: 'long' });
 /** Within a week a weekday says enough. */
 const near = (date, today) => (daysBetweenDates(today, date) < 7 ? weekday(date) : say(date, { month: 'long', day: 'numeric' }));
 
-function rowHtml({ when = null, pic = '', name, sub = '', was = '', plain = false, open = '' }) {
+/** open: its key when a tap unfolds it. more: the rows it unfolds to, null while it's folded. page: a workout that can be opened from there */
+function rowHtml({ when = null, pic = '', name, sub = '', was = '', plain = false, moved = false, open = '', more = null, page = '' }) {
     const inside = `
         ${when === null ? '' : `<span class="coach-day__when">${escapeHtml(when)}</span>`}
         ${pic}
         <span class="coach-day__name${plain ? ' coach-day__name--rest' : ''}">${escapeHtml(name)}${sub ? `<small class="coach-day__sub">${escapeHtml(sub)}</small>` : ''}</span>
         <span class="coach-day__was">${escapeHtml(was)}</span>`;
-    return open
-        ? `<li><button type="button" class="coach-day coach-day--open" data-do="card-${escapeAttr(open)}">${inside}</button></li>`
-        : `<li class="coach-day">${inside}</li>`;
+    const is = moved ? ' is-moved' : '';
+    if (!open) return `<li class="coach-day${is}">${inside}</li>`;
+    return `<li>
+        <button type="button" class="coach-day coach-day--open${is}" data-do="card-${escapeAttr(open)}" aria-expanded="${Boolean(more)}">${inside}<i class="fas fa-chevron-${more ? 'up' : 'down'}" aria-hidden="true"></i></button>
+        ${more ? `<div class="coach-day__in">${page ? `<button type="button" class="btn btn-text btn-sm" data-do="card-page-${escapeAttr(page)}">Open the workout <i class="fas fa-chevron-right" aria-hidden="true"></i></button>` : ''}${listHtml(more)}</div>` : ''}
+    </li>`;
 }
 const listHtml = (rows, short = false) => `<ul class="coach-days${short ? ' coach-days--short' : ''}">${rows.map(rowHtml).join('')}</ul>`;
+
+/** One row unfolded at a time, so the buttons stay near. */
+function folding(openPage) {
+    let open = null;
+    return {
+        tap(value) {
+            if (value.startsWith('page-')) openPage?.(value.slice(5)); else open = open === value ? null : value;
+        },
+        /** @param {string} key @param {() => Array} rows */
+        row: (key, rows, page = '') => ({ open: key, more: open === key ? rows() : null, page }),
+    };
+}
 const cardHtml = (title, body, foot, buttons) => `
     <div class="coach-panel__card">
         <b class="coach-panel__card-title">${title}</b>
@@ -44,45 +60,60 @@ const cardHtml = (title, body, foot, buttons) => `
 const picOf = (name) => musclePicHtml(muscleFor(name)?.key || '');
 const changed = (r) => Boolean(r.was || r.lighter || (r.on && r.wasOn !== undefined));
 
+/** As the workout's own page says it. */
+const sets = (r) => (r.sets && r.reps ? `${r.sets} ${r.sets === 1 ? 'set' : 'sets'} of ${r.reps}` : '');
+
 /** One exercise: what it is now, and what it was. */
 function exerciseRow(r, heaviest) {
-    const base = { pic: picOf(r.name), name: r.name };
+    const row = (sub, was) => ({ pic: picOf(r.name), name: r.name, sub: [sets(r), sub].filter(Boolean).join(', '), was });
     if (r.lighter && !r.was) {
         const weight = heaviest(r.name, r);
-        return weight ? { ...base, sub: `${weight.now} ${weight.unit}`, was: `was ${weight.was} ${weight.unit}` } : { ...base, sub: `${r.lighter}% lighter`, was: 'was your usual' };
+        return weight ? row(`${weight.now} ${weight.unit}`, `was ${weight.was} ${weight.unit}`) : row(`${r.lighter}% lighter`, 'was your usual');
     }
-    return {
-        ...base, sub: r.unsure ? 'not sure it’s there' : r.on && r.equipment ? `on ${r.equipment}` : '',
-        was: r.was ? `was ${r.was}` : r.on && r.wasOn ? `was on ${r.wasOn}` : 'stays',
-    };
+    return row(r.unsure ? 'not sure it’s there' : r.on && r.equipment ? `on ${r.equipment}` : '', r.was ? `was ${r.was}` : r.on && r.wasOn ? `was on ${r.wasOn}` : 'stays');
 }
 const outRow = (name) => ({ pic: picOf(name), name, was: 'left out', plain: true });
+/** A workout that's as it is in the plan. */
+const plainRows = (rows) => rows.map(r => ({ pic: picOf(r.name), name: r.name, sub: sets(r) }));
 
-/** One day's exercises: each that changes, then what stays in one line. */
-function dayRows(day, heaviest, { all = false } = {}) {
-    const shown = day.rows.filter(r => all || changed(r) || r.unsure);
-    const rest = day.rows.filter(r => !shown.includes(r)).map(r => r.name);
-    return [
-        ...shown.map(r => exerciseRow(r, heaviest)), ...day.out.map(outRow),
-        ...(rest.length ? [{ name: rest.join(', '), was: rest.length > 1 ? 'stay' : 'stays', plain: true }] : []),
-    ];
+/**
+ * A few days moved, once.
+ * @param {{rows: Array<{day, name, pic, was, moved, exercises: Array, page: string}>, foot: string, week: boolean}} offer
+ * @param {(templateId: string) => void} openPage
+ */
+export function movesCard({ rows, foot, week }, openPage) {
+    const fold = folding(openPage);
+    return {
+        tap: fold.tap,
+        card: (button) => cardHtml(TITLE, listHtml(rows.map((r, i) => ({
+            when: r.day, pic: r.pic, name: r.name, was: r.was, moved: r.moved, plain: !r.pic, ...(r.exercises.length ? fold.row(String(i), () => plainRows(r.exercises), r.page) : {}),
+        }))), foot, button('no', 'Leave it') + button('days', week ? 'Change this week' : 'Change these days', true)),
+    };
 }
 
 /**
  * @param {object} now - what the coach sent: { why, until, gym?, joint?, lighter?, askOn?, days: [{ key, name, rows, out }] }
  * @param {{plan: object, ahead: {days: Array<{date, id, fixed?}>}, today: string, typeOf: (templateId: string) => string,
- *   heaviest: (name: string, row: object) => {was: number, now: number, unit: string}|null}} at
+ *   heaviest: (name: string, row: object) => {was: number, now: number, unit: string}|null, openPage?: (templateId: string) => void}} at
  */
 export function nowCard(now, at) {
-    return { now, tap: () => {}, ...{ gym: gymCard, trip: tripCard, sore: soreCard }[now.why](now, at) };
+    return { now, ...{ gym: gymCard, trip: tripCard, sore: soreCard }[now.why](now, at) };
 }
 
-function gymCard(now, { heaviest }) {
+function gymCard(now, { heaviest, openPage }) {
     const [day] = now.days;
+    const fold = folding(openPage);
+    // Each that changes, then what stays in one line.
+    const shown = day.rows.filter(r => changed(r) || r.unsure);
+    const rest = day.rows.filter(r => !shown.includes(r));
     const guess = day.rows.some(r => r.unsure);
     return {
         said: 'Done, just for today. Start light on the ones that are new to you.',
-        card: (button) => cardHtml(TITLE, listHtml(dayRows(day, heaviest)), guess ? 'Something not there? Tell me and I’ll change it.' : 'Just today. Your plan stays as it is.',
+        tap: fold.tap,
+        card: (button) => cardHtml(TITLE, listHtml([
+            ...shown.map(r => exerciseRow(r, heaviest)), ...day.out.map(outRow),
+            ...(rest.length ? [{ name: rest.map(r => r.name).join(', '), was: rest.length > 1 ? 'stay' : 'stays', plain: true, ...fold.row('rest', () => plainRows(rest)) }] : []),
+        ]), guess ? 'Something not there? Tell me and I’ll change it.' : 'Just today. Your plan stays as it is.',
             button('no', 'Leave it') + button('now', 'Use this today', true)),
     };
 }
@@ -93,40 +124,43 @@ const comingUp = (now, { plan, ahead }) => ahead.days.filter(d => d.date <= now.
     return its ? [{ date: d.date, its, day: now.days.find(x => x.key === its.key) || null }] : [];
 });
 
+/** What a day holds. One that stays as it is can be opened; the page would show the usual exercises of one that changes. */
+function unfolds(fold, key, { its, day }, heaviest) {
+    if (day && (day.out.length || day.rows.some(changed))) return fold.row(key, () => [...day.rows.map(r => exerciseRow(r, heaviest)), ...day.out.map(outRow)]);
+    const rows = its.exercises || day?.rows || [];
+    return rows.length ? fold.row(key, () => plainRows(rows), its.templateId || '') : {};
+}
+
 function tripCard(now, at) {
-    const { today, typeOf, heaviest } = at;
+    const { today, typeOf, heaviest, openPage } = at;
     const back = daysBetweenDates(today, now.until) < 7 ? weekday(addDaysTo(now.until, 1)) : near(addDaysTo(now.until, 1), today);
     const coming = comingUp(now, at);
-    let open = null;
+    const fold = folding(openPage);
     const howMany = (day) => {
         const n = day ? day.rows.filter(changed).length + day.out.length : 0;
         return n ? `${n} of ${day.rows.length + day.out.length} ${n > 1 ? 'change' : 'changes'}` : 'stays';
     };
     return {
         said: `Done, through ${near(now.until, today)}. ${back} is back to normal.`,
-        tap: (value) => { open = value === 'all' ? null : coming[Number(value)] || null; },
+        tap: fold.tap,
         card(button) {
-            const buttons = button('no', 'Leave it') + button('now', 'Use this for the trip', true);
-            if (open) {
-                return cardHtml(TITLE, `
-                    <div class="coach-days__head"><button type="button" class="btn btn-text btn-sm" data-do="card-all"><i class="fas fa-chevron-left" aria-hidden="true"></i> All days</button><b>${escapeHtml(`${dayWord(open.date, today)}, ${open.its.name}`)}</b></div>
-                    ${listHtml(dayRows(open.day, heaviest, { all: true }))}`, '', buttons);
-            }
-            const rows = coming.map((c, i) => ({ when: dayWord(c.date, today), pic: workoutTypePicHtml(typeOf(c.its.templateId)), name: c.its.name, was: howMany(c.day), open: c.day ? String(i) : '' }));
-            return cardHtml(TITLE, listHtml([...rows, { when: back, name: 'Back to normal', was: 'by itself', plain: true }]), 'Tap a day to see its exercises.', buttons);
+            const rows = coming.map((c, i) => ({ when: dayWord(c.date, today), pic: workoutTypePicHtml(typeOf(c.its.templateId)), name: c.its.name, was: howMany(c.day), ...unfolds(fold, String(i), c, heaviest) }));
+            return cardHtml(TITLE, listHtml([...rows, { when: back, name: 'Back to normal', was: 'by itself', plain: true }]), 'Tap a day to see its exercises.',
+                button('no', 'Leave it') + button('now', 'Use this for the trip', true));
         },
     };
 }
 
 function soreCard(now, at) {
-    const { today, typeOf, heaviest } = at;
+    const { today, typeOf, heaviest, openPage } = at;
+    const fold = folding(openPage);
     const seen = new Set();
     const coming = comingUp(now, at).filter(c => !seen.has(c.its.key) && seen.add(c.its.key));
     const days = [...coming, ...now.days.filter(d => !seen.has(d.key)).map(day => ({ date: null, its: day, day }))];
-    const rows = days.flatMap(({ date, its, day }) => {
+    const rows = () => days.flatMap(({ date, its, day }, i) => {
         const when = date ? say(date, { weekday: 'short' }) : '';
-        if (!day) return [{ when, pic: workoutTypePicHtml(typeOf(its.templateId)), name: its.name, was: 'stays' }];
-        return [...day.rows.filter(changed).map(r => exerciseRow(r, heaviest)), ...day.out.map(outRow)].map((r, i) => ({ when: i ? '' : when, ...r }));
+        if (!day) return [{ when, pic: workoutTypePicHtml(typeOf(its.templateId)), name: its.name, was: 'stays', ...unfolds(fold, String(i), { its, day }, heaviest) }];
+        return [...day.rows.filter(changed).map(r => exerciseRow(r, heaviest)), ...day.out.map(outRow)].map((r, n) => ({ when: n ? '' : when, ...r }));
     });
     const swaps = now.days.reduce((n, d) => n + d.rows.filter(r => r.was).length, 0);
     const out = now.days.some(d => d.out.length);
@@ -136,7 +170,8 @@ function soreCard(now, at) {
     const label = now.lighter ? 'Go lighter' : out || !NUMBERS[swaps] ? 'Use this instead' : `Swap ${NUMBERS[swaps]}`;
     return {
         said: thisWeek ? `Done, just for this week. ${ask}` : `Done, through ${long}. ${ask}`,
-        card: (button) => cardHtml(TITLE, listHtml(rows, true), `${thisWeek ? 'Just this week.' : `Through ${long}.`} ${ask}`, button('no', 'Leave it') + button('now', label, true)),
+        tap: fold.tap,
+        card: (button) => cardHtml(TITLE, listHtml(rows(), true), `${thisWeek ? 'Just this week.' : `Through ${long}.`} ${ask}`, button('no', 'Leave it') + button('now', label, true)),
     };
 }
 

@@ -377,10 +377,33 @@ describe('other days, this once', () => {
         const had = plansOnly();
         await moved();
         expect(days().slice(0, 2)).toEqual(['Today Rest was Legs', 'Tomorrow Legs was rest']);
-        expect(words()).toContain('Only this week. Next week is back to normal. Leave it Change this week');
+        expect(words()).toContain('Only this week. Next week is back to normal. Leave itChange this week');
         expect(box().classList.contains('coach-panel--days')).toBe(true);
         expect(rows()).toEqual(LEGS.map(e => e.name));
         expect([plansOnly(), h.AppState.settings.movedDays]).toEqual([had, undefined]);
+    });
+    it('a day unfolds to its exercises, and its page opens with the card still waiting', async () => {
+        await moved();
+        const legs = () => box().querySelector('[data-do="card-1"]');
+        expect(box().querySelector('[data-do="card-0"]')).toBeNull(); // a rest day has nothing in it
+        expect(legs().getAttribute('aria-expanded')).toBe('false');
+        legs().click();
+        expect(legs().getAttribute('aria-expanded')).toBe('true');
+        expect([...box().querySelectorAll('.coach-day__in .coach-day__name')].map(e => e.firstChild.textContent)).toEqual(LEGS.map(e => e.name));
+        expect(tidy(box().querySelector('.coach-day__in .coach-day__sub'))).toMatch(/^\d sets? of \d/);
+        window.navigateTo = vi.fn();
+        box().querySelector('[data-do="card-page-legs"]').click();
+        await until(() => expect(window.navigateTo).toHaveBeenCalledWith('workout-editor'));
+        expect(panel.coachIsOpen()).toBe(false);
+        expect(document.getElementById('coach-wait').textContent).toBe('A change is waiting for your OK');
+        await panel.openCoach();
+        expect(legs().getAttribute('aria-expanded')).toBe('true');
+        expect([h.sent.length, h.AppState.settings.movedDays]).toEqual([1, undefined]);
+        legs().click();
+        expect(box().querySelector('.coach-day__in')).toBeNull();
+        tap('Change this week');
+        await until(() => expect(words()).toContain('Done, just for this week.'));
+        delete window.navigateTo;
     });
     it('Change this week keeps them beside the plan, and Undo takes them away', async () => {
         await moved();

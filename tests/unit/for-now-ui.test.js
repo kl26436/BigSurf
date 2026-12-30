@@ -129,7 +129,8 @@ describe('a trip', () => {
         await offered(TRIP, 'I’m traveling until Tuesday and only have dumbbells');
         box().querySelector('[data-do="card-0"]').click();
         expect(words()).toContain('was Leg Press');
-        tap('All days');
+        box().querySelector('[data-do="card-0"]').click();
+        expect(words()).not.toContain('was Leg Press');
         expect(words()).toContain('Back to normal');
         expect(h.sent).toHaveLength(1);
     });
@@ -171,8 +172,8 @@ describe('a card taller than the room there is', () => {
         await until(() => expect(words()).toContain('Use this for the trip'));
         expect(offer.scrollTop).toBe(0);
         offer.scrollTop = 80;
-        box().querySelector('[data-do="card-0"]').click();
-        expect(offer.scrollTop).toBe(0);
+        box().querySelector('[data-do="card-0"]').click(); // unfolds where it is
+        expect(offer.scrollTop).toBe(80);
     });
 });
 
