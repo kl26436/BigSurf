@@ -55,11 +55,6 @@
 /* A sheet is the card color, so a button on it needs the lighter one. */
 .share-gym__buttons .btn-secondary,
 .shared-lists__buttons .btn-secondary { background: var(--bg-card-hi); }
-.share-gym__pair {
-    display: flex;
-    gap: var(--space-8);
-}
-.share-gym__pair .btn { flex: 1; }
 
 .machine-line__note {
     display: block;

@@ -18,6 +18,7 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const phone = await import('../../js/core/data/shared-gyms-data.js');
 const ui = await import('../../js/core/ui/shared-gym-ui.js');
+const { openListedPage } = await import('../../js/core/ui/listed-machine-ui.js');
 const { machinesListed, ownersList } = await import('../../js/core/features/gym-list.js');
 const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
 
@@ -188,8 +189,9 @@ describe('honest mistakes', () => {
         phoneOf(t, 'ann');
         const g = AppState._cachedLocations[0];
         store.set('users/ann/locations/g', { ...g });
-        ui.openSharedMachine(t.line('Belt Squat'), { gym: g, exercises: [], onUse: vi.fn(), onChange: vi.fn() });
-        [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Not here').click();
+        document.body.innerHTML = '<section id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></section>';
+        openListedPage(t.line('Belt Squat'), { gym: g, exercises: [], onUse: vi.fn(), onChange: vi.fn() });
+        await window.sayListedMachine('gone');
         await vi.waitFor(() => expect(document.body.textContent).toContain('Hidden for you'));
         expect([...document.querySelectorAll('button')].some((b) => /undo/i.test(b.textContent))).toBe(true);
     });
@@ -609,8 +611,9 @@ describe('situations the first fixes were not written for', () => {
         phoneOf(t, 'ann');
         const g = AppState._cachedLocations[0];
         store.set('users/ann/locations/g', { ...g });
-        ui.openSharedMachine(t.line('Machine 20'), { gym: g, exercises: [], onUse: vi.fn(), onChange: vi.fn() });
-        document.querySelectorAll('button').forEach((b) => { if (b.textContent.trim() === 'Not here') b.click(); });
+        document.body.innerHTML = '<section id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></section>';
+        openListedPage(t.line('Machine 20'), { gym: g, exercises: [], onUse: vi.fn(), onChange: vi.fn() });
+        await window.sayListedMachine('gone');
         await vi.waitFor(() => expect(document.body.textContent).toMatch(/Undo/));
         expect(t.line('Machine 20').state).toBe('listed');
         expect(document.body.textContent).not.toMatch(/noted|told/i);

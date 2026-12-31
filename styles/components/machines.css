@@ -233,3 +233,11 @@ body:has(#find-machine-section:not(.hidden)) .app-toast { margin-bottom: 76px; }
 .machine-fold__in { padding: 0 var(--space-12) var(--space-12); }
 .machine-fold .srow-value { overflow: hidden; max-width: 45vw; text-overflow: ellipsis; white-space: nowrap; }
 
+
+/* One others added, not theirs yet: a small question under the page, never in its way. */
+.listed-add { margin: var(--space-12) 0; }
+.listed-here .srow-right { gap: var(--space-8); }
+.listed-here .srow-desc { display: block; }
+.listed-here .btn { background: var(--bg-card-hi); white-space: nowrap; }
+.machine-shot:has(+ .machine-shot__who) { margin-bottom: var(--space-6); }
+.machine-shot__who { margin: 0 0 var(--space-12); }

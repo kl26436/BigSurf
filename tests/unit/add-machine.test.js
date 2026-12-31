@@ -252,6 +252,23 @@ describe('photos', () => {
         expect(sent).toEqual([]);
     });
 
+    it('under your photo: who sees it, whether it is only you, waiting, or up', async () => {
+        const { machineShotHTML } = await import('../../js/core/ui/machine-more-ui.js');
+        const { gymPhotos } = await import('../../js/core/data/shared-gyms-data.js');
+        const { idsOf } = await import('../../js/core/features/gym-list.js');
+        const picture = (start) => `data:image/jpeg;base64,${btoa(start.padEnd(12) + 'x'.repeat(300))}`;
+        const own = (over) => eq({ locations: ['Iron Hall'], locationIds: ['shared'], photo: picture('with notes '), ...over });
+        const S = GYMS.shared.sharedGymId;
+        stand('Garage');
+        expect(machineShotHTML(own({ photoAt: null }))).toContain("Only you see this photo. Take a new one while you're at Iron Hall to share it");
+        const m = own({ photoAt: 'shared' });
+        await gymPhotos(S, { fresh: true });
+        expect(machineShotHTML(m)).toMatch(/People at Iron Hall see it once we.*ve checked it/);
+        store.set(`sharedGyms/${S}/photos/${idsOf(m)[0]}`, { thumb: picture('') });
+        await gymPhotos(S, { fresh: true });
+        expect(machineShotHTML(m)).toContain('People at Iron Hall see this photo');
+    });
+
     it('says why a photo stays theirs at a gym others use', () => {
         const [iron, quiet, garage] = [gym('shared'), gym('mine'), gym('home')];
         expect(whyOnlyYou([iron], null)).toBe("Only you see it. Take it while you're at Iron Hall to share it there");

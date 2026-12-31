@@ -4,7 +4,7 @@ import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { addFromGymList, catalogNow, exercisesOfListing } from '../data/machine-add.js';
+import { addFromGymList, catalogNow, exercisesOfListing, undoAdded } from '../data/machine-add.js';
 import { gymPhotos, gymPhotosNow, sendWaiting, sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { exerciseSorter, groupMachines, machineName, machinesAtGym, musclesHere, nextSort, SORTS } from '../features/machines-list.js';
 import { unmappedEquipment } from '../features/equipment-discovery.js';
@@ -19,7 +19,8 @@ import { muscleName } from '../features/muscle-map.js';
 import { gymsWithEquipment, setPendingEquipmentDetail } from './equipment-library-ui.js';
 import { machineRowHTML, ownRow } from './machine-row.js';
 import { drawMuscleStrip, pickMuscle, pickPart } from './muscle-pictures.js';
-import { askToShare, canOfferSharing, openSharedMachine } from './shared-gym-ui.js';
+import { openListedPage } from './listed-machine-ui.js';
+import { askToShare, canOfferSharing } from './shared-gym-ui.js';
 import { closeSheet, openSheet, sheetById } from './sheet.js';
 import { escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
 
@@ -440,20 +441,23 @@ export function shareThisGym() {
     } });
 }
 
-/** A machine others added: a tap says what it is, and nothing is saved until you use it. */
+/** A machine others added opens like one of yours, and nothing is saved until you do something with it. */
 export function openListedMachine(listingId) {
     const l = listings.find((x) => x.id === listingId);
     const gym = savedGym();
     if (!l || !gym) return;
-    openSharedMachine(l, {
+    const open = () => openListedPage(l, {
         gym,
         exercises: exercisesOfListing(l),
         onUse: async () => {
             const added = await addFromGymList(l, gym.name, exercisesOfListing(l)).catch((error) => { console.error('❌ Using a listed machine failed:', error); return null; });
-            return added && { ...added.equipment, isNew: added.isNew };
+            return added && { ...added.equipment, isNew: added.isNew, undo: () => undoAdded(added) };
         },
         onChange: () => manager().getUserEquipment().then((list) => { AppState._cachedEquipment = list; }).catch(() => {}).then(loadListings),
     });
+    if (showing() && !document.getElementById('equipment-library-section').classList.contains('hidden')) { open(); return; }
+    setPendingEquipmentDetail(open); // from the search: Back returns there
+    window.navigateTo('equipment', { forward: true });
 }
 
 if (typeof window !== 'undefined') {

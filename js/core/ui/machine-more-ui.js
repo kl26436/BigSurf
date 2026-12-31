@@ -3,7 +3,7 @@
 import { AppState } from '../utils/app-state.js';
 import { makerKey } from '../data/catalog-search.js';
 import { loadPhoto, photoIsForAll, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
-import { gymPhoto, gymPhotos, gymPhotosNow, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
+import { gymPhoto, gymPhotos, gymPhotosNow, photosLoaded, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
 import { idsOf } from '../features/gym-list.js';
 import { getSessionGym } from '../features/gym-session-context.js';
 import { once } from './busy.js';
@@ -40,11 +40,28 @@ function gymForAll(m) {
     return gym && photoIsForAll(gym, here) ? gym : null;
 }
 
+// The server leaves a photo's notes out, which are at its start: the same picture still ends the same.
+const endOf = (url) => (isPhoto(url) ? window.atob(url.split(',')[1]).slice(-200) : '');
+
+/** Under their own photo: who sees it. '' while that's still loading. */
+function whoSeesIt(m) {
+    const gym = m.photoAt && itsGyms(m).find((l) => l.id === m.photoAt && l.sharedGymId);
+    if (!gym) {
+        const near = itsGyms(m).find(sharesAt);
+        if (!near) return whyOnlyYou(itsGyms(m), getSessionGym());
+        return `Only you see this photo. ${near.name === getSessionGym() ? 'Take a new one here' : `Take a new one while you're at ${near.name}`} to share it`;
+    }
+    const up = photosLoaded(gym.sharedGymId) && idsOf(m).map((id) => gymPhotosNow(gym.sharedGymId).get(id)).find(Boolean);
+    if (up === false) return '';
+    if (!up) return `People at ${gym.name} see it once we've checked it`;
+    return endOf(up) === endOf(m.photo) ? `People at ${gym.name} see this photo` : `People at ${gym.name} see someone else's photo of it`;
+}
+
 function shotHTML(m) {
     const thumb = isPhoto(m.photo) ? m.photo : othersPhoto(m)?.thumb;
-    if (isPhoto(thumb)) return `<img class="machine-shot" src="${escapeAttr(thumb)}" alt="Photo of this machine">`;
+    if (isPhoto(thumb)) return `<img class="machine-shot" src="${escapeAttr(thumb)}" alt="Photo of this machine">${isPhoto(m.photo) ? `<p class="field-helper machine-shot__who">${escapeHtml(whoSeesIt(m))}</p>` : ''}`;
     return `
-        <button type="button" class="group srow srow--button srow--clickable machine-shoot" onclick="takeMachinePhoto('${escapeJsArg(m.id)}')">
+        <button type="button" class="group srow srow--button srow--clickable machine-shoot" onclick="${m.listing ? 'takeListedPhoto()' : `takeMachinePhoto('${escapeJsArg(m.id)}')`}">
             <i class="fas fa-camera" aria-hidden="true"></i>
             <span class="srow-info"><span class="srow-name">Take a photo</span>
             <span class="srow-desc">${gymForAll(m) ? 'People at this gym see it too' : escapeHtml(whyOnlyYou(itsGyms(m), getSessionGym()))}</span></span>
@@ -62,6 +79,12 @@ export async function fillMachineShot(m) {
             const place = box(m.id);
             if (place && !place.querySelector('img') && othersPhoto(m)) place.innerHTML = shotHTML(m);
         }
+        const at = isPhoto(m.photo) && m.photoAt && itsGyms(m).find((l) => l.id === m.photoAt)?.sharedGymId;
+        if (at && !photosLoaded(at)) {
+            await gymPhotos(at).catch(() => null);
+            const who = box(m.id)?.querySelector('.machine-shot__who');
+            if (who) who.textContent = whoSeesIt(m);
+        }
         const others = othersPhoto(m);
         const large = isPhoto(m.photo) ? await loadPhoto(m.id) : others ? await gymPhoto(others.gym.sharedGymId, others.machineId) : null;
         const img = box(m.id)?.querySelector('img');
@@ -75,18 +98,24 @@ export async function fillMachineShot(m) {
 export function takeMachinePhoto(id) {
     closeSheet(MORE);
     const m = machine(id);
-    if (!m) return;
+    if (m) takePhotoOf(m, () => m);
+}
+
+/** @param {object} m @param {() => object|Promise<object|null>} theirs - the machine of theirs to keep it on, once there is a photo. null: it couldn't be added */
+export function takePhotoOf(m, theirs) {
     const gym = gymForAll(m);
-    takePhoto((photo) => once(`machine-photo-${id}`, async () => {
+    takePhoto((photo) => once(`machine-photo-${m.id}`, async () => {
         if (!photo) { showNotification("Couldn't read that photo. Try again", 'error'); return; }
+        const own = await theirs();
+        if (!own) return;
         try {
-            await savePhoto(m, photo, gym);
+            await savePhoto(own, photo, gym);
             showNotification(gym && photo.nobody ? `Saved. People at ${gym.name} see it once we've checked it` : `Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
         } catch (error) {
             console.error('❌ Saving a machine photo failed:', error);
             showNotification("Couldn't save the photo. Try again", 'error');
         }
-        redraw(id);
+        redraw(own.id);
     }), { gymName: gym?.name || '' });
 }
 

@@ -4,7 +4,7 @@
 import { asListed, canBeListed, catalogListingId, nameIsFit, newListingId } from './shared-gyms.js';
 
 /** The ids one of your machines could have on a shared list. */
-export const idsOf = (m) => [...(m.catalogRef ? [catalogListingId(m.catalogRef)] : []), newListingId(asListed(m))];
+export const idsOf = (m) => (m.listing ? [m.id] : [...(m.catalogRef ? [catalogListingId(m.catalogRef)] : []), newListingId(asListed(m))]);
 
 /** People said "Not here" about it. */
 export const isDoubted = (l) => l?.state === 'doubted' || l?.state === 'disputed';

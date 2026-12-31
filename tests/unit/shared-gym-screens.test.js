@@ -19,6 +19,7 @@ const { AppState } = await import('../../js/core/utils/app-state.js');
 const { Config } = await import('../../js/core/utils/config.js');
 const data = await import('../../js/core/data/shared-gyms-data.js');
 const ui = await import('../../js/core/ui/shared-gym-ui.js');
+const { openListedPage } = await import('../../js/core/ui/listed-machine-ui.js');
 const owners = await import('../../js/core/ui/shared-lists-ui.js');
 const { openNeedsYou } = await import('../../js/core/ui/needs-you-ui.js');
 const { machinesListed, ownersList } = await import('../../js/core/features/gym-list.js');
@@ -323,21 +324,64 @@ describe('the list at a gym', () => {
     });
     const open = (l, over = {}) => {
         const o = { gym: saved({ shared: true, sharedGymId: 'S' }), exercises: ['Belt Squat'], onUse: vi.fn(async () => ({ id: 'e', isNew: true, baseWeight: 0 })), onChange: vi.fn(), ...over };
-        ui.openSharedMachine(l, o);
+        document.body.innerHTML = '<section id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></section>';
+        openListedPage(l, o);
         return o;
     };
+    const onPage = () => document.getElementById('equipment-library-section').textContent.replace(/\s+/g, ' ');
+    const press = (label) => new Function([...document.querySelectorAll('#equipment-library-section button')].find((b) => b.textContent.trim().startsWith(label)).getAttribute('onclick'))();
+    it('opens as a page like your own machine, and looking saves nothing', () => {
+        const o = open(listing({ proven: false }));
+        expect(text()).toBe('');
+        expect(onPage()).toMatch(/Belt Squat.*Oakline.*Take a photo.*Starting weight Not set.*How it loads.*Used for.*My notes.*Add to my machines.*Added by one person/);
+        expect(o.onUse).not.toHaveBeenCalled();
+        expect(calls).toEqual([]);
+        expect([...store.keys()].some((k) => k.includes('/equipment/'))).toBe(false);
+    });
+    it('"It\'s here" stays on the page and says thanks', async () => {
+        open(listing());
+        press("It's here");
+        await vi.waitFor(() => expect(onPage()).toContain("You said it's here"));
+        expect(calls).toEqual([['reportMachine', { locationId: 'g', machineId: listing().id, said: 'here' }]]);
+    });
+    it.each([['Starting weight', '#equip-bw-input'], ['My notes', '[data-part="notes"][open] textarea']])('"%s" puts it in your machines and opens right there', async (label, there) => {
+        store.set('users/ann/equipment/e', { name: 'Oakline Belt Squat', brand: 'Oakline', function: 'Belt Squat', equipmentType: 'Plate-Loaded', baseWeight: 0 });
+        const o = open(listing());
+        press(label);
+        await vi.waitFor(() => expect(document.querySelector(there)).toBeTruthy());
+        expect(o.onUse).toHaveBeenCalledTimes(1);
+        expect(document.querySelector('.equipment-detail').dataset.equipmentId).toBe('e');
+    });
+    it('Undo takes it back out', async () => {
+        store.set('users/ann/equipment/e', { name: 'Oakline Belt Squat', equipmentType: 'Plate-Loaded' });
+        const undo = vi.fn(async () => {});
+        open(listing(), { onUse: vi.fn(async () => ({ id: 'e', isNew: true, baseWeight: 0, undo })) });
+        press('Add to my machines');
+        await vi.waitFor(() => expect(document.querySelector('.equipment-detail').dataset.equipmentId).toBe('e'));
+        document.querySelector('.app-toast__undo').click();
+        await vi.waitFor(() => expect(document.querySelector('.equipment-detail')).toBeNull());
+        expect(undo).toHaveBeenCalled();
+    });
+    it('a photo: the camera opens from the tap, and closing it adds nothing', () => {
+        const o = open(listing());
+        const camera = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+        press('Take a photo');
+        expect(camera).toHaveBeenCalledTimes(1);
+        camera.mockRestore();
+        expect(o.onUse).not.toHaveBeenCalled();
+    });
     it('"Not here" hides it for you right away, even if telling the others fails', async () => {
         offline = true;
         const o = open(listing());
-        expect(text()).toMatch(/Not checked yet.*It's here.*Not here/);
-        tap('Not here');
+        expect(onPage()).toMatch(/Not checked yet.*It's here.*Not here/);
+        press('Not here');
         await vi.waitFor(() => expect(o.onChange).toHaveBeenCalled());
         expect(gymDoc().hiddenMachines).toEqual([listing().id]);
         expect(calls).toEqual([['reportMachine', { locationId: 'g', machineId: listing().id, said: 'gone' }]]);
     });
     it('Undo shows it again and takes the answer back', async () => {
         const o = open(listing());
-        tap('Not here');
+        press('Not here');
         await vi.waitFor(() => expect(document.querySelector('.app-toast__undo')).toBeTruthy());
         document.querySelector('.app-toast__undo').click();
         await vi.waitFor(() => expect(calls.at(-1)).toEqual(['reportMachine', { locationId: 'g', machineId: listing().id, said: 'undo' }]));
@@ -346,18 +390,18 @@ describe('the list at a gym', () => {
     });
     it('without sharing you can use a machine but not answer about it', () => {
         open(listing(), { gym: saved({ shared: false, sharedGymId: 'S' }) });
-        expect(text()).toContain('Use this machine');
-        expect(text()).not.toContain('Not here');
+        expect(onPage()).toContain('Add to my machines');
+        expect(onPage()).not.toContain('Not here');
     });
     it('names from strangers are shown as words, never as markup', () => {
         open(listing({ maker: '<img src=x>', name: '<b>x</b>' }));
-        expect(document.querySelector('.sheet img, .sheet b')).toBeNull();
+        expect(document.querySelector('#equipment-library-section img, #equipment-library-section b')).toBeNull();
     });
     it('two starting weights: shows both, and changes nothing until they pick', async () => {
         store.set('users/ann/equipment/e', { name: 'Belt Squat', baseWeight: 0 });
         const weight = { state: 'differ', why: 'arms', offers: [{ lb: 20, people: 0, url: 'https://oakline.example' }, { lb: 40, people: 1, url: null }] };
         open(listing({ weight }));
-        tap('Use this machine');
+        press('Add to my machines');
         await vi.waitFor(() => expect(text()).toMatch(/We have two different numbers.*From Oakline's page.*exactly double/));
         expect(store.get('users/ann/equipment/e').baseWeight).toBe(0);
         tap('Use 40 lb, both arms');
@@ -365,7 +409,7 @@ describe('the list at a gym', () => {
     });
     it('a machine you already had keeps its own number', async () => {
         const o = open(listing({ weight: { state: 'one', offers: [{ lb: 40, people: 1 }] } }), { onUse: vi.fn(async () => ({ id: 'e', isNew: false, baseWeight: 0 })) });
-        tap('Use this machine');
+        press('Add to my machines');
         await vi.waitFor(() => expect(o.onChange).toHaveBeenCalled());
         expect(text()).toBe('');
     });

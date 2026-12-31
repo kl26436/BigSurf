@@ -7,6 +7,7 @@ import { Config } from '../utils/config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { isOfflineError } from '../data/offline.js';
 import { gymPhoto, gymPhotosNow, helpsFillLists, sharedGymsByPlace, sharedGymsNear, sharedMachinesAt, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
+import { isDoubted, listingNote } from '../features/gym-list.js';
 import { calculateDistance } from '../features/location-service.js';
 import { byPrivatePlace, hasPlace, isHomeGym, onAppleMap, soundsPrivate, whichGym } from '../features/shared-gyms.js';
 import { machineTypeLabel } from '../features/machine-display.js';
@@ -15,7 +16,6 @@ import { whereIs } from './gym-map.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { promptSheet } from './confirm-sheet.js';
 import { once } from './busy.js';
-import { reportPhotoOf } from './machine-more-ui.js';
 import { isPhoto } from './machine-row.js';
 
 const CHOICE_ID = 'share-gym-sheet';
@@ -444,24 +444,15 @@ export function offerToTellOthers(machine, gym) {
     });
 }
 
-// ── A machine somebody else added ────────────────────────────────────
+// ── A machine at a gym that isn't theirs ─────────────────────────────
 
-/**
- * @param {object} l - its line on the shared list
- * @param {{gym: object, exercises: string[], onUse: Function, onChange: Function}} o
- *   onUse: puts it in your own library and returns it, or null. Left out, it's only to look at: the gym isn't one of yours · onChange: the list changed
- */
-export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
+/** Only to look at. At a gym of theirs it has a page: listed-machine-ui.js. */
+export function openSharedMachine(l, { gym, exercises }) {
     const name = `${l.maker} ${l.name}`;
-    const doubted = l.state === 'doubted' || l.state === 'disputed';
-    const about = doubted
-        ? ["Someone couldn't find this", 'It may have moved or gone.']
-        : l.proven === false ? ['Added by one person', `Nobody has logged a set on it here yet. If you find it, use it like any other machine.`]
-        : l.checked ? null
-            : ['Not checked yet', `We haven't found it on ${l.maker}'s page, and only one person has added or used it.${onUse ? ' You can use it like any other machine.' : ''}`];
+    const about = isDoubted(l) ? 'It may have moved or gone.'
+        : l.proven === false ? 'Nobody has logged a set on it here yet.'
+        : l.checked ? '' : `We haven't found it on ${l.maker}'s page, and only one person has added or used it.`;
     const row = (label, value) => (value ? `<div class="srow"><div class="srow-info"><div class="srow-name">${label}</div></div><span class="srow-value">${escapeHtml(value)}</span></div>` : '');
-    // Answers need sharing on; using the machine doesn't.
-    const answers = helpsFillLists() && gym.shared === true;
     const photo = gymPhotosNow(gym.sharedGymId).get(l.id);
     const sheet = openSheet({
         id: MACHINE_ID,
@@ -469,16 +460,8 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
         subtitle: [l.line, gym.name].filter(Boolean).join(' · '),
         bodyHTML: `<div class="share-gym">
             ${isPhoto(photo) ? `<img class="machine-shot" src="${escapeAttr(photo)}" alt="Photo of this machine">` : ''}
-            ${about ? `<p class="share-gym__label">${about[0]}</p><p class="share-gym__text">${escapeHtml(about[1])}</p>` : ''}
+            ${about ? `<p class="share-gym__label">${listingNote(l)}</p><p class="share-gym__text">${escapeHtml(about)}</p>` : ''}
             ${l.loads || exercises.length ? `<div class="group">${row('Type', l.loads ? machineTypeLabel(l.loads) : '')}${row('Used for', exercises.slice(0, 3).join(', '))}${row('Model', l.model)}</div>` : ''}
-            <div class="share-gym__buttons">
-                ${onUse ? button('use', 'Use this machine', 'primary') : ''}
-                ${answers ? `<div class="share-gym__pair">${button('here', "It's here")}${button('gone', 'Not here')}</div>` : ''}
-            </div>
-            ${answers ? `<p class="share-gym__small">${doubted
-        ? '"Not here" hides it for you right away. If two people say so and nobody uses it after that, it leaves the list. The next set logged on it brings it back.'
-        : 'Logging a set on it counts as "It\'s here", so you never have to answer.'}</p>` : ''}
-            ${isPhoto(photo) && gym.id ? '<button type="button" class="btn-text" data-share="photo">Report this photo</button>' : ''}
             ${Config.PROBLEM_REPORTS_ENABLED ? '<button type="button" class="btn-text" data-share="wrong">Something\'s wrong with this</button>' : ''}
         </div>`,
     });
@@ -486,48 +469,7 @@ export function openSharedMachine(l, { gym, exercises, onUse, onChange }) {
         gymPhoto(gym.sharedGymId, l.id).then((large) => { if (isPhoto(large)) sheet.body.querySelector('.machine-shot').src = large; })
             .catch((error) => console.warn('A machine photo did not load:', error)); // the small one stays
     }
-    const undo = { label: 'Undo', onClick: () => once('shared-machine', async () => {
-        try {
-            await save(gym, { hiddenMachines: (gym.hiddenMachines || []).filter((id) => id !== l.id) });
-            onChange();
-            await reportMachine({ locationId: gym.id, machineId: l.id, said: 'undo' });
-            showNotification(`${name} is back`, 'success');
-        } catch (error) {
-            if (!isOfflineError(error)) console.error('❌ Taking back an answer failed:', error);
-            showNotification("You see it again. We couldn't tell the others", 'info');
-        }
-        onChange();
-    }) };
-    const say = (said, done) => once('shared-machine', async () => {
-        closeSheet(MACHINE_ID);
-        const back = said === 'gone' ? undo : null;
-        try {
-            if (said === 'gone') await save(gym, { hiddenMachines: [...new Set([...(gym.hiddenMachines || []), l.id])] });
-            else if (gym.hiddenMachines?.includes(l.id)) await save(gym, { hiddenMachines: gym.hiddenMachines.filter((id) => id !== l.id) });
-            const { state } = await reportMachine({ locationId: gym.id, machineId: l.id, said });
-            showNotification(state === 'gone' ? `${name} is off the list` : done, 'success', 4000, back);
-        } catch (error) {
-            const offline = isOfflineError(error);
-            if (!offline) console.error('❌ Answer about a machine failed:', error);
-            showNotification(said === 'gone' ? "Hidden for you. We couldn't tell the others" : "Couldn't save that — try again", offline || back ? 'info' : 'error', 4000, back);
-        }
-        onChange();
-    });
     wire(sheet, {
-        use: () => once('shared-machine', async () => {
-            closeSheet(MACHINE_ID);
-            const machine = await onUse();
-            if (!machine) {
-                showNotification("Couldn't add that machine — try again", 'error');
-                return;
-            }
-            showNotification(`${name} is in your machines`, 'success');
-            onChange();
-            if (machine.isNew && !(machine.baseWeight > 0)) offerStartingWeight(l, { gym, machine, onChange });
-        }),
-        here: () => say('here', "Thanks, that's noted"),
-        gone: () => say('gone', 'Hidden for you'),
-        photo: () => { closeSheet(MACHINE_ID); reportPhotoOf({ gym, machineId: l.id }, onChange); },
         wrong: () => {
             closeSheet(MACHINE_ID);
             window.openProblemReport?.(`${name} at ${gym.name}: `);

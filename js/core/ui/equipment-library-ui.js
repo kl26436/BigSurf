@@ -76,7 +76,8 @@ let scanReviewActive = false;       // when true, library shows the review list 
 let _pendingDetailId = null;
 
 /** Ask the library's next paint to open a specific equipment's detail page
- *  instead of the list. Race-free replacement for the old setTimeout guess. */
+ *  instead of the list. Race-free replacement for the old setTimeout guess.
+ *  @param {string|Function} id - or what draws the page of one that isn't theirs yet */
 export function setPendingEquipmentDetail(id) {
     _pendingDetailId = id || null;
 }
@@ -159,6 +160,11 @@ export async function openEquipmentLibrary() {
     if (_pendingDetailId) {
         const id = _pendingDetailId;
         _pendingDetailId = null;
+        if (typeof id === 'function') {
+            _detailFromElsewhere = true;
+            id();
+            return;
+        }
         await openEquipmentDetail(id, { fromElsewhere: true });
         return;
     }
@@ -1297,49 +1303,16 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
     const id = escapeJsArg(equipmentId);
     const named = equipment.function || equipment.name || 'Unnamed machine';
     const maker = equipment.brand && equipment.brand !== 'Unknown' ? equipment.brand : '';
-    const staticHeader = document.querySelector('#equipment-library-section .page-header');
-    // One way out: back. Everything on this page saves by itself.
-    if (staticHeader) {
-        staticHeader.innerHTML = `
-            <div class="page-header__left">
-                <button class="page-header__back" onclick="backToEquipmentList()" aria-label="Back">
-                    <i class="fas fa-chevron-left"></i>
-                </button>
-                <h1 class="page-header__title machine-title">${escapeHtml(named)}</h1>
-            </div>
-            <div class="page-header__actions">
-                <button type="button" class="btn-icon" onclick="openMachineMore('${id}', '${gearWord(equipment)}')" aria-haspopup="dialog" aria-label="More for this machine"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
-            </div>
-        `;
-        staticHeader.dataset.mutated = '1';
-    }
-
-    // Preserve scroll across in-place re-renders so a sheet save doesn't fling
-    // the page back to the top — the old full-innerHTML reset's worst tic.
-    // A machine opened from a list starts at its top, and Back returns to the row.
-    const shown = container.querySelector('.equipment-detail');
-    if (!shown) _listScrollTop = container.scrollTop;
-    const prevScroll = shown?.dataset.equipmentId === equipmentId ? container.scrollTop : 0;
-
-    // Saving something draws the page again: what they had open stays open.
-    const open = new Set(shown?.dataset.equipmentId === equipmentId ? [...shown.querySelectorAll('details[open]')].map((d) => d.dataset.part) : []);
     const row = (label, value, onclick) => `
         <button type="button" class="srow srow--button srow--clickable" onclick="${onclick}" aria-haspopup="dialog">
             <span class="srow-info"><span class="srow-name">${label}</span></span>
             <span class="srow-right"><span class="srow-value">${escapeHtml(value)}</span> <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i></span>
         </button>`;
-    const fold = (part, label, value, inside) => `
-        <details class="machine-fold" data-part="${part}"${open.has(part) ? ' open' : ''}>
-            <summary class="srow"><span class="srow-info"><span class="srow-name">${label}</span></span>
-            <span class="srow-right"><span class="srow-value">${escapeHtml(value)}</span> <i class="fas fa-chevron-down srow-chev" aria-hidden="true"></i></span></summary>
-            <div class="machine-fold__in">${inside}</div>
-        </details>`;
     const weight = `${equipment.baseWeight || 0} ${unitLabel(equipment.baseWeightUnit || 'lbs')}`;
     const inList = listedAs(equipment);
     const video = machineVideos(equipment)[0]?.url || inList?.videos?.[0] || '';
 
-    container.innerHTML = `
-        <div class="equipment-detail" data-equipment-id="${escapeAttr(equipmentId)}">
+    showMachinePage({ id: equipmentId, title: named, more: `openMachineMore('${id}', '${gearWord(equipment)}')`, html: (fold) => `
             <p class="machine-by">${makerTagHTML(maker)}${equipment.line && equipment.line !== named ? ` <span>${escapeHtml(equipment.line)}</span>` : ''}</p>
             ${lookHTML({ video, brand: maker, page: inList?.page, watch: `awShowFormVideo('${escapeJsArg(video)}', '${escapeJsArg(equipment.name || 'This machine')}')` })}
             ${machineShotHTML(equipment)}
@@ -1354,13 +1327,65 @@ export async function openEquipmentDetail(equipmentId, { fromElsewhere = false }
                         oninput="saveEquipmentNotes('${id}', this.value)">${escapeHtml(notes)}</textarea>`)}
             </div>
             <div class="group"><div class="srow"><span class="srow-info"><span class="srow-name">Your sets on it</span>
-                <span class="srow-desc">${escapeHtml(setsLine(equipment))}</span></span></div></div>
-        </div>
-    `;
+                <span class="srow-desc">${escapeHtml(setsLine(equipment))}</span></span></div></div>` });
+    fillMachineShot(equipment);
+}
 
+/** One just added: its page, on what they tapped to add it. @param {''|'weight'|'notes'} then */
+export async function openMachineAfterAdding(id, then = '') {
+    await refreshEquipmentCaches();
+    await openEquipmentDetail(id);
+    if (then === 'weight') openEquipmentBaseWeightSheet(id);
+    if (then === 'notes') {
+        const notes = document.querySelector('.equipment-detail [data-part="notes"]');
+        if (notes) notes.open = true;
+        notes?.querySelector('textarea')?.focus();
+    }
+}
+
+/**
+ * A machine's page, in place of the list: its header, and Back to where they were in the list.
+ * @param {{id: string, title: string, more: string, html: (fold: Function) => string}} o
+ *   more: what "…" does · html: gets `fold(part, label, value, inside)`, a row that opens in place
+ */
+export function showMachinePage({ id, title, more, html }) {
+    const container = document.getElementById('equipment-library-content');
+    if (!container) return;
+    const staticHeader = document.querySelector('#equipment-library-section .page-header');
+    // One way out: back. Everything on this page saves by itself.
+    if (staticHeader) {
+        staticHeader.innerHTML = `
+            <div class="page-header__left">
+                <button class="page-header__back" onclick="backToEquipmentList()" aria-label="Back">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <h1 class="page-header__title machine-title">${escapeHtml(title)}</h1>
+            </div>
+            <div class="page-header__actions">
+                <button type="button" class="btn-icon" onclick="${more}" aria-haspopup="dialog" aria-label="More for this machine"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>
+            </div>
+        `;
+        staticHeader.dataset.mutated = '1';
+    }
+
+    // Preserve scroll across in-place re-renders so a sheet save doesn't fling
+    // the page back to the top — the old full-innerHTML reset's worst tic.
+    // A machine opened from a list starts at its top, and Back returns to the row.
+    const shown = container.querySelector('.equipment-detail');
+    if (!shown) _listScrollTop = container.scrollTop;
+    const same = shown?.dataset.equipmentId === id;
+    const prevScroll = same ? container.scrollTop : 0;
+    // Saving something draws the page again: what they had open stays open.
+    const open = new Set(same ? [...shown.querySelectorAll('details[open]')].map((d) => d.dataset.part) : []);
+    const fold = (part, label, value, inside) => `
+        <details class="machine-fold" data-part="${part}"${open.has(part) ? ' open' : ''}>
+            <summary class="srow"><span class="srow-info"><span class="srow-name">${label}</span></span>
+            <span class="srow-right"><span class="srow-value">${escapeHtml(value)}</span> <i class="fas fa-chevron-down srow-chev" aria-hidden="true"></i></span></summary>
+            <div class="machine-fold__in">${inside}</div>
+        </details>`;
+    container.innerHTML = `<div class="equipment-detail" data-equipment-id="${escapeAttr(id)}">${html(fold)}</div>`;
     container.scrollTop = prevScroll;
     hydrateGuidePics(container);
-    fillMachineShot(equipment);
 }
 
 /** How often, the best set, and when last. */
@@ -2018,7 +2043,7 @@ function gearWord(equipment, title = false) {
     const word = ['Barbell', 'Dumbbell', 'Bench', 'Rack', 'Bodyweight', 'Other'].includes(equipment?.equipmentType) ? 'equipment' : 'machine';
     return title ? word[0].toUpperCase() + word.slice(1) : word;
 }
-const BASE_WEIGHT_TYPES = ['Plate-Loaded', 'Machine', 'Barbell', 'Cable', 'Bench', 'Rack'];
+export const BASE_WEIGHT_TYPES = ['Plate-Loaded', 'Machine', 'Barbell', 'Cable', 'Bench', 'Rack'];
 
 /** Suggested default base weights when switching type */
 // (BASE_WEIGHT_SUGGESTIONS moved to data/equipment-create.js#suggestedBaseWeight.)

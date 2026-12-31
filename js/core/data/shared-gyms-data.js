@@ -244,6 +244,7 @@ export async function gymPhotos(gymId, { fresh = false } = {}) {
     }
     return photos.get(gymId);
 }
+export const photosLoaded = (gymId) => photos.has(gymId);
 export const gymPhotosNow = (gymId) => photos.get(gymId) || new Map();
 
 /** The big one, or null when it's gone. */
