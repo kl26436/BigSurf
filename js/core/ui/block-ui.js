@@ -756,7 +756,7 @@ async function planUndoRollNow() {
         const { undoRoll } = await import('../features/plan.js');
         const r = await undoRoll(program, _ctx?.workouts || []);
         if (!r.ok) {
-            showNotification(r.reason === 'logged' ? "You've logged a workout in these weeks — change them with the coach instead" : "Couldn't undo — try again", 'warning', 3500);
+            showNotification(r.reason === 'logged' ? "You've logged a workout in these weeks — change the plan itself instead" : "Couldn't undo — try again", 'warning', 3500);
             return;
         }
         showNotification('Undone — your plan is paused', 'success', 2000);

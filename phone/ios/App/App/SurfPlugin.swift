@@ -17,10 +17,9 @@ public class SurfPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
     private var session: ASWebAuthenticationSession?
     private var player: AVAudioPlayer?
 
-    /// Only "at least 18", "under 18" or "unknown" leaves this function, never an age.
+    /// Only "adult" (18 and up), "teen" (16 and 17), "under" or "unknown" leaves this function, never an age.
     /// An older iPhone, a refusal or an error is "unknown".
     @objc func age(_ call: CAPPluginCall) {
-        let gate = call.getInt("from") ?? 18
         guard #available(iOS 26.0, *) else {
             call.resolve(["age": "unknown"])
             return
@@ -31,11 +30,11 @@ public class SurfPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
                 return
             }
             var answer = "unknown"
-            if let response = try? await AgeRangeService.shared.requestAgeRange(ageGates: gate, in: screen),
+            if let response = try? await AgeRangeService.shared.requestAgeRange(ageGates: 16, 18, in: screen),
                case let .sharing(range) = response {
-                if let lowest = range.lowerBound, lowest >= gate {
-                    answer = "adult"
-                } else if let highest = range.upperBound, highest < gate {
+                if let lowest = range.lowerBound, lowest >= 16 {
+                    answer = lowest >= 18 ? "adult" : "teen"
+                } else if range.upperBound != nil {
                     answer = "under"
                 }
             }

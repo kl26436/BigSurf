@@ -124,6 +124,7 @@ users/{userId}/
   ├── events/{id}              # TP-1: name, date, kind (look|perform|other), peakWeeks, lighterBefore
   ├── reportCards/{weekKey}    # TP-2: weekKey = the covered week's Monday; { card, narrative, chosenOption, applied }
   ├── agreements/{id}          # { kind: 'terms'|'coach', yes, version, at }: one added per answer, never changed (rules)
+  │                           # /age = { kind: 'age', group: 'adult'|'teen'|'under', turns18? }: server only (functions/age.js)
   ├── meta/sync                # TP-6 j: { serverWriteAt, serverWriteBy } — stamped after any server write the phone must re-read
   ├── plan/current             # TP-3: cadence {buildWeeks, lighterWeek}, horizonWeeks, sessionMinutes, rotationPolicy
   │                            #   ('ask'|'auto'), paused, name — NOT the split (that stays in preferences/weekPlan)
@@ -315,7 +316,7 @@ Google backs up Firestore every day; `watchBackups` (functions/backup-watch.js) 
 
 Every function that calls Anthropic asks `requireCoachYes` / `saidYesToCoach` (functions/coach-yes.js) before the daily limit and the call; the Monday review and the report card do too. No answer means no. `coach-yes.test.js` fails for a new call that doesn't ask. Never log what someone wrote or scanned, or an answer's text: its length is enough.
 
-On the phone: `coachAnswer()` (data/agreements.js) is true, false, null (never asked) or undefined (not known yet), and only `true` may send. Ask with `openCoachAsk('coach' | 'photo' | 'scan')` (ui/coach-ask.js). After a no, hide the coach's buttons and hints; everything else still works. The coach panel shows the question in place of the box to type in.
+On the phone: `coachAnswer()` (data/agreements.js) is true, false, null (never asked) or undefined (not known yet), and only `true` may send. Ask with `openCoachAsk('coach' | 'photo' | 'scan')` (ui/coach-ask.js). After a no, hide the coach's buttons and hints; everything else still works. The coach is for 18 and older: hide what leads to it behind `coachIsForMe()` (it opens the moment `turns18` has passed). Everyone gives a birth month once (`ui/age-ui.js`), under 16 can't get in, and only the server decides the group. The coach panel shows the question in place of the box to type in.
 
 ### Terms, privacy and support
 

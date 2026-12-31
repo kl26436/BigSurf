@@ -5,6 +5,7 @@
 // date and one plain sentence (goal-progress.js, the same sentence the coach quotes), and the dated events the plan aims
 // at. Baselines are measured at creation, never asked for.
 
+import { coachIsForMe } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, escapeJsArg, unitLabel } from './ui-helpers.js';
 import { navigateTo } from './navigation.js';
@@ -104,7 +105,7 @@ function directionHTML() {
         <button type="button" class="row-card row-card--flat goal-row" onclick="openTrainingForSheet()">
             <span class="row-card__content">
                 <span class="row-card__title">${current ? `Training for: ${escapeHtml(current.label.toLowerCase())}` : 'What are you training for?'}</span>
-                <span class="row-card__subtitle">Your plan and coach go by this</span>
+                <span class="row-card__subtitle">${coachIsForMe() ? 'Your plan and coach go by this' : 'Your plan goes by this'}</span>
             </span>
             <i class="fas fa-chevron-right row-card__action" aria-hidden="true"></i>
         </button>`;

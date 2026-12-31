@@ -1,6 +1,7 @@
 // Composition Detail — drill-down from dashboard composition card
 // Shows DEXA summary, body weight trend, and links to upload/history
 
+import { coachIsForMe } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { unitLabel } from './ui-helpers.js';
 import { formatDateShort } from '../utils/date-helpers.js';
@@ -247,9 +248,9 @@ function renderNoDexaState() {
         <div class="empty-state">
             <div class="empty-state-icon"><i class="fas fa-x-ray"></i></div>
             <div class="empty-state-title">No DEXA scan yet</div>
-            <div class="empty-state-description">Upload one to see your body fat and muscle, and how they change.</div>
+            <div class="empty-state-description">Add one to see your body fat and muscle, and how they change.</div>
             <button class="btn btn-primary btn-sm" onclick="showDexaUploadModal()">
-                <i class="fas fa-upload"></i> Upload scan
+                <i class="fas fa-plus"></i> Add scan
             </button>
         </div>
     `;
@@ -265,7 +266,7 @@ function renderActions(hasDexa) {
         </button>`;
     return `
         <div class="group">
-            ${row('Upload new DEXA scan', 'PDF, CSV, or enter it by hand', 'showDexaUploadModal()')}
+            ${row('Add a DEXA scan', coachIsForMe() ? 'PDF, CSV, or enter it by hand' : 'Enter the numbers by hand', 'showDexaUploadModal()')}
             ${row('Scan history', 'Compare scans over time', 'showDexaHistory()')}
         </div>`;
 }

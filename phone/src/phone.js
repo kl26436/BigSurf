@@ -96,6 +96,6 @@ window.phoneApp = {
     /** Someone else's web page, in Safari's own sheet over the app. "Done" comes back to where they were. */
     openPage: (url) => Browser.open({ url }),
 
-    /** 'adult' | 'under' | 'unknown': what Apple says about this person's age, if they share it. */
-    age: async () => (await Surf.age({ from: 18 })).age,
+    /** 'adult' (18 and up) | 'teen' (16, 17) | 'under' | 'unknown': what Apple says, if they share it. */
+    age: async () => (await Surf.age()).age,
 };

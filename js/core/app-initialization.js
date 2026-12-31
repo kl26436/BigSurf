@@ -768,14 +768,14 @@ export function setupAuthenticationListener() {
                         console.error('❌ Withings post-auth processing failed:', e);
                     }
 
-                    // The terms first, then onboarding if it's their first login
+                    // Their age and the terms first, then onboarding if it's their first login
                     import('./data/agreements.js').then((m) => m.loadAgreements()).catch(() => {});
                     try {
+                        if (!await (await import('./ui/age-ui.js')).askAge()) return;
                         await (await import('./ui/agree-ui.js')).askForTerms();
                     } catch (e) {
-                        console.error('❌ Asking for the terms failed:', e);
+                        console.error('❌ Asking for their age or the terms failed:', e);
                     }
-                    if (phoneApp() && !(await (await import('./ui/phone-age.js')).askAge())) return;
                     checkOnboarding();
 
                     // Notification deep link (cold start): the weekly-review

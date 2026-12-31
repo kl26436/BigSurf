@@ -5,7 +5,8 @@ import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
 import { lastAnswer, saidYesToCoach } from '../../functions/coach-yes.js';
 import { reportCardDoc } from '../../functions/report-card-request.js';
 
-const answers = (list) => fakeAdminDb(Object.fromEntries(list.map((a, i) => [`users/u1/agreements/a${i}`, a]))).collection('users').doc('u1');
+const adult = { kind: 'age', group: 'adult' };
+const answers = (list, age = adult) => fakeAdminDb(Object.fromEntries([...list.map((a, i) => [`users/u1/agreements/a${i}`, a]), ...(age ? [['users/u1/agreements/age', age]] : [])])).collection('users').doc('u1');
 const coach = (yes, at) => ({ kind: 'coach', yes, version: 'draft', at });
 
 describe('did they say yes to the coach', () => {
@@ -23,6 +24,20 @@ describe('did they say yes to the coach', () => {
     });
     it('agreeing to the terms is not a yes to the coach', async () => {
         expect(await saidYesToCoach(answers([{ ...coach(true, '2027-01-02'), kind: 'terms' }]))).toBe(false);
+    });
+    it('under 18 it’s a no, whatever they said', async () => {
+        const yes = coach(true, '2027-01-02');
+        expect(await saidYesToCoach(answers([yes], { kind: 'age', group: 'teen', turns18: '2999-01' }))).toBe(false);
+        expect(await saidYesToCoach(answers([yes], { kind: 'age', group: 'teen' }))).toBe(false);
+        expect(await saidYesToCoach(answers([yes], { kind: 'age', group: 'under' }))).toBe(false);
+        expect(await saidYesToCoach(answers([yes], { kind: 'age', group: 'teen', turns18: '2020-01' }))).toBe(true);
+    });
+    it('no age saved: only someone who agreed to "I’m 18 or older" is let through', async () => {
+        const yes = coach(true, '2027-01-02');
+        const terms = (version) => ({ kind: 'terms', yes: true, version, at: '2027-01-01' });
+        expect(await saidYesToCoach(answers([yes], null))).toBe(false);
+        expect(await saidYesToCoach(answers([yes, terms('terms-2026-12-31')], null))).toBe(true);
+        expect(await saidYesToCoach(answers([yes, terms('teen-terms-2027-02-01')], null))).toBe(false);
     });
     it('only a real yes counts, and an answer that can’t be read is a no', async () => {
         expect(await saidYesToCoach(answers([coach('yes', '2027-01-02')]))).toBe(false);

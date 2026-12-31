@@ -2,6 +2,7 @@
 // page with the way back early, and on Home the question once a sore week is
 // over. The rules are features/for-now.js.
 
+import { coachIsForMe } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { once } from './busy.js';
 import { escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
@@ -51,7 +52,7 @@ export function howIsItHTML() {
             <div class="home-extra__line">${it.weeks >= 2 ? 'It’s been two weeks or more. If it’s still sore, get it looked at by a doctor or physical therapist.' : 'Your easier week is over. Your answer decides what this week looks like.'}</div>
             ${homeRowHtml('It’s fine', 'Your usual workouts', "answerHowIsIt('fine')")}
             ${homeRowHtml('Still sore', `${kept} this week`, "answerHowIsIt('sore')")}
-            ${homeRowHtml('Worse', 'Leave more out, with your coach', "answerHowIsIt('worse')")}
+            ${coachIsForMe() ? homeRowHtml('Worse', 'Leave more out, with your coach', "answerHowIsIt('worse')") : ''}
         </div>`;
 }
 

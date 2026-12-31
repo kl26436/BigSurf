@@ -210,7 +210,7 @@ function upcomingSection({ program, settings, events, week, asOf }) {
     if (lighterStarts && lighterStarts !== nextMonday) parts.push(`lighter week starts ${shortDate(lighterStarts)}`);
     if (event) parts.push(`${event.name} in ${event.weeks} week${event.weeks === 1 ? '' : 's'}`);
     let sentence = `${parts.join(' · ')}.`;
-    if (waveEndsThisWeek) sentence += " Your plan's weeks end here — set up the next few with the coach.";
+    if (waveEndsThisWeek) sentence += " Your plan's weeks end here — set up the next few.";
     return { nextMonday, nextWeekKind, lighterStarts, event, waveEndsThisWeek, nothingSet, sentence };
 }
 

@@ -5,10 +5,15 @@
 // the ones that run by themselves do too. No answer, a no, or an answer that
 // can't be read all mean: send nothing.
 //
+// It's for adults only: someone under 18 counts as a no, whatever they said
+// (age.js). So this one question is also the age check for everything the AI does.
+//
 // The answers are users/{uid}/agreements/{id}: { kind: 'coach'|'terms', yes,
 // version, at }. One is added each time someone answers. firestore.rules lets
 // nobody change or remove one, and `at` is the server's own time, so the list
 // is also the record of who agreed to what, and when.
+
+const { isAdult } = require('./age');
 
 /** The newest answer of this kind, or null. */
 async function lastAnswer(userRef, kind) {
@@ -19,7 +24,7 @@ async function lastAnswer(userRef, kind) {
 
 async function saidYesToCoach(userRef) {
     try {
-        return (await lastAnswer(userRef, 'coach'))?.yes === true;
+        return (await lastAnswer(userRef, 'coach'))?.yes === true && await isAdult(userRef);
     } catch (e) {
         console.error(`❌ Couldn't read the answer about the coach for ${userRef.id}, so nothing is sent:`, e.message);
         return false;

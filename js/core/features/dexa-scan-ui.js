@@ -1,7 +1,7 @@
 // DEXA Scan UI — Phase 18
 // Upload modal, AI review form, dashboard card, history, detail views
 
-import { coachAnswer } from '../data/agreements.js';
+import { coachAnswer, coachIsForMe } from '../data/agreements.js';
 import { openCoachAsk } from '../ui/coach-ask.js';
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, escapeJsArg, unitLabel } from '../ui/ui-helpers.js';
@@ -41,7 +41,7 @@ export function showDexaUploadModal() {
 
     body.innerHTML = `
         <div class="dexa-upload-form">
-            <!-- Drop zone (spec §7: .dexa-drop family) -->
+            ${coachIsForMe() ? `<!-- Drop zone (spec §7: .dexa-drop family) -->
             <label class="dexa-drop" for="dexa-file-input">
                 <div class="dexa-drop__icon"><i class="fas fa-file-upload"></i></div>
                 <div class="dexa-drop__title">Upload scan results</div>
@@ -60,7 +60,7 @@ export function showDexaUploadModal() {
             </div>
 
             <!-- Manual entry section -->
-            <div class="sec-head"><h3>Or enter manually</h3></div>
+            <div class="sec-head"><h3>Or enter manually</h3></div>` : ''}
 
             <div class="form-group">
                 <label class="form-label">Scan date</label>
@@ -605,9 +605,9 @@ async function paintDexaHistory() {
             <div class="empty-state">
                 <div class="empty-state-icon"><i class="fas fa-x-ray"></i></div>
                 <div class="empty-state-title">No scans yet</div>
-                <div class="empty-state-description">Upload your first DEXA scan to start tracking body composition.</div>
+                <div class="empty-state-description">Add your first DEXA scan to start tracking body composition.</div>
                 <button class="btn btn-primary btn-sm" onclick="showDexaUploadModal()">
-                    <i class="fas fa-upload"></i> Upload scan
+                    <i class="fas fa-plus"></i> Add scan
                 </button>
             </div>
         `;

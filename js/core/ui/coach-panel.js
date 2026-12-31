@@ -30,7 +30,7 @@
 // The part with the whole log has forDays(): the plan they're on, for moving days
 
 import { AppState } from '../utils/app-state.js';
-import { answerCoach, coachAnswer, coachIsOff, coachSaidYes, loadAgreements } from '../data/agreements.js';
+import { answerCoach, coachAnswer, coachIsForMe, coachIsOff, coachSaidYes, loadAgreements } from '../data/agreements.js';
 import { Config, debugLog } from '../utils/config.js';
 import { checkSignal, isOnline, isOfflineError, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 import { limitFrom, limitWords } from '../features/coach-limits.js';
@@ -162,7 +162,7 @@ export function offerIsOver() {
 export const toggleCoach = () => (_open && !_dock ? foldCoach() : openCoach());
 
 export async function openCoach() {
-    if (!uid()) return;
+    if (!uid() || !coachIsForMe()) return;
     const t = talk();
     makeBox();
     if (!_dock) {
@@ -668,7 +668,7 @@ function draw({ latest = false } = {}) {
     const tapped = msgs.some(m => m.tap); // what the app did without the coach is still there, with its Undo
     // They said no: a plan's own screen doesn't bring it up again.
     const asking = off && !_view && !(_dock && coachAnswer() === false);
-    _box.hidden = _dock ? off && !asking && !tapped : !_open;
+    _box.hidden = !coachIsForMe() || (_dock ? off && !asking && !tapped : !_open);
     _box.classList.toggle('coach-panel--reading', Boolean(_view));
     const bar = _box.querySelector('.coach-panel__bar');
     bar.setAttribute('aria-expanded', String(_open));

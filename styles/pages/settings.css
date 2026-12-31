@@ -88,6 +88,9 @@
 .agree-foot p { margin: 0; font-size: var(--font-md); line-height: 1.45; color: var(--text-strong); }
 .agree-leave { display: grid; gap: var(--space-8); }
 .agree-leave__line { margin: 0 0 var(--space-16); line-height: 1.45; }
+.age-when { display: grid; grid-template-columns: 3fr 2fr; gap: var(--space-12); margin: var(--space-20) 0 var(--space-12); }
+.age-when .field-label { display: block; margin-bottom: var(--space-6); }
+.age-note { margin: 0; font-size: var(--font-sm); line-height: 1.45; color: var(--text-muted); }
 .legal-link {
     padding: 0;
     border: 0;

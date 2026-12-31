@@ -4,7 +4,7 @@
 import { phoneApp } from '../utils/phone-app.js';
 import { isAppleMobile, isInstalled } from './home-screen.js';
 import { AppState } from '../utils/app-state.js';
-import { answerCoach, coachAnswer, loadAgreements, termsAnswer } from '../data/agreements.js';
+import { answerCoach, coachAnswer, coachIsForMe, coachOpens, loadAgreements, termsAnswer } from '../data/agreements.js';
 import { legalIsOn } from '../features/legal.js';
 import { openCoachAsk } from './coach-ask.js';
 import { Config, APP_VERSION } from '../utils/config.js';
@@ -315,11 +315,22 @@ function programTrustDesc() {
     if (p === undefined) return 'Checking…';
     if (!p) return coachAnswer() === true ? 'No plan yet — ask the coach to build one' : 'No plan yet';
     const auto = (p.trustLevel || 'propose') === 'auto_confirm';
-    return `${p.name || 'Your plan'} — ${auto ? 'changes itself, and Start confirms each workout' : 'the coach suggests, you decide'}`;
+    return `${p.name || 'Your plan'} — ${auto ? 'changes itself, and Start confirms each workout' : coachIsForMe() ? 'the coach suggests, you decide' : 'you decide what changes'}`;
 }
 
 /** The one switch for everything that goes to Anthropic. */
 function coachRowHTML() {
+    if (!coachIsForMe()) {
+        const opens = coachOpens();
+        return `
+                <div class="srow">
+                    <div class="srow-icon ic-muted"><i class="fas fa-comment-dots"></i></div>
+                    <div class="srow-info">
+                        <div class="srow-name">AI coach</div>
+                        <div class="srow-desc">For 18 and older${opens ? `. It opens in ${opens}` : ''}</div>
+                    </div>
+                </div>`;
+    }
     const on = coachAnswer() === true;
     return `
                 <div class="srow">
@@ -504,18 +515,18 @@ export function renderSettings() {
             </div>
 
             <!-- AI coach profile -->
-            <div class="group-label">Coach</div>
+            <div class="group-label">${coachIsForMe() ? 'Coach' : 'Your plan'}</div>
             <div class="group">
                 ${coachRowHTML()}
                 <div class="srow srow--clickable" onclick="editCoachInjuries()">
                     <div class="srow-icon ic-primary"><i class="fas fa-band-aid"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Injuries or limitations</div>
-                        <div class="srow-desc">${escapeHtml(s.coachInjuries || 'None listed — the coach plans around these')}</div>
+                        <div class="srow-desc">${escapeHtml(s.coachInjuries || (coachIsForMe() ? 'None listed — the coach plans around these' : 'None listed. Your plan leaves out what loads them'))}</div>
                     </div>
                     <i class="fas fa-chevron-right srow-chev"></i>
                 </div>
-                <div class="srow srow--clickable" onclick="editCoachNotes()">
+                ${coachIsForMe() ? `<div class="srow srow--clickable" onclick="editCoachNotes()">
                     <div class="srow-icon ic-primary"><i class="fas fa-sticky-note"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Coach notes</div>
@@ -538,12 +549,12 @@ export function renderSettings() {
                         <div class="srow-desc">A short Monday digest of your training week</div>
                     </div>
                     ${toggleBtn('weeklyCoachReview', s.weeklyCoachReview !== false, 'Weekly coach review')}
-                </div>
+                </div>` : ''}
                 <div class="srow">
                     <div class="srow-icon ic-primary"><i class="fas fa-clipboard-check"></i></div>
                     <div class="srow-info">
                         <div class="srow-name">Report card on Sunday night</div>
-                        <div class="srow-desc">A message when your week is ready, instead of the Monday review</div>
+                        <div class="srow-desc">A message when your week is ready${coachIsForMe() ? ', instead of the Monday review' : ''}</div>
                     </div>
                     <button class="toggle ${s.reportCard === true ? 'on' : ''}" aria-label="Report card on Sunday night" aria-pressed="${s.reportCard === true}" onclick="this.classList.toggle('on'); this.setAttribute('aria-pressed', this.classList.contains('on')); reportCardRemind(this.classList.contains('on'));"></button>
                 </div>
@@ -922,7 +933,7 @@ export async function editCoachInjuries() {
     const s = AppState.settings || DEFAULT_SETTINGS;
     const next = await promptSheet({
         title: 'Injuries or limitations',
-        message: 'The coach never plans exercises that load these without flagging it.',
+        message: coachIsForMe() ? 'The coach never plans exercises that load these without flagging it.' : 'New plans leave out exercises that load these.',
         initialValue: s.coachInjuries || '',
         placeholder: 'e.g. bad left shoulder, no deep squats',
         confirmLabel: 'Save',

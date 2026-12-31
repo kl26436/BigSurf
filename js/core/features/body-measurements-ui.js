@@ -1,6 +1,7 @@
 // Body Weight & Measurements UI — Phase 12.2, 12.3, 12.4
 // The Log weight page (entry + measurements). The weight chart is metric-detail-ui.js (SVG).
 
+import { coachIsForMe } from '../data/agreements.js';
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, formatHeight, parseHeightToCm, unitLabel } from '../ui/ui-helpers.js';
 import { getDateString, formatDateShort, formatRelative } from '../utils/date-helpers.js';
@@ -110,10 +111,10 @@ export function showWeightEntryModal({ keepUnitOverride = false } = {}) {
                 <div class="srow srow--clickable" onclick="showDexaUploadModal()">
                     <div class="srow-icon ic-warm"><i class="fas fa-x-ray"></i></div>
                     <div class="srow-info">
-                        <div class="srow-name">Upload DEXA scan</div>
-                        <div class="srow-desc">PDF or CSV from your facility</div>
+                        <div class="srow-name">Add DEXA scan</div>
+                        <div class="srow-desc">${coachIsForMe() ? 'PDF or CSV from your facility' : 'Enter the numbers by hand'}</div>
                     </div>
-                    <div class="srow-right"><span class="srow-action">Upload</span></div>
+                    <div class="srow-right"><span class="srow-action">Add</span></div>
                 </div>
             </div>
         </div>

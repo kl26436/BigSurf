@@ -146,32 +146,6 @@ describe('alerts', () => {
     });
 });
 
-describe('Apple’s age question', () => {
-    const load = () => import('../../js/core/ui/phone-age.js');
-
-    it('is asked once, and an answer of nothing lets them on', async () => {
-        phone.age.mockResolvedValue('unknown');
-        const { askAge } = await load();
-        expect(await askAge()).toBe(true);
-        expect(await askAge()).toBe(true);
-        expect(phone.age).toHaveBeenCalledTimes(1);
-    });
-
-    it('under 18 stops here, with a way to take or delete their data', async () => {
-        phone.age.mockResolvedValue('under');
-        const { askAge } = await load();
-        expect(await askAge()).toBe(false);
-        expect(document.getElementById('age-overlay').textContent).toMatch(/18 or older.*Export my data.*Sign out.*Delete account/s);
-    });
-
-    it('never comes up in a browser', async () => {
-        delete window.phoneApp;
-        const { askAge } = await load();
-        expect(await askAge()).toBe(true);
-        expect(document.getElementById('age-overlay')).toBe(null);
-    });
-});
-
 describe('pages on the website', () => {
     it('form videos go through /clip, which plays only the players the app uses', async () => {
         const { videoPlayerHtml } = await import('../../js/core/workout/form-video.js');

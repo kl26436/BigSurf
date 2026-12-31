@@ -1,6 +1,7 @@
 // Active Workout V2 — Wizard-style one-exercise-at-a-time UI
 // Main controller: header, pills, hero, equipment, last session, set rows, footer
 
+import { coachIsForMe } from '../data/agreements.js';
 import { phoneApp } from '../utils/phone-app.js';
 import { AppState } from '../utils/app-state.js';
 import { escapeHtml, escapeAttr, showNotification, convertWeight, unitLabel, formatSet, escapeJsArg } from '../ui/ui-helpers.js';
@@ -386,7 +387,7 @@ function renderWorkoutHeader() {
                 </div>
                 ${exerciseCount > 0 ? `<div class="aw-title__meta">Exercise ${currentExerciseIdx + 1}/${exerciseCount}${programMeta}${intentMeta}</div>` : ''}
             </div>
-            ${Config.LIVE_COACH_ENABLED ? `
+            ${Config.LIVE_COACH_ENABLED && coachIsForMe() ? `
             <button class="aw-coach" onclick="toggleCoach()" aria-label="Coach" title="Coach">
                 <i class="fas fa-comment-dots"></i>
             </button>` : ''}

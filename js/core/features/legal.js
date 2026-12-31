@@ -19,7 +19,8 @@ export const COACH_VERSION = 'coach-2026-12-29';
 
 export const PAGES = { terms: '/terms', privacy: '/privacy', health: '/health-data', support: '/support' };
 
-export const termsVersion = (start = START_DATE) => (start ? `terms-${start}` : 'draft');
+/** 16 and 17 agree to the same pages in other words, so turning 18 asks again. functions/age.js knows them by "teen-". */
+export const termsVersion = (start = START_DATE, { teen = false } = {}) => (teen ? 'teen-' : '') + (start ? `terms-${start}` : 'draft');
 
 /** The test copy's address and a local server show the terms before they're final, to try them. */
 export function isTryOut({ protocol = '', hostname = '' } = globalThis.location || {}) {

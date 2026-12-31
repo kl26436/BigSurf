@@ -43,6 +43,7 @@ const { okSubscription, okRestId, okDelay, okDeviceToken } = require('./rest-ale
 const { pushSender } = require('./send-push');
 const { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
+const { saveAge } = require('./age');
 const { deleteTalk } = require('./delete-talk');
 const { rollPlanForUser, loadPlanData } = require('./plan-roll');
 const { planTalk, asItIs, TALK_ROUNDS } = require('./plan-talk');
@@ -2174,6 +2175,24 @@ exports.extractDexaData = functions.runWith({
     } finally {
         await budget.settle();
     }
+});
+
+/**
+ * Which age group someone is in (age.js). Under 16 and new: the account goes at
+ * once, with everything in it.
+ */
+exports.setAge = functions.runWith({ timeoutSeconds: 120, memory: '512MB', maxInstances: 5 }).https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in first');
+    await requireIn(context);
+    const uid = context.auth.uid;
+    const { year, month, apple } = data || {};
+    const age = await saveAge(db.collection('users').doc(uid), { year, month, apple });
+    if (!age) throw new functions.https.HttpsError('invalid-argument', 'Pick the month and year you were born');
+    if (age.erase && uid !== ADMIN_UID) {
+        await deleteUserAccount(uid, { db, auth: admin.auth(), bucket: admin.storage().bucket() });
+        console.log(`🗑️ New account under 16 erased uid=${uid}`);
+    }
+    return { group: age.group, turns18: age.turns18 || null, erased: Boolean(age.erase) };
 });
 
 /** Delete one talk with the coach, and what the coach was shown for it (delete-talk.js). */

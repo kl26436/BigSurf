@@ -5,6 +5,7 @@ import { resetPageLock } from './page-lock.js';
 import { closeAllSheets, closeTopSheet, sheetDepth } from './sheet.js';
 import { createBackGuard } from './back-guard.js';
 import { toggleMoreMenu, closeMoreMenu } from './more-menu.js';
+import { coachIsForMe } from '../data/agreements.js';
 import { coachIsOpen, foldCoach, toggleCoach } from './coach-panel.js';
 
 // UD-1 — the More menu is an openSheet (more-menu.js); re-exported here so
@@ -644,7 +645,7 @@ async function showProgressView() {
     const section = document.getElementById('progress-section');
     if (section) section.classList.remove('hidden');
     setBottomNavVisible(true);
-    updateBottomNavActive('more');
+    updateBottomNavActive(coachIsForMe() ? 'more' : 'progress');
     const { renderProgressPage } = await import('./progress-ui.js');
     await renderProgressPage();
 }
@@ -767,6 +768,9 @@ export function bottomNavTo(tab) {
         case 'history':
             navigateTo('history');
             break;
+        case 'progress':
+            navigateTo('progress');
+            break;
         case 'workout': {
             // Check if there's an active workout (live session or detected on load)
             const { AppState } = window;
@@ -790,10 +794,26 @@ export function bottomNavTo(tab) {
     }
 }
 
+/** Under 18 there's no coach: Progress has its place in the bar. */
+export function drawCoachTab() {
+    const mine = coachIsForMe();
+    const button = document.querySelector(`.bottom-nav__btn[data-tab="${mine ? 'progress' : 'ai-coach'}"]`);
+    if (!button) return;
+    const tab = mine ? 'ai-coach' : 'progress';
+    button.dataset.tab = tab;
+    button.setAttribute('onclick', `bottomNavTo('${tab}')`);
+    button.innerHTML = mine ? '<i class="fas fa-comment-dots" aria-hidden="true"></i><span>Coach</span>'
+        : '<i class="fas fa-chart-line" aria-hidden="true"></i><span>Progress</span>';
+    if (mine) { button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', 'coach-panel'); }
+    else { button.removeAttribute('aria-expanded'); button.removeAttribute('aria-controls'); }
+}
+if (typeof document !== 'undefined') document.addEventListener('bigsurf:coach-answer', drawCoachTab);
+
 // Update bottom nav active state with ARIA
 export function updateBottomNavActive(tab) {
     const bottomNav = document.getElementById('bottom-nav');
     if (!bottomNav) return;
+    drawCoachTab();
 
     bottomNav.querySelectorAll('.bottom-nav__btn, .bottom-nav__fab').forEach((item) => {
         if (item.dataset.tab === tab) {

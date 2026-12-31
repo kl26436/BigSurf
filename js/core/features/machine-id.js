@@ -15,12 +15,12 @@ import { composeEquipmentName } from '../utils/equipment-name.js';
 import { getSessionGym } from './gym-session-context.js';
 import { openSheet, closeSheet, sheetById } from '../ui/sheet.js';
 import { openCoachAsk } from '../ui/coach-ask.js';
-import { coachAnswer, coachSaidYes } from '../data/agreements.js';
+import { coachAnswer, coachIsForMe, coachSaidYes } from '../data/agreements.js';
 
 let _lastIdentified = null; // {identified, displayName, photoDataUrl}
 
 export function openMachineIdCamera() {
-    if (!Config.MACHINE_ID_ENABLED) return;
+    if (!Config.MACHINE_ID_ENABLED || !coachIsForMe()) return;
     if (!AppState.currentUser) {
         showNotification('Sign in first', 'info');
         return;
