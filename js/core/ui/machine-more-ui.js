@@ -2,9 +2,10 @@
 
 import { AppState } from '../utils/app-state.js';
 import { makerKey } from '../data/catalog-search.js';
+import { refOf } from '../data/machine-add.js';
 import { NOT_SHARED, loadPhoto, photoIsForAll, photoWaitsFor, photoWaitsText, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
-import { gymPhoto, gymPhotos, gymPhotosNow, photosLoaded, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
-import { idsOf } from '../features/gym-list.js';
+import { gymPhoto, gymPhotos, gymPhotosNow, sharedMachinesNow, photosLoaded, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
+import { idsOf, linesOf } from '../features/gym-list.js';
 import { getSessionGym, lookForGym } from '../features/gym-session-context.js';
 import { once } from './busy.js';
 import { confirmSheet } from './confirm-sheet.js';
@@ -22,12 +23,15 @@ const itsGyms = (m) => gyms().filter((l) => (m.locationIds || []).includes(l.id)
 const redraw = (id) => { if (document.querySelector('.equipment-detail')?.dataset.equipmentId === id) window.openEquipmentDetail(id); };
 const box = (id) => [...document.querySelectorAll('[data-machine-photo]')].find((el) => el.dataset.machinePhoto === id);
 
+/** Every id it has on a shared gym's list: somebody else may have listed it another way. */
+const idsAt = (m, gym) => m.listing?.listedIds || [...new Set([...idsOf(m), ...(m.listing ? [] : linesOf(m, sharedMachinesNow(gym.sharedGymId), refOf).map((l) => l.id))])];
+
 /** A photo somebody took of it at a gym you share, when you have none: {gym, machineId, thumb} */
 function othersPhoto(m) {
     if (isPhoto(m.photo)) return null;
     for (const gym of itsGyms(m).filter((l) => l.sharedGymId)) {
         const there = gymPhotosNow(gym.sharedGymId);
-        const machineId = idsOf(m).find((id) => there.has(id));
+        const machineId = there.size ? idsAt(m, gym).find((id) => there.has(id)) : null;
         if (machineId) return { gym, machineId, thumb: there.get(machineId) };
     }
     return null;
@@ -55,7 +59,7 @@ function whoSeesIt(m) {
         if (!near) return whyOnlyYou(itsGyms(m), getSessionGym());
         return `Only you see this photo. ${near.name === getSessionGym() ? 'Take a new one here' : `Take a new one while you're at ${near.name}`} to share it`;
     }
-    const up = photosLoaded(gym.sharedGymId) && idsOf(m).map((id) => gymPhotosNow(gym.sharedGymId).get(id)).find(Boolean);
+    const up = photosLoaded(gym.sharedGymId) && idsAt(m, gym).map((id) => gymPhotosNow(gym.sharedGymId).get(id)).find(Boolean);
     if (up === false) return '';
     if (!up) return `People at ${gym.name} see it once we've checked it`;
     return endOf(up) === endOf(m.photo) ? `People at ${gym.name} see this photo` : `People at ${gym.name} see someone else's photo of it`;
@@ -123,8 +127,9 @@ export function takePhotoOf(m, theirs) {
             if (!gym || !photo.nobody) showNotification(`Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
             // The page shows the photo at once. Whether others get to see it is for the server to say.
             else answer.then((state) => {
-                if (NOT_SHARED[state]) { showNotification(NOT_SHARED[state], 'info', 6000); redraw(own.id); }
+                if (NOT_SHARED[state]) showNotification(NOT_SHARED[state], 'info', 6000);
                 else showNotification(state === 'shared' ? `Saved. People at ${gym.name} see it` : `Saved. People at ${gym.name} see it once we've checked it`, 'success');
+                redraw(own.id); // the owner's own is up by now, and the line under it says so
             });
         } catch (error) {
             console.error('❌ Saving a machine photo failed:', error);

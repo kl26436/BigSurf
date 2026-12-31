@@ -64,6 +64,8 @@ const KEEP_MS = 10 * 60 * 1000;
 const lists = new Map(); // gym id → { at, machines }
 
 /** A shared gym's machines. Read again after ten minutes, or when something was said about one. */
+/** The list as it was last read, without asking for it. */
+export const sharedMachinesNow = (gymId) => lists.get(gymId)?.machines || [];
 export async function sharedMachinesAt(gymId, { fresh = false } = {}) {
     const had = lists.get(gymId);
     if (had && !fresh && Date.now() - had.at < KEEP_MS) return had.machines;

@@ -16,26 +16,71 @@ export function listingNote(l) {
     return l && !l.checked ? 'Not checked yet' : '';
 }
 
+const words = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const asMachine = (l) => ({ brand: l.maker, line: l.line, function: l.name, equipmentType: l.loads, catalogRef: l.catalogRef });
+const refOfListing = (l, refOf) => (String(l.id).startsWith('new--') ? refOf(asMachine(l)) : l.id);
+
+/**
+ * The lines on a gym's list that are this machine. One machine can be there twice, or under
+ * another id than yours: one person picked it from the machine list, another typed its name.
+ * @param {object} m - one of yours, or a line's own fields the same way
+ * @param {object[]} listings
+ * @param {(m: object) => string} refOf - its catalog ref when that's certain, else ''
+ */
+export function linesOf(m, listings, refOf = (x) => x.catalogRef || '') {
+    const ref = refOf(m);
+    const mine = ref && catalogListingId(ref);
+    const wanted = (l) => {
+        const theirs = refOfListing(l, refOf);
+        // Two different machines in the list are never one, however alike their names are.
+        if (mine && theirs) return catalogListingId(theirs) === mine;
+        if (words(l.maker) !== words(m.brand) || words(l.name) !== words(m.function || m.name)) return false;
+        // Panatta makes a Chest Press in three lines: each is its own machine.
+        return words(l.line) === words(m.line) && (!l.loads || !m.equipmentType || l.loads === m.equipmentType);
+    };
+    return listings.filter(wanted);
+}
+
 /**
  * @param {object[]} mine - your machines at this gym
  * @param {object[]} listings - the shared list
- * @param {{hidden?: string[], exercisesOf: (listing: object) => string[]}} o
- *   hidden: the ones you said aren't here
- * @returns {object[]} machines the way machines-list.js reads them; `listing` marks one that isn't yours yet
+ * @param {{hidden?: string[], exercisesOf: (listing: object) => string[], refOf?: (m: object) => string}} o
+ *   hidden: the ones you said aren't here · refOf: a machine's catalog ref when that's certain, else ''
+ * @returns {object[]} machines the way machines-list.js reads them, each once, with `listedIds`, its ids on the
+ *   list; `listing` marks one that isn't yours yet. Only what's shown: nothing is merged on the list itself
  */
-export function machinesListed(mine, listings, { hidden = [], exercisesOf }) {
-    const byId = new Map((listings || []).map((l) => [l.id, l]));
-    const own = mine.map((m) => {
-        const l = idsOf(m).map((id) => byId.get(id)).find(Boolean);
-        if (l) byId.delete(l.id);
+export function machinesListed(mine, listings, { hidden = [], exercisesOf, refOf = (m) => m.catalogRef || '' }) {
+    const left = new Map((listings || []).map((l) => [l.id, l]));
+    const refs = new Map();
+    const known = (m) => { // the same words give the same answer, and there can be hundreds
+        const key = [m.id, m.catalogRef, m.brand, m.line, m.function, m.name, m.equipmentType].join('|');
+        if (!refs.has(key)) refs.set(key, refOf(m) || '');
+        return refs.get(key);
+    };
+    const take = (lines) => { lines.forEach((l) => left.delete(l.id)); return lines; };
+    const sure = mine.map((m) => take(linesOf(m, [...left.values()], known)));
+    const own = mine.map((m, i) => {
+        // Else the line under its own id, once every other machine of yours has found its own.
+        const lines = sure[i].length ? sure[i] : take(idsOf(m).map((id) => left.get(id)).filter(Boolean).slice(0, 1));
+        if (!lines.length) return m;
+        const l = lines.find((x) => !isDoubted(x) && x.proven !== false) || lines[0];
         // You know your own machine, so "Not checked yet" isn't for you.
-        const note = isDoubted(l) || l?.proven === false ? listingNote(l) : '';
-        return note ? { ...m, note, doubted: isDoubted(l) } : m;
+        const note = isDoubted(l) || l.proven === false ? listingNote(l) : '';
+        return { ...m, listedIds: lines.map((x) => x.id), ...(note ? { note, doubted: isDoubted(l) } : {}) };
     });
-    const others = [...byId.values()].filter((l) => !hidden.includes(l.id)).map((l) => ({
-        id: l.id, name: [l.maker, l.name].join(' '), brand: l.maker, line: l.line, function: l.name,
-        equipmentType: l.loads, exerciseTypes: exercisesOf(l), note: listingNote(l), doubted: isDoubted(l), listing: l,
-    }));
+    const others = [];
+    // The ones from the machine list first: a typed one joins its line.
+    for (const l of [...left.values()].sort((a, b) => String(a.id).startsWith('new--') - String(b.id).startsWith('new--'))) {
+        if (!left.has(l.id)) continue;
+        left.delete(l.id);
+        const twins = take(linesOf({ ...asMachine(l), catalogRef: l.catalogRef || refOfListing(l, known) }, [...left.values()], known));
+        const listedIds = [l.id, ...twins.map((x) => x.id)];
+        if (listedIds.some((id) => hidden.includes(id))) continue;
+        others.push({
+            id: l.id, name: [l.maker, l.name].join(' '), brand: l.maker, line: l.line, function: l.name,
+            equipmentType: l.loads, exerciseTypes: exercisesOf(l), note: listingNote(l), doubted: isDoubted(l), listing: l, listedIds,
+        });
+    }
     return [...own, ...others];
 }
 
@@ -44,13 +89,13 @@ export function machinesListed(mine, listings, { hidden = [], exercisesOf }) {
  * @returns {Array<{machine: object, why: 'copied'|'unnamed'|'waiting'}>} copied: from another gym, not used
  *   here yet · unnamed: others couldn't tell what it is · waiting: it could go up now
  */
-export function onlyYouSee(mine, listings, gymId) {
+export function onlyYouSee(mine, listings, gymId, refOf) {
     const listed = new Set((listings || []).map((l) => l.id));
     const fits = (m) => {
         const l = asListed(m);
         return canBeListed(l) && [l.maker, l.name, l.line, l.model].every((t) => !t || nameIsFit(t));
     };
-    return mine.filter((m) => !idsOf(m).some((id) => listed.has(id))).map((machine) => ({
+    return mine.filter((m) => !idsOf(m).some((id) => listed.has(id)) && !linesOf(m, listings || [], refOf).length).map((machine) => ({
         machine,
         why: (machine.copiedTo || []).includes(gymId) ? 'copied' : machine.catalogRef || fits(machine) ? 'waiting' : 'unnamed',
     }));

@@ -2,7 +2,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { exercisesOfListing } from '../data/machine-add.js';
+import { exercisesOfListing, refOf } from '../data/machine-add.js';
 import { gymPhotos, sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { exerciseSorter, groupMachines } from '../features/machines-list.js';
 import { machinesListed } from '../features/gym-list.js';
@@ -109,9 +109,9 @@ export async function peekAtGym() {
         const [listings, photos] = await Promise.all([sharedMachinesAt(gym.id), gymPhotos(gym.id).catch(() => new Map())]);
         if (peeked?.gym !== gym) return;
         peeked.listings = listings;
-        const { groups } = groupMachines(machinesListed([], listings, { exercisesOf: exercisesOfListing }), { sortOf: exerciseSorter(AppState.exerciseDatabase || []), atGym: true });
+        const { groups } = groupMachines(machinesListed([], listings, { exercisesOf: exercisesOfListing, refOf }), { sortOf: exerciseSorter(AppState.exerciseDatabase || []), atGym: true });
         sheet.setBody(groups.map(({ title, rows }) => `<h3 class="group-label">${escapeHtml(title)}</h3><div class="group">${rows.map(({ machine: m, where }) => machineRowHTML({
-            name: m.function, maker: m.brand, about: where, photo: photos?.get(m.id), exercise: m.exerciseTypes?.[0], type: m.equipmentType,
+            name: m.function, maker: m.brand, about: where, photo: m.listedIds.map((id) => photos?.get(id)).find(Boolean), exercise: m.exerciseTypes?.[0], type: m.equipmentType,
             note: m.note, doubted: m.doubted, onclick: `lookAtPeeked('${escapeJsArg(m.id)}')`,
         })).join('')}</div>`).join('') || '<p class="place-hint">Nobody has listed its machines yet.</p>');
     } catch (error) {

@@ -4,7 +4,7 @@
 import { hasPlace, isHomeGym } from './shared-gyms.js';
 import { machinesListed, onlyYouSee } from './gym-list.js';
 import { exerciseSorter, groupMachines, machinesAtGym } from './machines-list.js';
-import { exercisesOfListing } from '../data/machine-add.js';
+import { exercisesOfListing, refOf } from '../data/machine-add.js';
 import { sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { Config } from '../utils/config.js';
 import { gymMap, pinchToZoom } from '../ui/gym-map.js';
@@ -411,9 +411,9 @@ const partsOf = (machines) => groupMachines(machines, { sortOf: exerciseSorter(A
  */
 function machinesHereHTML(gym, mine, listings = null, failed = false) {
     const shared = onSharedList(gym);
-    const all = shared && listings ? machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
+    const all = shared && listings ? machinesListed(mine, listings, { hidden: gym.hiddenMachines, exercisesOf: exercisesOfListing, refOf }) : mine;
     const n = all.length;
-    const alone = shared && listings && gym.shared === true ? onlyYouSee(mine, listings, gym.id) : [];
+    const alone = shared && listings && gym.shared === true ? onlyYouSee(mine, listings, gym.id, refOf) : [];
     const ready = alone.filter((a) => a.why === 'waiting').length;
     const unnamed = alone.filter((a) => a.why === 'unnamed').length;
     const about = shared && !listings ? (failed ? "Couldn't load the list others see" : 'Getting its machines…') : n ? partsOf(all) : 'Add its first one';

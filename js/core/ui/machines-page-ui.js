@@ -4,14 +4,14 @@ import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
-import { addFromGymList, catalogNow, exercisesOfListing, undoAdded } from '../data/machine-add.js';
+import { addFromGymList, catalogNow, exercisesOfListing, undoAdded, refOf } from '../data/machine-add.js';
 import { gymPhotos, gymPhotosNow, sendWaiting, sharedMachinesAt } from '../data/shared-gyms-data.js';
 import { exerciseSorter, groupMachines, machineName, machinesAtGym, musclesHere, nextSort, SORTS } from '../features/machines-list.js';
 import { unmappedEquipment } from '../features/equipment-discovery.js';
 import { guidesLoaded, loadGuideIndex } from '../features/exercise-guides.js';
 import { hasQuestion } from '../features/find-machine.js';
 import { reverseGeocode } from '../features/geocoding.js';
-import { idsOf, machinesListed } from '../features/gym-list.js';
+import { machinesListed } from '../features/gym-list.js';
 import { getSessionGym, locateGym } from '../features/gym-session-context.js';
 import { geoErrorText } from '../features/location-service.js';
 import { isGymBeingDeleted } from '../features/location-ui.js';
@@ -225,7 +225,7 @@ export function gymMachines(name = page?.name) {
     const mine = machinesAtGym(equipment(), gym);
     const theirs = page?.name === name && listings.length ? listings : (gym.sharedGymId && listedAt.get(gym.id)) || [];
     return theirs.length
-        ? machinesListed(mine, theirs, { hidden: gym.hiddenMachines, exercisesOf: exercisesOfListing }) : mine;
+        ? machinesListed(mine, theirs, { hidden: gym.hiddenMachines, exercisesOf: exercisesOfListing, refOf }) : mine;
 }
 
 /** The shared list arrives after the page: your own machines never wait for it. */
@@ -340,16 +340,17 @@ function hiddenButton() {
 function rowOf({ machine: m, where: at }) {
     const by = sortBy();
     const photos = gymPhotosNow(savedGym()?.sharedGymId);
+    const photoOf = ({ listedIds = [] }) => listedIds.map((id) => photos.get(id)).find(Boolean);
     if (m.listing) {
         return machineRowHTML({
-            name: m.function, maker: by === 'maker' ? null : m.brand, about: at, photo: photos.get(m.id), exercise: m.exerciseTypes?.[0], type: m.equipmentType,
+            name: m.function, maker: by === 'maker' ? null : m.brand, about: at, photo: photoOf(m), exercise: m.exerciseTypes?.[0], type: m.equipmentType,
             note: m.note, doubted: m.doubted, onclick: `openListedMachine('${escapeJsArg(m.id)}')`,
         });
     }
     const maker = by === 'maker' ? { maker: null } : {};
     return ownRow(m, {
         ...maker, where: at, ask: hasQuestion(m, catalogNow()), note: m.note, doubted: m.doubted,
-        photo: photos.size ? idsOf(m).map((id) => photos.get(id)).find(Boolean) : '', onclick: `openEquipmentDetail('${escapeJsArg(m.id)}')`,
+        photo: photoOf(m), onclick: `openEquipmentDetail('${escapeJsArg(m.id)}')`,
     });
 }
 
@@ -443,9 +444,10 @@ export function shareThisGym() {
 
 /** A machine others added opens like one of yours, and nothing is saved until you do something with it. */
 export function openListedMachine(listingId) {
-    const l = listings.find((x) => x.id === listingId);
+    const m = gymMachines().find((x) => x.listing?.id === listingId);
     const gym = savedGym();
-    if (!l || !gym) return;
+    if (!m || !gym) return;
+    const l = { ...m.listing, listedIds: m.listedIds };
     const open = () => openListedPage(l, {
         gym,
         exercises: exercisesOfListing(l),

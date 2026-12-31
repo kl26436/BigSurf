@@ -3,7 +3,7 @@
 import { AppState } from '../utils/app-state.js';
 import { composeEquipmentName } from '../utils/equipment-name.js';
 import { exercisesForGear, suggestExercisesForMachine } from '../features/machine-exercise-matcher.js';
-import { MACHINE_TYPES } from '../features/machine-finds.js';
+import { listedRef, MACHINE_TYPES } from '../features/machine-finds.js';
 import { inferEquipmentType } from './catalog-search.js';
 import { augmentStaticCatalog, resolveCatalogRef } from './equipment-catalog-firestore.js';
 import { EQUIPMENT_CATALOG } from './equipment-catalog.js';
@@ -38,6 +38,9 @@ export function suggestMachineExercises(name, type, machine = null) {
 /** What a listed machine is used for: what the list says, or what its catalog entry does. */
 export const exercisesOfListing = (l) => l.exercises
     || suggestMachineExercises(l.name, l.loads, resolveCatalogRef(l.catalogRef, catalogNow())?.machine || null);
+
+/** Its place in the machine list when that's certain, else ''. */
+export const refOf = (m) => listedRef(m, catalogNow());
 
 /** @returns {Promise<{equipment, isNew, newHere, gym}|null>} newHere: this put it at the gym */
 async function add(name, fields, gym) {

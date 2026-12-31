@@ -8,7 +8,7 @@
 import { AppState } from '../utils/app-state.js';
 import { debugLog } from '../utils/config.js';
 import { sharedGymsNear, sharedMachinesAt } from '../data/shared-gyms-data.js';
-import { addFromGymList, exercisesOfListing, undoAdded } from '../data/machine-add.js';
+import { addFromGymList, exercisesOfListing, undoAdded, refOf } from '../data/machine-add.js';
 import { isOnline } from '../data/offline.js';
 import { aboutGym } from './coach-pick.js';
 import { clearlyAt } from './gym-ask.js';
@@ -36,7 +36,7 @@ async function machinesAt({ own, shared }) {
     const mine = own ? (AppState._cachedEquipment || []).filter(m => (m.locations || []).includes(own.name)) : [];
     const id = shared?.id || own?.sharedGymId;
     const listings = id ? await sharedMachinesAt(id).catch((e) => { debugLog('coach: a gym’s list could not be read', e); return []; }) : [];
-    return machinesListed(mine, listings, { exercisesOf: exercisesOfListing });
+    return machinesListed(mine, listings, { exercisesOf: exercisesOfListing, refOf });
 }
 
 /**

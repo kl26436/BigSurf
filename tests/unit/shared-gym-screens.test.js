@@ -316,7 +316,7 @@ describe('the list at a gym', () => {
     const list = (mine, listings, hidden) => machinesListed(mine, listings, { hidden, exercisesOf: (l) => l.exercises });
     it('has each machine once: yours stays yours', () => {
         const mine = { id: 'e', brand: 'Oakline', function: 'Belt Squat', equipmentType: 'Plate-Loaded' };
-        expect(list([mine], [listing()])).toEqual([mine]);
+        expect(list([mine], [listing()])).toEqual([{ ...mine, listedIds: [listing().id] }]);
         expect(list([{ id: 'e', catalogRef: 'a/b/c' }], [listing({ id: 'a--b--c', state: 'doubted' })])).toMatchObject([{ id: 'e', note: "Someone couldn't find this" }]);
         expect(list([], [listing()])).toMatchObject([{ note: 'Not checked yet', brand: 'Oakline', function: 'Belt Squat' }]);
         expect(list([], [listing({ checked: 'maker' })])[0].note).toBe('');
