@@ -69,6 +69,10 @@ jobs:
           codesign -d --entitlements - "$app" | tee entitlements.txt
           grep -q applesignin entitlements.txt
           ls "$app/PrivacyInfo.xcprivacy" "$app/public/index.html"
+          # The lock screen timer. Apple refuses a part whose numbers differ from the app's.
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            [ "$(plutil -extract $key raw "$app/Info.plist")" = "$(plutil -extract $key raw "$app/PlugIns/RestTimer.appex/Info.plist")" ]
+          done
       - name: Open it on a simulated iPhone
         timeout-minutes: 20
         run: |

@@ -4,7 +4,8 @@ import Capacitor
 import DeclaredAgeRange
 
 // What no ready-made plugin does the way we need: Apple's age question, another
-// company's sign-in page that comes back to the app, and a chime over music.
+// company's sign-in page that comes back to the app, a chime over music, and the rest
+// timer on the lock screen (RestCard.swift).
 @objc(SurfPlugin)
 public class SurfPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding, AVAudioPlayerDelegate {
     public let identifier = "SurfPlugin"
@@ -12,10 +13,95 @@ public class SurfPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "age", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signInPage", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "chime", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "chime", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showRest", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endRest", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restOver", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeRestChange", returnType: CAPPluginReturnPromise)
     ]
     private var session: ASWebAuthenticationSession?
     private var player: AVAudioPlayer?
+
+    override public func load() {
+        guard #available(iOS 16.2, *) else { return }
+        DispatchQueue.main.async {
+            RestCard.onChange = { [weak self] in self?.notifyListeners("restChange", data: [:]) }
+        }
+        // Back in the app with the rest over, the workout screen says so itself.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in RestCard.inTurn { await RestCard.endIfOver() } }
+        }
+    }
+
+    /// Times are milliseconds since 1970, as JavaScript counts them.
+    @objc func showRest(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else {
+            call.resolve()
+            return
+        }
+        guard let from = call.getDouble("startsAt"), let to = call.getDouble("endsAt"), from <= to else {
+            call.reject("A rest needs a start and an end")
+            return
+        }
+        let state = RestAttributes.ContentState(
+            exercise: call.getString("exercise") ?? "", detail: call.getString("detail") ?? "",
+            startsAt: Date(timeIntervalSince1970: from / 1000), endsAt: Date(timeIntervalSince1970: to / 1000),
+            alertTitle: call.getString("alertTitle") ?? "", alertBody: call.getString("alertBody") ?? "",
+            alertSound: call.getBool("alertSound") ?? true
+        )
+        DispatchQueue.main.async {
+            RestCard.inTurn {
+                await RestCard.show(state)
+                call.resolve()
+            }
+        }
+    }
+
+    @objc func endRest(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else {
+            call.resolve()
+            return
+        }
+        DispatchQueue.main.async {
+            RestCard.inTurn {
+                await RestCard.end()
+                call.resolve()
+            }
+        }
+    }
+
+    /// The countdown reached zero. With the phone locked the card stays, to say so.
+    @objc func restOver(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else {
+            call.resolve()
+            return
+        }
+        DispatchQueue.main.async {
+            RestCard.inTurn {
+                if UIApplication.shared.applicationState == .active { await RestCard.endIfOver() }
+                call.resolve()
+            }
+        }
+    }
+
+    /// What was tapped on the card: {skipped} or {startsAt, endsAt}, once. Nothing: {}.
+    @objc func takeRestChange(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else {
+            call.resolve()
+            return
+        }
+        DispatchQueue.main.async {
+            RestCard.inTurn {
+                let change = RestCard.change
+                RestCard.change = nil
+                switch change {
+                case .skipped: call.resolve(["skipped": true])
+                case let .moved(from, to): call.resolve(["startsAt": from.timeIntervalSince1970 * 1000, "endsAt": to.timeIntervalSince1970 * 1000])
+                case nil: call.resolve()
+                }
+            }
+        }
+    }
 
     /// Only "adult" (18 and up), "teen" (16 and 17), "under" or "unknown" leaves this function, never an age.
     /// An older iPhone, a refusal or an error is "unknown".

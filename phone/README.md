@@ -8,8 +8,12 @@ from another server. The website itself still has no build step.
   for it through `js/core/utils/phone-app.js` and gets `null` in a browser.
 - `build-web.mjs` copies the web app to `www/` and puts our copies of Firebase and Font
   Awesome in place of the ones from the web. It stops if anything is still loaded from outside.
-- `ios/App/App/SurfPlugin.swift` has the two things no plugin does: Apple's age question, and
-  Withings' sign-in page.
+- `ios/App/App/SurfPlugin.swift` has what no plugin does: Apple's age question, Withings'
+  sign-in page, the chime, and the rest timer on the lock screen.
+- `ios/App/App/RestCard.swift` starts, moves and ends that timer (a Live Activity), and
+  `ios/App/RestTimer/` draws it. RestTimer is a target of its own with its own id at Apple,
+  `fit.bigsurf.app.rest`. With the app asleep nothing can redraw the card on time, so what it says
+  has to be right before and after 0:00; the alert keeps the time. Its buttons need iOS 17.
 - `/clip/map` on the website is the gym map (Apple's), for the app and the website alike. It has to be
   live before an app version that uses it.
 - `/clip` on the website plays form videos for the app; `index.html` hands Withings' answer to it.
@@ -34,4 +38,4 @@ Secrets for TestFlight, in the repository's `app-store` environment, limited to 
 | `GOOGLE_SERVICE_INFO_TEST` | the same from the test copy, only for builds on test data |
 
 Never commit any of these. A new App Store version needs a higher `MARKETING_VERSION` in
-`ios/App/App.xcodeproj/project.pbxproj`; the build number counts by itself.
+`ios/App/App.xcodeproj/project.pbxproj`, the same for both targets; the build number counts by itself.

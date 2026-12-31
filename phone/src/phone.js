@@ -13,7 +13,8 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 
 const Surf = registerPlugin('Surf'); // ios/App/App/SurfPlugin.swift
-const REST = 1; // one rest alert at a time
+const REST = 1; // one rest alert at a time; RestCard.swift moves it by this id
+const REST_OVER = 'Rest is over';
 
 /** What a location error looks like in a browser: 1 refused, 2 can't tell, 3 too slow. */
 const placeError = (e) => {
@@ -55,10 +56,22 @@ window.phoneApp = {
      */
     async restAlert(seconds, body, sound = true) {
         await LocalNotifications.schedule({
-            notifications: [{ id: REST, title: 'Rest is over', body, ...(sound ? { sound: 'rest-chime.wav' } : {}), schedule: { at: new Date(Date.now() + seconds * 1000) } }],
+            notifications: [{ id: REST, title: REST_OVER, body, ...(sound ? { sound: 'rest-chime.wav' } : {}), schedule: { at: new Date(Date.now() + seconds * 1000) } }],
         });
     },
     cancelRestAlert: () => LocalNotifications.cancel({ notifications: [{ id: REST }] }),
+    /**
+     * The rest on the lock screen and in the Dynamic Island. A second call changes the card that's there.
+     * @param {{ exercise: string, detail: string, startsAt: number, endsAt: number, alertBody: string, alertSound: boolean }} rest
+     */
+    showRest: (rest) => Surf.showRest({ ...rest, alertTitle: REST_OVER }),
+    endRest: () => Surf.endRest(),
+    /** The countdown ended: takes the card away, unless the phone is locked or in another app. */
+    restOver: () => Surf.restOver(),
+    /** +30s or Skip on the card: ask takeRestChange what. */
+    onRestChange: (fn) => Surf.addListener('restChange', () => fn()),
+    /** {skipped: true} | {startsAt, endsAt} | {}. The card has already moved or dropped the alert itself. */
+    takeRestChange: () => Surf.takeRestChange(),
     /** This phone's address for messages from the server. */
     messageToken: async () => (await FirebaseMessaging.getToken()).token,
     onNewToken: (fn) => FirebaseMessaging.addListener('tokenReceived', ({ token }) => fn(token)),

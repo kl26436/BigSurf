@@ -104,6 +104,8 @@ if (typeof document !== 'undefined') {
             // Locked with a number still in the box: it counts as entered.
             const box = document.activeElement;
             if (box?.matches?.('#active-workout input, #active-workout textarea')) box.dispatchEvent(new Event('change', { bubbles: true }));
+            // Numbers changed during the rest: the lock screen shows the new ones.
+            if (restTimerActive && restTimerEndsAt > Date.now()) showRestCard();
             return;
         }
 
@@ -114,12 +116,13 @@ if (typeof document !== 'undefined') {
             if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsed);
         }
 
-        // Rest timer
-        if (restTimerActive && restTimerEndsAt > 0) {
+        // Rest timer. +30s or Skip on the lock screen first, or a moved rest would end here.
+        takeRestChange().then(() => {
+            if (!restTimerActive || restTimerEndsAt <= 0) return;
             restTimerRemaining = Math.max(0, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
             updateRestTimerDisplay();
             if (restTimerRemaining <= 0) onRestTimerComplete();
-        }
+        });
     });
 
     // Outside-click closes the workout / exercise overflow menus. The menus
@@ -343,9 +346,8 @@ export async function awAnswerRestAlert(yes) {
     const { initializeFCM } = await import('../utils/push-notification-manager.js');
     if (!(await initializeFCM({ ask: false })) || !restTimerActive) return;
     // This rest counts too.
-    const exercise = AppState.currentWorkout?.exercises?.[currentExerciseIdx];
     const left = Math.max(1, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
-    scheduleRestNotification(left, (exercise && getExerciseName(exercise)) || 'your next set').catch(() => {});
+    scheduleRestNotification(left, restAlertName()).catch(() => {});
 }
 window.awAnswerRestAlert = awAnswerRestAlert;
 
@@ -637,10 +639,9 @@ function startRestTimer(duration) {
     // when rest ends. The local JS timer only runs while the app is open;
     // push is what wakes them if the phone is locked.
     if (isFCMAvailable()) {
-        const exercise = AppState.currentWorkout?.exercises?.[currentExerciseIdx];
-        const name = exercise ? (getExerciseName(exercise) || 'your next set') : 'your next set';
-        scheduleRestNotification(restTimerDuration, name).catch(() => {});
+        scheduleRestNotification(restTimerDuration, restAlertName()).catch(() => {});
     }
+    showRestCard();
 
     // Show banner
     const banner = document.getElementById('aw-rest-banner');
@@ -679,6 +680,7 @@ function onRestTimerComplete() {
     // Not for a rest that ran out while the phone was locked: the alert said so then.
     const late = Date.now() - restTimerEndsAt > 5000;
     if (restPref('restTimerSound') && !late) playRestChime();
+    phoneApp()?.restOver?.().catch(() => {});
 
     // Swap the banner into its persistent "Ready" state in place. This fires
     // from a timer tick (no renderAll around it), so we update the DOM directly;
@@ -729,11 +731,71 @@ export function awRestAdd30() {
     // Reschedule the push so it fires at the new end time. scheduleRestNotification
     // cancels any existing notification for this user before creating the new one.
     if (isFCMAvailable()) {
-        const exercise = AppState.currentWorkout?.exercises?.[currentExerciseIdx];
-        const name = exercise ? (getExerciseName(exercise) || 'your next set') : 'your next set';
         const remaining = Math.max(1, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
-        scheduleRestNotification(remaining, name).catch(() => {});
+        scheduleRestNotification(remaining, restAlertName()).catch(() => {});
     }
+    showRestCard();
+}
+
+// The same rest on the iPhone app's lock screen (phone/ios/App/RestTimer). The
+// phone counts down by itself, so it's only told when something changes.
+let _followsRestCard = false;
+function showRestCard() {
+    const phone = phoneApp();
+    if (!phone?.showRest) return;
+    if (!_followsRestCard) {
+        _followsRestCard = true;
+        phone.onRestChange(takeRestChange);
+    }
+    const { exercise, detail } = restNext();
+    phone.showRest({
+        exercise: exercise || 'Last set done', detail,
+        startsAt: restTimerEndsAt - restTimerDuration * 1000,
+        endsAt: restTimerEndsAt,
+        alertBody: `Time for ${restAlertName()}`,
+        alertSound: restPref('restTimerSound'),
+    }).catch((error) => console.error('❌ Showing the rest on the lock screen failed:', error));
+}
+
+/** The alert and the lock screen name the same exercise: the one that's next, not the one just finished. */
+const restAlertName = () => restNext().exercise || 'your next set';
+
+/** The next open set, with the numbers its row shows. No exercise: that was the last one. */
+function restNext() {
+    const exercises = AppState.currentWorkout?.exercises || [];
+    const saved = AppState.savedData?.exercises || {};
+    const { next } = whereInWorkout(exercises, saved);
+    const idx = next === 'the next exercise' ? currentExerciseIdx + 1 : currentExerciseIdx;
+    const exercise = exercises[idx];
+    if (!exercise || next === 'you’re finished') return { exercise: '', detail: '' };
+    const sets = saved[`exercise_${idx}`]?.sets || [];
+    const done = sets.filter(s => s?.completed).length;
+    const set = sets.find(s => s && !s.completed);
+    const unit = AppState.exerciseUnits?.[idx] || AppState.globalUnit || 'lbs';
+    const equipDoc = isBodyweightExercise(exercise) ? null : gearFor(idx);
+    const base = equipDoc?.baseWeight > 0 ? equipBaseIn(equipDoc, set?.originalUnit || unit) : 0;
+    const numbers = Number(set?.reps) > 0 ? formatSet({ ...set, weight: plateRelativeDisplay(set, base) }, unit, { effort: false }) : '';
+    return {
+        exercise: getExerciseName(exercise) || '',
+        detail: [`Set ${done + 1} of ${Math.max(sets.length, Number(exercise.sets) || 3)}`, numbers].filter(Boolean).join(' · '),
+    };
+}
+
+/** +30s or Skip, tapped on the lock screen. The phone has moved or dropped its alert already. */
+async function takeRestChange() {
+    const change = await phoneApp()?.takeRestChange?.().catch(() => null);
+    if (!change || !(restTimerActive || restTimerDone)) return;
+    if (change.skipped) return awRestSkip();
+    if (!(change.endsAt > Date.now())) return;
+    clearRestTimer();
+    restTimerEndsAt = change.endsAt;
+    restTimerDuration = Math.round((change.endsAt - change.startsAt) / 1000);
+    restTimerActive = true;
+    restTimerDone = false;
+    resumeRestTimerIfActive();
+    const banner = document.getElementById('aw-rest-banner');
+    if (banner) banner.outerHTML = renderRestTimerBanner();
+    updateRestTimerDisplay();
 }
 
 export function awRestSkip() {
@@ -749,6 +811,7 @@ export function awRestSkip() {
     // Cancel the server-side push so it doesn't fire after the user has
     // already moved on.
     cancelRestNotification().catch(() => {});
+    phoneApp()?.endRest?.().catch(() => {});
 }
 
 /**

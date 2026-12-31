@@ -45,6 +45,8 @@
 	<string>Dark</string>
 	<key>UIStatusBarStyle</key>
 	<string>UIStatusBarStyleLightContent</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>FirebaseMessagingAutoInitEnabled</key>
 	<false/>
 	<key>FirebaseAppDelegateProxyEnabled</key>
