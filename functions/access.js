@@ -5,7 +5,7 @@
 //
 //   appSettings/access  { askFirst: true }  do new people have to ask? Missing or
 //                                           false: anyone with a Google account is in.
-//   access/{uid}        { status: 'waiting'|'in'|'no', name, email, askedAt, answeredAt, letInAt, joinedAt, friend }
+//   access/{uid}        { status: 'waiting'|'in'|'no', name, email, askedAt, answeredAt, letInAt, joinedAt, friend, approver }
 //   appSettings/coach   { strangers: false }  the coach is off for everyone who isn't a friend
 //
 // Friends keep the coach when the strangers' part is used up (ai-budget.js).
@@ -50,6 +50,18 @@ async function isFriend(db, uid) {
         return false;
     }
 }
+
+/** Did Kevin pick them to help with photos, gyms and machines? Can't be read = no. */
+async function isApprover(db, uid) {
+    try {
+        const own = (await accessRef(db, uid).get()).data();
+        return own?.status === 'in' && own.approver === true;
+    } catch (e) {
+        console.error(`❌ Couldn't read whether ${uid} is an approver:`, e.message);
+        return false;
+    }
+}
+const allApprovers = async (db) => (await db.collection('access').where('approver', '==', true).get()).docs.filter((d) => d.data().status === 'in').map((d) => d.id);
 
 /** Kevin's switch. No setting = on. */
 const coachOnForStrangers = async (db) => (await db.collection('appSettings').doc('coach').get()).data()?.strangers !== false;
@@ -137,7 +149,7 @@ async function shutOut(db, auth, uid, now = new Date()) {
         tx.set(accessRef(db, uid), {
             ...(own.exists ? { letInAt: at, ...own.data() }
                 : { name: clip(user?.displayName, 80), email: clip(user?.email, 200), letInAt: at, friend: false }),
-            status: 'no', answeredAt: at,
+            status: 'no', answeredAt: at, approver: false,
         });
     });
 }
@@ -157,4 +169,4 @@ async function clearTurnedDown(db, auth, now = new Date()) {
     return gone;
 }
 
-module.exports = { isIn, isFriend, coachOnForStrangers, catchUpPeople, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };
+module.exports = { isIn, isFriend, isApprover, allApprovers, coachOnForStrangers, catchUpPeople, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };

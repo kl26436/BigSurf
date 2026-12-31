@@ -1,11 +1,13 @@
 // Needs you: everything that waits for the owner's answer, in one list, each with
-// its buttons. Opened from More and from the alerts. Below it, the doors to the
+// its buttons. Opened from More and from the alerts. Someone the owner picked sees
+// photos, gyms and machines here, and nothing else. For the owner, the doors to the
 // full lists: people, shared gyms and machines, and problem reports.
 
 import { formatRelative } from '../utils/date-helpers.js';
 import { Config } from '../utils/config.js';
-import { canApprove, loadNeeds } from '../data/needs-you.js';
-import { answerPerson } from '../data/access.js';
+import { AppState } from '../utils/app-state.js';
+import { canApprove, isTheOwner, loadNeeds } from '../data/needs-you.js';
+import { answerPerson, readApprover } from '../data/access.js';
 import { setReportOpen } from '../features/problem-reports.js';
 import { decisionRows } from './decision-rows.js';
 import { refreshNeeds } from './needs-count.js';
@@ -19,7 +21,11 @@ let rows = [];
 const decide = decisionRows(() => { paint(); refreshNeeds(); });
 
 export async function openNeedsYou() {
-    if (!canApprove()) return;
+    if (!canApprove()) {
+        const uid = AppState.currentUser?.uid; // from an alert, the app may not know yet
+        if (!uid || !await readApprover(uid).catch(() => false)) return;
+        AppState.approver = true;
+    }
     decide.clear();
     rows = [];
     const sheet = openSheet({ id: ID, title: 'Needs you', size: 'full', bodyHTML: '<p class="share-gym__small">Loading…</p>' });
@@ -72,8 +78,8 @@ export function needsRows({ people, photos, gyms, machines, reports, gymNames })
             yes: { label: p.state === 'waiting' ? 'Show it' : 'Show it again', does: { action: 'photoBack', id: p.gymId, machineId: p.machineId }, done: p.state === 'waiting' ? 'Others see it now' : 'Others see it again' },
             no: { label: 'Delete photo', danger: true, does: { action: 'photoGone', id: p.gymId, machineId: p.machineId }, done: 'Deleted',
                 sure: { title: 'Delete this photo?', message: "It goes for everyone, and the same photo can't come back. This can't be undone.", confirmLabel: 'Delete photo', cancelLabel: 'Keep it', destructive: true } },
-            out: { label: 'Remove this person', danger: true, does: { action: 'removePerson', id: p.gymId, machineId: p.machineId }, done: 'They’re out, and their photos are gone',
-                sure: { title: 'Remove whoever took this?', message: 'They can’t open the app anymore, and all their photos are deleted. Their workouts stay saved. You can let them back in under People.', confirmLabel: 'Remove them', cancelLabel: 'Keep them', destructive: true } },
+            ...(isTheOwner() ? { out: { label: 'Remove this person', danger: true, does: { action: 'removePerson', id: p.gymId, machineId: p.machineId }, done: 'They’re out, and their photos are gone',
+                sure: { title: 'Remove whoever took this?', message: 'They can’t open the app anymore, and all their photos are deleted. Their workouts stay saved. You can let them back in under People.', confirmLabel: 'Remove them', cancelLabel: 'Keep them', destructive: true } } } : {}),
         }, {
             why: p.state === 'waiting' ? 'New photo' : 'Someone reported a photo',
             name: [p.name, gymName(p.gymId)].filter(Boolean).join(', '), picture: p.picture?.full || p.picture?.thumb,
@@ -108,15 +114,15 @@ const door = (go, title, status) => `
             <span class="srow-info"><span class="srow-name">${title}</span><span class="srow-desc">${status}</span></span>
             <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
         </button>`;
-const doors = () => `
+const doors = () => (!isTheOwner() ? '' : `
     <div class="group-label">Look things up</div>
     <div class="group">
         ${door('openAccessList', 'People', 'Who’s in, who can join, and the coach for strangers')}
         ${Config.SHARED_GYMS_ENABLED ? door('openSharedLists', 'Shared gyms and machines', 'What went in by itself, with Undo') : ''}
         ${Config.PROBLEM_REPORTS_ENABLED ? door('openProblemReports', 'All reports', 'Every problem and idea people sent') : ''}
-    </div>`;
+    </div>`);
 
 function paint() {
     sheetById(ID)?.setBody((rows.map(decide.html).join('')
-        || '<div class="empty-state-compact"><p>Nothing needs you</p><p class="empty-state-hint">You get an alert when someone asks to join, and one at 6 PM if anything else came in.</p></div>') + doors());
+        || `<div class="empty-state-compact"><p>Nothing needs you</p><p class="empty-state-hint">${isTheOwner() ? 'You get an alert when someone asks to join, and one at 6 PM if anything else came in.' : 'You get one alert at 6 PM if a photo, gym or machine came in.'}</p></div>`) + doors());
 }

@@ -42,7 +42,7 @@ export function moreMenuGroups({ gymCount = null, lastWeight = null, approves = 
     const gymsStatus = gymCount > 0 ? `${gymCount} gym${gymCount === 1 ? '' : 's'}` : 'Optional';
     const weight = lastWeight?.weight != null ? `${lastWeight.weight} ${lastWeight.unit === 'kg' ? 'kg' : 'lb'}, and your scans` : 'Weight and scans';
     return [
-        // The owner's one place to answer what waits (needs-you-ui.js).
+        // One place to answer what waits, for the owner and approvers (needs-you-ui.js).
         ...(approves ? [{ rows: [{ id: 'needs', title: 'Needs you', status: needs ? needsLine(needs) || 'Nothing right now' : '', count: needsTotal(needs) }] }] : []),
         {
             rows: [

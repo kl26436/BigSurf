@@ -41,8 +41,8 @@ const { clearOldLogs } = require('./old-logs');
 const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, costOf, lowAlert, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
 const { okSubscription, okRestId, okDelay, okDeviceToken } = require('./rest-alert-check');
 const { pushSender } = require('./send-push');
-const { isIn, isFriend, coachOnForStrangers, catchUpPeople, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown } = require('./access');
-const { whatsNew, remember } = require('./needs-you');
+const { isIn, isFriend, isApprover, allApprovers, coachOnForStrangers, catchUpPeople, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown } = require('./access');
+const { whatsNew, remember, forApprover } = require('./needs-you');
 const { saidYesToCoach } = require('./coach-yes');
 const { saveAge } = require('./age');
 const { deleteTalk } = require('./delete-talk');
@@ -2224,6 +2224,7 @@ const sharedLibrary = makeSharedLibrary({
     findTown: async (latitude, longitude) => (await townAt(latitude, longitude)).formatted,
     findPublicGym,
     shutOut: (uid) => shutOut(db, admin.auth(), uid),
+    isApprover: (uid) => isApprover(db, uid),
 });
 /**
  * Places with this gym's name around there, from OpenStreetMap. It is told only
@@ -2257,6 +2258,11 @@ exports.leaveGym = sharedCall('leaveGym', sharedLibrary.leaveGym);
 exports.reportMachine = sharedCall('reportMachine', sharedLibrary.reportMachine);
 exports.machinePhoto = sharedCall('machinePhoto', sharedLibrary.machinePhoto);
 exports.decideShared = sharedCall('decideShared', sharedLibrary.decideShared);
+/** "Needs you" for someone Kevin picked to help. The rules keep the lists themselves from them. */
+exports.approverNeeds = sharedCall('approverNeeds', async (uid, { count }) => {
+    if (!await isApprover(db, uid)) throw new ShareError('permission-denied', 'Only the owner can do that');
+    return forApprover(db, uid, { count: count === true });
+});
 exports.mySharedAnswers = sharedCall('mySharedAnswers', sharedLibrary.myAnswers);
 
 /** New machines get looked up in the background. Costs nothing while none are waiting; the limits are in machine-lookup.js. */
@@ -2391,7 +2397,11 @@ exports.needsYouAlert = functions.runWith({
     secrets: [vapidPrivateKey],
     maxInstances: 1,
 }).pubsub.schedule('every day 18:00').timeZone('America/New_York').onRun(async () => {
-    const { message, waiting } = await whatsNew(db);
+    const { message, others, waiting } = await whatsNew(db, await allApprovers(db));
+    for (const o of others) {
+        // Theirs may be off, which is up to them. The number on More is there either way.
+        await sendToPhone(db.collection('users').doc(o.uid), o.message).catch((e) => console.log('ℹ️ needsYouAlert: an approver got none:', describePushError(e)));
+    }
     if (message) {
         try {
             await sendToPhone(db.collection('users').doc(ADMIN_UID), message);

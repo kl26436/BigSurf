@@ -36,6 +36,7 @@ function seed() {
             [`coachTraces/tr_${uid}`]: { userId: uid, messages: [] },
             [`gymReports/g__m__${uid}`]: { userId: uid, said: 'here' },
             [`gymPhotos/g__m__${uid}`]: { userId: uid, gymId: 'g', machineId: uid, state: 'shown' },
+            [`approverAnswers/gym__${uid}`]: { userId: uid, action: 'declineGym', id: uid },
             [`sharedGyms/g/photos/${uid}`]: { thumb: 'x' },
             [`sharedGyms/g/photosFull/${uid}`]: { full: 'x' },
             [`catalogSuggestions/gym__${uid}`]: { userId: uid, kind: 'gym' },

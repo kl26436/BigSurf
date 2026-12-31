@@ -50,7 +50,7 @@ const REF = /^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/;
 const isId = (v) => typeof v === 'string' && /^[\w-]{1,300}$/.test(v);
 const dayOf = (now) => now.toISOString().slice(0, 10);
 
-function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, findPublicGym = async () => [], shutOut = async () => {}, now = () => new Date() }) {
+function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, findPublicGym = async () => [], shutOut = async () => {}, isApprover = async () => false, now = () => new Date() }) {
     const builtIn = new Set(builtInExercises);
     const reports = () => db.collection('gymReports');
     const suggestions = () => db.collection('catalogSuggestions');
@@ -661,7 +661,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             if (await privateBy(s.userId, location) === 'home') throw new ShareError('failed-precondition', 'There\'s a home right there, so this one stays private');
             const same = found === 'same' && !s.near ? gyms[0].id : null; // near: the owner saw it, and said it's a second gym
             const seen = gyms.map(g => g.id);
-            if (!same && await wasTakenOff(await newGymId(s.userId, location, seen), location)) throw new ShareError('failed-precondition', 'You took that gym off. Put it back under "Taken off".');
+            if (!same && await wasTakenOff(await newGymId(s.userId, location, seen), location)) throw new ShareError('failed-precondition', 'That gym was taken off the shared lists before. It goes back under "Taken off".');
             if (same) await link(s.userId, s.locationId, same);
             const result = same
                 ? { state: 'shared', gymId: same, ...(await addMachines(s.userId, location, same)) }
@@ -767,10 +767,39 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         },
     });
 
+    /**
+     * What people the owner picked may answer: only what waits right now, never their own, and the
+     * Undo of an answer they gave in the last day (a photo has no Undo). Who answered is kept in approverAnswers/{key}.
+     */
+    const photoWaits = ({ id, machineId }) => ({
+        key: `photo__${id}__${machineId}`, final: true,
+        waits: async (uid) => { const p = await dataOf(db.collection('gymPhotos').doc(`${id}__${machineId}`)); return ['waiting', 'reported'].includes(p?.state) && p.userId !== uid; },
+    });
+    const gymWaits = ({ id }) => ({
+        key: `gym__${id}`,
+        waits: async (uid) => { const g = await dataOf(suggestions().doc(`gym__${id}`)); return g?.status === 'waiting' && !g.byPrivate && g.userId !== uid; },
+    });
+    const undoOnly = ({ id }) => ({ key: `gym__${id}` });
+    const APPROVER = {
+        photoBack: photoWaits, photoGone: photoWaits,
+        approveGym: gymWaits, declineGym: gymWaits, removeGym: undoOnly, restoreGym: undoOnly,
+        settleListing: ({ id, machineId }) => ({ key: `listing__${id}__${machineId}`, waits: async () => !!(await dataOf(suggestions().doc(`dispute__${id}__${machineId}`))) }),
+    };
+
     async function decideShared(uid, { action, ...rest } = {}) {
-        if (uid !== ownerUid) throw new ShareError('permission-denied', 'Only the owner can do that');
+        const helps = uid !== ownerUid && Object.hasOwn(APPROVER, action) && await isApprover(uid);
+        if (uid !== ownerUid && !helps) throw new ShareError('permission-denied', 'Only the owner can do that');
         if (!Object.hasOwn(OWNER, action) || !isId(rest.id)) throw new ShareError('invalid-argument', 'Missing choice');
-        return OWNER[action](rest);
+        if (!helps) return OWNER[action](rest);
+        if (rest.machineId !== undefined && !isId(rest.machineId)) throw new ShareError('invalid-argument', 'Missing choice');
+        const { key, waits, final } = APPROVER[action](rest);
+        const answered = db.collection('approverAnswers').doc(key);
+        const last = await dataOf(answered);
+        const theirs = !final && last?.userId === uid && now() - new Date(last.at) < 24 * 60 * 60 * 1000;
+        if (!(waits && await waits(uid)) && !theirs) throw new ShareError('failed-precondition', 'Somebody answered that already');
+        const result = await OWNER[action](rest);
+        await answered.set({ userId: uid, action, at: now().toISOString(), id: rest.id, ...(rest.machineId ? { machineId: rest.machineId } : {}) });
+        return result;
     }
 
     /** Everything kept about what one person said, for "download my data". */

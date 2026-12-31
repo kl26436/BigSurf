@@ -44,6 +44,13 @@ export async function askToJoin() {
     return (await httpsCallable(functions, 'askToJoin')({})).data.status;
 }
 
+/** Did Kevin pick them to help? For an alert tapped before watchAnswer has said so. */
+export async function readApprover(uid) {
+    const { db, doc, getDoc } = await firestore();
+    const own = (await getDoc(doc(db, 'access', uid))).data();
+    return own?.status === 'in' && own.approver === true;
+}
+
 /** Tells `onState` when Kevin answers. Returns how to stop. */
 export async function watchAnswer(uid, onState) {
     const { db, doc, onSnapshot } = await firestore();
@@ -51,7 +58,7 @@ export async function watchAnswer(uid, onState) {
         if (!snap.exists()) return;
         const { status } = snap.data();
         remember(uid, status === 'in');
-        onState(status);
+        onState(status, snap.data());
     }, (e) => console.error('❌ Waiting for an answer failed:', e));
 }
 
@@ -83,7 +90,7 @@ export async function loadPeople() {
 export async function answerPerson(uid, status) {
     const { db, doc, updateDoc } = await firestore();
     const now = new Date().toISOString();
-    return updateDoc(doc(db, 'access', uid), { status, answeredAt: now, ...(status === 'in' ? { letInAt: now } : {}) });
+    return updateDoc(doc(db, 'access', uid), { status, answeredAt: now, ...(status === 'in' ? { letInAt: now } : { approver: false }) });
 }
 
 export async function setAskFirst(on) {
@@ -94,6 +101,11 @@ export async function setAskFirst(on) {
 export async function setFriend(uid, friend) {
     const { db, doc, updateDoc } = await firestore();
     return updateDoc(doc(db, 'access', uid), { friend });
+}
+
+export async function setApprover(uid, approver) {
+    const { db, doc, updateDoc } = await firestore();
+    return updateDoc(doc(db, 'access', uid), { approver });
 }
 
 export async function setStrangersCoach(on) {

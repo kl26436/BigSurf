@@ -2,11 +2,12 @@
 // list from everyone else). Who's waiting, who's in, and whether people have to
 // ask at all. Also everyone who signed up,
 // newest first, and who's a friend: friends
-// keep the coach when the strangers' part of what it may cost is used up.
+// keep the coach when the strangers' part of what it may cost is used up. An approver
+// answers photos, gyms and machines (needs-you-ui.js).
 
 import { AppState } from '../utils/app-state.js';
 import { formatRelative } from '../utils/date-helpers.js';
-import { answerPerson, loadPeople, setAskFirst, setFriend, setStrangersCoach } from '../data/access.js';
+import { answerPerson, loadPeople, setApprover, setAskFirst, setFriend, setStrangersCoach } from '../data/access.js';
 import { isOnline, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 import { isFriend, STRANGERS_MONTH } from '../features/coach-limits.js';
 import { once } from './busy.js';
@@ -40,6 +41,7 @@ function row(p, when, buttons) {
 const button = (p, status, label, kind) => `<button type="button" class="btn btn-sm ${kind}" onclick="answerJoin('${escapeJsArg(p.uid)}', '${status}')" aria-label="${escapeAttr(`${label} ${nameOf(p)}`)}">${label}</button>`;
 
 const friendButton = (p, yes) => `<button type="button" class="chip ${yes ? 'active' : ''}" onclick="markFriend('${escapeJsArg(p.uid)}', ${!yes})" aria-pressed="${yes}" aria-label="${escapeAttr(`${nameOf(p)} is a friend`)}">Friend</button>`;
+const approverButton = (p) => `<button type="button" class="chip ${p.approver ? 'active' : ''}" onclick="markApprover('${escapeJsArg(p.uid)}', ${!p.approver})" aria-pressed="${!!p.approver}" aria-label="${escapeAttr(`${nameOf(p)} is an approver`)}">Approver</button>`;
 
 /** The coach for people who aren't friends: what they used, and the switch. */
 function coachRows({ strangersCoach = true, strangersSpent = null }) {
@@ -64,8 +66,9 @@ export function accessListHTML({ people, askFirst, missing = false, ...coach }) 
     const when = (p) => (p.joinedAt ? `Joined ${formatRelative(p.joinedAt)}` : p.wasHere || !p.letInAt ? '' : `Let in ${formatRelative(p.letInAt)}`);
     const everyone = [...isIn].sort((a, b) => joined(b).localeCompare(joined(a)));
     const friends = isIn.filter(isFriend).length;
+    const approvers = isIn.filter((p) => p.approver).length;
     const inRow = (p) => row(p, when(p),
-        `${p.email && p.askedAt ? `<a class="btn btn-sm btn-secondary" href="${escapeAttr(mailTo(p))}" aria-label="${escapeAttr(`Email ${nameOf(p)}`)}">Email</a>` : ''}${button(p, 'no', 'Remove', 'btn-secondary')}${friendButton(p, isFriend(p))}`);
+        `${p.email && p.askedAt ? `<a class="btn btn-sm btn-secondary" href="${escapeAttr(mailTo(p))}" aria-label="${escapeAttr(`Email ${nameOf(p)}`)}">Email</a>` : ''}${button(p, 'no', 'Remove', 'btn-secondary')}${friendButton(p, isFriend(p))}${approverButton(p)}`);
     const group = (label, rows) => (rows.length ? `<div class="group-label">${label}</div><div class="group">${rows.join('')}</div>` : '');
     return `
         ${askFirst && !waiting.length ? '<p class="access-note">Nobody’s waiting. You get an alert when someone asks.</p>' : ''}
@@ -82,7 +85,7 @@ export function accessListHTML({ people, askFirst, missing = false, ...coach }) 
         </div>
         ${coachRows(coach)}
         ${missing ? '<p class="access-note">Couldn’t look for new people. Close this and open it again.</p>' : ''}
-        ${group(`People (${isIn.length}), ${friends} ${friends === 1 ? 'friend' : 'friends'}`, everyone.map(inRow))}
+        ${group(`People (${isIn.length}), ${friends} ${friends === 1 ? 'friend' : 'friends'}${approvers ? `, ${approvers} ${approvers === 1 ? 'approver' : 'approvers'}` : ''}`, everyone.map(inRow))}
         ${group(`Turned down (${no.length})`, no.map((p) => row(p, p.answeredAt ? formatRelative(p.answeredAt) : '', button(p, 'in', 'Approve', 'btn-secondary'))))}`;
 }
 
@@ -113,7 +116,7 @@ export async function answerJoin(uid, status) {
         const change = async (to) => {
             await answerPerson(uid, to);
             const now = new Date().toISOString();
-            Object.assign(p, { status: to, answeredAt: now }, to === 'in' ? { letInAt: now } : {});
+            Object.assign(p, { status: to, answeredAt: now }, to === 'in' ? { letInAt: now } : { approver: false });
             paint();
         };
         try {
@@ -164,6 +167,27 @@ export async function markFriend(uid, yes) {
     });
 }
 
+export async function markApprover(uid, yes) {
+    const p = _list?.people.find((x) => x.uid === uid);
+    if (!p) return;
+    const first = p.name ? p.name.split(' ')[0] : nameOf(p);
+    if (yes && !await confirmSheet({
+        title: `Make ${first} an approver?`, message: `${first} can answer new photos, gyms and machine questions for everyone. They don’t see who wants to join, emails or problem reports, and they can’t remove people.`, confirmLabel: `Make ${first} an approver`, cancelLabel: 'Not now',
+    })) return;
+    await once(`access-${uid}`, async () => {
+        if (!isOnline()) return showNotification(NEEDS_CONNECTION_COPY, 'info');
+        try {
+            await setApprover(uid, yes);
+            p.approver = yes;
+            paint();
+            showNotification(yes ? `${first} is an approver now` : `${first} isn’t an approver anymore`, 'success');
+        } catch (e) {
+            console.error('❌ Marking an approver failed:', e);
+            showNotification('That didn’t go through. Try again.', 'error');
+        }
+    });
+}
+
 export async function toggleStrangersCoach() {
     const on = _list?.strangersCoach === false;
     await once('strangers-coach', async () => {
@@ -182,6 +206,7 @@ export async function toggleStrangersCoach() {
 
 if (typeof window !== 'undefined') {
     window.markFriend = markFriend;
+    window.markApprover = markApprover;
     window.toggleStrangersCoach = toggleStrangersCoach;
     window.openAccessList = openAccessList;
     window.answerJoin = answerJoin;

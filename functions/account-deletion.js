@@ -27,6 +27,7 @@
 //                             shared lists themselves name nobody, so they stay
 //   gymPhotos               - whose photo is on which shared list, and who reported one.
 //                             The photos themselves come off first (deletePhotos)
+//   approverAnswers         - what they answered for others (shared-library.js)
 // A new top-level collection keyed by uid must be added here.
 const USER_KEYED_COLLECTIONS = [
     { name: 'scheduled_notifications', field: 'userId' },
@@ -35,6 +36,7 @@ const USER_KEYED_COLLECTIONS = [
     { name: 'gymReports', field: 'userId' },
     { name: 'catalogSuggestions', field: 'userId' },
     { name: 'gymPhotos', field: 'userId' },
+    { name: 'approverAnswers', field: 'userId' },
 ];
 
 // Storage prefixes owned by the user (storage.rules: users/{uid}/dexa-reports).

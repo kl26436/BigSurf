@@ -90,7 +90,7 @@ describe('the server', () => {
         const auth = { getUser: async (uid) => ({ uid, displayName: 'Ann Lee', email: 'ann@example.test' }), deleteUser: async () => { throw new Error('kept'); } };
         const db = fakeAdminDb();
         await shutOut(db, auth, 'ann', now);
-        expect(db._docs.get('access/ann')).toEqual({ status: 'no', name: 'Ann Lee', email: 'ann@example.test', letInAt: now.toISOString(), answeredAt: now.toISOString(), friend: false });
+        expect(db._docs.get('access/ann')).toEqual({ status: 'no', approver: false, name: 'Ann Lee', email: 'ann@example.test', letInAt: now.toISOString(), answeredAt: now.toISOString(), friend: false });
         expect(await isIn(db, 'ann', 'kevin')).toBe(false);
         // Their workouts are theirs: the account stays.
         expect(await clearTurnedDown(db, auth, new Date('2027-06-01T00:00:00Z'))).toBe(0);
@@ -131,13 +131,13 @@ describe('a rest alert', () => {
     });
 });
 
-const access = { readAccess: vi.fn(), askToJoin: vi.fn(), watchAnswer: vi.fn(async () => () => {}), answerPerson: vi.fn(async () => {}), loadPeople: vi.fn(), setAskFirst: vi.fn(async () => {}), setFriend: vi.fn(async () => {}), setStrangersCoach: vi.fn(async () => {}) };
+const access = { readAccess: vi.fn(), askToJoin: vi.fn(), watchAnswer: vi.fn(async () => () => {}), answerPerson: vi.fn(async () => {}), loadPeople: vi.fn(), setAskFirst: vi.fn(async () => {}), setFriend: vi.fn(async () => {}), setApprover: vi.fn(async () => {}), setStrangersCoach: vi.fn(async () => {}) };
 vi.mock('../../js/core/data/access.js', () => access);
 vi.mock('../../js/core/ui/confirm-sheet.js', () => ({ confirmSheet: vi.fn(async () => true) }));
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const { closeSheet } = await import('../../js/core/ui/sheet.js');
 const { showAskToJoin, sendJoinRequest, watchForRemoval } = await import('../../js/core/ui/ask-to-join.js');
-const { accessListHTML, openAccessList, answerJoin, markFriend, toggleStrangersCoach } = await import('../../js/core/ui/access-list-ui.js');
+const { accessListHTML, openAccessList, answerJoin, markApprover, markFriend, toggleStrangersCoach } = await import('../../js/core/ui/access-list-ui.js');
 
 describe('the screens', () => {
     beforeEach(() => { document.body.innerHTML = ''; vi.clearAllMocks(); AppState.currentUser = { uid: 'ann', email: 'ann@example.test' }; });
@@ -184,7 +184,7 @@ describe('the screens', () => {
         const people = [{ uid: 'a', status: 'in', name: 'Ann', letInAt: '2027-01-01T00:00:00Z' }, { uid: 'b', status: 'in', friend: false, name: 'Bob', wasHere: true, letInAt: '2027-01-09T00:00:00Z', joinedAt: '2026-12-30T00:00:00Z' }, { uid: 'c', status: 'in', friend: false, name: 'Cy', joinedAt: '2027-01-03T00:00:00Z' }];
         document.body.innerHTML = accessListHTML({ askFirst: false, missing: true, people });
         expect([...document.querySelectorAll('.access-person .srow-name')].map((n) => n.textContent)).toEqual(['Cy', 'Ann', 'Bob']);
-        expect([...document.querySelectorAll('.chip')].map((c) => c.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+        expect([...document.querySelectorAll('.chip[onclick^="markFriend"]')].map((c) => c.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
         expect(document.body.textContent).toContain('Couldn’t look for new people');
     });
     it('Kevin makes someone a friend, and turns the coach off for strangers', async () => {
@@ -199,6 +199,23 @@ describe('the screens', () => {
         await toggleStrangersCoach();
         expect(access.setStrangersCoach).toHaveBeenCalledWith(false);
         expect(document.getElementById('strangers-coach-toggle').getAttribute('aria-pressed')).toBe('false');
+    });
+    it('Kevin makes someone an approver after one question, and takes it back with none', async () => {
+        const { confirmSheet } = await import('../../js/core/ui/confirm-sheet.js');
+        closeSheet('access-list');
+        access.loadPeople.mockResolvedValue({ askFirst: false, people: [{ uid: 'bob', status: 'in', name: 'Bob Ray' }] });
+        await openAccessList();
+        confirmSheet.mockResolvedValueOnce(false);
+        await markApprover('bob', true);
+        expect(access.setApprover).not.toHaveBeenCalled();
+        await markApprover('bob', true);
+        expect(confirmSheet).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Make Bob an approver?' }));
+        expect(document.body.textContent).toContain('1 friend, 1 approver');
+        confirmSheet.mockClear();
+        await markApprover('bob', false);
+        expect(access.setApprover.mock.calls).toEqual([['bob', true], ['bob', false]]);
+        expect(confirmSheet).not.toHaveBeenCalled();
+        expect(document.body.textContent).not.toContain('1 approver');
     });
     it('removing someone asks first, so no Undo pops up after; turning someone down doesn’t ask, so it has one', async () => {
         const people = () => [{ uid: 'bob', status: 'in', name: 'Bob' }, { uid: 'cy', status: 'waiting', name: 'Cy' }];

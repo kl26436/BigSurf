@@ -62,9 +62,9 @@ We ask once for each gym you add: is it public? Nothing is shared until you say 
 
 A public gym has one list for everyone. Other people using Big Surf can see its name, town and position on the map, and its machines with their details, such as a machine’s starting weight and how many people gave it. They can’t see who added them, your workouts, the weights you lift or when you were there. A machine you add at that gym goes on its list right away, and the machines you use there in a workout are added or confirmed.
 
-If you take a photo of a machine while you’re at that gym and share it, the maker of Big Surf looks at it first. After that it goes on the gym’s list, without your name, and stays there. If it’s a mistake or somebody is in it, you can take it down yourself in the app, right away. We keep a private note of whose photo it is, so that only you can do that, and so that we can stop someone who shares bad ones. A photo you take anywhere else stays yours. Anyone can report a photo. It’s then hidden from everyone until the maker of Big Surf has looked at it.
+If you take a photo of a machine while you’re at that gym and share it, the maker of Big Surf, or someone we’ve picked to help, looks at it first. After that it goes on the gym’s list, without your name, and stays there. If it’s a mistake or somebody is in it, you can take it down yourself in the app, right away. We keep a private note of whose photo it is, so that only you can do that, and so that we can stop someone who shares bad ones. A photo you take anywhere else stays yours. Anyone can report a photo. It’s then hidden from everyone until one of them has looked at it.
 
-A gym you pick from Apple’s map is listed right away, by the ID Apple has for it. Its position is added once somebody’s phone has been there, if Apple’s map has the gym at that spot too. Before any other new gym is listed, we look its name up on OpenStreetMap, in an area of a mile or two around it, to see if it’s a public gym. If that doesn’t settle it, the maker of Big Surf checks it.
+A gym you pick from Apple’s map is listed right away, by the ID Apple has for it. Its position is added once somebody’s phone has been there, if Apple’s map has the gym at that spot too. Before any other new gym is listed, we look its name up on OpenStreetMap, in an area of a mile or two around it, to see if it’s a public gym. If that doesn’t settle it, the maker of Big Surf or a helper checks it. Helpers see the photo, or the gym’s name and town, but not whose it is.
 
 To fill in a new machine’s details, our server may send its maker, line and name to Anthropic, whose AI looks them up on the web. Nothing about you is sent with it, so this doesn’t depend on your answer about the coach.
 
@@ -98,7 +98,7 @@ We share data in two other cases only:
 
 ## Who can see it
 
-Other people using Big Surf can’t see your data, except the details, machines and photos of gyms you say are public. The maker of Big Surf can read error logs, problem reports, records of coach conversations, photos you share at public gyms, and your answers about public gyms, and can open other account data when needed to fix a fault or answer your request.
+Other people using Big Surf can’t see your data, except the details, machines and photos of gyms you say are public. The maker of Big Surf can read error logs, problem reports, records of coach conversations, photos you share at public gyms, and your answers about public gyms, and can open other account data when needed to fix a fault or answer your request. People we’ve picked to help see only photos, gyms and machines that wait for a check, without your name.
 
 Data is encrypted on its way to our servers and while stored there. No service is perfectly secure. If your data is ever exposed, we’ll tell you as the law requires.
 

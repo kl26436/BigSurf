@@ -4,12 +4,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
 import { toCommonJs } from '../../scripts/mirror-transform.mjs';
-import { whatsNew, remember } from '../../functions/needs-you.js';
+import { whatsNew, remember, forApprover } from '../../functions/needs-you.js';
+import { makeSharedLibrary } from '../../functions/shared-library.js';
+import { isApprover, allApprovers, shutOut } from '../../functions/access.js';
 
 const { store, control } = vi.hoisted(() => ({ store: new Map(), control: {} }));
 vi.mock('../../js/core/data/firebase-config.js', async () => {
     const { createFirestoreMock } = await import('../fixtures/firestore-mock.js');
-    return { ...createFirestoreMock(store, control), functions: {}, httpsCallable: () => async () => ({ data: {} }) };
+    return { ...createFirestoreMock(store, control), functions: {}, httpsCallable: (_, name) => async (ask) => ({ data: control.server ? await control.server(name, ask) : {} }) };
 });
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const { Config } = await import('../../js/core/utils/config.js');
@@ -42,6 +44,8 @@ beforeEach(async () => {
     store.clear();
     for (const [k, v] of Object.entries(WAITING)) store.set(k, structuredClone(v));
     control.serverOffline = false;
+    control.server = null;
+    AppState.approver = false;
     document.body.innerHTML = '<nav><button data-tab="more"><span>More</span></button></nav>';
     AppState.currentUser = { uid: Config.ADMIN_UID };
 });
@@ -128,5 +132,99 @@ describe('the 6 PM alert', () => {
     it('uses the same words as the app', () => {
         const client = 'js/core/features/needs-line.js';
         expect(fs.readFileSync('functions/needs-line.js', 'utf8')).toBe(toCommonJs(fs.readFileSync(client, 'utf8'), client));
+    });
+});
+
+describe('someone Kevin picked to help', () => {
+    const PICTURE = { full: 'data:image/jpeg;base64,AAAA', thumb: 'data:image/jpeg;base64,BBBB' };
+    const LISTS = {
+        'access/sam': { status: 'in', approver: true, name: 'Sam', email: 'sam@example.test' },
+        'access/ann': { status: 'waiting', email: 'ann@example.test' },
+        'sharedGyms/S': { name: 'Iron Hall' },
+        'sharedGyms/S/machines/m': { state: 'listed' },
+        'gymPhotos/S__m': { userId: 'ann', equipmentId: 'e', gymId: 'S', machineId: 'm', name: 'Oakline Row', state: 'waiting', picture: PICTURE },
+        'gymPhotos/S__own': { userId: 'sam', gymId: 'S', machineId: 'own', state: 'waiting', picture: PICTURE },
+        'catalogSuggestions/gym__q': { kind: 'gym', status: 'waiting', userId: 'ann', locationId: 'l', name: 'Fourth Street', town: 'Salem' },
+        'catalogSuggestions/gym__k': { kind: 'gym', status: 'waiting', userId: 'owner', locationId: 'l', name: 'By my place', byPrivate: true },
+        'catalogSuggestions/dispute__S__d': { kind: 'dispute', gymId: 'S', gym: 'Iron Hall', machineId: 'd', facts: { maker: 'Acme', name: 'Press' } },
+        'catalogSuggestions/same__1': { kind: 'same', userId: 'ann', a: { name: 'A' }, b: { name: 'B' } },
+        'errorLogs/r1': { kind: 'problem-report', open: true, userEmail: 'ann@example.test', text: 'secret words' },
+    };
+    const setup = () => {
+        const db = fakeAdminDb(LISTS);
+        const clock = { day: '2027-01-05' };
+        const lib = makeSharedLibrary({ db, ownerUid: 'owner', isApprover: (uid) => isApprover(db, uid), now: () => new Date(`${clock.day}T15:00:00Z`) });
+        return { db, clock, decide: (action, more, uid = 'sam') => lib.decideShared(uid, { action, ...more }) };
+    };
+
+    it('gets photos, gyms and disagreements, and nothing about whose they are, or of their own', async () => {
+        const { db } = setup();
+        const got = await forApprover(db, 'sam');
+        expect(got.counts).toEqual({ photos: 1, gyms: 1, machines: 1 });
+        expect([got.photos[0].id, got.gyms[0].name, got.machines[0].machineId, got.gymNames]).toEqual(['S__m', 'Fourth Street', 'd', { S: 'Iron Hall' }]);
+        expect(JSON.stringify(got)).not.toMatch(/ann|userId|locationId|equipmentId|By my place|secret/);
+        expect(await forApprover(db, 'sam', { count: true })).toEqual({ counts: got.counts });
+    });
+    it('answers only what waits now, never their own, and nothing else the owner can do', async () => {
+        const { db, decide } = setup();
+        await expect(decide('photoBack', { id: 'S', machineId: 'm' }, 'bob')).rejects.toThrow('Only the owner');
+        await expect(decide('photoBack', { id: 'S', machineId: 'own' })).rejects.toThrow('already');
+        await decide('photoBack', { id: 'S', machineId: 'm' });
+        expect(db._docs.get('sharedGyms/S/photos/m')).toEqual({ thumb: PICTURE.thumb });
+        expect(db._docs.get('approverAnswers/photo__S__m')).toEqual({ userId: 'sam', action: 'photoBack', at: '2027-01-05T15:00:00.000Z', id: 'S', machineId: 'm' });
+        await expect(decide('photoGone', { id: 'S', machineId: 'm' })).rejects.toThrow('already');
+        for (const action of ['removePerson', 'emptyGym', 'settleMachine', 'doneSame']) await expect(decide(action, { id: 'S', machineId: 'm' })).rejects.toThrow('Only the owner');
+        await expect(decide('removeGym', { id: 'S' })).rejects.toThrow('already'); // a gym they never answered
+        await expect(decide('approveGym', { id: 'k' })).rejects.toThrow('already'); // by a gym the owner keeps private
+        await expect(decide('settleListing', { id: 'S', machineId: 'm', there: false })).rejects.toThrow('already'); // nobody disagrees about it
+        expect(db._docs.has('sharedGyms/S')).toBe(true);
+    });
+    it('can take an answer back within a day, and nobody else can', async () => {
+        const { db, clock, decide } = setup();
+        await decide('declineGym', { id: 'q' });
+        expect(db._docs.get('catalogSuggestions/gym__q').status).toBe('declined');
+        await db.doc('access/bob').set({ status: 'in', approver: true });
+        await expect(decide('declineGym', { id: 'q' }, 'bob')).rejects.toThrow('already');
+        await decide('declineGym', { id: 'q' });
+        clock.day = '2027-01-06';
+        await expect(decide('declineGym', { id: 'q' })).rejects.toThrow('already');
+    });
+    it('stops the moment they’re out, and doesn’t come back with them', async () => {
+        const { db, decide } = setup();
+        expect(await allApprovers(db)).toEqual(['sam']);
+        await shutOut(db, { getUser: async () => ({}) }, 'sam');
+        await db.doc('access/sam').set({ status: 'in' }, { merge: true });
+        expect([await isApprover(db, 'sam'), await allApprovers(db)]).toEqual([false, []]);
+        await expect(decide('photoBack', { id: 'S', machineId: 'm' })).rejects.toThrow('Only the owner');
+    });
+    it('their 6 PM alert counts only their part', async () => {
+        const { db } = setup();
+        const first = await whatsNew(db, ['sam']);
+        expect(first.others).toEqual([{ uid: 'sam', message: expect.objectContaining({ title: '3 things need you', body: '1 photo, 1 gym, 1 machine question' }) }]);
+        await remember(db, first.waiting);
+        await db.doc('errorLogs/r2').set({ kind: 'problem-report', open: true });
+        const next = await whatsNew(db, ['sam']);
+        expect([!!next.message, next.others]).toEqual([true, []]);
+    });
+    it('sees their list with no way to remove people and no doors, and it goes when Kevin takes it back', async () => {
+        const { db } = setup();
+        const { nowApprover } = await import('../../js/core/ui/needs-count.js');
+        control.server = (name, ask) => { expect(name).toBe('approverNeeds'); return forApprover(db, 'sam', ask); };
+        AppState.currentUser = { uid: 'sam' };
+        nowApprover(true);
+        await vi.waitFor(() => expect(badge()).toBe('3'));
+        await openNeedsYou();
+        expect(text()).toMatch(/Oakline Row, Iron Hall.*Delete photo.*Acme Press.*Fourth Street/);
+        expect(text()).not.toMatch(/Remove this person|Look things up|People,|All reports/);
+        nowApprover(false);
+        expect([badge(), lastNeeds()]).toEqual([undefined, null]);
+    });
+    it('an alert opens the list before the app has heard they’re an approver', async () => {
+        const { db } = setup();
+        control.server = (_, ask) => forApprover(db, 'sam', ask);
+        store.set('access/sam', { status: 'in', approver: true });
+        AppState.currentUser = { uid: 'sam' };
+        await openNeedsYou();
+        expect(text()).toContain('Fourth Street');
     });
 });

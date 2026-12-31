@@ -191,6 +191,12 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
             expect(await setBool('access/ann', 'friend', true, as('ann'), ['friend'])).toBe(403);
             expect(await setBool('access/ann', 'friend', true, as(KEVIN), ['friend'])).toBe(200);
             expect(await set('access/ann', { friend: 'x' }, as(KEVIN), ['friend'])).toBe(403);
+            expect(await setBool('access/ann', 'approver', true, as('ann'), ['approver'])).toBe(403);
+            expect(await setBool('access/ann', 'approver', true, as(KEVIN), ['approver'])).toBe(200);
+            expect(await set('access/ann', { approver: 'x' }, as(KEVIN), ['approver'])).toBe(403);
+            // Being one opens nothing here: their list comes from the server.
+            for (const p of ['gymPhotos/g1__m1', 'catalogSuggestions/gym__9', 'approverAnswers/x', 'access/bob', 'errorLogs/x']) expect(await get(p, as('ann'))).toBe(403);
+            expect(await setBool('access/bob', 'approver', true, as('ann'), ['approver'])).toBe(403);
             expect(await setBool('appSettings/coach', 'strangers', false, as('ann'))).toBe(403);
             expect(await setBool('appSettings/coach', 'strangers', false, as(KEVIN))).toBe(200);
             expect(await set('appSettings/coach', { strangers: 'x' }, as(KEVIN))).toBe(403);

@@ -6,7 +6,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
-import { canApprove } from '../data/needs-you.js';
+import { isTheOwner } from '../data/needs-you.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
@@ -22,7 +22,7 @@ const LIST_ID = 'problem-reports-list';
 const ONE_ID = 'problem-report-one';
 
 /** Only this account's database access can read reports (firestore.rules). */
-export const canReadReports = canApprove;
+export const canReadReports = isTheOwner;
 
 // ===================================================================
 // SENDING

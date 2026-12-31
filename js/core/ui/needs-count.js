@@ -1,7 +1,8 @@
-// The number on the More tab: how much waits for the owner. Counted when the app
+// The number on the More tab: how much waits for the owner, or for an approver. Counted when the app
 // opens, when it comes back to the front, and after every answer. For everyone
 // else this does nothing.
 
+import { AppState } from '../utils/app-state.js';
 import { needsTotal } from '../features/needs-line.js';
 import { canApprove, countNeeds } from '../data/needs-you.js';
 
@@ -42,6 +43,19 @@ export async function refreshNeeds() {
         console.warn('⚠️ Couldn\'t count what needs you:', e?.message);
     }
     paintTab();
+}
+
+/** Kevin picked them, or took it back, maybe while the app is open. */
+export function nowApprover(yes) {
+    const was = AppState.approver === true;
+    AppState.approver = yes;
+    if (yes !== was) {
+        _needs = null;
+        paintTab();
+    }
+    if (!yes) return;
+    if (!_watching) watchNeeds();
+    else if (!was) refreshNeeds();
 }
 
 /** Once, after sign-in. */

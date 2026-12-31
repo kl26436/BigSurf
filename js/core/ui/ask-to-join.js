@@ -6,6 +6,7 @@ import { askToJoin, watchAnswer } from '../data/access.js';
 import { isOnline, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 import { SUPPORT_EMAIL } from '../features/legal.js';
 import { once } from './busy.js';
+import { nowApprover } from './needs-count.js';
 import { closeAllSheets } from './sheet.js';
 import { escapeHtml, showNotification } from './ui-helpers.js';
 
@@ -85,13 +86,15 @@ export function showAskToJoin(state, { open } = {}) {
 }
 
 /**
- * Someone who's in, for as long as the app is open: taken out, they see it at once.
+ * Someone who's in, for as long as the app is open: taken out, or picked as an approver, they see it at once.
  * The rules and the functions refuse them from that moment either way.
  * @returns {Promise<() => void>} stops watching
  */
 export function watchForRemoval(uid, { open } = {}) {
-    return watchAnswer(uid, (status) => {
-        if (status !== 'no' || AppState.currentUser?.uid !== uid) return;
+    return watchAnswer(uid, (status, own) => {
+        if (AppState.currentUser?.uid !== uid) return;
+        nowApprover(status === 'in' && own?.approver === true);
+        if (status !== 'no') return;
         closeAllSheets({ immediate: true }); // an open one would lie on top
         showAskToJoin('no', { open });
     });

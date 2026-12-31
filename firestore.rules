@@ -154,9 +154,10 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if isAdmin();
       allow update: if isAdmin()
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answeredAt', 'letInAt', 'friend'])
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answeredAt', 'letInAt', 'friend', 'approver'])
                     && request.resource.data.status in ['waiting', 'in', 'no']
-                    && request.resource.data.get('friend', true) is bool;
+                    && request.resource.data.get('friend', true) is bool
+                    && request.resource.data.get('approver', false) is bool;
     }
     // Do new people have to ask? The app reads it to know which screen to show.
     match /appSettings/access {

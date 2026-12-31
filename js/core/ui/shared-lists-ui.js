@@ -5,7 +5,7 @@
 import { Config } from '../utils/config.js';
 import { formatRelative, getDateString } from '../utils/date-helpers.js';
 import { allSharedGyms, loadSuggestions } from '../data/shared-gyms-data.js';
-import { canApprove } from '../data/needs-you.js';
+import { isTheOwner } from '../data/needs-you.js';
 import { ownersList } from '../features/gym-list.js';
 import { decisionRows } from './decision-rows.js';
 import { openSheet, sheetById } from './sheet.js';
@@ -14,7 +14,7 @@ const LIST_ID = 'shared-lists';
 const DAYS = 7;
 
 /** The rules decide who can read the list; this only decides who sees the row. */
-export const seesSharedLists = () => Config.SHARED_GYMS_ENABLED && canApprove();
+export const seesSharedLists = () => Config.SHARED_GYMS_ENABLED && isTheOwner();
 
 let rows = [];          // what's drawn, in order
 const decide = decisionRows(() => paint());
