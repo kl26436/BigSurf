@@ -252,7 +252,7 @@ describe('photos', () => {
     it('in the add form at a home gym nothing goes out, even with that gym marked as shared before', async () => {
         stand('Garage');
         form.openAddMachine({ typed: 'Row', maker: 'Acme', gym: 'Garage', onAdded: () => {} });
-        expect(sheet()).not.toContain('People at this gym see it too');
+        expect(sheet()).not.toContain('People at this gym see it');
         await form.addMachineTap('add');
         await settle();
         expect(sent).toEqual([]);
@@ -273,6 +273,33 @@ describe('photos', () => {
         store.set(`sharedGyms/${S}/photos/${idsOf(m)[0]}`, { thumb: picture('') });
         await gymPhotos(S, { fresh: true });
         expect(machineShotHTML(m)).toContain('People at Iron Hall see this photo');
+    });
+
+    it('a photo on the list under another id is on the page of yours, before any list was read, and one let in since', async () => {
+        const more = await import('../../js/core/ui/machine-more-ui.js');
+        const data = await import('../../js/core/data/shared-gyms-data.js');
+        data.forgetSharedLists();
+        const S = GYMS.shared.sharedGymId;
+        store.set(`sharedGyms/${S}`, { name: 'Iron Hall' });
+        store.set(`sharedGyms/${S}/machines/acme--sec--row`, { maker: 'Acme', line: 'SEC', name: 'Row', loads: 'Selectorized', state: 'listed' });
+        store.set(`sharedGyms/${S}/photos/another`, { thumb: PHOTO.thumb });
+        const mine = eq({ locations: ['Iron Hall'], locationIds: ['shared'], line: 'SEC', equipmentType: 'Selectorized' });
+        const open = async () => { document.body.innerHTML = more.machineShotHTML(mine); await more.fillMachineShot(mine); return document.querySelector('.machine-shot')?.getAttribute('src'); };
+        expect(await open()).toBeUndefined();
+        store.set(`sharedGyms/${S}/photos/acme--sec--row`, { thumb: PHOTO.thumb });
+        await data.decideShared({ action: 'showPhoto', id: S });
+        expect(await open()).toBe(PHOTO.thumb);
+    });
+
+    it('before a photo: others see it once it is checked, and the maker of the app has nobody to wait for', async () => {
+        const { machineShotHTML } = await import('../../js/core/ui/machine-more-ui.js');
+        const { Config } = await import('../../js/core/utils/config.js');
+        stand('Iron Hall');
+        const e = eq({ locations: ['Iron Hall'], locationIds: ['shared'] });
+        const both = () => { form.openAddMachine({ typed: 'Row', maker: 'Acme', gym: 'Iron Hall' }); return [machineShotHTML(e), sheet()]; };
+        for (const words of both()) expect(words).toContain("People at this gym see it once we've checked it");
+        AppState.currentUser = { uid: Config.ADMIN_UID };
+        for (const words of both()) { expect(words).toContain('People at this gym see it'); expect(words).not.toContain('checked'); }
     });
 
     it('no camera at a gym they are not at, home gyms too: one line says where, and a workout there counts', async () => {
@@ -296,7 +323,7 @@ describe('photos', () => {
         expect(document.querySelector('#add-machine-sheet [data-slot="photo"] button')).toBeNull();
         expect(click).not.toHaveBeenCalled();
         stand('Iron Hall'); // a workout started there
-        expect(more.machineShotHTML(eq({ locations: ['Iron Hall'], locationIds: ['shared'] }))).toContain('People at this gym see it too');
+        expect(more.machineShotHTML(eq({ locations: ['Iron Hall'], locationIds: ['shared'] }))).toContain('People at this gym see it');
         more.takeMachinePhoto('e1');
         expect(click).toHaveBeenCalledTimes(1);
         expect(more$(eq({ locations: ['Iron Hall'], locationIds: ['shared'], photo: PHOTO.thumb }))).toContain('Take a new photo');

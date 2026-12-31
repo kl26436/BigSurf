@@ -239,11 +239,16 @@ async function sendRows() {
 
 const callPhoto = (ask) => call('machinePhoto', ask);
 const photos = new Map(); // gym id → Map(machine id → small photo)
+const photosAt = new Map(); // gym id → when they were read: somebody may have added one since
+
+/** Read the lists and their photos again next time. */
+export function forgetSharedLists() { lists.clear(); photos.clear(); }
 
 /** The small photos people took at a shared gym. */
 export async function gymPhotos(gymId, { fresh = false } = {}) {
-    if (!photos.has(gymId) || fresh) {
+    if (!photos.has(gymId) || fresh || Date.now() - photosAt.get(gymId) >= KEEP_MS) {
         const snap = await getDocs(collection(db, 'sharedGyms', gymId, 'photos'));
+        photosAt.set(gymId, Date.now());
         photos.set(gymId, new Map(snap.docs.map((d) => [d.id, d.data().thumb])));
     }
     return photos.get(gymId);
@@ -304,7 +309,7 @@ export async function allSharedGyms() {
 
 export async function decideShared(choice) {
     const result = await call('decideShared', choice);
-    lists.clear();
+    forgetSharedLists(); // a photo let in shows at once
     return result;
 }
 

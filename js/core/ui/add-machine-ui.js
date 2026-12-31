@@ -2,7 +2,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { equipNameKey, makerKey } from '../data/catalog-search.js';
-import { photoIsForAll, photoWaitsFor, photoWaitsText, savePhoto, whyOnlyYou } from '../data/machine-photos-data.js';
+import { othersWillSee, photoIsForAll, photoWaitsFor, photoWaitsText, savePhoto, whyOnlyYou } from '../data/machine-photos-data.js';
 import { addFromList, addTyped, catalogNow, undoAdded } from '../data/machine-add.js';
 import { resolveCatalogRef } from '../data/equipment-catalog-firestore.js';
 import { findMakers, LOAD_CHOICES, makersIn, makersOf, splitTyped } from '../features/find-machine.js';
@@ -94,7 +94,7 @@ function photoHTML() {
         ${form.photo ? machinePicHTML({ photo: form.photo.thumb }) : '<span class="machine-pic" aria-hidden="true"><i class="fas fa-camera"></i></span>'}
         <span class="row-card__content">
             <span class="row-card__title">${form.photo ? 'Photo added' : 'Take a photo'}</span>
-            <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? 'People at this gym will see it' : 'Only you see it'}. Tap to take it out` : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : `Optional. ${escapeHtml(whyOnlyYou([savedGym(form.gym)].filter(Boolean), gymNow()))}.`}</span>
+            <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? othersWillSee() : 'Only you see it'}. Tap to take it out` : all ? `Optional. ${othersWillSee()}, so only the machine, no people.` : `Optional. ${escapeHtml(whyOnlyYou([savedGym(form.gym)].filter(Boolean), gymNow()))}.`}</span>
         </span>
     </button></div>`;
 }

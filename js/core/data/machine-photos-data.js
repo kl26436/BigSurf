@@ -2,6 +2,7 @@
 
 import { db, deleteDoc, deleteField, doc, getDoc, setDoc, updateDoc } from './firebase-config.js';
 import { AppState } from '../utils/app-state.js';
+import { Config } from '../utils/config.js';
 import { isHomeGym } from '../features/shared-gyms.js';
 import { normalizeLocationName } from './location-id-resolver.js';
 import { sharePhoto, sharesAt, unsharePhoto } from './shared-gyms-data.js';
@@ -69,6 +70,9 @@ async function hear(equipment, thumb, state) {
     await updateDoc(mine('equipment', equipment.id), no).catch((error) => console.warn('A photo\'s answer was not kept:', error));
     return state;
 }
+
+/** What happens to a photo taken now at a shared gym. The owner's own goes straight up (functions/gym-photos.js). */
+export const othersWillSee = () => (AppState.currentUser?.uid === Config.ADMIN_UID ? 'People at this gym see it' : "People at this gym see it once we've checked it");
 
 /** Why the server didn't put a photo on the gym's list (functions/gym-photos.js). */
 export const NOT_SHARED = {

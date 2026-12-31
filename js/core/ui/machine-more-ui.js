@@ -3,8 +3,8 @@
 import { AppState } from '../utils/app-state.js';
 import { makerKey } from '../data/catalog-search.js';
 import { refOf } from '../data/machine-add.js';
-import { NOT_SHARED, loadPhoto, photoIsForAll, photoWaitsFor, photoWaitsText, samePlace, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
-import { gymPhoto, gymPhotos, gymPhotosNow, sharedMachinesNow, photosLoaded, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
+import { NOT_SHARED, loadPhoto, othersWillSee, photoIsForAll, photoWaitsFor, photoWaitsText, samePlace, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
+import { gymPhoto, gymPhotos, gymPhotosNow, sharedMachinesAt, sharedMachinesNow, photosLoaded, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
 import { idsOf, linesOf } from '../features/gym-list.js';
 import { gymNow, lookForGym } from '../features/gym-session-context.js';
 import { once } from './busy.js';
@@ -78,11 +78,14 @@ function shotHTML(m) {
         <button type="button" class="group srow srow--button srow--clickable machine-shoot" onclick="${m.listing ? 'takeListedPhoto()' : `takeMachinePhoto('${escapeJsArg(m.id)}')`}">
             <i class="fas fa-camera" aria-hidden="true"></i>
             <span class="srow-info"><span class="srow-name">Take a photo</span>
-            <span class="srow-desc">${gymForAll(m) ? 'People at this gym see it too' : escapeHtml(whyOnlyYou(itsGyms(m), gymNow()))}</span></span>
+            <span class="srow-desc">${gymForAll(m) ? othersWillSee() : escapeHtml(whyOnlyYou(itsGyms(m), gymNow()))}</span></span>
         </button>`;
 }
 
 export const machineShotHTML = (m) => `<div data-machine-photo="${escapeAttr(m.id)}">${shotHTML(m)}</div>`;
+
+/** The photos, and the list that says which of them are of this machine: somebody else may have listed it under another id. */
+const readPhotos = (gymId) => Promise.all([gymPhotos(gymId), sharedMachinesAt(gymId)].map((p) => p.catch(() => null)));
 
 /** The small one shows at once; the large one, and other people's, arrive after the page. */
 export async function fillMachineShot(m) {
@@ -93,14 +96,13 @@ export async function fillMachineShot(m) {
     }
     try {
         if (!isPhoto(m.photo)) {
-            const lists = itsGyms(m).filter((l) => l.sharedGymId && !gymPhotosNow(l.sharedGymId).size);
-            await Promise.all(lists.map((l) => gymPhotos(l.sharedGymId).catch(() => null)));
+            await Promise.all(itsGyms(m).filter((l) => l.sharedGymId).map((l) => readPhotos(l.sharedGymId)));
             const place = box(m.id);
             if (place && !place.querySelector('img') && othersPhoto(m)) place.innerHTML = shotHTML(m);
         }
         const at = isPhoto(m.photo) && m.photoAt && itsGyms(m).find((l) => l.id === m.photoAt)?.sharedGymId;
-        if (at && !photosLoaded(at)) {
-            await gymPhotos(at).catch(() => null);
+        if (at) {
+            await readPhotos(at);
             const who = box(m.id)?.querySelector('.machine-shot__who');
             if (who) who.textContent = whoSeesIt(m);
         }
