@@ -4,10 +4,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { store, sent } = vi.hoisted(() => ({ store: new Map(), sent: [] }));
+const { store, sent, photoAnswer } = vi.hoisted(() => ({ store: new Map(), sent: [], photoAnswer: { now: 'waiting' } }));
 vi.mock('../../js/core/data/firebase-config.js', async () => ({
     ...(await import('../fixtures/firestore-mock.js')).createFirestoreMock(store), functions: {}, deleteField: () => null,
-    httpsCallable: (_, name) => async (ask) => { sent.push({ name, ...ask }); return { data: { state: 'listed', machineId: 'acme--row' } }; },
+    httpsCallable: (_, name) => async (ask) => { sent.push({ name, ...ask }); return { data: { state: name === 'machinePhoto' ? photoAnswer.now : 'listed', machineId: 'acme--row' } }; },
 }));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
@@ -15,7 +15,7 @@ const { resetSessionGym } = await import('../../js/core/features/gym-session-con
 const service = await import('../../js/core/features/location-service.js');
 const { hasQuestion } = await import('../../js/core/features/find-machine.js');
 const { closeAllSheets, sheetById } = await import('../../js/core/ui/sheet.js');
-const { photoIsForAll, whyOnlyYou, savePhoto, dropPhotoOf, removePhoto } = await import('../../js/core/data/machine-photos-data.js');
+const { photoIsForAll, photoWaitsFor, whyOnlyYou, savePhoto, dropPhotoOf, removePhoto } = await import('../../js/core/data/machine-photos-data.js');
 const { addOwned, addTyped } = await import('../../js/core/data/machine-add.js');
 const { answerPhoto, takePhoto } = await import('../../js/core/ui/machine-photo.js');
 const form = await import('../../js/core/ui/add-machine-ui.js');
@@ -49,6 +49,7 @@ beforeEach(() => {
     closeAllSheets({ immediate: true });
     store.clear();
     sent.length = 0;
+    photoAnswer.now = 'waiting';
     localStorage.clear();
     service.resetLocationState();
     resetSessionGym();
@@ -211,6 +212,8 @@ describe('who sees it', () => {
 });
 
 describe('photos', () => {
+    // Another test's photo of the same machine is still in memory.
+    beforeEach(async () => { const { gymPhotos } = await import('../../js/core/data/shared-gyms-data.js'); await gymPhotos('S', { fresh: true }); });
     const gym = (id) => ({ id, ...GYMS[id] });
     const eq = (over = {}) => { const e = { id: 'e1', name: 'Row', brand: 'Acme', function: 'Row', locations: ['Iron Hall', 'Garage'], locationIds: ['shared', 'home'], ...over }; store.set('users/u1/equipment/e1', e); AppState._cachedEquipment = [e]; return e; };
     const photoCalls = () => sent.filter((s) => s.name === 'machinePhoto');
@@ -267,6 +270,64 @@ describe('photos', () => {
         store.set(`sharedGyms/${S}/photos/${idsOf(m)[0]}`, { thumb: picture('') });
         await gymPhotos(S, { fresh: true });
         expect(machineShotHTML(m)).toContain('People at Iron Hall see this photo');
+    });
+
+    it('no camera at a gym they are not at, home gyms too: one line says where, and a workout there counts', async () => {
+        const more = await import('../../js/core/ui/machine-more-ui.js');
+        expect(photoWaitsFor([gym('shared')], null)).toBe('Iron Hall');
+        expect(photoWaitsFor([gym('home')], 'Iron Hall')).toBe('Garage');
+        expect(photoWaitsFor([gym('mine')], null)).toBe('Quiet Gym');
+        expect(photoWaitsFor([gym('shared'), gym('home')], 'Garage')).toBeNull();
+        expect(photoWaitsFor([], null)).toBeNull(); // at no gym: anywhere
+        const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+        const more$ = (e) => { more.openMachineMore(e.id); return sheetById('machine-more').el.textContent; };
+        const e = eq({ locations: ['Iron Hall'], locationIds: ['shared'] });
+        expect(more.machineShotHTML(e)).not.toContain('<button');
+        expect(more.machineShotHTML(e)).toContain("You can add a photo when you're at Iron Hall. Starting a workout there counts too");
+        expect(more$(e)).not.toMatch(/Take a/);
+        const had = eq({ locations: ['Iron Hall'], locationIds: ['shared'], photo: PHOTO.thumb });
+        expect(more$(had)).not.toMatch(/Take a/);
+        expect(more$(had)).toContain('Remove the photo');
+        more.takeMachinePhoto('e1');
+        form.openAddMachine({ typed: 'Row', maker: 'Acme', gym: 'Iron Hall' });
+        expect(document.querySelector('#add-machine-sheet [data-slot="photo"] button')).toBeNull();
+        expect(click).not.toHaveBeenCalled();
+        stand('Iron Hall'); // a workout started there
+        expect(more.machineShotHTML(eq({ locations: ['Iron Hall'], locationIds: ['shared'] }))).toContain('People at this gym see it too');
+        more.takeMachinePhoto('e1');
+        expect(click).toHaveBeenCalledTimes(1);
+        expect(more$(eq({ locations: ['Iron Hall'], locationIds: ['shared'], photo: PHOTO.thumb }))).toContain('Take a new photo');
+        click.mockRestore();
+    });
+
+    it('the camera comes once the phone knows they are there, and goes when they left', async () => {
+        const more = await import('../../js/core/ui/machine-more-ui.js');
+        let spot = { latitude: 10, longitude: 10, accuracy: 10 };
+        const had = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+        Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: (ok) => ok({ coords: spot }), watchPosition: (ok) => { setTimeout(() => ok({ coords: spot })); return 1; }, clearWatch: () => {} } });
+        const e = eq({ locations: ['Iron Hall'], locationIds: ['shared'] });
+        const open = async () => { document.body.innerHTML = more.machineShotHTML(e); await more.fillMachineShot(e); };
+        await open();
+        await vi.waitFor(() => expect(document.querySelector('.machine-shoot')).toBeTruthy());
+        spot = { latitude: 50, longitude: 50, accuracy: 10 };
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 1000);
+        await open();
+        await vi.waitFor(() => expect(document.querySelector('.machine-shoot')).toBeNull());
+        now.mockRestore();
+        if (had) Object.defineProperty(navigator, 'geolocation', had); else delete navigator.geolocation;
+    });
+
+    it('turned down by the server: it stays theirs, and the page says why', async () => {
+        const { machineShotHTML } = await import('../../js/core/ui/machine-more-ui.js');
+        const e = eq({ locations: ['Iron Hall'], locationIds: ['shared'] });
+        photoAnswer.now = 'taken';
+        expect(await (await savePhoto(e, PHOTO, gym('shared'))).answer).toBe('taken');
+        expect(store.get('users/u1/equipment/e1')).toMatchObject({ photoAt: null, photoNo: 'taken' });
+        expect(machineShotHTML(e)).toContain('The gym already has one of this machine');
+        photoAnswer.now = 'waiting';
+        expect(await (await savePhoto(e, PHOTO, gym('shared'))).answer).toBe('waiting');
+        expect(store.get('users/u1/equipment/e1')).toMatchObject({ photoAt: 'shared', photoNo: null });
+        expect(machineShotHTML(e)).not.toContain('The gym already has one');
     });
 
     it('says why a photo stays theirs at a gym others use', () => {
@@ -407,7 +468,7 @@ describe('its page', () => {
         await lib.openEquipmentDetail('e1');
         const box = document.querySelector('.equipment-detail');
         expect(box.innerHTML).not.toContain('tracker.test');
-        expect(box.textContent.replace(/\s+/g, ' ')).toMatch(/View on Hammer Strength.*Take a photo.*Starting weight 5 lb.*How it loads Plates.*Used for.*My notes/);
+        expect(box.textContent.replace(/\s+/g, ' ')).toMatch(/View on Hammer Strength.*You can add a photo when you're at Quiet Gym.*Starting weight 5 lb.*How it loads Plates.*Used for.*My notes/);
         const link = box.querySelector('a');
         expect([link.href, link.target, link.rel]).toEqual(['https://maker.test/x', '_blank', 'noopener noreferrer']);
     });

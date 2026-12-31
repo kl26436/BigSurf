@@ -83,9 +83,23 @@ export async function locateGym(saved) {
     return sessionGym ? { state: 'matched', gym: sessionGym } : { state: 'unmatched' };
 }
 
+const LOOK_AGAIN_MS = 2 * 60 * 1000;
+let looked = 0;
+let looking = null;
+/** For a page that depends on being there: where they are now, not where they opened the app. Asks the phone at most every two minutes, never with "Auto-detect gym" off, and a workout's gym needs no asking. */
+export async function lookForGym(saved) {
+    if (!workoutGym() && AppState.settings?.autoDetectLocation !== false && Date.now() - looked > LOOK_AGAIN_MS) {
+        looked = Date.now();
+        looking = locateGym(saved).catch((e) => debugLog('lookForGym failed:', e)).finally(() => { looking = null; });
+    }
+    await looking;
+    return getSessionGym();
+}
+
 /** Reset (e.g. after sign-out). Next resolve re-runs detection. */
 export function resetSessionGym() {
     resolved = false;
     sessionGym = null;
     resolving = null;
+    looked = 0;
 }

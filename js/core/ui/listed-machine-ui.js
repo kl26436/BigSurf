@@ -14,7 +14,7 @@ import { once } from './busy.js';
 import { backToEquipmentList, BASE_WEIGHT_TYPES, openMachineAfterAdding, showMachinePage } from './equipment-library-ui.js';
 import { guideThumbHtml } from './exercise-guide-ui.js';
 import { lookHTML } from './machine-look.js';
-import { fillMachineShot, machineShotHTML, reportPhotoOf, takePhotoOf } from './machine-more-ui.js';
+import { fillMachineShot, machineShotHTML, reportPhotoOf, takePhotoOf, waitsFor } from './machine-more-ui.js';
 import { isPhoto, makerTagHTML, startsAt } from './machine-row.js';
 import { offerStartingWeight } from './shared-gym-ui.js';
 import { closeSheet, openSheet } from './sheet.js';
@@ -135,7 +135,7 @@ export const useListedMachine = (then = '') => once('shared-machine', async () =
 export function takeListedPhoto() {
     closeSheet(MORE);
     const it = on;
-    if (!it) return;
+    if (!it || waitsFor(it.m)) return;
     takePhotoOf(it.m, async () => {
         const machine = await makeItTheirs(it, { undoable: false }); // the photo has its own way out, in "…"
         if (machine && showing(it.l)) await openMachineAfterAdding(machine.id);
@@ -187,9 +187,9 @@ export const sayListedMachine = (said) => once('shared-machine', async () => {
 
 export function openListedMore() {
     if (!on) return;
-    const { l, gym } = on;
+    const { l, gym, m } = on;
     const choices = [
-        ['takeListedPhoto()', 'Take a photo'],
+        ...(waitsFor(m) ? [] : [['takeListedPhoto()', 'Take a photo']]),
         ...(isPhoto(gymPhotosNow(gym.sharedGymId).get(l.id)) ? [['reportListedPhoto()', 'Report this photo']] : []),
         ...(Config.PROBLEM_REPORTS_ENABLED ? [['reportListedMachine()', "Something's wrong with this"]] : []),
     ];

@@ -208,7 +208,8 @@ async function sendRows() {
             }
             try {
                 const { tries: _tries, said = 'used', ...ask } = row;
-                if (said === 'photo' || said === 'unshare') await callPhoto({ action: said === 'photo' ? 'share' : said, ...ask });
+                if (said === 'photo') photoSaid.set(row.equipmentId, (await callPhoto({ action: 'share', ...ask }))?.state);
+                else if (said === 'unshare') await callPhoto({ action: said, ...ask });
                 else {
                     const { machineId } = await reportMachine({ ...ask, said });
                     if (said === 'added' && machineId) sharedAs.set(`${row.locationId}/${row.equipmentId}`, machineId);
@@ -222,6 +223,7 @@ async function sendRows() {
                     keepWaiting(waiting().map((r) => (sameRow(r, at) ? { ...r, tries } : r)));
                     continue;
                 }
+                if (row.said === 'photo') photoSaid.set(row.equipmentId, 'unfit');
             }
             const sent = row;
             keepWaiting(waiting().filter((r) => !sameRow(r, sent)));
@@ -253,11 +255,14 @@ export async function gymPhoto(gymId, machineId) {
     return snap.exists() ? snap.data().full : null;
 }
 
-/** After the machine itself, so it's on the list by then. */
+const photoSaid = new Map(); // machine id → what the server said about its photo
+
+/** After the machine itself, so it's on the list by then. @returns {Promise<string|undefined>} the server's answer, undefined while there's no signal */
 export function sharePhoto(equipment, gym) {
     if (!sharesAt(gym)) return Promise.resolve();
+    photoSaid.delete(equipment.id);
     keepWaiting([...waiting().filter((r) => !(r.said === 'photo' && r.equipmentId === equipment.id)), { locationId: gym.id, equipmentId: equipment.id, said: 'photo' }]);
-    return sendWaiting().then(() => { photos.delete(gym.sharedGymId); });
+    return sendWaiting().then(() => { photos.delete(gym.sharedGymId); return photoSaid.get(equipment.id); });
 }
 
 /** Their own photo off every shared list, now or as soon as there's signal. */

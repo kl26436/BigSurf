@@ -16,6 +16,16 @@ const onMachine = (equipment, fields) => { for (const e of new Set([equipment, c
 export const photoIsForAll = (gym, sessionGym) => sharesAt(gym) && !!sessionGym && gym.name === sessionGym;
 
 /**
+ * A machine is photographed at its gym or not at all, so nobody wonders who
+ * gets to see one taken somewhere else (Kevin, Dec 31, 2026). Home gyms too.
+ * One that's at no gym can be photographed anywhere.
+ * @param {object[]} gyms - the gyms the machine is at
+ * @returns {string|null} where they have to be first, or null: go ahead
+ */
+export const photoWaitsFor = (gyms, sessionGym) => (gyms.some((g) => g.name === sessionGym) ? null : gyms.map((g) => g.name).join(' or ') || null);
+export const photoWaitsText = (where) => `You can add a photo when you're at ${where}. Starting a workout there counts too`;
+
+/**
  * Why a photo taken now is theirs alone, in words: at a public gym people
  * expect it to be shared, so say what would do that.
  * @param {object[]} gyms - the gyms the machine is at
@@ -31,22 +41,41 @@ export function whyOnlyYou(gyms, sessionGym) {
  * @param {object} equipment
  * @param {{thumb: string, full: string, nobody?: boolean}} photo - from ui/machine-photo.js, which leaves the camera's notes out. Without `nobody` it isn't shared, whatever the gym
  * @param {object|null} gym - the shared gym they're standing in, or null: then it stays theirs
+ * @returns {Promise<{answer: Promise<string|null>}>} saved. `answer`: what the server said about sharing it, null when it wasn't asked or there's no signal
  */
 export async function savePhoto(equipment, { nobody, ...photo }, gym) {
     const had = equipment.photoAt;
     const at = nobody === true && gym?.id || null;
     await setDoc(mine('machinePhotos', equipment.id), { ...photo, at });
-    await updateDoc(mine('equipment', equipment.id), { photo: photo.thumb, photoAt: at });
-    onMachine(equipment, { photo: photo.thumb, photoAt: at });
-    if (at) sharePhoto(equipment, gym);
-    else if (had) unsharePhoto(equipment.id);
+    await updateDoc(mine('equipment', equipment.id), { photo: photo.thumb, photoAt: at, photoNo: null });
+    onMachine(equipment, { photo: photo.thumb, photoAt: at, photoNo: null });
+    if (!at && had) unsharePhoto(equipment.id);
+    return { answer: at ? sharePhoto(equipment, gym).then((state) => hear(equipment, photo.thumb, state)) : Promise.resolve(null) };
 }
+
+/** Turned down: theirs alone, and the page says why. */
+async function hear(equipment, thumb, state) {
+    if (!NOT_SHARED[state] || equipment.photo !== thumb) return state || null; // a newer photo has its own answer
+    const no = { photoAt: null, photoNo: state };
+    onMachine(equipment, no);
+    await updateDoc(mine('equipment', equipment.id), no).catch((error) => console.warn('A photo\'s answer was not kept:', error));
+    return state;
+}
+
+/** Why the server didn't put a photo on the gym's list (functions/gym-photos.js). */
+export const NOT_SHARED = {
+    taken: 'Only you see this photo. The gym already has one of this machine',
+    refused: "Only you see this photo. We took down one you shared of this machine before",
+    later: "Only you see this photo. You've shared all you can today",
+    unfit: "Only you see this photo. It couldn't be shared",
+    private: "Only you see this photo. This machine isn't on the gym's list",
+};
 
 /** Off their machine. `listed`: off the gym's shared list too, for a mistake or somebody in it. */
 export async function removePhoto(equipment, { listed = true } = {}) {
-    await updateDoc(mine('equipment', equipment.id), { photo: deleteField(), photoAt: deleteField() });
+    await updateDoc(mine('equipment', equipment.id), { photo: deleteField(), photoAt: deleteField(), photoNo: deleteField() });
     await dropPhotoOf(equipment, { listed });
-    onMachine(equipment, { photo: undefined, photoAt: undefined });
+    onMachine(equipment, { photo: undefined, photoAt: undefined, photoNo: undefined });
 }
 
 /** The machine is being deleted, or left the gym its photo is from. A shared photo is the gym's by then, and stays on its list. */

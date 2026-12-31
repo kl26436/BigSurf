@@ -2,11 +2,11 @@
 
 import { AppState } from '../utils/app-state.js';
 import { equipNameKey, makerKey } from '../data/catalog-search.js';
-import { photoIsForAll, savePhoto, whyOnlyYou } from '../data/machine-photos-data.js';
+import { photoIsForAll, photoWaitsFor, photoWaitsText, savePhoto, whyOnlyYou } from '../data/machine-photos-data.js';
 import { addFromList, addTyped, catalogNow, undoAdded } from '../data/machine-add.js';
 import { resolveCatalogRef } from '../data/equipment-catalog-firestore.js';
 import { findMakers, LOAD_CHOICES, makersIn, makersOf, splitTyped } from '../features/find-machine.js';
-import { getSessionGym } from '../features/gym-session-context.js';
+import { getSessionGym, lookForGym } from '../features/gym-session-context.js';
 import { listMatches, MACHINE_TYPES } from '../features/machine-finds.js';
 import { machinesAtGym } from '../features/machines-list.js';
 import { once } from './busy.js';
@@ -87,14 +87,16 @@ function askHTML() {
 }
 
 function photoHTML() {
+    const waits = photoWaitsFor([savedGym(form.gym)].filter(Boolean), getSessionGym());
+    if (waits && !form.photo) return `<p class="field-helper">${escapeHtml(photoWaitsText(waits))}</p>`;
     const all = photoIsForAll(savedGym(form.gym), getSessionGym());
-    return `<button type="button" class="row-card" onclick="addMachineTap('photo')">
+    return `<div class="group"><button type="button" class="row-card" onclick="addMachineTap('photo')">
         ${form.photo ? machinePicHTML({ photo: form.photo.thumb }) : '<span class="machine-pic" aria-hidden="true"><i class="fas fa-camera"></i></span>'}
         <span class="row-card__content">
             <span class="row-card__title">${form.photo ? 'Photo added' : 'Take a photo'}</span>
             <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? 'People at this gym will see it' : 'Only you see it'}. Tap to take it out` : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : `Optional. ${escapeHtml(whyOnlyYou([savedGym(form.gym)].filter(Boolean), getSessionGym()))}.`}</span>
         </span>
-    </button>`;
+    </button></div>`;
 }
 
 const loadsHTML = () => LOAD_CHOICES.map(({ label, type }) => `
@@ -146,7 +148,7 @@ export function openAddMachine({ typed = '', maker = '', gym = null, unit = myUn
                     value="${escapeAttr(form.name)}" oninput="addMachineTyped('name', this.value)"></div>
             <div class="field"><div class="field-label">Brand</div><div data-slot="maker">${makerHTML()}</div></div>
             <div data-slot="ask">${askHTML()}</div>
-            <div class="group" data-slot="photo">${photoHTML()}</div>
+            <div data-slot="photo">${photoHTML()}</div>
             <div class="field"><div class="field-label">How it loads</div><div class="segmented" role="group" aria-label="How it loads" data-slot="loads">${loadsHTML()}</div></div>
             <div class="field"><label class="field-label" for="add-machine-lb">Starting weight, if the label says</label>
                 <div class="add-machine__weight"><input type="text" id="add-machine-lb" class="field-input" inputmode="decimal" autocomplete="off" value=""
@@ -158,6 +160,8 @@ export function openAddMachine({ typed = '', maker = '', gym = null, unit = myUn
             if (!mine.done && !leaving) onClose();
         },
     });
+    // They may have walked in since the app opened.
+    if (photoWaitsFor([savedGym(gym)].filter(Boolean), getSessionGym())) lookForGym(AppState._cachedLocations || []).then(() => { if (form === mine) draw('photo'); });
     if (!form.name) document.getElementById('add-machine-name')?.focus({ preventScroll: true });
 }
 

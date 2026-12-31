@@ -2,10 +2,10 @@
 
 import { AppState } from '../utils/app-state.js';
 import { makerKey } from '../data/catalog-search.js';
-import { loadPhoto, photoIsForAll, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
+import { NOT_SHARED, loadPhoto, photoIsForAll, photoWaitsFor, photoWaitsText, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
 import { gymPhoto, gymPhotos, gymPhotosNow, photosLoaded, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
 import { idsOf } from '../features/gym-list.js';
-import { getSessionGym } from '../features/gym-session-context.js';
+import { getSessionGym, lookForGym } from '../features/gym-session-context.js';
 import { once } from './busy.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { isPhoto, ownRow, rowsHTML } from './machine-row.js';
@@ -40,11 +40,15 @@ function gymForAll(m) {
     return gym && photoIsForAll(gym, here) ? gym : null;
 }
 
+/** Where they have to be before they can take a photo of it, or null. */
+export const waitsFor = (m) => photoWaitsFor(itsGyms(m), getSessionGym());
+
 // The server leaves a photo's notes out, which are at its start: the same picture still ends the same.
 const endOf = (url) => (isPhoto(url) ? window.atob(url.split(',')[1]).slice(-200) : '');
 
 /** Under their own photo: who sees it. '' while that's still loading. */
 function whoSeesIt(m) {
+    if (NOT_SHARED[m.photoNo]) return NOT_SHARED[m.photoNo];
     const gym = m.photoAt && itsGyms(m).find((l) => l.id === m.photoAt && l.sharedGymId);
     if (!gym) {
         const near = itsGyms(m).find(sharesAt);
@@ -60,6 +64,7 @@ function whoSeesIt(m) {
 function shotHTML(m) {
     const thumb = isPhoto(m.photo) ? m.photo : othersPhoto(m)?.thumb;
     if (isPhoto(thumb)) return `<img class="machine-shot" src="${escapeAttr(thumb)}" alt="Photo of this machine">${isPhoto(m.photo) ? `<p class="field-helper machine-shot__who">${escapeHtml(whoSeesIt(m))}</p>` : ''}`;
+    if (waitsFor(m)) return `<p class="field-helper machine-shot__who">${escapeHtml(photoWaitsText(waitsFor(m)))}</p>`;
     return `
         <button type="button" class="group srow srow--button srow--clickable machine-shoot" onclick="${m.listing ? 'takeListedPhoto()' : `takeMachinePhoto('${escapeJsArg(m.id)}')`}">
             <i class="fas fa-camera" aria-hidden="true"></i>
@@ -72,6 +77,11 @@ export const machineShotHTML = (m) => `<div data-machine-photo="${escapeAttr(m.i
 
 /** The small one shows at once; the large one, and other people's, arrive after the page. */
 export async function fillMachineShot(m) {
+    // The camera is only there when they are: they may have walked in, or out, since the app opened.
+    if (itsGyms(m).length) {
+        const before = waitsFor(m);
+        lookForGym(gyms()).then(() => { const place = box(m.id); if (place && !place.querySelector('img') && waitsFor(m) !== before) place.innerHTML = shotHTML(m); });
+    }
     try {
         if (!isPhoto(m.photo)) {
             const lists = itsGyms(m).filter((l) => l.sharedGymId && !gymPhotosNow(l.sharedGymId).size);
@@ -98,7 +108,7 @@ export async function fillMachineShot(m) {
 export function takeMachinePhoto(id) {
     closeSheet(MORE);
     const m = machine(id);
-    if (m) takePhotoOf(m, () => m);
+    if (m && !waitsFor(m)) takePhotoOf(m, () => m);
 }
 
 /** @param {object} m @param {() => object|Promise<object|null>} theirs - the machine of theirs to keep it on, once there is a photo. null: it couldn't be added */
@@ -109,8 +119,13 @@ export function takePhotoOf(m, theirs) {
         const own = await theirs();
         if (!own) return;
         try {
-            await savePhoto(own, photo, gym);
-            showNotification(gym && photo.nobody ? `Saved. People at ${gym.name} see it once we've checked it` : `Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
+            const { answer } = await savePhoto(own, photo, gym);
+            if (!gym || !photo.nobody) showNotification(`Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
+            // The page shows the photo at once. Whether others get to see it is for the server to say.
+            else answer.then((state) => {
+                if (NOT_SHARED[state]) { showNotification(NOT_SHARED[state], 'info', 6000); redraw(own.id); }
+                else showNotification(state === 'shared' ? `Saved. People at ${gym.name} see it` : `Saved. People at ${gym.name} see it once we've checked it`, 'success');
+            });
         } catch (error) {
             console.error('❌ Saving a machine photo failed:', error);
             showNotification("Couldn't save the photo. Try again", 'error');
@@ -164,7 +179,7 @@ export const reportPhotoOf = ({ gym, machineId }, after = () => {}) => once('rep
 function choices(m, word) {
     const own = isPhoto(m.photo);
     return [
-        ['photo', own ? 'Take a new photo' : 'Take a photo'],
+        ...(waitsFor(m) ? [] : [['photo', own ? 'Take a new photo' : 'Take a photo']]),
         ...(own ? [['noPhoto', 'Remove the photo']] : othersPhoto(m) ? [['report', 'Report this photo']] : []),
         ['edit', 'Change its name or brand'],
         ['gyms', "Gyms it's at"],
