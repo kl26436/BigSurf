@@ -6,7 +6,7 @@ import { photoIsForAll, photoWaitsFor, photoWaitsText, savePhoto, whyOnlyYou } f
 import { addFromList, addTyped, catalogNow, undoAdded } from '../data/machine-add.js';
 import { resolveCatalogRef } from '../data/equipment-catalog-firestore.js';
 import { findMakers, LOAD_CHOICES, makersIn, makersOf, splitTyped } from '../features/find-machine.js';
-import { getSessionGym, lookForGym } from '../features/gym-session-context.js';
+import { gymNow, lookForGym } from '../features/gym-session-context.js';
 import { listMatches, MACHINE_TYPES } from '../features/machine-finds.js';
 import { machinesAtGym } from '../features/machines-list.js';
 import { once } from './busy.js';
@@ -87,14 +87,14 @@ function askHTML() {
 }
 
 function photoHTML() {
-    const waits = photoWaitsFor([savedGym(form.gym)].filter(Boolean), getSessionGym());
+    const waits = photoWaitsFor([form.gym].filter(Boolean), gymNow());
     if (waits && !form.photo) return `<p class="field-helper">${escapeHtml(photoWaitsText(waits))}</p>`;
-    const all = photoIsForAll(savedGym(form.gym), getSessionGym());
+    const all = form.photo ? form.photoFor : photoIsForAll(savedGym(form.gym), gymNow());
     return `<div class="group"><button type="button" class="row-card" onclick="addMachineTap('photo')">
         ${form.photo ? machinePicHTML({ photo: form.photo.thumb }) : '<span class="machine-pic" aria-hidden="true"><i class="fas fa-camera"></i></span>'}
         <span class="row-card__content">
             <span class="row-card__title">${form.photo ? 'Photo added' : 'Take a photo'}</span>
-            <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? 'People at this gym will see it' : 'Only you see it'}. Tap to take it out` : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : `Optional. ${escapeHtml(whyOnlyYou([savedGym(form.gym)].filter(Boolean), getSessionGym()))}.`}</span>
+            <span class="row-card__subtitle">${form.photo ? `${all && form.photo.nobody ? 'People at this gym will see it' : 'Only you see it'}. Tap to take it out` : all ? 'Optional. People at this gym see it too, so only the machine, no people.' : `Optional. ${escapeHtml(whyOnlyYou([savedGym(form.gym)].filter(Boolean), gymNow()))}.`}</span>
         </span>
     </button></div>`;
 }
@@ -161,7 +161,7 @@ export function openAddMachine({ typed = '', maker = '', gym = null, unit = myUn
         },
     });
     // They may have walked in since the app opened.
-    if (photoWaitsFor([savedGym(gym)].filter(Boolean), getSessionGym())) lookForGym(AppState._cachedLocations || []).then(() => { if (form === mine) draw('photo'); });
+    if (photoWaitsFor([gym].filter(Boolean), gymNow())) lookForGym(AppState._cachedLocations || []).then(() => { if (form === mine) draw('photo'); });
     if (!form.name) document.getElementById('add-machine-name')?.focus({ preventScroll: true });
 }
 
@@ -208,12 +208,14 @@ export function addMachineTap(what, value = '', button = null) {
     if (what === 'photo') {
         if (form.photo) { form.photo = null; draw('photo'); return undefined; }
         const mine = form;
+        const all = photoIsForAll(savedGym(form.gym), gymNow()); // as they stood there, though adding it takes a while
         takePhoto((photo) => {
             if (form !== mine) return;
             if (!photo) { showNotification("Couldn't read that photo. Try again", 'error'); return; }
             form.photo = photo;
+            form.photoFor = all;
             draw('photo');
-        }, { gymName: photoIsForAll(savedGym(form.gym), getSessionGym()) ? form.gym : '' });
+        }, { gymName: all ? form.gym : '' });
     }
     return undefined;
 }
@@ -241,7 +243,7 @@ function addNow(button) {
         closeSheet(ID);
         if (f.photo) {
             const gym = savedGym(f.gym);
-            added.photoSaved = savePhoto(added.equipment, f.photo, photoIsForAll(gym, getSessionGym()) ? gym : null)
+            added.photoSaved = savePhoto(added.equipment, f.photo, f.photoFor ? gym : null)
                 .then(() => true, (error) => { console.error('❌ Saving a machine photo failed:', error); showNotification("The machine is added, but its photo couldn't be saved", 'error'); return false; });
             added.equipment.photo = f.photo.thumb; // the list has it at once
         }

@@ -325,6 +325,7 @@ describe('the list at a gym', () => {
     const open = (l, over = {}) => {
         const o = { gym: saved({ shared: true, sharedGymId: 'S' }), exercises: ['Belt Squat'], onUse: vi.fn(async () => ({ id: 'e', isNew: true, baseWeight: 0 })), onChange: vi.fn(), ...over };
         document.body.innerHTML = '<section id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></section>';
+        Object.assign(AppState, { currentWorkout: { exercises: [] }, savedData: { location: o.gym.name } }); // a workout running there: photos are only taken at the gym
         openListedPage(l, o);
         return o;
     };

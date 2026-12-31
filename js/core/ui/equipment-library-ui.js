@@ -38,11 +38,11 @@ import { sendWaiting, shareAdded } from '../data/shared-gyms-data.js';
 import { addFromList } from '../data/machine-add.js';
 import { dropPhotoOf, removePhoto } from '../data/machine-photos-data.js';
 import { loadLabel } from '../features/find-machine.js';
-import { fillMachineShot, machineShotHTML } from './machine-more-ui.js';
+import { fillMachineShot, machineShotHTML, openedFrom } from './machine-more-ui.js';
 import { lookHTML } from './machine-look.js';
 import { makerTagHTML, whichOneHTML } from './machine-row.js';
 import '../utils/phone-app.js';
-import { drawMachines, findMyGym, loadListings, settleGym } from './machines-page-ui.js';
+import { drawMachines, findMyGym, gymOnShow, loadListings, settleGym } from './machines-page-ui.js';
 import { offerToTellOthers } from './shared-gym-ui.js';
 import { Config } from '../utils/config.js';
 
@@ -74,12 +74,15 @@ let scanReviewActive = false;       // when true, library shows the review list 
 // detail instead of the list. Lets callers (e.g. quick-edit "Full details")
 // route to a detail page without racing the list's async Firestore reads.
 let _pendingDetailId = null;
+let _pendingGym = null; // the gym whose machines were searched, if that's where it was picked
+let _detailGym = null;
 
 /** Ask the library's next paint to open a specific equipment's detail page
  *  instead of the list. Race-free replacement for the old setTimeout guess.
  *  @param {string|Function} id - or what draws the page of one that isn't theirs yet */
-export function setPendingEquipmentDetail(id) {
+export function setPendingEquipmentDetail(id, { gym = null } = {}) {
     _pendingDetailId = id || null;
+    _pendingGym = gym;
 }
 
 // SH-6 — the detail / add-equipment screen was opened from ANOTHER page
@@ -165,7 +168,7 @@ export async function openEquipmentLibrary() {
             id();
             return;
         }
-        await openEquipmentDetail(id, { fromElsewhere: true });
+        await openEquipmentDetail(id, { fromElsewhere: true, gym: _pendingGym });
         return;
     }
 
@@ -1271,8 +1274,9 @@ export function computeEquipmentDetailStats(equipment) {
 // EQUIPMENT DETAIL VIEW
 // ===================================================================
 
-export async function openEquipmentDetail(equipmentId, { fromElsewhere = false } = {}) {
-    if (fromElsewhere) _detailFromElsewhere = true;
+export async function openEquipmentDetail(equipmentId, { fromElsewhere = false, gym = null } = {}) {
+    if (fromElsewhere) { _detailFromElsewhere = true; _detailGym = gym; }
+    openedFrom(_detailFromElsewhere ? _detailGym : gymOnShow());
     // Find equipment from cache or reload
     let equipment = allEquipment.find(e => e.id === equipmentId);
     if (!equipment) {

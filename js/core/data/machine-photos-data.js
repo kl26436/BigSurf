@@ -3,26 +3,31 @@
 import { db, deleteDoc, deleteField, doc, getDoc, setDoc, updateDoc } from './firebase-config.js';
 import { AppState } from '../utils/app-state.js';
 import { isHomeGym } from '../features/shared-gyms.js';
+import { normalizeLocationName } from './location-id-resolver.js';
 import { sharePhoto, sharesAt, unsharePhoto } from './shared-gyms-data.js';
 
 const mine = (kind, id) => doc(db, 'users', AppState.currentUser.uid, kind, id);
 const cached = (id) => (AppState._cachedEquipment || []).find((e) => e.id === id);
 const onMachine = (equipment, fields) => { for (const e of new Set([equipment, cached(equipment.id)])) if (e) Object.assign(e, fields); };
 
+/** One gym can be saved twice, a capital or a space apart. */
+export const samePlace = (a, b) => !!a && !!b && normalizeLocationName(a) === normalizeLocationName(b);
+
 /**
  * Would a photo taken now go on this gym's shared list? Only when the gym is
  * shared and it's the one they're at, so nothing photographed at home does.
  */
-export const photoIsForAll = (gym, sessionGym) => sharesAt(gym) && !!sessionGym && gym.name === sessionGym;
+export const photoIsForAll = (gym, sessionGym) => sharesAt(gym) && samePlace(gym.name, sessionGym);
 
 /**
  * A machine is photographed at its gym or not at all, so nobody wonders who
  * gets to see one taken somewhere else (Kevin, Dec 31, 2026). Home gyms too.
  * One that's at no gym can be photographed anywhere.
- * @param {object[]} gyms - the gyms the machine is at
+ * @param {string[]} places - the names of the gyms the machine is at, or only the one whose list they opened it from
+ * @param {string|null} here - the gym they're at now
  * @returns {string|null} where they have to be first, or null: go ahead
  */
-export const photoWaitsFor = (gyms, sessionGym) => (gyms.some((g) => g.name === sessionGym) ? null : gyms.map((g) => g.name).join(' or ') || null);
+export const photoWaitsFor = (places, here) => (places.some((p) => samePlace(p, here)) ? null : places.join(' or ') || null);
 export const photoWaitsText = (where) => `You can add a photo when you're at ${where}. Starting a workout there counts too`;
 
 /**
@@ -32,7 +37,7 @@ export const photoWaitsText = (where) => `You can add a photo when you're at ${w
  */
 export function whyOnlyYou(gyms, sessionGym) {
     const shared = gyms.find(sharesAt);
-    if (shared && shared.name !== sessionGym) return `Only you see it. Take it while you're at ${shared.name} to share it there`;
+    if (shared && !samePlace(shared.name, sessionGym)) return `Only you see it. Take it while you're at ${shared.name} to share it there`;
     const unsaid = gyms.find((g) => g && !isHomeGym(g) && g.shared === undefined);
     return unsaid ? `Only you see it, until you say if ${unsaid.name} is a public gym` : 'Only you see it';
 }

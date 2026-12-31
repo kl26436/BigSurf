@@ -3,10 +3,10 @@
 import { AppState } from '../utils/app-state.js';
 import { makerKey } from '../data/catalog-search.js';
 import { refOf } from '../data/machine-add.js';
-import { NOT_SHARED, loadPhoto, photoIsForAll, photoWaitsFor, photoWaitsText, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
+import { NOT_SHARED, loadPhoto, photoIsForAll, photoWaitsFor, photoWaitsText, samePlace, whyOnlyYou, removePhoto, savePhoto } from '../data/machine-photos-data.js';
 import { gymPhoto, gymPhotos, gymPhotosNow, sharedMachinesNow, photosLoaded, reportPhoto, sayTheyAreOne, sharesAt } from '../data/shared-gyms-data.js';
 import { idsOf, linesOf } from '../features/gym-list.js';
-import { getSessionGym, lookForGym } from '../features/gym-session-context.js';
+import { gymNow, lookForGym } from '../features/gym-session-context.js';
 import { once } from './busy.js';
 import { confirmSheet } from './confirm-sheet.js';
 import { isPhoto, ownRow, rowsHTML } from './machine-row.js';
@@ -39,13 +39,18 @@ function othersPhoto(m) {
 
 /** The shared gym they're standing in with this machine, or null: only a photo from there is for others. */
 function gymForAll(m) {
-    const here = getSessionGym();
-    const gym = itsGyms(m).find((l) => l.name === here);
+    const here = gymNow();
+    const there = itsGyms(m).filter((l) => samePlace(l.name, here));
+    const gym = there.find((l) => l.name === (m.listing ? here : from || here)) || there[0];
     return gym && photoIsForAll(gym, here) ? gym : null;
 }
 
 /** Where they have to be before they can take a photo of it, or null. */
-export const waitsFor = (m) => photoWaitsFor(itsGyms(m), getSessionGym());
+export const waitsFor = (m) => photoWaitsFor(from && !m.listing ? [from] : [...new Set([...itsGyms(m).map((g) => g.name), ...(m.locations || [])])], gymNow());
+
+let from = null;
+/** The gym whose list its page was opened from: a photo is of the one there, though it's at another gym of theirs too. null: from somewhere else. */
+export const openedFrom = (gymName) => { from = gymName || null; };
 
 // The server leaves a photo's notes out, which are at its start: the same picture still ends the same.
 const endOf = (url) => (isPhoto(url) ? window.atob(url.split(',')[1]).slice(-200) : '');
@@ -56,8 +61,8 @@ function whoSeesIt(m) {
     const gym = m.photoAt && itsGyms(m).find((l) => l.id === m.photoAt && l.sharedGymId);
     if (!gym) {
         const near = itsGyms(m).find(sharesAt);
-        if (!near) return whyOnlyYou(itsGyms(m), getSessionGym());
-        return `Only you see this photo. ${near.name === getSessionGym() ? 'Take a new one here' : `Take a new one while you're at ${near.name}`} to share it`;
+        if (!near) return whyOnlyYou(itsGyms(m), gymNow());
+        return `Only you see this photo. ${samePlace(near.name, gymNow()) ? 'Take a new one here' : `Take a new one while you're at ${near.name}`} to share it`;
     }
     const up = photosLoaded(gym.sharedGymId) && idsAt(m, gym).map((id) => gymPhotosNow(gym.sharedGymId).get(id)).find(Boolean);
     if (up === false) return '';
@@ -73,7 +78,7 @@ function shotHTML(m) {
         <button type="button" class="group srow srow--button srow--clickable machine-shoot" onclick="${m.listing ? 'takeListedPhoto()' : `takeMachinePhoto('${escapeJsArg(m.id)}')`}">
             <i class="fas fa-camera" aria-hidden="true"></i>
             <span class="srow-info"><span class="srow-name">Take a photo</span>
-            <span class="srow-desc">${gymForAll(m) ? 'People at this gym see it too' : escapeHtml(whyOnlyYou(itsGyms(m), getSessionGym()))}</span></span>
+            <span class="srow-desc">${gymForAll(m) ? 'People at this gym see it too' : escapeHtml(whyOnlyYou(itsGyms(m), gymNow()))}</span></span>
         </button>`;
 }
 
@@ -82,7 +87,7 @@ export const machineShotHTML = (m) => `<div data-machine-photo="${escapeAttr(m.i
 /** The small one shows at once; the large one, and other people's, arrive after the page. */
 export async function fillMachineShot(m) {
     // The camera is only there when they are: they may have walked in, or out, since the app opened.
-    if (itsGyms(m).length) {
+    if (from || m.locations?.length || itsGyms(m).length) {
         const before = waitsFor(m);
         lookForGym(gyms()).then(() => { const place = box(m.id); if (place && !place.querySelector('img') && waitsFor(m) !== before) place.innerHTML = shotHTML(m); });
     }
@@ -124,7 +129,7 @@ export function takePhotoOf(m, theirs) {
         if (!own) return;
         try {
             const { answer } = await savePhoto(own, photo, gym);
-            if (!gym || !photo.nobody) showNotification(`Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
+            if (!gym || !photo.nobody) showNotification(`Saved. ${whyOnlyYou(itsGyms(m), gymNow())}`, 'success');
             // The page shows the photo at once. Whether others get to see it is for the server to say.
             else answer.then((state) => {
                 if (NOT_SHARED[state]) showNotification(NOT_SHARED[state], 'info', 6000);

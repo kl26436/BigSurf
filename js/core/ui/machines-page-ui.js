@@ -410,9 +410,12 @@ const tidyHTML = (loose) => `
 /** The search, for the gym on show. */
 export const openMachineSearch = () => window.openFindMachine({ gym: page?.name || null });
 
-/** One of your machines, from another page: Back returns there. */
+/** The name of the gym whose machines are on show, or null for all of them. */
+export const gymOnShow = () => page?.name || null;
+
+/** One of your machines, from the search: Back returns there. */
 export function openGymMachine(id) {
-    setPendingEquipmentDetail(id);
+    setPendingEquipmentDetail(id, { gym: gymOnShow() });
     window.navigateTo('equipment', { forward: true });
 }
 

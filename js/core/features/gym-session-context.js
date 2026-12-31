@@ -38,16 +38,11 @@ export function getSessionGym() {
 export async function resolveSessionGym() {
     if (resolved) return sessionGym;
     if (resolving) return resolving;
+    // A running workout knows. It isn't kept: once it's over, they may be anywhere.
+    if (workoutGym()) return workoutGym();
 
     resolving = (async () => {
         try {
-            // An in-flight workout already carries the authoritative location.
-            const active = workoutGym();
-            if (active) {
-                sessionGym = active;
-                return sessionGym;
-            }
-
             const mgr = new FirebaseWorkoutManager(AppState);
             const saved = await mgr.getUserLocations();
             if (!Array.isArray(saved) || saved.length === 0) {
@@ -80,20 +75,36 @@ export async function locateGym(saved) {
     if (coords.accuracy > Config.GPS_UNUSABLE_ACCURACY_METERS) return { state: 'failed' };
     sessionGym = findNearbyLocation(saved, coords, matchRadius(coords))?.name || null;
     resolved = true;
+    foundAt = Date.now();
     return sessionGym ? { state: 'matched', gym: sessionGym } : { state: 'unmatched' };
 }
 
 const LOOK_AGAIN_MS = 2 * 60 * 1000;
+const STILL_THERE_MS = 10 * 60 * 1000;
 let looked = 0;
+let foundAt = 0; // when the phone last said where they are
 let looking = null;
+
+/** The gym of the workout they're doing now: not of an old one they're correcting, nor of one left open for hours. */
+function runningGym() {
+    if (!AppState.currentWorkout || window.editingHistoricalWorkout) return null;
+    const since = Date.parse(AppState.savedData?.startedAt || '');
+    return since < Date.now() - Config.ABANDONED_WORKOUT_TIMEOUT_HOURS * 3600000 ? null : workoutGym();
+}
+
+/** The gym they're at right now, or null when that isn't certain: a workout running there, or the phone said so in the last ten minutes. getSessionGym is the best guess instead. */
+export function gymNow() {
+    return runningGym() || (Date.now() - foundAt < STILL_THERE_MS ? sessionGym : null);
+}
+
 /** For a page that depends on being there: where they are now, not where they opened the app. Asks the phone at most every two minutes, never with "Auto-detect gym" off, and a workout's gym needs no asking. */
 export async function lookForGym(saved) {
-    if (!workoutGym() && AppState.settings?.autoDetectLocation !== false && Date.now() - looked > LOOK_AGAIN_MS) {
+    if (!runningGym() && AppState.settings?.autoDetectLocation !== false && Date.now() - looked > LOOK_AGAIN_MS) {
         looked = Date.now();
         looking = locateGym(saved).catch((e) => debugLog('lookForGym failed:', e)).finally(() => { looking = null; });
     }
     await looking;
-    return getSessionGym();
+    return gymNow();
 }
 
 /** Reset (e.g. after sign-out). Next resolve re-runs detection. */
@@ -102,4 +113,5 @@ export function resetSessionGym() {
     sessionGym = null;
     resolving = null;
     looked = 0;
+    foundAt = 0;
 }

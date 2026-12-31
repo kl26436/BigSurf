@@ -11,7 +11,8 @@ vi.mock('../../js/core/data/firebase-config.js', async () => ({
 }));
 
 const { AppState } = await import('../../js/core/utils/app-state.js');
-const { resetSessionGym } = await import('../../js/core/features/gym-session-context.js');
+const { openedFrom, machineShotHTML: shotOf } = await import('../../js/core/ui/machine-more-ui.js');
+const { resetSessionGym, getSessionGym, resolveSessionGym, gymNow } = await import('../../js/core/features/gym-session-context.js');
 const service = await import('../../js/core/features/location-service.js');
 const { hasQuestion } = await import('../../js/core/features/find-machine.js');
 const { closeAllSheets, sheetById } = await import('../../js/core/ui/sheet.js');
@@ -40,7 +41,7 @@ const PHOTO = { thumb: 'data:image/jpeg;base64,AAAA', full: 'data:image/jpeg;bas
 const machines = () => [...store.entries()].filter(([k]) => k.startsWith('users/u1/equipment/')).map(([, d]) => d);
 const sheet = () => sheetById('add-machine-sheet')?.el.textContent.replace(/\s+/g, ' ') ?? null;
 const added = () => sent.filter((s) => s.name === 'reportMachine');
-const stand = (name) => service.setSessionLocation(name);
+const stand = (name) => { AppState.currentWorkout = { exercises: [] }; service.setSessionLocation(name); }; // a workout running there
 const settle = () => new Promise((r) => { setTimeout(r, 20); });
 
 beforeEach(() => {
@@ -53,6 +54,8 @@ beforeEach(() => {
     localStorage.clear();
     service.resetLocationState();
     resetSessionGym();
+    AppState.reset();
+    openedFrom(null);
     document.body.innerHTML = `<section id="equipment-library-section"><div class="page-header"></div><div id="equipment-library-content"></div></section>
         <section id="find-machine-section"><div class="page-header"><div id="find-machine-field"></div></div><div id="find-machine-content"></div><div id="find-machine-add" class="hidden"></div></section>`;
     window.navigateTo = vi.fn();
@@ -274,10 +277,10 @@ describe('photos', () => {
 
     it('no camera at a gym they are not at, home gyms too: one line says where, and a workout there counts', async () => {
         const more = await import('../../js/core/ui/machine-more-ui.js');
-        expect(photoWaitsFor([gym('shared')], null)).toBe('Iron Hall');
-        expect(photoWaitsFor([gym('home')], 'Iron Hall')).toBe('Garage');
-        expect(photoWaitsFor([gym('mine')], null)).toBe('Quiet Gym');
-        expect(photoWaitsFor([gym('shared'), gym('home')], 'Garage')).toBeNull();
+        expect(photoWaitsFor(['Iron Hall'], null)).toBe('Iron Hall');
+        expect(photoWaitsFor(['Garage'], 'Iron Hall')).toBe('Garage');
+        expect(photoWaitsFor(['Quiet Gym'], null)).toBe('Quiet Gym');
+        expect(photoWaitsFor(['Iron Hall', 'Garage'], 'garage ')).toBeNull();
         expect(photoWaitsFor([], null)).toBeNull(); // at no gym: anywhere
         const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
         const more$ = (e) => { more.openMachineMore(e.id); return sheetById('machine-more').el.textContent; };
@@ -315,6 +318,61 @@ describe('photos', () => {
         await vi.waitFor(() => expect(document.querySelector('.machine-shoot')).toBeNull());
         now.mockRestore();
         if (had) Object.defineProperty(navigator, 'geolocation', had); else delete navigator.geolocation;
+    });
+
+    describe('at a gym they are not at now', () => {
+        const row = (over) => eq({ locations: ['Iron Hall'], locationIds: ['shared'], ...over });
+        const camera = (m) => shotOf(m).includes('Take a photo');
+
+        it('the workout there is over: the app does not go on thinking they are there', async () => {
+            stand('Iron Hall');
+            await resolveSessionGym(); // the workouts list asks while it runs
+            expect(camera(row())).toBe(true);
+            AppState.reset();
+            service.resetLocationState();
+            expect(getSessionGym()).toBeNull();
+            expect(camera(row())).toBe(false);
+        });
+
+        it('correcting an old workout there, or one left open for hours, is not being there', () => {
+            stand('Iron Hall');
+            window.editingHistoricalWorkout = true;
+            expect(gymNow()).toBeNull();
+            window.editingHistoricalWorkout = false;
+            AppState.savedData = { startedAt: new Date(Date.now() - 5 * 3600000).toISOString() };
+            expect(camera(row())).toBe(false);
+            AppState.savedData = { startedAt: new Date().toISOString() };
+            expect(camera(row())).toBe(true);
+        });
+
+        it('opened from its list, being at another gym with the same machine does not count', () => {
+            stand('Garage');
+            const both = row({ locations: ['Iron Hall', 'Garage'], locationIds: ['shared', 'home'] });
+            openedFrom('Iron Hall');
+            expect(camera(both)).toBe(false);
+            expect(shotOf(both)).toContain("when you're at Iron Hall.");
+            openedFrom('Garage');
+            expect(camera(both)).toBe(true);
+        });
+
+        it('tapped in the list on show, all the way from the page', async () => {
+            stand('Garage');
+            store.set('users/u1/equipment/both', { name: 'Row', brand: 'Acme', function: 'Row', locations: ['Iron Hall', 'Garage'], locationIds: ['shared', 'home'] });
+            page.openGymDetail('shared');
+            await lib.openEquipmentDetail('both');
+            expect(document.querySelector('.equipment-detail').textContent).not.toContain('Take a photo');
+            page.openGymDetail('home');
+            await lib.openEquipmentDetail('both');
+            expect(document.querySelector('.equipment-detail').textContent).toContain('Take a photo');
+            page.showAllMachines();
+        });
+
+        it('saved there by name only, or written a little differently', () => {
+            const m = row({ locations: ['iron hall '], locationIds: [] });
+            expect(camera(m)).toBe(false);
+            stand('Iron Hall');
+            expect(camera(m)).toBe(true);
+        });
     });
 
     it('turned down by the server: it stays theirs, and the page says why', async () => {
