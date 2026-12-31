@@ -41,7 +41,7 @@ const { clearOldLogs } = require('./old-logs');
 const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, costOf, lowAlert, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
 const { okSubscription, okRestId, okDelay, okDeviceToken } = require('./rest-alert-check');
 const { pushSender } = require('./send-push');
-const { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown } = require('./access');
+const { isIn, isFriend, coachOnForStrangers, catchUpPeople, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
 const { saveAge } = require('./age');
 const { deleteTalk } = require('./delete-talk');
@@ -2435,13 +2435,12 @@ exports.setAskFirst = functions.runWith({
     return setAskFirst(db, admin.auth(), data?.on === true);
 });
 
-/** Kevin adds a friend by email (access.js). */
-exports.addFriend = functions.runWith({ maxInstances: 1 }).https.onCall(async (data, context) => {
+/** Kevin opens the list of people: whoever signed up since goes on it (access.js). */
+exports.catchUpPeople = functions.runWith({ timeoutSeconds: 60, maxInstances: 1 }).https.onCall(async (data, context) => {
     if (context.auth?.uid !== ADMIN_UID) {
         throw new functions.https.HttpsError('permission-denied', 'Only the maker can do this');
     }
-    if (typeof data?.email !== 'string' || !data.email.trim()) throw new functions.https.HttpsError('invalid-argument', 'Which email?');
-    return { person: await addFriend(db, admin.auth(), data.email) };
+    return { added: await catchUpPeople(db, admin.auth()) };
 });
 
 /** Strangers have used most of what the coach may cost them this month (ai-budget.js writes this once). */

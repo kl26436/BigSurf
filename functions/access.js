@@ -5,12 +5,13 @@
 //
 //   appSettings/access  { askFirst: true }  do new people have to ask? Missing or
 //                                           false: anyone with a Google account is in.
-//   access/{uid}        { status: 'waiting'|'in'|'no', name, email, askedAt, answeredAt, letInAt, friend }
+//   access/{uid}        { status: 'waiting'|'in'|'no', name, email, askedAt, answeredAt, letInAt, joinedAt, friend }
 //   appSettings/coach   { strangers: false }  the coach is off for everyone who isn't a friend
 //
 // Friends keep the coach when the strangers' part is used up (ai-budget.js).
 // Someone Kevin let in is a friend, unless `friend` is false. Someone who
-// joined while nobody had to ask has no answer here, so they're a stranger.
+// joined while nobody had to ask gets on this list when Kevin next opens it
+// (catchUpPeople), and is a stranger until Kevin says otherwise.
 //
 // Keyed on the account, not the email. Written here, except Kevin's answer.
 // firestore.rules asks the same question before anyone reads or writes
@@ -53,22 +54,6 @@ async function isFriend(db, uid) {
 /** Kevin's switch. No setting = on. */
 const coachOnForStrangers = async (db) => (await db.collection('appSettings').doc('coach').get()).data()?.strangers !== false;
 
-/**
- * Kevin adds a friend by the email they sign in with. Also lets them in.
- * @returns {Promise<{uid: string, name: string, email: string}|null>} null: nobody signed in with it yet
- */
-async function addFriend(db, auth, email, now = new Date()) {
-    let user;
-    try { user = await auth.getUserByEmail(clip(email, 200)); } catch (e) {
-        if (['auth/user-not-found', 'auth/invalid-email'].includes(e.code)) return null;
-        throw e;
-    }
-    const at = now.toISOString();
-    const who = { name: clip(user.displayName, 80), email: clip(user.email, 200) };
-    await accessRef(db, user.uid).set({ status: 'in', ...who, letInAt: at, answeredAt: at, friend: true }, { merge: true });
-    return { uid: user.uid, ...who };
-}
-
 const clip = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /**
@@ -101,29 +86,39 @@ function alertFor({ name, email, last }) {
 }
 
 /**
+ * Everyone with an account who isn't on the list yet goes on it: in, and not a friend.
+ * Someone still waiting from when people had to ask has been in since, too.
+ */
+async function listEveryone(db, auth, now) {
+    const known = new Map((await db.collection('access').get()).docs.map((d) => [d.id, d.data().status]));
+    let added = 0;
+    for (let page; ;) {
+        const { users, pageToken } = await auth.listUsers(1000, page);
+        const missing = users.filter((u) => !known.has(u.uid) || known.get(u.uid) === 'waiting');
+        for (let i = 0; i < missing.length; i += 50) {
+            await Promise.all(missing.slice(i, i + 50).map((u) => {
+                const joined = new Date(u.metadata?.creationTime || now);
+                return accessRef(db, u.uid).set({ status: 'in', name: clip(u.displayName, 80), email: clip(u.email, 200), letInAt: now.toISOString(), joinedAt: joined.toISOString(), wasHere: true, friend: false });
+            }));
+        }
+        added += missing.length;
+        if (!pageToken) return added;
+        page = pageToken;
+    }
+}
+const asksFirst = async (db) => (await settingsRef(db).get()).data()?.askFirst === true;
+
+/** Before Kevin looks at the list. While people have to ask, only who asked is on it. */
+const catchUpPeople = async (db, auth, now = new Date()) => (await asksFirst(db) ? 0 : listEveryone(db, auth, now));
+
+/**
  * Turn asking on or off. On: everyone who has an account now is let in first,
  * and only then does the door close, so nobody who was here gets locked out.
  * Someone who was told no stays out. Being here doesn't make them a friend.
  */
 async function setAskFirst(db, auth, on, now = new Date()) {
-    let kept = 0;
-    if (on) {
-        // Someone still waiting from last time has been using the app since it opened up.
-        const before = await settingsRef(db).get();
-        const wasOpen = !(before.exists && before.data().askFirst === true);
-        for (let page; ;) {
-            const { users, pageToken } = await auth.listUsers(1000, page);
-            for (const u of users) {
-                const ref = accessRef(db, u.uid);
-                const own = await ref.get();
-                if (own.exists && !(wasOpen && own.data().status === 'waiting')) continue;
-                await ref.set({ status: 'in', name: clip(u.displayName, 80), email: clip(u.email, 200), letInAt: now.toISOString(), wasHere: true, friend: false });
-                kept++;
-            }
-            if (!pageToken) break;
-            page = pageToken;
-        }
-    }
+    // Turned on twice: people waiting now were asked to wait, and nobody new slips in.
+    const kept = on ? await catchUpPeople(db, auth, now) : 0;
     await settingsRef(db).set({ askFirst: on === true });
     return { askFirst: on === true, kept };
 }
@@ -160,4 +155,4 @@ async function clearTurnedDown(db, auth, now = new Date()) {
     return gone;
 }
 
-module.exports = { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };
+module.exports = { isIn, isFriend, coachOnForStrangers, catchUpPeople, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };

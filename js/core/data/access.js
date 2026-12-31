@@ -61,15 +61,18 @@ export async function watchAnswer(uid, onState) {
 /**
  * Everyone who asked or is in, whether people have to ask, whether the coach is on
  * for strangers, and what they used this month (null: couldn't be read). The rules answer only the admin.
+ * Whoever signed up since last time is put on the list first; `missing`: that didn't work.
  */
 export async function loadPeople() {
-    const { db, collection, doc, getDoc, getDocs } = await firestore();
+    const { db, collection, doc, getDoc, getDocs, functions, httpsCallable } = await firestore();
+    const missing = await httpsCallable(functions, 'catchUpPeople')({}).then(() => false, (e) => { console.error('❌ Looking for new people failed:', e); return true; });
     const month = new Date().toISOString().slice(0, 7); // UTC, like the server's count
     const [snap, settings, coach, spend] = await Promise.all([
         getDocs(collection(db, 'access')), getDoc(doc(db, 'appSettings', 'access')), getDoc(doc(db, 'appSettings', 'coach')),
         getDoc(doc(db, 'aiSpend', month)).then((s) => (s.exists() ? s.data().strangers || 0 : 0), () => null),
     ]);
     return {
+        missing,
         strangersCoach: !(coach.exists() && coach.data().strangers === false),
         strangersSpent: spend,
         people: snap.docs.map((d) => ({ ...d.data(), uid: d.id })),
@@ -98,12 +101,6 @@ export async function setAskFirst(on) {
 export async function setFriend(uid, friend) {
     const { db, doc, updateDoc } = await firestore();
     return updateDoc(doc(db, 'access', uid), { friend });
-}
-
-/** @returns {Promise<{uid, name, email}|null>} null: nobody signed in with that email yet */
-export async function addFriend(email) {
-    const { functions, httpsCallable } = await firestore();
-    return (await httpsCallable(functions, 'addFriend')({ email })).data.person;
 }
 
 export async function setStrangersCoach(on) {

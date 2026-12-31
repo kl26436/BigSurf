@@ -1,15 +1,16 @@
 // Requests to join — More, only on Kevin's account (firestore.rules keeps the
 // list from everyone else). Who's waiting, who's in, and whether people have to
-// ask at all. The alert for a new request opens this. Also who's a friend: friends
+// ask at all. The alert for a new request opens this. Also everyone who signed up,
+// newest first, and who's a friend: friends
 // keep the coach when the strangers' part of what it may cost is used up.
 
 import { AppState } from '../utils/app-state.js';
 import { formatRelative } from '../utils/date-helpers.js';
-import { addFriend, answerPerson, loadPeople, setAskFirst, setFriend, setStrangersCoach } from '../data/access.js';
+import { answerPerson, loadPeople, setAskFirst, setFriend, setStrangersCoach } from '../data/access.js';
 import { isOnline, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 import { isFriend, STRANGERS_MONTH } from '../features/coach-limits.js';
 import { once } from './busy.js';
-import { confirmSheet, promptSheet } from './confirm-sheet.js';
+import { confirmSheet } from './confirm-sheet.js';
 import { openSheet, sheetById } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
 
@@ -38,9 +39,9 @@ function row(p, when, buttons) {
 }
 const button = (p, status, label, kind) => `<button type="button" class="btn btn-sm ${kind}" onclick="answerJoin('${escapeJsArg(p.uid)}', '${status}')" aria-label="${escapeAttr(`${label} ${nameOf(p)}`)}">${label}</button>`;
 
-const friendButton = (p, yes) => `<button type="button" class="btn btn-sm btn-secondary" onclick="markFriend('${escapeJsArg(p.uid)}', ${yes})" aria-label="${escapeAttr(yes ? `Make ${nameOf(p)} a friend` : `${nameOf(p)} is not a friend`)}">${yes ? 'Make a friend' : 'Not a friend'}</button>`;
+const friendButton = (p, yes) => `<button type="button" class="chip ${yes ? 'active' : ''}" onclick="markFriend('${escapeJsArg(p.uid)}', ${!yes})" aria-pressed="${yes}" aria-label="${escapeAttr(`${nameOf(p)} is a friend`)}">Friend</button>`;
 
-/** The coach for people who aren't friends: what they used, the switch, and adding a friend. */
+/** The coach for people who aren't friends: what they used, and the switch. */
 function coachRows({ strangersCoach = true, strangersSpent = null }) {
     const spent = strangersSpent == null ? '' : `They’ve used $${strangersSpent.toFixed(2)} of $${STRANGERS_MONTH} this month. `;
     return `
@@ -53,22 +54,18 @@ function coachRows({ strangersCoach = true, strangersSpent = null }) {
                 </div>
                 <button class="toggle ${strangersCoach ? 'on' : ''}" id="strangers-coach-toggle" aria-label="Coach for strangers" aria-pressed="${strangersCoach}" onclick="toggleStrangersCoach()"></button>
             </div>
-            <div class="srow">
-                <div class="srow-info">
-                    <div class="srow-name">Add a friend</div>
-                    <div class="srow-desc">With the email they sign in with</div>
-                </div>
-                <button type="button" class="btn btn-sm btn-secondary" id="add-friend-btn" onclick="addFriendByEmail()">Add</button>
-            </div>
         </div>`;
 }
 
-export function accessListHTML({ people, askFirst, ...coach }) {
+export function accessListHTML({ people, askFirst, missing = false, ...coach }) {
     const of = (status, field) => people.filter((p) => p.status === status).sort(newest(field));
     const [waiting, isIn, no] = [of('waiting', 'askedAt'), of('in', 'letInAt'), of('no', 'answeredAt')];
-    const inRow = (p) => row(p, p.wasHere || !p.letInAt ? '' : `Let in ${formatRelative(p.letInAt)}`,
-        `${p.email && p.askedAt ? `<a class="btn btn-sm btn-secondary" href="${escapeAttr(mailTo(p))}" aria-label="${escapeAttr(`Email ${nameOf(p)}`)}">Email</a>` : ''}${friendButton(p, !isFriend(p))}${button(p, 'no', 'Remove', 'btn-secondary')}`);
-    const [friends, others] = [isIn.filter(isFriend), isIn.filter((p) => !isFriend(p))];
+    const joined = (p) => p.joinedAt || p.letInAt || '';
+    const when = (p) => (p.joinedAt ? `Joined ${formatRelative(p.joinedAt)}` : p.wasHere || !p.letInAt ? '' : `Let in ${formatRelative(p.letInAt)}`);
+    const everyone = [...isIn].sort((a, b) => joined(b).localeCompare(joined(a)));
+    const friends = isIn.filter(isFriend).length;
+    const inRow = (p) => row(p, when(p),
+        `${p.email && p.askedAt ? `<a class="btn btn-sm btn-secondary" href="${escapeAttr(mailTo(p))}" aria-label="${escapeAttr(`Email ${nameOf(p)}`)}">Email</a>` : ''}${button(p, 'no', 'Remove', 'btn-secondary')}${friendButton(p, isFriend(p))}`);
     const group = (label, rows) => (rows.length ? `<div class="group-label">${label}</div><div class="group">${rows.join('')}</div>` : '');
     return `
         ${askFirst && !waiting.length ? '<p class="access-note">Nobody’s waiting. You get an alert when someone asks.</p>' : ''}
@@ -84,8 +81,8 @@ export function accessListHTML({ people, askFirst, ...coach }) {
             </div>
         </div>
         ${coachRows(coach)}
-        ${group(`Friends (${friends.length})`, friends.map(inRow))}
-        ${group(`Also in (${others.length})`, others.map(inRow))}
+        ${missing ? '<p class="access-note">Couldn’t look for new people. Close this and open it again.</p>' : ''}
+        ${group(`People (${isIn.length}), ${friends} ${friends === 1 ? 'friend' : 'friends'}`, everyone.map(inRow))}
         ${group(`Turned down (${no.length})`, no.map((p) => row(p, p.answeredAt ? formatRelative(p.answeredAt) : '', button(p, 'in', 'Approve', 'btn-secondary'))))}`;
 }
 
@@ -166,23 +163,6 @@ export async function markFriend(uid, yes) {
     });
 }
 
-export async function addFriendByEmail() {
-    const email = await promptSheet({ title: 'Add a friend', message: 'The email they sign in to Big Surf with. It’s in their Settings.', placeholder: 'name@example.com', confirmLabel: 'Add friend' });
-    if (!email) return;
-    await once('add-friend', async () => {
-        if (!isOnline()) return showNotification(NEEDS_CONNECTION_COPY, 'info');
-        try {
-            const person = await addFriend(email);
-            if (!person) return showNotification('Nobody has signed in with that email yet. Ask them to sign in once, then add them.', 'info');
-            showNotification(`${nameOf(person)} is a friend now`, 'success');
-        } catch (e) {
-            console.error('❌ Adding a friend failed:', e);
-            return showNotification('That didn’t go through. Try again.', 'error');
-        }
-        await openAccessList();
-    }, { button: document.getElementById('add-friend-btn') });
-}
-
 export async function toggleStrangersCoach() {
     const on = _list?.strangersCoach === false;
     await once('strangers-coach', async () => {
@@ -201,7 +181,6 @@ export async function toggleStrangersCoach() {
 
 if (typeof window !== 'undefined') {
     window.markFriend = markFriend;
-    window.addFriendByEmail = addFriendByEmail;
     window.toggleStrangersCoach = toggleStrangersCoach;
     window.openAccessList = openAccessList;
     window.answerJoin = answerJoin;
