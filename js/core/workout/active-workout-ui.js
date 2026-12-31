@@ -1010,7 +1010,7 @@ function renderExerciseView(exercise, idx, savedEx) {
     // Weight column label
     // The unit is the segmented control beside it; the label names the column.
     let weightLabel = 'Weight';
-    if (isBW) weightLabel = 'Added';
+    if (ownWeight(exercise, equipDoc)) weightLabel = 'Added';
     else if (hasBaseWeight) weightLabel = 'Plates';
     const unitShort = unit === 'kg' ? 'kg' : 'lb';
 
@@ -1262,13 +1262,13 @@ function renderBWBanner() {
         `;
     }
 
-    const display = `${Math.round(bw * 10) / 10}`;
+    const display = Math.round(convertWeight(bw, 'lbs', unit) * 10) / 10;
     return `
         <div class="bw-banner">
             <i class="fas fa-weight"></i>
             <div class="bw-banner__info">
                 <div class="bw-banner__weight">Body weight: ${display} ${unitLabel(unit)}</div>
-                <div class="bw-banner__hint">Auto-filled · used for total volume</div>
+                <div class="bw-banner__hint">Counted for you. Only type weight you add</div>
             </div>
             <button class="bw-banner__edit" onclick="editBodyWeight().then(function() { renderAll(); })">Edit</button>
         </div>
@@ -1428,14 +1428,17 @@ function renderLastSessionCard(exerciseName, idx) {
         })
         : lastDefaults;
 
+    const own = ownWeight(exercise, cardEquip);
+    const added = plateSets.some(s => s.weight > 0);
     const summary = plateSets.map(s => {
         const w = s.weight || 0;
         const r = s.reps || 0;
         const from = s.originalUnit || 'lbs';
         const dw = w > 0 ? convertWeight(w, from, displayUnit) : 0;
-        return `${r}×${dw}`;
+        return own && !dw ? `${r}` : `${r}×${dw}`;
     }).join(' · ');
-    const unitTag = base > 0 ? `${unitLabel(displayUnit)} plates` : unitLabel(displayUnit);
+    const unitTag = base > 0 ? `${unitLabel(displayUnit)} plates`
+        : own ? (added ? `${unitLabel(displayUnit)} added` : 'reps, body weight') : unitLabel(displayUnit);
 
     // Overload nudge — only for weighted lifts (a bodyweight "try +5" is noise),
     // and never off a different machine's numbers.
@@ -1650,6 +1653,7 @@ function buildSetRows(exercise, idx, savedEx, unit, baseEquipDoc = null) {
     if (currentSetIdx < 0) currentSetIdx = sets.length;
 
     const unitLabel = unit || 'lbs';
+    const own = ownWeight(exercise, gearFor(idx));
     const rpeSetIdx = AppState.settings?.trackRpe ? rpePromptSetIndex(sets) : -1;
 
     const rows = sets.map((set, si) => {
@@ -1701,7 +1705,8 @@ function buildSetRows(exercise, idx, savedEx, unit, baseEquipDoc = null) {
         const weightShown = displayWeight(plateRelativeDisplay(set, baseWeight));
         const weightVal = set._userEdited || set.completed ? (weightShown ?? '') : '';
         const repsVal = set._userEdited || set.completed ? (set.reps ?? '') : '';
-        const weightPlaceholder = !set._userEdited && !set.completed && weightShown != null ? weightShown : unitLabel;
+        const onlyBody = own && !(weightShown > 0);
+        const weightPlaceholder = onlyBody ? ONLY_BODY : !set._userEdited && !set.completed && weightShown != null ? weightShown : unitLabel;
         const repsPlaceholder = !set._userEdited && !set.completed && set.reps != null ? set.reps : 'reps';
 
         // 5.7.3 — ↑ marker on an earned-bump suggestion (until the user edits it).
@@ -1726,8 +1731,8 @@ function buildSetRows(exercise, idx, savedEx, unit, baseEquipDoc = null) {
                        onchange="awUpdateSet(${idx}, ${si}, 'reps', this.value)">
                 <input class="aw-set-row__input ${isAutofill ? 'autofill' : ''} ${set.completed ? 'done-val' : ''}"
                        type="number" inputmode="decimal" step="0.5"
-                       data-field="weight"
-                       value="${weightVal}"
+                       data-field="weight" ${own ? 'data-own' : ''}
+                       value="${onlyBody ? '' : weightVal}"
                        placeholder="${weightPlaceholder}"
                        ${set.completed ? 'readonly' : ''}
                        onfocus="this.select()"
@@ -2613,6 +2618,7 @@ const swapSheet = () => import('./something-else-ui.js');
 const switchUi = () => import('./machine-switch-ui.js');
 export const awSwitchKeep = () => switchUi().then(m => m.keepExercise());
 export const awSwitchUndo = () => switchUi().then(m => m.undoSwitch());
+export const awSwitchOk = () => switchUi().then(m => m.acceptSwitch());
 export const awSwitchMoveSets = () => switchUi().then(m => m.moveSets());
 /** Exercise menu → Swap exercise. */
 export function awSomethingElse(idx) {
@@ -4124,6 +4130,17 @@ export function filterAddExerciseList(library, filter = 'All', search = '') {
         .map(x => x.ex);
 }
 
+/** Search results as picture tiles, for a sheet with its own search. `pick` is the handler's name: it gets the exercise's name. */
+export function exerciseResultsHTML(query, pick) {
+    const log = loggedExercises(AppState.exerciseDatabase, AppState.workouts);
+    const found = yoursFirst(filterAddExerciseList(withWorkoutOnlyExercises(AppState.exerciseDatabase || []), 'All', query), log, query);
+    const here = new Set((AppState.currentWorkout?.exercises || []).map(e => getExerciseName(e).toLowerCase()));
+    return exerciseGridHtml(found.slice(0, 50).map((ex) => {
+        const name = ex.name || ex.machine;
+        return addTileHtml(ex, log, { onclick: `${pick}('${escapeJsArg(name)}')`, added: here.has(name.toLowerCase()) });
+    }));
+}
+
 let _showLessCommon = false; // "Show more exercises" was tapped since this sheet opened
 
 /** The less common ones, after everything else: a button with how many, then the rows. */
@@ -4884,6 +4901,7 @@ export function awToggleUnit(exerciseIdx) {
         const isBW = isBodyweightExercise(exercise);
         const equipDoc = gearFor(exerciseIdx);
         const hasBaseWeight = !isBW && equipDoc && equipDoc.baseWeight > 0;
+        const own = ownWeight(exercise, equipDoc);
 
         // Update weight inputs to the new unit. Only a typed or logged row
         // has a VALUE; an autofilled row keeps its number in the placeholder
@@ -4897,10 +4915,10 @@ export function awToggleUnit(exerciseIdx) {
             const raw = plateRelativeDisplay(set, base);
             const shown = raw != null ? Math.round(raw * 10) / 10 : null;
             if (set._userEdited || set.completed) {
-                input.value = shown != null ? shown : '';
+                input.value = shown != null && !(own && !shown) ? shown : '';
             } else {
                 input.value = '';
-                input.placeholder = shown != null ? shown : newUnit;
+                input.placeholder = own && !shown ? ONLY_BODY : shown != null ? shown : newUnit;
             }
         });
 
@@ -5600,6 +5618,20 @@ function isBodyweightExercise(exercise) {
     const name = exercise.machine || exercise.name || '';
     if (/seated dip/i.test(name)) return false; // a machine with its own weight, not a dip
     return BODYWEIGHT_PATTERNS.test(name);
+}
+
+/** What the weight box says when nothing was added to your own weight. */
+const ONLY_BODY = 'Body weight';
+
+/**
+ * Lifted with your own weight, so an empty weight box means that and not "no
+ * weight yet". Wider than isBodyweightExercise, which also adds your weight to
+ * the total: a crunch is done with your own weight, but doesn't lift all of it.
+ */
+function ownWeight(exercise, equipDoc) {
+    if (isBodyweightExercise(exercise)) return true;
+    if (equipDoc && !/bodyweight|bench|rack/i.test(equipDoc.equipmentType || '')) return false;
+    return (findInLibrary(getExerciseName(exercise), AppState.exerciseDatabase || []) || exercise).equipmentType === 'Bodyweight';
 }
 
 export function startDurationTimer() {

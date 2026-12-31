@@ -114,6 +114,32 @@ describe('what it offers', () => {
         const { rows } = updateWorkout();
         expect(rows[1]).toMatchObject({ name: 'Preacher Curl', alternates: [{ name: 'Dumbbell Curl' }] });
     });
+    it('has a search that takes the place of the suggestions, and picks like they do', async () => {
+        await openAt(1);
+        const box = document.querySelector('#aw-swap-sheet input[type=search]');
+        const type = (q) => { box.value = q; box.dispatchEvent(new window.Event('input')); };
+        type('barbell');
+        expect(picks()).toEqual([]);
+        expect(sheetText()).toContain('Just today');
+        const tiles = () => [...document.querySelectorAll('#aw-swap-sheet .ex-tile__name')].map(x => x.textContent);
+        expect(tiles()).toContain('Barbell Curl');
+        type('');
+        expect(picks().length).toBeGreaterThan(1);
+        type('barbell curl');
+        await tap('Barbell Curl');
+        expect(session()[1]).toMatchObject({ name: 'Barbell Curl', sets: 4, _inPlanAs: 'Preacher Curl' });
+        expect(saved()).toEqual(plan());
+    });
+    it('can make the exercise when nobody has it, and hides the search while it asks about pain', async () => {
+        await openAt(1);
+        await tap('It hurts');
+        expect(document.querySelector('#aw-swap-sheet .sheet__search').classList.contains('hidden')).toBe(true);
+        await tap('It hurts');
+        const box = document.querySelector('#aw-swap-sheet input[type=search]');
+        box.value = 'Zottman Thing'; box.dispatchEvent(new window.Event('input'));
+        await tap('Create');
+        expect(session()[1].name).toBe('Zottman Thing');
+    });
     it('one that hurt is never offered again', async () => {
         h.store.set(NOTES, { avoid: { names: ['cable curl'] }, hurts: [] });
         await openAt(1);

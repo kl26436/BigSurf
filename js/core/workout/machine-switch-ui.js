@@ -128,7 +128,7 @@ async function switchTo(exercise, doc, to) {
     const { row, closed } = rowFor(exercise, doc, to, { split: done.length > 0 });
     if (done.length) row.sets = left;
     const slot = swapInSession(idx, row, closed);
-    remember({ row, exercise, doc, to, kept: done.length, undo: slot.undo });
+    remember({ row, exercise, doc, to, from: had.name, kept: done.length, undo: slot.undo });
     await putMachine(slot.at, doc.name, doc.id || null);
 }
 
@@ -152,27 +152,29 @@ async function moveAll(exercise, doc, to) {
         renderActiveWorkout();
         return true;
     };
-    remember({ row, exercise, doc, to, moved: before.saved.sets.filter((s) => s?.completed).length, undo });
+    remember({ row, exercise, doc, to, from: loggedMachine(before.saved, exercise).name, moved: before.saved.sets.filter((s) => s?.completed).length, undo });
     await putMachine(idx, doc.name, doc.id || null);
 }
 
 /** The card that says what happened. */
-function remember({ row, exercise, doc, to, kept = 0, moved = 0, undo }) {
+function remember({ row, exercise, doc, to, from, kept = 0, moved = 0, undo }) {
     const name = getExerciseName(exercise);
     const same = lc(to) === lc(name);
     const known = (n) => findInLibrary(n, AppState.exerciseDatabase || []) || { name: n };
     const others = (AppState.currentWorkout?.exercises || []).filter((e) => e !== row && e !== exercise && lc(getExerciseName(e)) !== lc(name));
     const twin = same ? null : tooAlike(known(to), others.map((e) => known(getExerciseName(e))));
     const says = [
-        same ? null : `Because you switched to ${doc.name}.`,
+        same ? null : `That’s what ${doc.name} is for.`,
         kept ? `The ${setsWord(kept)} you did ${kept === 1 ? 'stays' : 'stay'} ${same ? 'on the other machine' : `on ${name}`}.` : null,
         moved ? `The ${setsWord(moved)} you did ${moved === 1 ? 'counts' : 'count'} here now.` : null,
         twin ? `It’s a lot like ${twin}, which is in this workout too.` : null,
     ];
     setSwitchNote({
         row, exercise, doc, to, undo,
-        title: same ? `Now on ${doc.name}` : `Now doing ${to}`,
+        title: same ? 'Machine changed' : 'Exercise changed',
         text: says.filter(Boolean).join(' '),
+        was: (same && from) || name,
+        now: same ? doc.name : to,
         keep: same ? null : name,
         move: kept ? `Move my ${setsWord(kept)} here` : null,
         stays: moved > 0,
@@ -188,6 +190,12 @@ function takeBack(n) {
     setSwitchNote(null);
     renderActiveWorkout();
     return true;
+}
+
+/** Fine as it is: only the card goes. */
+export function acceptSwitch() {
+    setSwitchNote(null);
+    renderActiveWorkout();
 }
 
 export function undoSwitch() {

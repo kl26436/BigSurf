@@ -83,7 +83,7 @@ import {
     awConfirmSupersetLink,
     awOpenEquipmentSheet,
     awSelectEquipment, awFixWeight, awUseWeight, awWeightIsRight,
-    awSwitchKeep, awSwitchUndo, awSwitchMoveSets,
+    awSwitchOk, awSwitchKeep, awSwitchUndo, awSwitchMoveSets,
     awShowFormVideo,
     awCloseFormVideo,
     awAddExercise,
@@ -412,6 +412,7 @@ window.awToggleSupersetSelect = awToggleSupersetSelect;
 window.awConfirmSupersetLink = awConfirmSupersetLink;
 window.awOpenEquipmentSheet = awOpenEquipmentSheet;
 window.awSelectEquipment = awSelectEquipment;
+window.awSwitchOk = awSwitchOk;
 window.awSwitchKeep = awSwitchKeep;
 window.awSwitchUndo = awSwitchUndo;
 window.awSwitchMoveSets = awSwitchMoveSets;

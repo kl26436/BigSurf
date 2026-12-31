@@ -549,13 +549,19 @@
     padding: var(--space-12);
     border: 1px solid var(--primary);
     border-radius: var(--radius-sm);
-    background: var(--bg-card);
+    background: var(--primary-bg);
     text-align: left;
 }
-.aw-switch-note__title { font-size: var(--font-sm); font-weight: 600; color: var(--text-strong); }
-.aw-switch-note__text { margin-top: var(--space-4); font-size: var(--font-sm); color: var(--text-secondary); }
-.aw-switch-note__actions { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
-.aw-switch-note__actions .btn { border: 1px solid var(--border-subtle); }
+.aw-switch-note__title { font-size: var(--font-md); font-weight: 700; color: var(--primary); }
+.aw-switch-note__was,
+.aw-switch-note__now { display: flex; align-items: baseline; gap: var(--space-8); margin-top: var(--space-8); }
+.aw-switch-note__was { font-size: var(--font-base); color: var(--text-secondary); }
+.aw-switch-note__now { margin-top: var(--space-4); font-size: var(--font-lg); font-weight: 700; line-height: 1.2; color: var(--text-strong); }
+.aw-switch-note__when { flex: 0 0 34px; font-size: var(--font-sm); font-weight: 400; color: var(--text-secondary); }
+.aw-switch-note__text { margin-top: var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
+.aw-switch-note__actions { display: flex; gap: var(--space-8); margin-top: var(--space-12); }
+.aw-switch-note__actions .btn { flex: 1; min-height: var(--tap); }
+.aw-switch-note__more { width: 100%; min-height: var(--tap); }
 .right-machine { display: flex; flex-direction: column; gap: var(--space-8); }
 .right-machine__why { margin: 0 0 var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
 
@@ -821,6 +827,9 @@
     transition: border-color var(--anim-fast), color var(--anim-fast);
 }
 .aw-set-row__input:focus { border-color: var(--primary); }
+/* "Body weight" in the box: an answer, not a hint. */
+.aw-set-row__input[data-own]::placeholder { font-size: var(--font-sm); color: var(--text-secondary); opacity: 1; }
+.aw-set-row__input.done-val[data-own]::placeholder { color: var(--success); }
 .aw-set-row__input.autofill {
     color: var(--text-muted);
     font-weight: 600;
@@ -958,6 +967,7 @@
     cursor: pointer;
 }
 .aw-swap-pick:active { opacity: 0.7; }
+.aw-swap-new { margin-top: var(--space-12); }
 .aw-swap-pick .js-row__info { display: flex; flex-direction: column; }
 .aw-swap-pick > i { color: var(--text-muted); }
 .aw-swap-line {

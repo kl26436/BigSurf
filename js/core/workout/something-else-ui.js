@@ -8,7 +8,7 @@
 // here shows there and can be put back.
 
 import { AppState } from '../utils/app-state.js';
-import { escapeHtml, formatSet, showNotification } from '../ui/ui-helpers.js';
+import { escapeHtml, escapeJsArg, formatSet, showNotification } from '../ui/ui-helpers.js';
 import { openSheet, closeSheet } from '../ui/sheet.js';
 import { once } from '../ui/busy.js';
 import { loggedMachine } from '../data/equipment-row.js';
@@ -22,7 +22,7 @@ import { thingFor } from '../features/gym-finds.js';
 import { usualGym } from '../features/gym-profile.js';
 import { gymIdOf, rememberFind, unsureLine } from '../ui/gear-note.js';
 import { saveWorkoutData } from '../data/data-manager.js';
-import { renderActiveWorkout, savedWorkoutNow, savedRowOf, swapInSession, awReplaceExercise, awSelectEquipment, awNextExercise, awFinishWorkout } from './active-workout-ui.js';
+import { renderActiveWorkout, savedWorkoutNow, savedRowOf, swapInSession, awReplaceExercise, awCreateAndReplaceExercise, exerciseResultsHTML, awSelectEquipment, awNextExercise, awFinishWorkout } from './active-workout-ui.js';
 
 const SHEET_ID = 'aw-swap-sheet';
 const lc = (s) => String(s || '').trim().toLowerCase();
@@ -52,10 +52,14 @@ export async function openSomethingElse(idx, { hurt = null } = {}) {
         usual: standingIn ? { name: standingIn, equipment: own?.equipment || null, equipmentId: own?.equipmentId || null } : null,
         partner: standingIn ? null : turnsPartner(exercise, planRow),
         rules: null, options: [], reason: hurt ? 'hurts' : null, inPlan: false,
-        score: hurt ? hurt.score : null, warning: false, asked: !!hurt, other: false,
+        score: hurt ? hurt.score : null, warning: false, asked: !!hurt, other: false, query: '',
     };
     if (hurt) s.inPlan = byDefault(s);
-    _sheet = openSheet({ id: SHEET_ID, title: 'Use something else today', subtitle: s.name, bodyHTML: '', onClose: () => { if (_s === s) _s = null; } });
+    _sheet = openSheet({
+        id: SHEET_ID, title: 'Use something else today', subtitle: s.name, bodyHTML: '', size: 'tall',
+        search: { placeholder: 'Search all exercises…', autofocus: false, onInput: (q) => { s.query = q.trim(); draw(); _sheet.body.scrollTop = 0; } },
+        onClose: () => { if (_s === s) _s = null; },
+    });
     draw();
     try {
         const rules = await loadRules(s);
@@ -133,10 +137,19 @@ function optionRow(s, o, i) {
 }
 
 function listHTML(s) {
-    if (s.failed) return '<p class="aw-swap-line">Couldn’t load suggestions. Search all exercises still works.</p>';
+    if (s.failed) return '<p class="aw-swap-line">Couldn’t load suggestions. Search still works.</p>';
     if (!s.rules) return '<p class="aw-swap-line"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Finding what does the same job here</p>';
-    if (!s.options.length) return '<p class="aw-swap-line">Nothing else here does the same job. Search all exercises to pick your own.</p>';
+    if (!s.options.length) return '<p class="aw-swap-line">Nothing else here does the same job. Search for the one you want.</p>';
     return `<div class="group">${s.options.map((o, i) => optionRow(s, o, i)).join('')}</div>`;
+}
+
+/** What they typed, in the whole library. Takes the place of the suggestions while there's something in the search. */
+function foundHTML(s) {
+    const found = exerciseResultsHTML(s.query, 'awSwapFound');
+    return `
+        <p class="aw-swap-line">${goesInPlan(s) ? 'Changes your plan too' : 'Just today'}</p>
+        ${found || '<div class="empty-state-compact"><p>No exercises match</p></div>'}
+        <button type="button" class="btn btn-secondary btn-block aw-swap-new" onclick="awSwapNew('${escapeJsArg(s.query)}')"><i class="fas fa-plus" aria-hidden="true"></i> Create “${escapeHtml(s.query)}”</button>`;
 }
 
 /** What happens to the plan, with the switch when it's theirs to choose. */
@@ -168,7 +181,7 @@ function painHTML(s, step) {
 
 function footerHTML(s, step) {
     const b = (label, call, primary = false) => `<button type="button" class="sheet__action${primary ? ' sheet__action--primary' : ''}" onclick="${call}">${label}</button>`;
-    const search = b('Search all exercises', 'awSwapSearch()');
+    const search = b('Browse by muscle', 'awSwapSearch()');
     if (s.reason !== 'hurts') return b('Close', 'awSwapClose()') + search;
     if (!step) return b('Close', 'awSwapClose()');
     if (step.do === 'stop') return b('Leave it out and move on', 'awSwapLeaveOut()') + b('Finish workout', 'awSwapFinish()', true);
@@ -182,6 +195,12 @@ function draw() {
     if (!s || !_sheet) return;
     const step = stepNow(s);
     const list = s.reason !== 'hurts' || step?.do === 'swap' || (step?.do === 'ease' && s.other);
+    _sheet.search?.closest('.sheet__search').classList.toggle('hidden', !list);
+    if (list && s.query) {
+        _sheet.setBody(foundHTML(s));
+        _sheet.setFooter(footerHTML(s, step));
+        return;
+    }
     // The button they tapped is drawn again: put the focus back on it.
     const focused = _sheet.body.contains(document.activeElement) ? document.activeElement.getAttribute('onclick') : null;
     _sheet.setBody(`
@@ -226,6 +245,22 @@ export function awSwapSearch() {
         subtitle: `${goesInPlan(s) ? 'Changes your plan too' : 'Just today'} · in place of ${s.name}`,
         onPick: (record) => once('aw-swap', () => pickSomethingElse(s, { ...record, name: rowName(record) })),
     });
+}
+
+/** One from the search. */
+export function awSwapFound(name) {
+    const s = _s;
+    if (!s) return;
+    const record = findInLibrary(name, AppState.exerciseDatabase || []) || { name };
+    once('aw-swap', () => pickSomethingElse(s, { ...record, name }));
+}
+
+export function awSwapNew(query) {
+    const s = _s;
+    const idx = s ? placeOf(s.exercise) : -1;
+    if (idx < 0) return;
+    awSwapClose();
+    awCreateAndReplaceExercise(idx, query, (record) => once('aw-swap', () => pickSomethingElse(s, { ...record, name: rowName(record) })));
 }
 
 /** What to write down about the pain; null when there's nothing worth keeping. */
@@ -501,6 +536,8 @@ if (typeof window !== 'undefined') {
     window.awSwapClose = awSwapClose;
     window.awSwapPick = awSwapPick;
     window.awSwapSearch = awSwapSearch;
+    window.awSwapFound = awSwapFound;
+    window.awSwapNew = awSwapNew;
     window.awSwapKeepGoing = awSwapKeepGoing;
     window.awSwapLeaveOut = awSwapLeaveOut;
     window.awSwapFinish = awSwapFinish;

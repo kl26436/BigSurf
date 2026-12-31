@@ -106,8 +106,19 @@ describe('changing machines while lifting', () => {
         expect(saved()).toMatchObject({ equipment: INC.name, equipmentId: INC.id });
         expect(live()).toMatchObject({ _inPlanAs: 'Seated Chest Press', _switch: { planned: 'Seated Chest Press', from: FLAT.name, fromId: 'flat' } });
         expect(AppState._cachedEquipment.find(e => e.id === 'inc').exerciseTypes).toEqual(INC.exerciseTypes);
-        expect(note().textContent).toContain('Now doing Incline Chest Press (Machine)');
-        expect(note().textContent).toContain('Keep Seated Chest Press');
+        expect(note().textContent).toContain('Exercise changed');
+        expect(note().textContent).toContain('Now Incline Chest Press (Machine)');
+        expect(note().textContent).toContain('Was Seated Chest Press');
+        expect(note().textContent).toContain('I’m doing Seated Chest Press on this machine');
+    });
+
+    it('Got it closes the card and keeps the change, before any set is logged', async () => {
+        start();
+        await aw.awSelectEquipment(0, INC.name, INC.id);
+        await aw.awSwitchOk();
+        expect(note()).toBeNull();
+        expect(names()[0]).toBe('Incline Chest Press (Machine)');
+        expect(saved(0).equipmentId).toBe('inc');
     });
 
     it('sets already done stay on the first machine and exercise', async () => {
@@ -129,7 +140,9 @@ describe('changing machines while lifting', () => {
         await aw.awSelectEquipment(0, FLAT2.name, FLAT2.id);
         expect([saved(0).equipmentId, saved(1).equipmentId]).toEqual(['flat', 'flat2']);
         expect(note().textContent).toContain('stays on the other machine');
-        expect(note().textContent).not.toContain('Keep ');
+        expect(note().textContent).not.toContain('on this machine');
+        expect(note().textContent).toContain(`Was ${FLAT.name}`);
+        expect(note().textContent).toContain('Machine changed');
     });
 
     it('Undo puts everything back', async () => {
