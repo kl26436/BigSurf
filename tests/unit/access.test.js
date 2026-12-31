@@ -136,7 +136,7 @@ vi.mock('../../js/core/data/access.js', () => access);
 vi.mock('../../js/core/ui/confirm-sheet.js', () => ({ confirmSheet: vi.fn(async () => true) }));
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const { closeSheet } = await import('../../js/core/ui/sheet.js');
-const { showAskToJoin, sendJoinRequest } = await import('../../js/core/ui/ask-to-join.js');
+const { showAskToJoin, sendJoinRequest, watchForRemoval } = await import('../../js/core/ui/ask-to-join.js');
 const { accessListHTML, openAccessList, answerJoin, markFriend, toggleStrangersCoach } = await import('../../js/core/ui/access-list-ui.js');
 
 describe('the screens', () => {
@@ -150,6 +150,21 @@ describe('the screens', () => {
         expect(document.getElementById('join-title').textContent).toBe('You’re on the list');
         access.watchAnswer.mock.calls[0][1]('in');
         expect(open).toHaveBeenCalled();
+    });
+    it('someone taken out while the app is open sees it at once', async () => {
+        const stop = vi.fn();
+        access.watchAnswer.mockResolvedValueOnce(stop);
+        expect(await watchForRemoval('ann', { open: vi.fn() })).toBe(stop);
+        const [uid, answer] = access.watchAnswer.mock.calls[0];
+        expect(uid).toBe('ann');
+        answer('in');
+        expect(document.getElementById('join-overlay')).toBeNull();
+        AppState.currentUser = { uid: 'bob' }; // someone else signed in meanwhile
+        answer('no');
+        expect(document.getElementById('join-overlay')).toBeNull();
+        AppState.currentUser = { uid: 'ann', email: 'ann@example.test' };
+        answer('no');
+        expect(document.getElementById('join-title').textContent).toBe('You can’t join right now');
     });
     it('a name can’t put code on Kevin’s screen', () => {
         const html = accessListHTML({ askFirst: true, people: [{ uid: 'x', status: 'waiting', name: '<img src=x onerror=alert(1)>', email: '"><script>', askedAt: now.toISOString() }] });

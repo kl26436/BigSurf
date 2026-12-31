@@ -6,6 +6,7 @@ import { askToJoin, watchAnswer } from '../data/access.js';
 import { isOnline, NEEDS_CONNECTION_COPY } from '../data/offline.js';
 import { SUPPORT_EMAIL } from '../features/legal.js';
 import { once } from './busy.js';
+import { closeAllSheets } from './sheet.js';
 import { escapeHtml, showNotification } from './ui-helpers.js';
 
 const ID = 'join-overlay';
@@ -81,6 +82,19 @@ export function showAskToJoin(state, { open } = {}) {
     if (open) _open = open;
     paint(state);
     if (state !== 'ask') watch();
+}
+
+/**
+ * Someone who's in, for as long as the app is open: taken out, they see it at once.
+ * The rules and the functions refuse them from that moment either way.
+ * @returns {Promise<() => void>} stops watching
+ */
+export function watchForRemoval(uid, { open } = {}) {
+    return watchAnswer(uid, (status) => {
+        if (status !== 'no' || AppState.currentUser?.uid !== uid) return;
+        closeAllSheets({ immediate: true }); // an open one would lie on top
+        showAskToJoin('no', { open });
+    });
 }
 
 export const sendJoinRequest = (button) => once('join', async () => {

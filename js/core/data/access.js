@@ -50,7 +50,7 @@ export async function watchAnswer(uid, onState) {
     return onSnapshot(doc(db, 'access', uid), (snap) => {
         if (!snap.exists()) return;
         const { status } = snap.data();
-        if (status === 'in') remember(uid, true);
+        remember(uid, status === 'in');
         onState(status);
     }, (e) => console.error('❌ Waiting for an answer failed:', e));
 }

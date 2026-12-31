@@ -546,6 +546,7 @@ export async function signOutUser({ deleted = false, reload = reloadPage } = {})
         await atMost(2000, unsubscribeThisDevice());
         const { stopWatchingServerWrites } = await import('./data/server-sync.js');
         stopWatchingServerWrites();
+        stopWatchingAccess();
         ['withings_pending_code', 'withings_pending_origin'].forEach(k => sessionStorage.removeItem(k));
 
         await signOut(auth);
@@ -559,6 +560,8 @@ export async function signOutUser({ deleted = false, reload = reloadPage } = {})
         showNotification("Couldn't sign out — try again", 'error');
     }
 }
+
+let stopWatchingAccess = () => {};
 
 /** Not in: they see how to ask, or that they're waiting, in place of the app. */
 async function keptOut(uid) {
@@ -742,6 +745,8 @@ export function setupAuthenticationListener() {
                     runLoginMaintenance(user.uid).catch((err) => console.error('❌ Login maintenance failed (non-fatal):', err));
                     startNotificationsInBackground();
                     keptOut(user.uid).catch((e) => console.error('❌ Checking who can join failed:', e));
+                    import('./ui/ask-to-join.js').then((m) => m.watchForRemoval(user.uid, { open: reloadPage })).then((stop) => { stopWatchingAccess = stop; })
+                        .catch((e) => console.error('❌ Watching who is in failed:', e));
                     followCopies(user.uid);
                     // TP-6 j — coach / Sunday-roll writes reach this phone.
                     import('./data/server-sync.js').then(({ watchServerWrites }) => watchServerWrites(user.uid)).catch(() => {});
