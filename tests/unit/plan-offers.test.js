@@ -23,7 +23,7 @@ describe('the coach offers, then builds', () => {
         expect(review[0]).toMatchObject({ id: 'strength-first', pick: true });
         expect(review[0].why).toContain('After 11 weeks');
         expect(review.map(c => c.id)).not.toContain('eight-workouts');
-        expect(offerPrograms({ reason: 'back' }, on, at).actionCard.choices[0]).toMatchObject({ id: 'ease-back', days: ['Whole body A', 'Rest', 'Whole body B', 'Rest'] });
+        expect(offerPrograms({ reason: 'back' }, on, at).actionCard.choices[0]).toMatchObject({ id: 'ease-back', days: ['Whole body, quads and chest', 'Rest', 'Whole body, glutes and back', 'Rest'] });
         expect(new Set(review.map(c => c.why)).size).toBe(3);
     });
     it('any type it offers can be sent straight on and passes', async () => {
@@ -112,5 +112,24 @@ describe('starting from a plan that’s already made', () => {
     it('nothing to start from is said plainly', async () => {
         expect((await designPlan(ref, { startFrom: 'starter', ...say }, data(), at)).error.hint).toMatch(/Pass type/);
         expect((await designPlan(ref, { startFrom: 'preview', ...say }, data(), at)).error.code).toBe('not_found');
+    });
+});
+
+describe('what the coach’s plans call their days', () => {
+    const lettered = (names) => names.filter(n => /\s([A-Z]|\d+)$/.test(n));
+    it('no letters: not in what it looks up, not on its cards, not in the plan', async () => {
+        const answers = { days: 6, minutes: 60, goal: 'muscle', experience: 'years' };
+        for (const type of ['push-pull-legs', 'chest-back']) {
+            const { starter } = planOptions(data(), { ...at, type, answers });
+            expect(starter.days.length).toBeGreaterThan(4);
+            expect(lettered(starter.days.map(d => d.name))).toEqual([]);
+            expect(starter.days[0].base).toBeUndefined();
+        }
+        for (const c of offerPrograms({ answers }, data(), at).actionCard.choices) expect(lettered(c.days)).toEqual([]);
+        let saved = null;
+        const keep = { collection: () => ({ doc: () => ({ set: async (x) => { saved = x; } }) }) };
+        await designPlan(keep, { startFrom: 'starter', type: 'push-pull-legs', name: 'X', why: 'Y', answers }, data(), at);
+        expect(saved.days.map(d => [d.name, d.category])).toEqual([
+            ['Chest and triceps', 'push'], ['Upper back and biceps', 'pull'], ['Quads and hamstrings', 'legs'], ['Shoulders and chest', 'push'], ['Lats and biceps', 'pull'], ['Glutes and hamstrings', 'legs']]);
     });
 });

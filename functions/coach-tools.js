@@ -73,6 +73,8 @@ const PRESCRIPTION_PROPS = {
 // AP-18 — one exercise schema for every tool that writes exercises. Out of
 // range values are REJECTED by the executor (not clamped to 3×10), and the
 // error says what's allowed.
+/** How a workout is named, said wherever the coach can name one. */
+const NO_LETTERS = 'Never end it in a letter or a number ("Push A", "Push 2") unless they chose that name: two of a kind are told apart by the muscles they lead with ("Chest and triceps", "Shoulders and chest").';
 const EXERCISE_ITEM = {
     type: 'object',
     properties: {
@@ -164,7 +166,7 @@ const TOOL_DEFINITIONS = [
         input_schema: {
             type: 'object',
             properties: {
-                name: { type: 'string', description: 'Short workout name by what it IS ("Pull day", "Legs — heavy") — NEVER a weekday' },
+                name: { type: 'string', description: `Short workout name by what it IS ("Pull day", "Legs — heavy") — NEVER a weekday. ${NO_LETTERS}` },
                 category: { type: 'string', enum: TEMPLATE_CATEGORIES },
                 kind: { type: 'string', enum: TEMPLATE_KINDS, description: "'core' = recurring workout (default) · 'variation' = riff on an existing core workout (pass parentTemplateId) · 'oneOff' = single occasion (travel gym, test day — auto-archives after first use). A new core/oneOff template that overlaps an existing one ≥70% is rejected as a near-duplicate — update or vary that one instead." },
                 parentTemplateId: { type: 'string', description: 'Required when kind=variation: the core template this varies' },
@@ -196,7 +198,7 @@ const TOOL_DEFINITIONS = [
                 reason: { type: 'string', enum: ['new', 'review', 'bored', 'fewer', 'more', 'stuck', 'goal', 'back', 'sore'], description: "Why now. 'new': no plan yet. 'review': they've had their weeks on this one. 'fewer' or 'more': they train less or more than it asks. 'back': a month or more away. 'sore': several things hurt." },
                 ownIdea: {
                     type: 'object', description: 'A plan they described, in your words', required: ['name', 'days', 'why', 'catch'],
-                    properties: { name: { type: 'string' }, about: { type: 'string' }, days: { type: 'array', maxItems: 14, items: { type: 'string' }, description: 'One short name per day, "Rest" for rest' }, why: { type: 'string', description: 'What is good about it for them' }, catch: { type: 'string', description: 'The honest downside for them' } },
+                    properties: { name: { type: 'string' }, about: { type: 'string' }, days: { type: 'array', maxItems: 14, items: { type: 'string' }, description: `One short name per day, "Rest" for rest. ${NO_LETTERS}` }, why: { type: 'string', description: 'What is good about it for them' }, catch: { type: 'string', description: 'The honest downside for them' } },
                 },
             },
         },
@@ -222,7 +224,7 @@ const TOOL_DEFINITIONS = [
                         type: 'object',
                         properties: {
                             key: { type: 'string', description: 'Short id used in order, e.g. "arms"' },
-                            name: { type: 'string', description: 'What it is ("Shoulders and arms"), never a weekday' },
+                            name: { type: 'string', description: `What it is ("Shoulders and arms"), never a weekday. ${NO_LETTERS}` },
                             exercises: {
                                 type: 'array', minItems: 1, maxItems: 12,
                                 items: {
@@ -588,7 +590,7 @@ const TOOL_DEFINITIONS = [
                 changes: {
                     type: 'object',
                     properties: {
-                        rename: { type: 'string' },
+                        rename: { type: 'string', description: NO_LETTERS },
                         addExercises: { type: 'array', items: EXERCISE_ITEM },
                         removeExercises: { type: 'array', items: { type: 'string' }, description: 'Exercise names to remove' },
                         reorderExercises: { type: 'array', items: { type: 'string' }, description: 'The COMPLETE list of existing exercise names in the desired new order' },
@@ -624,7 +626,7 @@ const TOOL_DEFINITIONS = [
                     maxItems: 20,
                     items: EXERCISE_ITEM,
                 },
-                rename: { type: 'string', description: 'Optional new name for the workout' },
+                rename: { type: 'string', description: `Optional new name for the workout. ${NO_LETTERS}` },
                 why: { type: 'string', description: 'One line on what changed and why — shown on the card' },
                 ...OVERRIDE_PROPS,
             },

@@ -4,27 +4,13 @@
 import { REST, isOrderPlan, planPlace, planAhead, startOrder, daysBetweenDates } from './plan-days.js';
 import { DAY_KEYS } from './week-plan.js';
 
+export { colorOf } from './day-color.js';
+
 /** Longer than this and "8 days, then repeat" stops being something you can hold in your head. */
 export const MAX_EDIT_DAYS = 14;
 
 const isWorkout = (v) => !!v && v !== REST;
 const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
-// Checked top to bottom, so "Back of legs" is legs, not back.
-const COLOR_WORDS = [
-    ['legs', /\b(legs?|quads?|hamstrings?|glutes?|squats?|calves|lower)\b/], ['push', /\b(push|chest|bench)\b/],
-    ['shoulders', /\b(shoulders?|delts?)\b/], ['arms', /\b(arms?|biceps|triceps)\b/], ['pull', /\b(pull|back|lats?)\b/],
-    ['core', /\b(core|abs)\b/], ['cardio', /\bcardio\b/],
-];
-
-/** Which category color a day gets: the workout's own, else what its name says. */
-export function colorOf(template) {
-    if (!template) return 'none';
-    const own = String(template.category || '').toLowerCase();
-    if (own && own !== 'other' && COLOR_WORDS.some(([k]) => k === own)) return own;
-    const name = String(template.name || template.day || '').toLowerCase();
-    return COLOR_WORDS.find(([, re]) => re.test(name))?.[0] || 'other';
-}
 
 /** 'Today' · 'Tomorrow' · 'Thursday' · 'Thu, Jan 7' */
 export function whenLabel(date, today) {
