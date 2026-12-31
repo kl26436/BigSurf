@@ -349,7 +349,8 @@ function rowOf({ machine: m, where: at }) {
     }
     const maker = by === 'maker' ? { maker: null } : {};
     return ownRow(m, {
-        ...maker, where: at, ask: hasQuestion(m, catalogNow()), note: m.note, doubted: m.doubted,
+        ...maker, line: null, where: at, // `at` says the line where it matters
+        ask: hasQuestion(m, catalogNow()), note: m.note, doubted: m.doubted,
         photo: photoOf(m), onclick: `openEquipmentDetail('${escapeJsArg(m.id)}')`,
     });
 }

@@ -37,17 +37,18 @@ const END = {
 };
 
 /**
- * @param {{name: string, maker?: string|null, about?: string, photo?: string, exercise?: string, type?: string,
+ * @param {{name: string, maker?: string|null, line?: string|null, about?: string, photo?: string, exercise?: string, type?: string,
  *   ask?: boolean, note?: string, doubted?: boolean, end?: 'open'|'here', add?: string, onclick: string, label?: string}} m
- *   maker: null leaves the tag out (a page about one maker) · add: a "+" of its own at the end does this, and the rest of the row only looks · ask: nobody has said which machine it is
+ *   maker: null leaves the tag out (a page about one maker) · line: Panatta makes a Chest Press in three, and nothing else in the row tells them apart · add: a "+" of its own at the end does this, and the rest of the row only looks · ask: nobody has said which machine it is
  */
 export function machineRowHTML(m) {
+    const about = [m.line !== m.name && m.line, m.about].filter(Boolean).join(' · ');
     const row = `
         <button type="button" class="row-card machine-line" onclick="${m.onclick}"${m.label ? ` aria-label="${escapeAttr(m.label)}"` : ''}>
             ${machinePicHTML(m)}
             <span class="row-card__content">
                 <span class="row-card__title">${escapeHtml(m.name)}</span>
-                <span class="row-card__subtitle">${m.maker === null ? '' : makerTagHTML(m.maker)}${m.about ? `<span>${escapeHtml(m.about)}</span>` : ''}</span>
+                <span class="row-card__subtitle">${m.maker === null ? '' : makerTagHTML(m.maker)}${about ? `<span>${escapeHtml(about)}</span>` : ''}</span>
                 ${m.note ? `<span class="machine-line__note${m.doubted ? ' machine-line__note--doubt' : ''}">${escapeHtml(m.note)}</span>` : ''}
             </span>
             ${m.ask ? '<span class="which-one">Which one?</span>' : ''}
@@ -60,10 +61,11 @@ export function machineRowHTML(m) {
 }
 
 /** One of their own machines, or one others listed, as a row. */
-export function ownRow(machine, { onclick, ask = false, maker, where = '', note = '', doubted = false, photo = '', add = '' }) {
+export function ownRow(machine, { onclick, ask = false, maker, line = machine.line, where = '', note = '', doubted = false, photo = '', add = '' }) {
     return machineRowHTML({
         name: machine.function || machine.name || 'Unnamed machine',
         maker: maker !== undefined ? maker : machine.brand && machine.brand !== 'Unknown' ? machine.brand : '',
+        line,
         about: [where, startsAt(Number(machine.baseWeight), machine.baseWeightUnit || 'lbs')].filter(Boolean).join(' · '),
         photo: machine.photo || photo, exercise: machine.exerciseTypes?.[0], type: machine.equipmentType,
         ask, note, doubted, onclick, add,

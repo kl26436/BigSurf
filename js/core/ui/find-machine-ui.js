@@ -69,17 +69,18 @@ const makerRow = ({ name, machines }) => `
     </button>`;
 
 const hereRow = (m) => (m.listing
-    ? machineRowHTML({ name: m.function, maker: m.brand, exercise: m.exerciseTypes?.[0], type: m.equipmentType, note: m.note, doubted: m.doubted, onclick: `openListedMachine('${escapeJsArg(m.id)}')` })
+    ? machineRowHTML({ name: m.function, maker: m.brand, line: m.line, exercise: m.exerciseTypes?.[0], type: m.equipmentType, note: m.note, doubted: m.doubted, onclick: `openListedMachine('${escapeJsArg(m.id)}')` })
     : ownRow(m, { ask: hasQuestion(m, catalogNow()), note: m.note, doubted: m.doubted, onclick: `findMachineOpen('${escapeJsArg(m.id)}')` }));
 
 /** One from the big list: a tap shows what it is and "+" adds it. One that's here already opens. */
 function listRow(m, here) {
     const mine = here.get(m.id);
+    const named = `${m.name} by ${m.maker}${m.line ? `, ${m.line}` : ''}`;
     return machineRowHTML({
-        name: m.name, maker: s.maker ? null : m.maker, about: [m.line, startsAt(m.lb)].filter(Boolean).join(' · '),
+        name: m.name, maker: s.maker ? null : m.maker, line: m.line, about: startsAt(m.lb),
         exercise: m.machine.uses?.[0]?.exercise, type: m.type, ...(mine ? { end: 'here' } : { add: `findMachineAdd('${escapeJsArg(m.id)}')` }),
         onclick: mine ? `findMachineOpen('${escapeJsArg(mine)}')` : `findMachineLook('${escapeJsArg(m.id)}')`,
-        label: mine ? `${m.name} by ${m.maker}, already here` : `Look at ${m.name} by ${m.maker}`,
+        label: mine ? `${named}, already here` : `Look at ${named}`,
     });
 }
 
