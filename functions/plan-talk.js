@@ -90,7 +90,7 @@ const CHANGE_TOOL = {
                     type: 'object',
                     properties: {
                         key: { type: 'string', description: 'The day’s key from the plan. For a new day, a short new one that’s also in order.' },
-                        name: { type: 'string', description: 'Only to rename the day, or for a new one.' },
+                        name: { type: 'string', description: 'Only to rename the day, or for a new one: what it trains ("Shoulders and arms"), never with a letter or number on the end ("Push A", "Push 2") unless they chose that name.' },
                         exercises: {
                             type: 'array',
                             description: 'All of the day’s exercises, in order.',

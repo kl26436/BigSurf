@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs';
 import { toCommonJs } from '../../scripts/mirror-transform.mjs';
 
 const MIRRORS = [
+    // No "Push A": the coach's plans name their days the way the app does.
+    ['js/core/features/day-color.js', 'functions/day-color.js'],
+    ['js/core/features/workout-names.js', 'functions/workout-names.js'],
     // Days moved for once: everything that asks what's on a day reads them the same way.
     ['js/core/features/moved-days.js', 'functions/moved-days.js'],
     ['js/core/features/movement-patterns.js', 'functions/movement-patterns.js'],

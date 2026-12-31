@@ -19,6 +19,7 @@ const { planWrites } = require('./plan-apply');
 const { answersFrom, GOALS, EXPERIENCE, GEAR, MINUTES_PER_SET, PROGRAMS } = require('./program-catalog');
 const { nextPrograms, roadAhead, stillToAsk } = require('./program-path');
 const { plainWords } = require('./coach-words');
+const { withDayNames, categoryFor } = require('./workout-names');
 const { GYM_SIZES, JOINTS, toldLevel, levelOf, gymQuestion, rulesFrom, threeChoices, draftOf, problemsOf, answersToSave, goalFor, trainedOn, PROFILE_LEVEL } = require('./plan-start');
 
 const VARIETY = ['steady', 'some', 'lots'];
@@ -128,7 +129,8 @@ function starterOf(type, data, person, answers, today) {
     const full = { ...answers, days: answers.days || Math.max(2, Math.min(6, Math.round(real || 3))), minutes: answers.minutes || 60 };
     // The days it's made for that are nearest to how often they train.
     const days = Object.keys(PROGRAMS[type].order).map(Number).sort((a, b) => Math.abs(a - full.days) - Math.abs(b - full.days))[0];
-    return draftOf(type, { ...full, days }, rulesNow(data, person, full, today));
+    const made = draftOf(type, { ...full, days }, rulesNow(data, person, full, today));
+    return made && withDayNames(made);
 }
 
 /** What the coach sent, over the plan it started from: a workout with the same key takes its place, the rest stay. */
@@ -210,6 +212,7 @@ async function designPlan(userRef, sent, data, { today, nowIso, preview = null }
     const type = PROGRAMS[input.type] ? input.type : null;
     const draft = { ...draftFromInput(input, { pool, library: data.library }), programId: type, ...(type && PROGRAMS[type].gentle ? { gentle: true } : {}) };
     if (!draft.name) return { error: { code: 'invalid_input', message: 'name is required' } };
+    draft.days = draft.days.map(d => (categoryFor(d.name) ? { ...d, category: categoryFor(d.name) } : d));
     const check = checkPlan(draft, { answers, pool, library: data.library, avoid, keep: person.mains });
     const problems = [...notAsAsked(sent.theyDescribed, draft), ...check.errors.map(e => e.message)];
     if (problems.length) {
@@ -244,6 +247,12 @@ async function designPlan(userRef, sent, data, { today, nowIso, preview = null }
     };
 }
 
+/** What each day of a plan is called, in order. */
+function dayNamesOf(plan) {
+    const names = new Map(withDayNames(plan).days.map(d => [d.key, d.name]));
+    return plan.order.map(k => names.get(k) || 'Rest');
+}
+
 /**
  * Three ways they could train, as a card with a button each. The coach may add
  * one idea of its own, such as "the one your friend does".
@@ -260,7 +269,7 @@ function offerPrograms(input, data, { today }) {
     const idea = input.ownIdea;
     const own = clean(idea?.name, 40) && Array.isArray(idea.days) && idea.days.length
         ? { id: null, name: clean(idea.name, 40), about: plainWords(clean(idea.about, 160)).text, why: plainWords(clean(idea.why, 200)).text, catch: plainWords(clean(idea.catch, 160)).text, stay: null, pick: false, days: idea.days.slice(0, MAX_ORDER).map(d => (/^(rest|day off|off)$/i.test(clean(d, 30)) ? 'Rest' : clean(d, 30))) } : null;
-    const cards = [...(own ? [own] : []), ...choices.map(({ id, name, about, why, catch: c, stay, pick, round }) => ({ id, name, about, why, catch: c, stay, pick, days: round.names }))].slice(0, 3);
+    const cards = [...(own ? [own] : []), ...choices.map(({ id, name, about, why, catch: c, stay, pick, plan }) => ({ id, name, about, why, catch: c, stay, pick, days: dayNamesOf(plan) }))].slice(0, 3);
     if (!cards.length) {
         return { error: { code: 'nothing_fits', message: `No type of plan passes the check with these answers.${closest ? ` ${closest.name} comes closest, but: ${problemsOf(closest.check).slice(0, 4).join(' ')}` : ''}`, hint: 'Tell them what’s in the way in plain words, and ask for the one thing that would fix it: another day, more time, or a piece of equipment.' } };
     }
