@@ -138,6 +138,7 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
         const KEVIN = 'YpB4kgun28TD3eSBAR8QYfkK4a13';
         const OWN = 'users/ann/workouts/w1';
         const ask = (on) => fetch(`${docs}/appSettings/access`, { method: 'PATCH', headers: { ...admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { askFirst: { booleanValue: on } } }) });
+        const setBool = async (path, key, on, headers, mask = []) => (await fetch(`${docs}/${path}${mask.length ? `?${mask.map((m) => `updateMask.fieldPaths=${m}`).join('&')}` : ''}`, { method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { [key]: { booleanValue: on } } }) })).status;
         const person = (status) => set('access/ann', { status, name: 'Ann', email: 'ann@example.test', askedAt: 'x' }, admin);
         const mayUse = async () => [await set(OWN, { a: '1' }, as('ann')), await get(OWN, as('ann')), await get('exercises/x', as('ann')), await set(`errorLogs/${Math.random()}`, { userId: 'ann' }, as('ann'))];
         beforeEach(async () => { await del('access/ann', admin); await del('appSettings/access', admin); await set('exercises/x', { a: '1' }, admin); await set(OWN, { a: '1' }, admin); });
@@ -185,8 +186,22 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
             expect(await set('access/ann', { status: 'admin' }, as(KEVIN), ['status'])).toBe(403);
             expect(await set('access/ann', { email: 'x' }, as(KEVIN), ['email'])).toBe(403);
         });
-        it('nobody reads what the coach cost, and an error log is in your own name', async () => {
+        it('only Kevin marks friends and turns the coach off for strangers', async () => {
+            await person('in');
+            expect(await setBool('access/ann', 'friend', true, as('ann'), ['friend'])).toBe(403);
+            expect(await setBool('access/ann', 'friend', true, as(KEVIN), ['friend'])).toBe(200);
+            expect(await set('access/ann', { friend: 'x' }, as(KEVIN), ['friend'])).toBe(403);
+            expect(await setBool('appSettings/coach', 'strangers', false, as('ann'))).toBe(403);
+            expect(await setBool('appSettings/coach', 'strangers', false, as(KEVIN))).toBe(200);
+            expect(await set('appSettings/coach', { strangers: 'x' }, as(KEVIN))).toBe(403);
+            expect(await get('appSettings/coach', as('ann'))).toBe(403);
+            expect(await set('aiAlerts/2027-01', { at: 'x' }, as('ann'))).toBe(403);
+        });
+        it('nobody but Kevin reads what the coach cost, and an error log is in your own name', async () => {
             expect(await get('aiSpend/2027-01-01', as('ann'))).toBe(403);
+            await set('aiSpend/2027-01-01', { dollars: '1' }, admin);
+            expect(await get('aiSpend/2027-01-01', as(KEVIN))).toBe(200);
+            expect(await set('aiSpend/2027-01-01', { dollars: '0' }, as(KEVIN))).toBe(403);
             expect(await set('errorLogs/e1', { userId: 'bob' }, as('ann'))).toBe(403);
         });
     });

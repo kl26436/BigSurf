@@ -5,13 +5,24 @@
 // Anthropic opens a budget first and settles it after.
 //
 //   users/{uid}/preferences/aiRateLimits.spend  what one person used (server-only, see firestore.rules)
-//   aiSpend/{YYYY-MM-DD}, aiSpend/{YYYY-MM}     what everyone used (no rule names it: nobody reads it)
+//   aiSpend/{YYYY-MM-DD}, aiSpend/{YYYY-MM}     { dollars, strangers }: what everyone used, and the part of it that
+//                                               strangers did (only Kevin reads it)
+//   aiAlerts/{YYYY-MM}                          written once, when strangers get close to their month: index.js tells Kevin
+//
+// Strangers are the people Kevin hasn't marked as friends (access.js). They share a
+// small part, so what they use never takes the coach away from friends.
 //
 // Days and months are UTC, like Anthropic's own monthly limit in the Console,
 // which stays the last stop. Kevin counts toward the totals and is never stopped here.
 
 /** Dollars. MONTH leaves room under the $50 limit in the Console. */
-const LIMITS = { personDay: 1, personMonth: 8, everyoneDay: 5, everyoneMonth: 40 };
+const LIMITS = {
+    personDay: 1, personMonth: 8, everyoneDay: 7, everyoneMonth: 40,
+    // Each stranger, and all of them together. The rest of everyone's is only for Kevin and friends.
+    strangerDay: 0.5, strangerMonth: 1.5, strangersDay: 2, strangersMonth: 10,
+};
+/** Kevin hears about it when strangers have used this much of their month. */
+const TELL_AT = 0.75;
 /** Set aside while an answer is on its way, so many at once can't slip past a limit. */
 const HOLD = 0.15;
 /** Over this many characters, the talk itself is counted and set aside too. */
@@ -44,7 +55,7 @@ function costOf(model, usage) {
 }
 
 class OverBudget extends Error {
-    /** @param {'day'|'month'} until - when there's more again */
+    /** @param {'day'|'month'|'off'} until - when there's more again. off: Kevin turned it off for strangers */
     constructor(until) { super(`AI limit reached (${until})`); this.until = until; }
 }
 
@@ -55,27 +66,37 @@ const isConsoleLimit = (text) => /usage limits|credit balance|spend(ing)? limit|
  * Set money aside for one call or one conversation turn.
  * Throws OverBudget. Can't be counted = not sent.
  * @param {number} [opts.hold] - what this one could cost (holdFor)
+ * @param {boolean} [opts.stranger] - not a friend: the small amounts, and counted in the strangers' part
  * @returns {Promise<{add(model, usage): void, check(): Promise<void>, reserve(dollars: number): Promise<void>, settle(): Promise<void>}>}
  */
-async function openBudget(db, uid, { free = false, now = new Date(), limits = LIMITS, hold = HOLD } = {}) {
+async function openBudget(db, uid, { free = false, stranger = false, now = new Date(), limits = LIMITS, hold = HOLD } = {}) {
     const day = now.toISOString().slice(0, 10);
     const month = day.slice(0, 7);
     const own = db.collection('users').doc(uid).collection('preferences').doc('aiRateLimits');
     const total = (key) => db.collection('aiSpend').doc(key);
 
-    /** Adds to all four counts. With `limit`, refuses first when one of them is full. */
+    const [personDay, personMonth] = stranger ? [limits.strangerDay, limits.strangerMonth] : [limits.personDay, limits.personMonth];
+
+    /** Adds to every count. With `limit`, refuses first when one of them is full. */
     const count = (dollars, limit, past = 0) => db.runTransaction(async (tx) => {
         const mine = (await tx.get(own)).data()?.spend || {};
-        const all = [(await tx.get(total(day))).data()?.dollars || 0, (await tx.get(total(month))).data()?.dollars || 0];
+        const [today, thisMonth] = [(await tx.get(total(day))).data() || {}, (await tx.get(total(month))).data() || {}];
+        const all = [today.dollars || 0, thisMonth.dollars || 0];
+        const theirs = [today.strangers || 0, thisMonth.strangers || 0];
         const me = [mine.day === day ? mine.today : 0, mine.month === month ? mine.thisMonth : 0];
         if (limit) {
-            if (me[1] + dollars > limits.personMonth + past || all[1] + dollars > limits.everyoneMonth + past) throw new OverBudget('month');
-            if (me[0] + dollars > limits.personDay + past || all[0] + dollars > limits.everyoneDay + past) throw new OverBudget('day');
+            if (me[1] + dollars > personMonth + past || all[1] + dollars > limits.everyoneMonth + past) throw new OverBudget('month');
+            if (me[0] + dollars > personDay + past || all[0] + dollars > limits.everyoneDay + past) throw new OverBudget('day');
+            if (stranger && theirs[1] + dollars > limits.strangersMonth + past) throw new OverBudget('month');
+            if (stranger && theirs[0] + dollars > limits.strangersDay + past) throw new OverBudget('day');
         }
         const sum = (a) => Math.max(0, Math.round((a + dollars) * 1e6) / 1e6);
         tx.set(own, { spend: { day, today: sum(me[0]), month, thisMonth: sum(me[1]) } }, { merge: true });
-        tx.set(total(day), { dollars: sum(all[0]) });
-        tx.set(total(month), { dollars: sum(all[1]) });
+        const part = stranger ? theirs.map(sum) : theirs;
+        const tell = stranger && !thisMonth.told && part[1] >= limits.strangersMonth * TELL_AT;
+        tx.set(total(day), { dollars: sum(all[0]), strangers: part[0] });
+        tx.set(total(month), { dollars: sum(all[1]), strangers: part[1], ...(tell || thisMonth.told ? { told: true } : {}) });
+        if (tell) tx.set(db.collection('aiAlerts').doc(month), { at: now.toISOString() });
     });
 
     let held = hold;
@@ -116,6 +137,14 @@ async function holdFor(model, messages, countThem) {
     return HOLD + costOf(model, { cache_creation_input_tokens: tokens });
 }
 
+/** The words of the alert, before strangers run out. */
+const lowAlert = (limits = LIMITS) => ({
+    title: 'Strangers are close to their coach limit',
+    body: `They’ve used about $${Math.round(limits.strangersMonth * TELL_AT)} of $${limits.strangersMonth} this month. Then it stops for them, not for you and your friends.`,
+    tag: 'coach-share',
+    data: { url: '/?open=requests' },
+});
+
 /** Is this small enough to send? The app never comes close. */
 const tooBig = (data) => JSON.stringify(data ?? null).length > MAX_REQUEST;
 
@@ -137,4 +166,4 @@ async function countTokens(headers, { model, system, messages }) {
     } catch { return null; }
 }
 
-module.exports = { openBudget, OverBudget, costOf, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, LIMITS, HOLD, TURN_MAX, MAX_REQUEST, MAX_PDF_TOKENS };
+module.exports = { openBudget, OverBudget, costOf, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, lowAlert, LIMITS, HOLD, TURN_MAX, MAX_REQUEST, MAX_PDF_TOKENS };

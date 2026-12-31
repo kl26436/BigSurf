@@ -38,10 +38,10 @@ const { lookUpWaiting } = require('./machine-lookup');
 const { lookUpOwn } = require('./own-machines');
 const { checkBackups } = require('./backup-watch');
 const { clearOldLogs } = require('./old-logs');
-const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, costOf, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
+const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, costOf, lowAlert, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
 const { okSubscription, okRestId, okDelay, okDeviceToken } = require('./rest-alert-check');
 const { pushSender } = require('./send-push');
-const { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
+const { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
 const { saveAge } = require('./age');
 const { deleteTalk } = require('./delete-talk');
@@ -119,7 +119,10 @@ async function requireIn(context) {
 /** Money set aside for one call (ai-budget.js), or the refusal the app knows how to show. */
 async function budgetFor(userId, hold) {
     try {
-        return await openBudget(db, userId, { free: userId === ADMIN_UID, hold });
+        const free = userId === ADMIN_UID;
+        const stranger = !free && !await isFriend(db, userId);
+        if (stranger && !await coachOnForStrangers(db)) throw new OverBudget('off');
+        return await openBudget(db, userId, { free, stranger, hold });
     } catch (e) { throw asRefusal(e); }
 }
 const asRefusal = (e) => (e instanceof OverBudget
@@ -2415,4 +2418,27 @@ exports.setAskFirst = functions.runWith({
         throw new functions.https.HttpsError('permission-denied', 'Only the maker can do this');
     }
     return setAskFirst(db, admin.auth(), data?.on === true);
+});
+
+/** Kevin adds a friend by email (access.js). */
+exports.addFriend = functions.runWith({ maxInstances: 1 }).https.onCall(async (data, context) => {
+    if (context.auth?.uid !== ADMIN_UID) {
+        throw new functions.https.HttpsError('permission-denied', 'Only the maker can do this');
+    }
+    if (typeof data?.email !== 'string' || !data.email.trim()) throw new functions.https.HttpsError('invalid-argument', 'Which email?');
+    return { person: await addFriend(db, admin.auth(), data.email) };
+});
+
+/** Strangers have used most of what the coach may cost them this month (ai-budget.js writes this once). */
+exports.coachShareLow = functions.runWith({
+    secrets: [vapidPrivateKey],
+    maxInstances: 1,
+}).firestore.document('aiAlerts/{month}').onCreate(async () => {
+    try {
+        await sendToPhone(db.collection('users').doc(ADMIN_UID), lowAlert());
+    } catch (e) {
+        // The amount is in Requests to join either way.
+        console.error('❌ coachShareLow: alert not sent:', describePushError(e));
+    }
+    return null;
 });

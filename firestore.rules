@@ -149,12 +149,24 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if isAdmin();
       allow update: if isAdmin()
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answeredAt', 'letInAt'])
-                    && request.resource.data.status in ['waiting', 'in', 'no'];
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answeredAt', 'letInAt', 'friend'])
+                    && request.resource.data.status in ['waiting', 'in', 'no']
+                    && request.resource.data.get('friend', true) is bool;
     }
     // Do new people have to ask? The app reads it to know which screen to show.
     match /appSettings/access {
       allow get: if request.auth != null;
+    }
+    // Is the coach on for people who aren't friends? Kevin's switch; the server reads it.
+    match /appSettings/coach {
+      allow get: if isAdmin();
+      allow create, update: if isAdmin()
+                            && request.resource.data.keys().hasOnly(['strangers'])
+                            && request.resource.data.strangers is bool;
+    }
+    // What the coach cost (functions/ai-budget.js).
+    match /aiSpend/{key} {
+      allow get: if isAdmin();
     }
 
     // Coach traces (AP-20a): one doc per coach turn — the context the model

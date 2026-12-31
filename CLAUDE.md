@@ -328,7 +328,7 @@ The text is in docs/legal/*.md, never in the built pages. After changing the tex
 
 While Big Surf is being tested, new people ask and Kevin answers in More, Requests to join. `appSettings/access.askFirst` is the switch, `access/{uid}` the answer; functions/access.js has the story. The database rules (`isIn()`) and every callable (`requireIn`) enforce it, so a new callable needs `await requireIn(context)` right after the sign-in check (`access.test.js` fails otherwise). A new collection rule uses `isIn()` or `isOwner()`, never just `request.auth != null`.
 
-Every call to Anthropic opens a budget (`budgetFor`), adds what it used (`budget.add`) and settles it in a `finally` (functions/ai-budget.js holds the limits in dollars). `ai-budget.test.js` fails otherwise. A refusal says `until: 'day' | 'month'`; `limitWords()` has the words.
+Every call to Anthropic opens a budget (`budgetFor`), adds what it used (`budget.add`) and settles it in a `finally` (functions/ai-budget.js holds the limits in dollars). `ai-budget.test.js` fails otherwise. A refusal says `until: 'day' | 'month' | 'off'`; `limitWords()` has the words. People Kevin hasn't marked as friends (`isFriend` in functions/access.js) share a small part of the money, so they never use up the friends' part; `appSettings/coach.strangers: false` turns the coach off for them. A paid coach later is one more kind of person in `budgetFor`.
 
 ### Server writes the phone must see (TP-6 j)
 

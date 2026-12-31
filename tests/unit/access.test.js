@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
-import { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY } from '../../functions/access.js';
+import { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY } from '../../functions/access.js';
 import { okSubscription, okRestId, okDelay } from '../../functions/rest-alert-check.js';
 
 const ON = { 'appSettings/access': { askFirst: true } };
@@ -50,6 +50,32 @@ describe('the server', () => {
         await setAskFirst(db, people('ann'), true, now);
         expect(await isIn(db, 'ann', 'kevin')).toBe(false);
     });
+    it('a friend is someone Kevin let in; being here already isn’t enough', async () => {
+        const db = fakeAdminDb({ 'access/a': { status: 'in' }, 'access/b': { status: 'in', friend: false }, 'access/c': { status: 'no', friend: true }, 'access/d': { status: 'waiting' } });
+        for (const [uid, yes] of [['a', true], ['b', false], ['c', false], ['d', false], ['nobody', false]]) expect(await isFriend(db, uid), uid).toBe(yes);
+        expect(await isFriend({ collection: () => { throw new Error('down'); } }, 'a')).toBe(false);
+        await setAskFirst(db, people('a', 'new'), true, now);
+        expect([await isIn(db, 'new', 'kevin'), await isFriend(db, 'new'), await isFriend(db, 'a')]).toEqual([true, false, true]);
+    });
+    it('Kevin adds a friend by email', async () => {
+        const db = fakeAdminDb({ 'access/bob': { status: 'no', askedAt: 'x' } });
+        const auth = { getUserByEmail: async (e) => { if (e === 'b@example.test') return { uid: 'bob', displayName: 'Bob', email: e }; throw Object.assign(new Error('none'), { code: 'auth/user-not-found' }); } };
+        expect(await addFriend(db, auth, ' b@example.test ', now)).toEqual({ uid: 'bob', name: 'Bob', email: 'b@example.test' });
+        expect(await isFriend(db, 'bob')).toBe(true);
+        expect(await addFriend(db, auth, 'typo@example.test', now)).toBe(null);
+        await expect(addFriend(db, { getUserByEmail: async () => { throw new Error('down'); } }, 'x')).rejects.toThrow('down');
+    });
+    it('the coach is on for strangers until Kevin turns it off', async () => {
+        expect(await coachOnForStrangers(fakeAdminDb())).toBe(true);
+        expect(await coachOnForStrangers(fakeAdminDb({ 'appSettings/coach': { strangers: false } }))).toBe(false);
+    });
+    it('budgetFor asks who it is, so nobody’s coach skips the strangers’ part', () => {
+        const src = readFileSync('functions/index.js', 'utf8');
+        const body = src.slice(src.indexOf('async function budgetFor'), src.indexOf('const asRefusal'));
+        expect(body).toMatch(/!free && !await isFriend\(db, userId\)/);
+        expect(body).toMatch(/stranger && !await coachOnForStrangers\(db\)\) throw new OverBudget\('off'\)/);
+        expect(src.match(/openBudget\(/g).length).toBe(2); // here, and the machines looked up as Kevin
+    });
     it('if the list of accounts can’t be read, the door stays as it was', async () => {
         const db = fakeAdminDb();
         await expect(setAskFirst(db, { listUsers: async () => { throw new Error('down'); } }, true)).rejects.toThrow();
@@ -70,7 +96,7 @@ describe('the server', () => {
         expect(pieces.length).toBeGreaterThan(20);
         const open = pieces.filter((p) => !/await (requireIn\(context\)|isIn\(db, userId, ADMIN_UID\))/.test(p)).map((p) => /exports\.(\w+)/.exec(p)[1]);
         // Asking, leaving, and Kevin's own switch.
-        expect(open.sort()).toEqual(['askToJoin', 'deleteAccount', 'setAskFirst']);
+        expect(open.sort()).toEqual(['addFriend', 'askToJoin', 'deleteAccount', 'setAskFirst']);
     });
 });
 
@@ -85,12 +111,13 @@ describe('a rest alert', () => {
     });
 });
 
-const access = { readAccess: vi.fn(), askToJoin: vi.fn(), watchAnswer: vi.fn(async () => () => {}), answerPerson: vi.fn(async () => {}), loadPeople: vi.fn(), setAskFirst: vi.fn(async () => {}) };
+const access = { readAccess: vi.fn(), askToJoin: vi.fn(), watchAnswer: vi.fn(async () => () => {}), answerPerson: vi.fn(async () => {}), loadPeople: vi.fn(), setAskFirst: vi.fn(async () => {}), setFriend: vi.fn(async () => {}), addFriend: vi.fn(), setStrangersCoach: vi.fn(async () => {}) };
 vi.mock('../../js/core/data/access.js', () => access);
-vi.mock('../../js/core/ui/confirm-sheet.js', () => ({ confirmSheet: vi.fn(async () => true) }));
+vi.mock('../../js/core/ui/confirm-sheet.js', () => ({ confirmSheet: vi.fn(async () => true), promptSheet: vi.fn(async () => 'c@example.test') }));
 const { AppState } = await import('../../js/core/utils/app-state.js');
+const { closeSheet } = await import('../../js/core/ui/sheet.js');
 const { showAskToJoin, sendJoinRequest } = await import('../../js/core/ui/ask-to-join.js');
-const { accessListHTML, openAccessList, answerJoin } = await import('../../js/core/ui/access-list-ui.js');
+const { accessListHTML, openAccessList, answerJoin, markFriend, addFriendByEmail, toggleStrangersCoach } = await import('../../js/core/ui/access-list-ui.js');
 
 describe('the screens', () => {
     beforeEach(() => { document.body.innerHTML = ''; vi.clearAllMocks(); AppState.currentUser = { uid: 'ann', email: 'ann@example.test' }; });
@@ -115,7 +142,23 @@ describe('the screens', () => {
         expect(document.body.textContent).toContain('Waiting (1)');
         await answerJoin('bob', 'in');
         expect(access.answerPerson).toHaveBeenCalledWith('bob', 'in');
-        expect(document.body.textContent).toContain('In (1)');
+        expect(document.body.textContent).toContain('Friends (1)');
         expect(document.querySelector('a[href^="mailto:"]').getAttribute('href')).toContain('b%40example.test');
+    });
+    it('Kevin makes someone a friend, turns the coach off for strangers, and adds a friend', async () => {
+        closeSheet('access-list'); // the test before left it open
+        access.loadPeople.mockResolvedValue({ askFirst: false, strangersCoach: true, strangersSpent: 3.2, people: [{ uid: 'bob', status: 'in', friend: false, name: 'Bob' }] });
+        await openAccessList();
+        expect(document.body.textContent).toContain('Also in (1)');
+        expect(document.body.textContent).toContain('$3.20 of $10');
+        await markFriend('bob', true);
+        expect(access.setFriend).toHaveBeenCalledWith('bob', true);
+        expect(document.body.textContent).toContain('Friends (1)');
+        await toggleStrangersCoach();
+        expect(access.setStrangersCoach).toHaveBeenCalledWith(false);
+        expect(document.getElementById('strangers-coach-toggle').getAttribute('aria-pressed')).toBe('false');
+        access.addFriend.mockResolvedValue({ uid: 'cy', name: 'Cy', email: 'c@example.test' });
+        await addFriendByEmail();
+        expect(access.addFriend).toHaveBeenCalledWith('c@example.test');
     });
 });

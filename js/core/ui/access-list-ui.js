@@ -1,13 +1,15 @@
 // Requests to join — More, only on Kevin's account (firestore.rules keeps the
 // list from everyone else). Who's waiting, who's in, and whether people have to
-// ask at all. The alert for a new request opens this.
+// ask at all. The alert for a new request opens this. Also who's a friend: friends
+// keep the coach when the strangers' part of what it may cost is used up.
 
 import { AppState } from '../utils/app-state.js';
 import { formatRelative } from '../utils/date-helpers.js';
-import { answerPerson, loadPeople, setAskFirst } from '../data/access.js';
+import { addFriend, answerPerson, loadPeople, setAskFirst, setFriend, setStrangersCoach } from '../data/access.js';
 import { isOnline, NEEDS_CONNECTION_COPY } from '../data/offline.js';
+import { isFriend, STRANGERS_MONTH } from '../features/coach-limits.js';
 import { once } from './busy.js';
-import { confirmSheet } from './confirm-sheet.js';
+import { confirmSheet, promptSheet } from './confirm-sheet.js';
 import { openSheet, sheetById } from './sheet.js';
 import { escapeAttr, escapeHtml, escapeJsArg, showNotification } from './ui-helpers.js';
 
@@ -36,9 +38,37 @@ function row(p, when, buttons) {
 }
 const button = (p, status, label, kind) => `<button type="button" class="btn btn-sm ${kind}" onclick="answerJoin('${escapeJsArg(p.uid)}', '${status}')" aria-label="${escapeAttr(`${label} ${nameOf(p)}`)}">${label}</button>`;
 
-export function accessListHTML({ people, askFirst }) {
+const friendButton = (p, yes) => `<button type="button" class="btn btn-sm btn-secondary" onclick="markFriend('${escapeJsArg(p.uid)}', ${yes})" aria-label="${escapeAttr(yes ? `Make ${nameOf(p)} a friend` : `${nameOf(p)} is not a friend`)}">${yes ? 'Make a friend' : 'Not a friend'}</button>`;
+
+/** The coach for people who aren't friends: what they used, the switch, and adding a friend. */
+function coachRows({ strangersCoach = true, strangersSpent = null }) {
+    const spent = strangersSpent == null ? '' : `They’ve used $${strangersSpent.toFixed(2)} of $${STRANGERS_MONTH} this month. `;
+    return `
+        <div class="group-label">Coach</div>
+        <div class="group">
+            <div class="srow">
+                <div class="srow-info">
+                    <div class="srow-name">Coach for strangers</div>
+                    <div class="srow-desc">${spent}${strangersCoach ? 'At the limit it stops for them, not for you and your friends.' : 'Off: only you and your friends can use it.'}</div>
+                </div>
+                <button class="toggle ${strangersCoach ? 'on' : ''}" id="strangers-coach-toggle" aria-label="Coach for strangers" aria-pressed="${strangersCoach}" onclick="toggleStrangersCoach()"></button>
+            </div>
+            <div class="srow">
+                <div class="srow-info">
+                    <div class="srow-name">Add a friend</div>
+                    <div class="srow-desc">With the email they sign in with</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" id="add-friend-btn" onclick="addFriendByEmail()">Add</button>
+            </div>
+        </div>`;
+}
+
+export function accessListHTML({ people, askFirst, ...coach }) {
     const of = (status, field) => people.filter((p) => p.status === status).sort(newest(field));
     const [waiting, isIn, no] = [of('waiting', 'askedAt'), of('in', 'letInAt'), of('no', 'answeredAt')];
+    const inRow = (p) => row(p, p.wasHere || !p.letInAt ? '' : `Let in ${formatRelative(p.letInAt)}`,
+        `${p.email && p.askedAt ? `<a class="btn btn-sm btn-secondary" href="${escapeAttr(mailTo(p))}" aria-label="${escapeAttr(`Email ${nameOf(p)}`)}">Email</a>` : ''}${friendButton(p, !isFriend(p))}${button(p, 'no', 'Remove', 'btn-secondary')}`);
+    const [friends, others] = [isIn.filter(isFriend), isIn.filter((p) => !isFriend(p))];
     const group = (label, rows) => (rows.length ? `<div class="group-label">${label}</div><div class="group">${rows.join('')}</div>` : '');
     return `
         ${askFirst && !waiting.length ? '<p class="access-note">Nobody’s waiting. You get an alert when someone asks.</p>' : ''}
@@ -48,13 +78,14 @@ export function accessListHTML({ people, askFirst }) {
             <div class="srow">
                 <div class="srow-info">
                     <div class="srow-name">Ask to join first</div>
-                    <div class="srow-desc">${askFirst ? 'Nobody new gets in until you approve them' : 'Off: anyone with a Google account can use the app and the coach'}</div>
+                    <div class="srow-desc">${askFirst ? 'Nobody new gets in until you approve them' : 'Off: anyone with a Google account can use the app'}</div>
                 </div>
                 <button class="toggle ${askFirst ? 'on' : ''}" id="ask-first-toggle" aria-label="Ask to join first" aria-pressed="${askFirst}" onclick="toggleAskFirst()"></button>
             </div>
         </div>
-        ${group(`In (${isIn.length})`, isIn.map((p) => row(p, p.wasHere || !p.letInAt ? '' : `Let in ${formatRelative(p.letInAt)}`,
-        `${p.email && p.askedAt ? `<a class="btn btn-sm btn-secondary" href="${escapeAttr(mailTo(p))}" aria-label="${escapeAttr(`Email ${nameOf(p)}`)}">Email</a>` : ''}${button(p, 'no', 'Remove', 'btn-secondary')}`)))}
+        ${coachRows(coach)}
+        ${group(`Friends (${friends.length})`, friends.map(inRow))}
+        ${group(`Also in (${others.length})`, others.map(inRow))}
         ${group(`Turned down (${no.length})`, no.map((p) => row(p, p.answeredAt ? formatRelative(p.answeredAt) : '', button(p, 'in', 'Approve', 'btn-secondary'))))}`;
 }
 
@@ -63,9 +94,9 @@ const paint = () => sheetById(ID)?.setBody(accessListHTML(_list));
 export async function openAccessList() {
     if (!sheetById(ID)) openSheet({ id: ID, title: 'Requests to join', size: 'full', bodyHTML: '<p class="access-note">Loading…</p>' });
     try {
-        const { people, askFirst } = await loadPeople();
+        const { people, ...rest } = await loadPeople();
         // Kevin is always in, so there's nothing to answer about that account.
-        _list = { people: people.filter((p) => p.uid !== AppState.currentUser?.uid), askFirst };
+        _list = { people: people.filter((p) => p.uid !== AppState.currentUser?.uid), ...rest };
         paint();
     } catch (e) {
         console.error('❌ Loading requests failed:', e);
@@ -103,7 +134,7 @@ export async function toggleAskFirst() {
     const on = !_list?.askFirst;
     const yes = await confirmSheet({
         cancelLabel: 'Go back',
-        ...(on ? { title: 'Make new people ask?', message: 'Everyone who already has an account stays in.', confirmLabel: 'Turn on' } : { title: 'Let anyone in?', message: 'Anyone with a Google account can use the app, and you pay for what they ask the coach.', confirmLabel: 'Let anyone in' }),
+        ...(on ? { title: 'Make new people ask?', message: 'Everyone who already has an account stays in.', confirmLabel: 'Turn on' } : { title: 'Let anyone in?', message: 'Anyone with a Google account can use the app. They get the coach like a stranger until you make them a friend.', confirmLabel: 'Let anyone in' }),
     });
     if (!yes) return;
     await once('ask-first', async () => {
@@ -118,7 +149,60 @@ export async function toggleAskFirst() {
     }, { button: document.getElementById('ask-first-toggle') });
 }
 
+export async function markFriend(uid, yes) {
+    const p = _list?.people.find((x) => x.uid === uid);
+    if (!p) return;
+    await once(`access-${uid}`, async () => {
+        if (!isOnline()) return showNotification(NEEDS_CONNECTION_COPY, 'info');
+        const change = async (to) => { await setFriend(uid, to); p.friend = to; paint(); };
+        try {
+            await change(yes);
+            showNotification(yes ? `${nameOf(p)} is a friend now` : `${nameOf(p)} gets the coach like a stranger now`, 'success', undefined,
+                { label: 'Undo', onClick: () => change(!yes).catch(() => showNotification('That didn’t go through. Try again.', 'error')) });
+        } catch (e) {
+            console.error('❌ Marking a friend failed:', e);
+            showNotification('That didn’t go through. Try again.', 'error');
+        }
+    });
+}
+
+export async function addFriendByEmail() {
+    const email = await promptSheet({ title: 'Add a friend', message: 'The email they sign in to Big Surf with. It’s in their Settings.', placeholder: 'name@example.com', confirmLabel: 'Add friend' });
+    if (!email) return;
+    await once('add-friend', async () => {
+        if (!isOnline()) return showNotification(NEEDS_CONNECTION_COPY, 'info');
+        try {
+            const person = await addFriend(email);
+            if (!person) return showNotification('Nobody has signed in with that email yet. Ask them to sign in once, then add them.', 'info');
+            showNotification(`${nameOf(person)} is a friend now`, 'success');
+        } catch (e) {
+            console.error('❌ Adding a friend failed:', e);
+            return showNotification('That didn’t go through. Try again.', 'error');
+        }
+        await openAccessList();
+    }, { button: document.getElementById('add-friend-btn') });
+}
+
+export async function toggleStrangersCoach() {
+    const on = _list?.strangersCoach === false;
+    await once('strangers-coach', async () => {
+        if (!isOnline()) return showNotification(NEEDS_CONNECTION_COPY, 'info');
+        try {
+            await setStrangersCoach(on);
+            _list.strangersCoach = on;
+            paint();
+            showNotification(on ? 'Strangers can use the coach' : 'The coach is off for strangers', 'success');
+        } catch (e) {
+            console.error('❌ Changing the coach for strangers failed:', e);
+            showNotification('That didn’t go through. Try again.', 'error');
+        }
+    }, { button: document.getElementById('strangers-coach-toggle') });
+}
+
 if (typeof window !== 'undefined') {
+    window.markFriend = markFriend;
+    window.addFriendByEmail = addFriendByEmail;
+    window.toggleStrangersCoach = toggleStrangersCoach;
     window.openAccessList = openAccessList;
     window.answerJoin = answerJoin;
     window.toggleAskFirst = toggleAskFirst;

@@ -58,11 +58,20 @@ export async function watchAnswer(uid, onState) {
 
 // ---- Kevin's side -----------------------------------------------------------
 
-/** Everyone who asked or is in, and whether people have to ask. The rules answer only the admin. */
+/**
+ * Everyone who asked or is in, whether people have to ask, whether the coach is on
+ * for strangers, and what they used this month (null: couldn't be read). The rules answer only the admin.
+ */
 export async function loadPeople() {
     const { db, collection, doc, getDoc, getDocs } = await firestore();
-    const [snap, settings] = await Promise.all([getDocs(collection(db, 'access')), getDoc(doc(db, 'appSettings', 'access'))]);
+    const month = new Date().toISOString().slice(0, 7); // UTC, like the server's count
+    const [snap, settings, coach, spend] = await Promise.all([
+        getDocs(collection(db, 'access')), getDoc(doc(db, 'appSettings', 'access')), getDoc(doc(db, 'appSettings', 'coach')),
+        getDoc(doc(db, 'aiSpend', month)).then((s) => (s.exists() ? s.data().strangers || 0 : 0), () => null),
+    ]);
     return {
+        strangersCoach: !(coach.exists() && coach.data().strangers === false),
+        strangersSpent: spend,
         people: snap.docs.map((d) => ({ ...d.data(), uid: d.id })),
         askFirst: settings.exists() && settings.data().askFirst === true,
     };
@@ -84,4 +93,20 @@ export async function answerPerson(uid, status) {
 export async function setAskFirst(on) {
     const { functions, httpsCallable } = await firestore();
     return (await httpsCallable(functions, 'setAskFirst')({ on })).data;
+}
+
+export async function setFriend(uid, friend) {
+    const { db, doc, updateDoc } = await firestore();
+    return updateDoc(doc(db, 'access', uid), { friend });
+}
+
+/** @returns {Promise<{uid, name, email}|null>} null: nobody signed in with that email yet */
+export async function addFriend(email) {
+    const { functions, httpsCallable } = await firestore();
+    return (await httpsCallable(functions, 'addFriend')({ email })).data.person;
+}
+
+export async function setStrangersCoach(on) {
+    const { db, doc, setDoc } = await firestore();
+    return setDoc(doc(db, 'appSettings', 'coach'), { strangers: on });
 }

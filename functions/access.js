@@ -5,7 +5,12 @@
 //
 //   appSettings/access  { askFirst: true }  do new people have to ask? Missing or
 //                                           false: anyone with a Google account is in.
-//   access/{uid}        { status: 'waiting'|'in'|'no', name, email, askedAt, answeredAt, letInAt }
+//   access/{uid}        { status: 'waiting'|'in'|'no', name, email, askedAt, answeredAt, letInAt, friend }
+//   appSettings/coach   { strangers: false }  the coach is off for everyone who isn't a friend
+//
+// Friends keep the coach when the strangers' part is used up (ai-budget.js).
+// Someone Kevin let in is a friend, unless `friend` is false. Someone who
+// joined while nobody had to ask has no answer here, so they're a stranger.
 //
 // Keyed on the account, not the email. Written here, except Kevin's answer.
 // firestore.rules asks the same question before anyone reads or writes
@@ -32,6 +37,36 @@ async function isIn(db, uid, adminUid) {
         console.error(`❌ Couldn't read whether ${uid} is in:`, e.message);
         return false;
     }
+}
+
+/** Did Kevin let them in, or add them, as a friend? Can't be read = no. */
+async function isFriend(db, uid) {
+    try {
+        const own = (await accessRef(db, uid).get()).data();
+        return own?.status === 'in' && own.friend !== false;
+    } catch (e) {
+        console.error(`❌ Couldn't read whether ${uid} is a friend:`, e.message);
+        return false;
+    }
+}
+
+/** Kevin's switch. No setting = on. */
+const coachOnForStrangers = async (db) => (await db.collection('appSettings').doc('coach').get()).data()?.strangers !== false;
+
+/**
+ * Kevin adds a friend by the email they sign in with. Also lets them in.
+ * @returns {Promise<{uid: string, name: string, email: string}|null>} null: nobody signed in with it yet
+ */
+async function addFriend(db, auth, email, now = new Date()) {
+    let user;
+    try { user = await auth.getUserByEmail(clip(email, 200)); } catch (e) {
+        if (['auth/user-not-found', 'auth/invalid-email'].includes(e.code)) return null;
+        throw e;
+    }
+    const at = now.toISOString();
+    const who = { name: clip(user.displayName, 80), email: clip(user.email, 200) };
+    await accessRef(db, user.uid).set({ status: 'in', ...who, letInAt: at, answeredAt: at, friend: true }, { merge: true });
+    return { uid: user.uid, ...who };
 }
 
 const clip = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -68,7 +103,7 @@ function alertFor({ name, email, last }) {
 /**
  * Turn asking on or off. On: everyone who has an account now is let in first,
  * and only then does the door close, so nobody who was here gets locked out.
- * Someone who was told no stays out.
+ * Someone who was told no stays out. Being here doesn't make them a friend.
  */
 async function setAskFirst(db, auth, on, now = new Date()) {
     let kept = 0;
@@ -82,7 +117,7 @@ async function setAskFirst(db, auth, on, now = new Date()) {
                 const ref = accessRef(db, u.uid);
                 const own = await ref.get();
                 if (own.exists && !(wasOpen && own.data().status === 'waiting')) continue;
-                await ref.set({ status: 'in', name: clip(u.displayName, 80), email: clip(u.email, 200), letInAt: now.toISOString(), wasHere: true });
+                await ref.set({ status: 'in', name: clip(u.displayName, 80), email: clip(u.email, 200), letInAt: now.toISOString(), wasHere: true, friend: false });
                 kept++;
             }
             if (!pageToken) break;
@@ -108,4 +143,4 @@ async function clearTurnedDown(db, auth, now = new Date()) {
     return gone;
 }
 
-module.exports = { isIn, askToJoin, alertFor, setAskFirst, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };
+module.exports = { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };

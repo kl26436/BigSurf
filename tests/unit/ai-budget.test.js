@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
-import { openBudget, holdFor, costOf, isConsoleLimit, tooBig, cleanMessages, LIMITS, HOLD, TURN_MAX, MAX_REQUEST } from '../../functions/ai-budget.js';
-import { limitWords, limitFrom } from '../../js/core/features/coach-limits.js';
+import { openBudget, holdFor, costOf, isConsoleLimit, tooBig, cleanMessages, lowAlert, LIMITS, HOLD, TURN_MAX, MAX_REQUEST } from '../../functions/ai-budget.js';
+import { limitWords, limitFrom, STRANGERS_MONTH } from '../../js/core/features/coach-limits.js';
 
 const now = new Date('2027-01-05T15:00:00Z');
 const OPUS = 'claude-opus-5-6';
@@ -115,6 +115,55 @@ describe('the limits', () => {
     });
 });
 
+describe('friends and strangers', () => {
+    const stranger = { stranger: true };
+    it('strangers stop at their part, and friends and Kevin don’t notice', async () => {
+        for (const [key, limit, until1] of [['2027-01-05', LIMITS.strangersDay, 'day'], ['2027-01', LIMITS.strangersMonth, 'month']]) {
+            const db = fakeAdminDb({ [`aiSpend/${key}`]: { dollars: limit, strangers: limit } });
+            expect(await until(openBudget(db, 'new', { now, ...stranger }))).toBe(until1);
+            expect(await until(openBudget(db, 'friend', { now }))).toBe('sent');
+            expect(await until(openBudget(db, 'kevin', { now, free: true }))).toBe('sent');
+        }
+    });
+    it('what friends use isn’t counted as strangers’, and a friend’s call keeps the strangers’ count', async () => {
+        const db = fakeAdminDb();
+        await spend(db, 'new', 0.2, stranger);
+        await spend(db, 'friend', 0.5);
+        expect(db._docs.get('aiSpend/2027-01')).toEqual({ dollars: 0.7, strangers: 0.2 });
+        expect(db._docs.get('aiSpend/2027-01-05')).toEqual({ dollars: 0.7, strangers: 0.2 });
+    });
+    it('one stranger gets a small amount', async () => {
+        const db = fakeAdminDb();
+        await spend(db, 'new', LIMITS.strangerDay, stranger);
+        expect(await until(openBudget(db, 'new', { now, ...stranger }))).toBe('day');
+        expect(await until(openBudget(db, 'other', { now, ...stranger }))).toBe('sent');
+        const later = fakeAdminDb({ 'users/new/preferences/aiRateLimits': { spend: { day: '2027-01-04', today: 0, month: '2027-01', thisMonth: LIMITS.strangerMonth } } });
+        expect(await until(openBudget(later, 'new', { now, ...stranger }))).toBe('month');
+        expect(await until(openBudget(later, 'new', { now }))).toBe('sent'); // Kevin made them a friend
+    });
+    it('even with every machine looked up, friends and Kevin have half the month', () => {
+        const LOOKUPS = 10; // dollarsAMonth in machine-lookup.js
+        expect(readFileSync('functions/machine-lookup.js', 'utf8')).toContain(`dollarsAMonth: ${LOOKUPS} `);
+        expect(LIMITS.everyoneMonth - LIMITS.strangersMonth - LOOKUPS).toBeGreaterThanOrEqual(LIMITS.everyoneMonth / 2);
+        expect(LIMITS.everyoneDay - LIMITS.strangersDay).toBe(5);
+    });
+    it('Kevin hears about it once a month, before they run out', async () => {
+        const db = fakeAdminDb({ 'aiSpend/2027-01': { dollars: 7, strangers: 7 } });
+        const alerts = () => db.writes.filter((w) => w.path.startsWith('aiAlerts/')).length;
+        await spend(db, 'friend', 0.5);
+        await spend(db, 'a', 0.1, stranger);
+        expect(alerts()).toBe(0);
+        for (const who of ['b', 'c', 'd', 'e']) await spend(db, who, 0.4, stranger);
+        expect(alerts()).toBe(1);
+        expect(db._docs.get('aiSpend/2027-01').strangers).toBeLessThan(LIMITS.strangersMonth);
+        await spend(db, 'friend', 0.05);
+        await spend(db, 'f', 0.1, stranger);
+        expect(alerts()).toBe(1);
+        expect(lowAlert()).toMatchObject({ body: expect.stringContaining('$8 of $10'), data: { url: '/?open=requests' } });
+    });
+    it('the app shows the same amount the server holds to', () => { expect(STRANGERS_MONTH).toBe(LIMITS.strangersMonth); });
+});
+
 describe('what may be sent', () => {
     it('a normal talk goes, a huge one doesn’t', () => {
         expect(tooBig({ messages: [{ role: 'user', content: 'x'.repeat(100000) }] })).toBe(false);
@@ -146,6 +195,8 @@ describe('what people read', () => {
     it('the day, or the month', async () => {
         expect(limitWords('day')).toMatch(/tomorrow/);
         expect(limitWords('month')).toMatch(/1st/);
+        expect(limitWords('off')).toMatch(/off right now/);
+        expect(await limitFrom({ json: async () => ({ until: 'off' }) })).toBe('off');
         expect(await limitFrom({ json: async () => ({ until: 'month' }) })).toBe('month');
         expect(await limitFrom({ json: async () => { throw new Error('old server'); } })).toBe('day');
     });
