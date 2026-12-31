@@ -38,7 +38,7 @@ import { namesAsPlanned } from '../features/session-swap.js';
 import { forNowOn } from '../features/for-now.js';
 import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
-import { copyOf, dropCopy, onlyOnThisPage, setsDone } from '../data/workout-copies.js';
+import { copyOf, dropCopy, onlyOnThisPage } from '../data/workout-copies.js';
 import { workoutLogged } from '../data/shared-gyms-data.js';
 import { isOnline, serverLooksReachable, WRITE_ACK_WAIT_MS } from '../data/offline.js';
 
@@ -1544,7 +1544,8 @@ export const CANCEL_WORKOUT_MESSAGE = "Sets you've logged won't be in your histo
 
 /**
  * Cancel the running workout — THE confirm for it (callers don't show their
- * own). Resolves true when the workout was cancelled.
+ * own). They said yes to it, so nothing pops up after. Resolves true when the
+ * workout was cancelled.
  */
 export async function cancelWorkout(skipConfirmation = false) {
     // The dashboard pill can be shown from window.inProgressWorkout alone
@@ -1569,7 +1570,6 @@ export async function cancelWorkout(skipConfirmation = false) {
         if (!confirmed) return false;
     }
 
-    const before = JSON.parse(JSON.stringify({ ...AppState.savedData, originalWorkout: AppState.currentWorkout || AppState.savedData.originalWorkout }));
     AppState.savedData.cancelledAt = new Date().toISOString();
 
     // Fire-and-forget save — don't block UI on Firebase write
@@ -1596,28 +1596,7 @@ export async function cancelWorkout(skipConfirmation = false) {
     updateWorkoutButtonsForEditMode(false);
 
     navigateTo('dashboard');
-    if (setsDone(before)) {
-        showNotification('Workout cancelled', 'info', 8000, { label: 'Undo', onClick: () => bringBackCancelled(before) });
-    }
     return true;
-}
-
-/** Undo for a cancel: the same workout goes on. */
-async function bringBackCancelled(before) {
-    if (AppState.currentWorkout || window.inProgressWorkout) {
-        showNotification('Finish the workout you started first', 'info');
-        return;
-    }
-    try {
-        const { patchWorkout } = await import('../data/data-manager.js');
-        await patchWorkout(AppState, before.workoutId, { cancelledAt: null });
-        const saved = copyOf(AppState.currentUser.uid, before.workoutId)?.doc;
-        window.inProgressWorkout = { ...before, cancelledAt: null, ...(saved ? { savesBy: saved.savesBy } : {}) };
-        continueInProgressWorkout();
-    } catch (err) {
-        console.error('❌ Bringing back a cancelled workout failed:', err);
-        showNotification("Couldn't bring it back — try again", 'error');
-    }
 }
 
 /** Finished or cancelled on another device; its sets and this one's are together already. */

@@ -411,7 +411,6 @@ export async function goalDelete(id) {
     await once(`goal-delete-${id}`, async () => {
         if (await deleteGoal(id)) {
             if (_state) _state.goals = _state.goals.filter(x => x.id !== id);
-            showNotification('Goal deleted', 'success', 1500);
             repaint();
         } else showNotification("Couldn't delete the goal — try again", 'error');
     });
@@ -494,7 +493,6 @@ export async function openEventActions(id) {
                 g.eventId = null;
             }
             _state.events = _state.events.filter(x => x.id !== id);
-            showNotification(`${e.name} removed`, 'success', 1500);
             repaint();
         } else showNotification("Couldn't remove it — try again", 'error');
     });

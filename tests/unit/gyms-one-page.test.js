@@ -235,7 +235,7 @@ describe('the Gyms tab', () => {
 });
 
 describe('changes show on the page', () => {
-    it('a deleted gym leaves at once, though a machine still names it, and Undo brings it back', async () => {
+    it('a deleted gym leaves at once, though a machine still names it, with no Undo after the question', async () => {
         answer = here;
         toMachines();
         await vi.waitFor(() => expect(onShow()).toBeTruthy());
@@ -243,9 +243,10 @@ describe('changes show on the page', () => {
         await vi.waitFor(() => expect($('#location-management-list').textContent).toContain('Delete gym'));
         await loc.deleteLocation('b');
         await vi.waitFor(() => { expect(shown('equipment-library-section')).toBe(true); expect(myGyms()).toEqual(['Gym A']); });
-        $('.app-toast__undo').click();
-        await vi.waitFor(() => expect(myGyms()).toContain('Gym B'));
-        expect(store.has('users/u1/locations/b')).toBe(true);
+        await loc.finishGymDelete();
+        expect(store.has('users/u1/locations/b')).toBe(false);
+        expect(myGyms()).toEqual(['Gym A']);
+        expect($('.app-toast')).toBeNull();
     });
 
     describe('deleting one that is shared', () => {
@@ -265,7 +266,6 @@ describe('changes show on the page', () => {
         it('says its list stays for others, and tells the server before the gym goes', async () => {
             await remove();
             expect(said.confirm).toMatch(/list and photos stay for others/);
-            expect(said.left).toEqual([]); // Undo is still up
             await loc.finishGymDelete();
             expect(said.left).toEqual([['b', true]]);
             expect(said.keep).toBe(true);

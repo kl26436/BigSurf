@@ -118,7 +118,8 @@ export async function answerJoin(uid, status) {
         };
         try {
             await change(status);
-            showNotification(status === 'in' ? `${nameOf(p)} is in` : before.status === 'in' ? `${nameOf(p)} is out` : `${nameOf(p)} was turned down`, 'success', undefined,
+            // Removing them asked first, and the list shows it.
+            if (before.status !== 'in') showNotification(status === 'in' ? `${nameOf(p)} is in` : `${nameOf(p)} was turned down`, 'success', undefined,
                 { label: 'Undo', onClick: () => change(before.status).catch(() => showNotification('That didn’t go through. Try again.', 'error')) });
         } catch (e) {
             console.error('❌ Answering a request failed:', e);

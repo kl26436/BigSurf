@@ -200,4 +200,16 @@ describe('the screens', () => {
         expect(access.setStrangersCoach).toHaveBeenCalledWith(false);
         expect(document.getElementById('strangers-coach-toggle').getAttribute('aria-pressed')).toBe('false');
     });
+    it('removing someone asks first, so no Undo pops up after; turning someone down doesn’t ask, so it has one', async () => {
+        const people = () => [{ uid: 'bob', status: 'in', name: 'Bob' }, { uid: 'cy', status: 'waiting', name: 'Cy' }];
+        access.loadPeople.mockResolvedValue({ askFirst: true, people: people() });
+        closeSheet('access-list');
+        await openAccessList();
+        document.querySelector('.app-toast')?.remove();
+        await answerJoin('bob', 'no');
+        expect(access.answerPerson).toHaveBeenLastCalledWith('bob', 'no');
+        expect(document.querySelector('.app-toast')).toBeNull();
+        await answerJoin('cy', 'no');
+        expect(document.querySelector('.app-toast__undo')).toBeTruthy();
+    });
 });

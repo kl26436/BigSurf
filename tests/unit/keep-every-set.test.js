@@ -225,23 +225,13 @@ describe('leaving with something half typed', () => {
 });
 
 describe('cancelling', () => {
-    it('can be undone, with every set', async () => {
+    it('was asked about already, so nothing pops up after, and the sets stay on the record', async () => {
         lifting([{ name: 'Bench' }]);
         log(0, 8, 100); log(1, 8, 100);
         await session.cancelWorkout(true);
         await settle();
         expect(h.phone.get(PATH).cancelledAt).toBeTruthy();
-        h.toasts.find((t) => t.msg === 'Workout cancelled').action.onClick();
-        await settle();
-        expect(h.phone.get(PATH).cancelledAt).toBeNull();
-        expect(setsDone(AppState.savedData)).toBe(2);
-        log(2, 6, 100);
-        await settle();
-        expect(setsDone(h.phone.get(PATH))).toBe(3);
-    });
-    it('with nothing logged there is nothing to undo', async () => {
-        lifting([{ name: 'Bench' }]);
-        await session.cancelWorkout(true);
+        expect(setsDone(h.phone.get(PATH))).toBe(2);
         expect(h.toasts).toEqual([]);
     });
 });

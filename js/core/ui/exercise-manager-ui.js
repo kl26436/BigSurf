@@ -1333,14 +1333,8 @@ export async function deleteExercise(exerciseId) {
             // Delete from Firebase using universal delete method
             await workoutManager.deleteUniversalExercise(exerciseId, exercise);
 
-            showNotification(
-                exercise.isCustom
-                    ? 'Exercise deleted'
-                    : exercise.isOverride
-                      ? 'Reverted to default'
-                      : 'Exercise hidden',
-                'success'
-            );
+            // Deleted or hidden: it's off the list. Put back to how it came: say so.
+            if (!exercise.isCustom && exercise.isOverride) showNotification('Reverted to default', 'success');
 
             // Refresh AppState exercise database
             AppState.exerciseDatabase = await workoutManager.getExerciseLibrary();
@@ -1372,14 +1366,8 @@ export async function deleteExerciseFromSection() {
             // Delete from Firebase using universal delete method
             await workoutManager.deleteUniversalExercise(exercise.id, exercise);
 
-            showNotification(
-                exercise.isCustom
-                    ? 'Exercise deleted'
-                    : exercise.isOverride
-                      ? 'Reverted to default'
-                      : 'Exercise hidden',
-                'success'
-            );
+            // Deleted or hidden: it's off the list. Put back to how it came: say so.
+            if (!exercise.isCustom && exercise.isOverride) showNotification('Reverted to default', 'success');
 
             // Refresh AppState exercise database
             AppState.exerciseDatabase = await workoutManager.getExerciseLibrary();

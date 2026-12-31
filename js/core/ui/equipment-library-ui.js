@@ -1970,7 +1970,6 @@ export async function unassignExercise(equipmentId, exerciseName) {
             if (equipment.exerciseVideos) delete equipment.exerciseVideos[exerciseName];
         }
 
-        showNotification('Exercise removed', 'success', 1500);
         openEquipmentDetail(equipmentId);
     } catch (error) {
         console.error('Error unassigning exercise:', error);
@@ -2023,7 +2022,6 @@ async function deleteEquipmentFromLibraryNow(equipmentId) {
         allEquipment = allEquipment.filter(e => e.id !== equipmentId);
         AppState._cachedEquipment = allEquipment;
 
-        showNotification('Deleted', 'success', 1500);
         backToEquipmentList();
     } catch (error) {
         console.error('Error deleting equipment:', error);

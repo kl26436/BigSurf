@@ -70,7 +70,7 @@ export async function showGymDetails() {
 const gymsChanged = () => { window.drawGymsPage?.(); return window.refreshGymsPage?.(); };
 
 /** Deleted, with Undo still showing: the list leaves it out already. */
-export const isGymBeingDeleted = (name) => _pendingLocationDelete?.name === name;
+export const isGymBeingDeleted = (name) => [..._gymDeletes].some((g) => g.name === name);
 
 /**
  * Load locations from Firebase
@@ -514,7 +514,7 @@ export async function deleteLocation(locationId) {
 
     const confirmed = await confirmSheet({
         title: `Delete "${location.name}"?`,
-        message: `${isShared(location) && !location.leaving ? "It's a public gym, so its list and photos stay for others, without your name. If it's really a home or private gym, change that in its details first. " : ''}Its machines stay in your list, and your past workouts don’t change.`,
+        message: `${isShared(location) && !location.leaving ? "It's a public gym, so its list and photos stay for others, without your name. If it's really a home or private gym, change that in its details first. " : ''}Its machines stay in your list, and your past workouts don’t change. This can't be undone.`,
         confirmLabel: 'Delete gym',
         cancelLabel: 'Keep gym',
         destructive: true,
@@ -523,89 +523,37 @@ export async function deleteLocation(locationId) {
         return;
     }
 
-    // Soft-delete: hide locally + offer Undo while the toast is up, before
-    // hitting Firestore. Accidental deletes (the Bellagio incident) are
-    // recoverable with one tap. We re-render immediately so the row
-    // disappears from the list while the timer runs.
-    const removedSnapshot = { ...location };
-    const removedIndex = cachedLocations.findIndex((l) => l.id === locationId);
+    // Off the list at once; the server hears about it behind the page.
+    const index = cachedLocations.indexOf(location);
     cachedLocations = cachedLocations.filter((l) => l.id !== locationId);
-    deleteWithUndo(removedSnapshot, removedIndex);
+    const going = { name: location.name };
+    _gymDeletes.add(going);
+    going.done = deleteNow({ ...location }, index, () => _gymDeletes.delete(going));
     navigateBack();
 }
 
-// Track the pending delete so the undo button can intercept before the
-// Firestore write fires.
-let _pendingLocationDelete = null;
-const UNDO_MS = 8500; // the toast with its Undo is up for 8 s, plus its fade
+const _gymDeletes = new Set(); // the ones still on their way
 
-/** Signing out: a deleted gym that still has its Undo is deleted now. */
-export async function finishGymDelete() {
-    if (!_pendingLocationDelete) return;
-    clearTimeout(_pendingLocationDelete.timeoutId);
-    await _pendingLocationDelete.commit();
-}
+/** Signing out waits for a gym that is still being deleted. */
+export const finishGymDelete = () => Promise.all([..._gymDeletes].map((g) => g.done));
 
-function deleteWithUndo(location, originalIndex) {
-    // Only the most recent delete can be undone. The EARLIER
-    // pending delete must still happen: flush it now (fire-and-forget),
-    // otherwise deleting gym A then gym B right after silently dropped A's
-    // Firestore delete and A reappeared on next load.
-    if (_pendingLocationDelete) {
-        clearTimeout(_pendingLocationDelete.timeoutId);
-        _pendingLocationDelete.commit();
+/** @param {() => void} settled - it's gone, or it's back: the pages are drawn after */
+async function deleteNow(location, originalIndex, settled) {
+    let sharedStill = isShared(location);
+    try {
+        // First: once the gym is gone, the server can't tell which list it was on.
+        if (sharedStill) await leaveListed(location);
+        sharedStill = false;
+        await getWorkoutManager().deleteLocation(location.id);
+        settled();
+        gymsChanged();
+    } catch (err) {
+        console.error('❌ Deleting a gym failed:', err);
+        // deleteLocation takes the machines off BEFORE deleting the doc, so the
+        // gym is still there: show it again.
+        cachedLocations.splice(Math.min(originalIndex, cachedLocations.length), 0, location);
+        settled();
+        gymsChanged();
+        showNotification(sharedStill ? "Couldn't delete the gym, so it's back. Try again with a signal" : "Couldn't delete the gym — it's back", 'error');
     }
-
-    // Settled-flag lifecycle: exactly one of commit (Firestore delete) or
-    // cancel (undo) runs, no matter how timers and taps interleave.
-    const pending = {
-        id: location.id,
-        name: location.name,
-        settled: false,
-        timeoutId: null,
-        commit: async () => {
-            if (pending.settled) return;
-            pending.settled = true;
-            let sharedStill = isShared(location);
-            try {
-                const manager = getWorkoutManager();
-                // First: once the gym is gone, the server can't tell which list it was on.
-                if (sharedStill) await leaveListed(location);
-                sharedStill = false;
-                await manager.deleteLocation(location.id);
-                if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
-                gymsChanged();
-            } catch (err) {
-                console.error('Error deleting location after undo window:', err);
-                // Restore on failure so the user doesn't lose data silently.
-                // (deleteLocation strips equipment BEFORE deleting the doc, so
-                // a failure here means the gym doc still exists — honest.)
-                const restore = { ...location };
-                const insertAt = Math.min(originalIndex, cachedLocations.length);
-                cachedLocations.splice(insertAt, 0, restore);
-                if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
-                gymsChanged();
-                showNotification(sharedStill ? "Couldn't delete the gym, so it's back. Try again with a signal" : "Couldn't delete the gym — it's back", 'error');
-            }
-        },
-        cancel: () => {
-            if (pending.settled) return false; // commit already ran — undo is too late
-            pending.settled = true;
-            clearTimeout(pending.timeoutId);
-            if (_pendingLocationDelete === pending) _pendingLocationDelete = null;
-            return true;
-        },
-    };
-    pending.timeoutId = setTimeout(pending.commit, UNDO_MS);
-    _pendingLocationDelete = pending;
-
-    showNotification(`${location.name} deleted`, 'success', null, {
-        label: 'Undo',
-        onClick: () => {
-            // The delete already went out: don't pretend it was undone.
-            if (!pending.cancel()) return;
-            cachedLocations.splice(Math.min(originalIndex, cachedLocations.length), 0, location);
-            gymsChanged();
-        },
-    });
 }

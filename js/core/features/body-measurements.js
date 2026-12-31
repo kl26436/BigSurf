@@ -169,7 +169,6 @@ export async function deleteBodyWeight(docId) {
         const userId = AppState.currentUser.uid;
         await deleteDoc(doc(db, 'users', userId, 'measurements', docId));
         clearBodyWeightCache();
-        showNotification('Entry deleted', 'success', 1500);
     } catch (error) {
         console.error('❌ Failed to delete body weight entry:', error);
         showNotification("Couldn't delete entry", 'error');

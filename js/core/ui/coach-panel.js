@@ -829,7 +829,6 @@ async function deleteTalk() {
             Object.assign(t, { msgs: [], loaded: null, news: '', picked: null });
             _asked = false;
         }
-        showNotification('Talk deleted', 'success');
     } catch (e) {
         console.error('❌ Deleting a talk failed:', e);
         showNotification(e.said || 'Couldn’t delete it. Try again', 'error');

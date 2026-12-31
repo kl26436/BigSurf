@@ -161,7 +161,6 @@ const removeShot = async (m) => {
 async function removeNow(m) {
     try {
         await removePhoto(m);
-        showNotification('Photo removed', 'success');
     } catch (error) {
         console.error('❌ Removing a machine photo failed:', error);
         showNotification("Couldn't remove the photo. Try again", 'error');

@@ -1026,7 +1026,6 @@ export async function deleteCoachFact(factId) {
         await setDoc(ref, { facts }, { merge: true });
         const body = document.getElementById('coach-memory-body');
         if (body) body.innerHTML = renderCoachMemoryBody(facts);
-        showNotification('Forgotten', 'success', 1200);
     } catch (e) {
         console.error('❌ Coach fact delete failed:', e);
         showNotification("Couldn't delete — try again", 'error');

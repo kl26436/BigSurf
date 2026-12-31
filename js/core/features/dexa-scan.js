@@ -275,8 +275,6 @@ export async function deleteDexaScan(scanId) {
                 debugLog('Storage delete skipped:', storageErr.message);
             }
         }
-
-        showNotification('Scan deleted', 'success', 1500);
     } catch (error) {
         console.error('❌ Failed to delete DEXA scan:', error);
         showNotification("Couldn't delete scan", 'error');

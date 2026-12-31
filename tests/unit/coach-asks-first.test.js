@@ -143,7 +143,7 @@ describe('deleting a talk', () => {
     });
     it('asks the server, with the day it was here', async () => {
         box().querySelector('[data-do="delete"]').click();
-        await until(() => expect(h.toasts).toContain('Talk deleted'));
+        await until(() => expect(h.called).toHaveLength(1));
         const [name, data] = h.called[0];
         expect(name).toBe('deleteCoachTalk');
         expect(data.id).toBe(id);

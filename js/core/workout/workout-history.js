@@ -553,8 +553,6 @@ window.deleteWorkoutById = async function (docId) {
             await window.workoutHistory.loadCalendarWorkouts();
             window.workoutHistory.generateCalendarGrid();
             debugLog('✅ Calendar refreshed');
-
-            showNotification('Workout deleted', 'success');
         } catch (error) {
             console.error('❌ Error deleting workout:', error);
             showNotification("Couldn't delete workout — try again", 'error');
