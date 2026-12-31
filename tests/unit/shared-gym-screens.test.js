@@ -11,6 +11,10 @@ vi.mock('../../js/core/data/firebase-config.js', async () => {
     };
 });
 
+// Where Apple has the gym, or null when it can't be asked.
+const { apple } = vi.hoisted(() => ({ apple: { at: null, asked: [] } }));
+vi.mock('../../js/core/ui/gym-map.js', async (orig) => ({ ...(await orig()), whereIs: async (id) => { apple.asked.push(id); return apple.at; } }));
+
 const { AppState } = await import('../../js/core/utils/app-state.js');
 const { Config } = await import('../../js/core/utils/config.js');
 const data = await import('../../js/core/data/shared-gyms-data.js');
@@ -39,6 +43,7 @@ beforeEach(() => {
     document.body.innerHTML = '';
     offline = false;
     calls = [];
+    Object.assign(apple, { at: null, asked: [] });
     server.call = async (name, ask) => {
         calls.push([name, ask]);
         if (offline) throw Object.assign(new Error('down'), { code: 'functions/unavailable' });
@@ -76,7 +81,7 @@ describe('sharing a gym', () => {
         expect(ui.canOfferSharing(gym)).toBe(false);
     });
     it('never asks about a home, a gym with no place, or with sharing off', async () => {
-        for (const over of [{ equipmentLevel: 'home' }, { latitude: null }]) {
+        for (const over of [{ equipmentLevel: 'home' }, { latitude: null, placeId: null }]) {
             await ui.askToShare(saved(over));
             expect(ui.canOfferSharing(saved(over))).toBe(false);
         }
@@ -459,6 +464,61 @@ describe("the owner's list", () => {
     });
 });
 
+describe('a gym picked from Apple\'s map', () => {
+    const none = { latitude: null, longitude: null };
+    const everyone = async (gym, o) => { await ui.askToShare(gym, o); tap("Yes, it's public"); await vi.waitFor(() => expect(gym.sharedGymId).toBe('S')); };
+
+    it('is shared without a pin, and nothing of Apple\'s position is saved or sent', async () => {
+        const gym = saved(none);
+        expect(ui.canOfferSharing(gym)).toBe(true);
+        expect(ui.sharingStatus(gym)).toMatchObject({ action: 'share' });
+        await ui.askToShare(gym, { at: { name: 'Apple Name', latitude: 41.123, longitude: -81.456 } });
+        expect(text()).toMatch(/goes up right away, because the gym is on Apple's map/);
+        tap("Yes, it's public");
+        await vi.waitFor(() => expect(gym.sharedGymId).toBe('S'));
+        expect(JSON.stringify([gymDoc(), calls])).not.toMatch(/41\.123|81\.456|Apple Name/);
+        expect(calls).toHaveLength(1);
+    });
+    it('is not offered when Apple has it right by a home of yours', async () => {
+        const gym = saved(none);
+        AppState._cachedLocations = [gym, { id: 'h', name: 'Mine', equipmentLevel: 'home', ...AT }];
+        await ui.askToShare(gym, { at: AT });
+        expect(text()).toBe('');
+    });
+    it('finds the shared one that has no position yet', async () => {
+        store.set('sharedGyms/S', { name: 'Iron Hall Austin', placeId: 'I1', town: null });
+        await ui.askToShare(saved(none));
+        expect(text()).toContain('Yes, use Iron Hall Austin');
+        expect(await ui.listedAs({ id: 'I1', name: 'Other words', ...AT })).toMatchObject({ id: 'S', count: 0 });
+        expect(await ui.listedByPlace([{ id: 'I1' }, { id: 'I2' }])).toMatchObject([{ id: 'S' }]);
+    });
+    it('a position goes along only when Apple has the gym there too', async () => {
+        for (const [at, sent] of [[{ latitude: 40.001, longitude: -80 }, 2], [{ latitude: 40.01, longitude: -80 }, 1], [null, 1]]) {
+            calls = [];
+            Object.assign(apple, { at, asked: [] });
+            const gym = saved({ shared: undefined, sharedGymId: null, placeChecked: null });
+            await everyone(gym);
+            await vi.waitFor(() => expect(apple.asked).toEqual(['I1']));
+            await new Promise((r) => { setTimeout(r, 20); });
+            expect(calls).toHaveLength(sent);
+            expect(gymDoc().placeChecked === true).toBe(sent === 2);
+        }
+    });
+    it('gets its position from the phone at the gym, never from a phone at home', async () => {
+        const here = { ...AT, accuracy: 20 };
+        const gym = saved({ ...none, shared: true, sharedGymId: 'S' });
+        apple.at = { latitude: 40.05, longitude: -80 };
+        await ui.placeFromPhone(gym, here);
+        await ui.placeFromPhone(gym, { ...here, accuracy: 5000 });
+        expect(gymDoc().latitude).toBeNull();
+        expect(calls).toEqual([]);
+        apple.at = { latitude: 40.001, longitude: -80 };
+        await ui.placeFromPhone(gym, here);
+        await vi.waitFor(() => expect(calls).toEqual([['shareGym', { locationId: 'g' }]]));
+        expect(gymDoc()).toMatchObject({ ...AT, placeChecked: true });
+    });
+});
+
 describe('a gym by a private place of yours', () => {
     const HOME = { id: 'h', name: 'Elm Road', ...AT };
     it('right by a home gym: not offered, and says why', async () => {
@@ -472,7 +532,7 @@ describe('a gym by a private place of yours', () => {
     it("by a gym you don't share: says it waits first, for the owner too", async () => {
         AppState._cachedLocations = [HOME];
         AppState.currentUser = { uid: Config.ADMIN_UID };
-        await ui.askToShare(saved());
+        await ui.askToShare(saved({ placeId: null }));
         expect(text()).toMatch(/private gym close by, so this one waits in Shared lists/);
         expect(text()).not.toContain('goes up right away');
     });

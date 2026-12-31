@@ -64,7 +64,7 @@ A public gym has one list for everyone. Other people using Big Surf can see its 
 
 If you take a photo of a machine while you’re at that gym and share it, the maker of Big Surf looks at it first. After that it goes on the gym’s list, without your name, and stays there. If it’s a mistake or somebody is in it, you can take it down yourself in the app, right away. We keep a private note of whose photo it is, so that only you can do that, and so that we can stop someone who shares bad ones. A photo you take anywhere else stays yours. Anyone can report a photo. It’s then hidden from everyone until the maker of Big Surf has looked at it.
 
-Before a new gym is listed, we look its name up on OpenStreetMap, in an area of a mile or two around it, to see if it’s a public gym. If that doesn’t settle it, the maker of Big Surf checks it.
+A gym you pick from Apple’s map is listed right away, by the ID Apple has for it. Its position is added once somebody’s phone has been there, if Apple’s map has the gym at that spot too. Before any other new gym is listed, we look its name up on OpenStreetMap, in an area of a mile or two around it, to see if it’s a public gym. If that doesn’t settle it, the maker of Big Surf checks it.
 
 To fill in a new machine’s details, our server may send its maker, line and name to Anthropic, whose AI looks them up on the web. Nothing about you is sent with it, so this doesn’t depend on your answer about the coach.
 
@@ -81,7 +81,7 @@ We use other companies to run the app. This is all of them:
 | Google (Firebase) | Sign-in, database, servers and website | Everything stored in the app |
 | Anthropic | The AI features above, and machine look-ups | What the table above lists, and the maker, line and name of machines at public gyms |
 | Apple (sign-in) | Signs you in, if you choose Apple | That you use Big Surf, and when you sign in |
-| Apple (Maps) | Shows the map when you add a gym, move its pin or open its details, finds gyms by name, and looks up a gym’s address | The part of the map you look at, which can be around where you are, what you search for when you add a gym, the position of the gym you open, and your IP address |
+| Apple (Maps) | Shows the map when you add a gym, move its pin or open its details, finds gyms by name, and looks up a gym’s address | The part of the map you look at, which can be around where you are, what you search for when you add a gym, which gym you open and its position, and your IP address |
 | OpenStreetMap | Address search, town names, and checking that a gym is public | Addresses you search for, the position of gyms you save, rounded to about 1 km, the name of a gym you say is public, and your IP address when it looks up a town |
 | Withings | Your scale, if you connect it | Your permission to read your measurements |
 | Apple, Google or your browser’s maker | Delivers notifications | An encrypted message and your notification address |

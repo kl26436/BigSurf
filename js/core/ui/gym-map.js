@@ -86,6 +86,25 @@ export function gymMap(host, at, { onMove = () => {}, onFail = () => {}, onTap =
     };
 }
 
+/**
+ * Where Apple has a gym now. To compare with, never to save.
+ * @param {string} place - Apple's id for it
+ * @returns {Promise<{latitude, longitude}|null>} null: no answer
+ */
+export function whereIs(place) {
+    if (navigator.onLine === false) return Promise.resolve(null);
+    return new Promise((resolve) => {
+        const host = document.createElement('div');
+        host.className = 'hidden';
+        document.body.append(host);
+        const done = (where) => { map.remove(); host.remove(); resolve(where); };
+        const map = gymMap(host, { place, still: true }, {
+            onPlace: ({ latitude, longitude }) => done(Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null),
+            onFail: () => done(null),
+        });
+    });
+}
+
 /** As close and as far as the picture goes, in degrees. Further out the frame hides the pin. */
 const CLOSEST = 0.0008;
 const WIDEST = 0.09;

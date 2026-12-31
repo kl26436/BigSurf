@@ -3,12 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { asked } = vi.hoisted(() => ({ asked: { places: [], shared: [] } }));
+const { asked } = vi.hoisted(() => ({ asked: { places: [], shared: [], byPlace: [] } }));
 vi.mock('../../js/core/data/firebase-config.js', () => ({ functions: {}, httpsCallable: () => async () => ({ data: { results: asked.places } }) }));
 
-vi.mock('../../js/core/data/shared-gyms-data.js', async (orig) => ({ ...(await orig()), helpsFillLists: () => true, sharedGymsNear: async () => asked.shared, sharedMachinesAt: async () => [{ id: 'm1' }, { id: 'm2' }] }));
+vi.mock('../../js/core/data/shared-gyms-data.js', async (orig) => ({ ...(await orig()), helpsFillLists: () => true, sharedGymsNear: async () => asked.shared, sharedGymsByPlace: async (ids) => asked.byPlace.filter((g) => ids.includes(g.placeId)), sharedMachinesAt: async () => [{ id: 'm1' }, { id: 'm2' }] }));
 
-const { gymMap, pinchToZoom } = await import('../../js/core/ui/gym-map.js');
+const { gymMap, pinchToZoom, whereIs } = await import('../../js/core/ui/gym-map.js');
 const { openPlacePicker, phoneAt, pickedGym, pickedHTML, pickedPlace, placeFound, searchRows } = await import('../../js/core/ui/gym-place.js');
 const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
 
@@ -53,6 +53,21 @@ describe('the frame', () => {
         make({ onFail });
         vi.advanceTimersByTime(13000);
         expect(onFail).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('where Apple has a gym', () => {
+    it('is asked in a frame nobody sees, which goes away with the answer', async () => {
+        const answer = whereIs('I1');
+        const sent = vi.spyOn(frame().contentWindow, 'postMessage');
+        says({ map: 'here' });
+        expect(sent.mock.lastCall[0]).toMatchObject({ map: 'show', place: 'I1' });
+        says({ map: 'place', address: '1 Main St', latitude: 3, longitude: 4 });
+        expect(await answer).toEqual({ latitude: 3, longitude: 4 });
+        expect(frame()).toBeNull();
+        const none = whereIs('I1');
+        says({ map: 'failed' });
+        expect(await none).toBeNull();
     });
 });
 
@@ -117,7 +132,7 @@ const open = (over) => {
 const drag = (latitude, longitude, span = 0.004) => says({ map: 'moved', latitude, longitude, span });
 
 describe('putting the pin on a gym', () => {
-    beforeEach(() => { asked.places = []; asked.shared = []; });
+    beforeEach(() => { asked.places = []; asked.shared = []; asked.byPlace = []; });
 
     it('moving the map while looking drops nothing and moves nothing', async () => {
         phone = { latitude: 10, longitude: 20, accuracy: 30 };
@@ -203,7 +218,7 @@ describe('finding a gym', () => {
         await vi.waitFor(() => expect(it.told('gyms')?.length).toBeGreaterThan(0));
         return it;
     };
-    beforeEach(() => { asked.places = []; asked.shared = []; });
+    beforeEach(() => { asked.places = []; asked.shared = []; asked.byPlace = []; });
 
     it('the map marks the gyms there, a shared one once and with its machines', async () => {
         asked.shared = [list];
@@ -212,6 +227,14 @@ describe('finding a gym', () => {
             { id: 'listed-g1', name: 'Iron House Gym', count: 2, other: false, on: false },
             { id: 'I2', name: 'Spin Studio', count: 0, other: true, on: false },
         ]);
+    });
+
+    it('a shared one nobody has been to yet is marked where Apple has it', async () => {
+        asked.byPlace = [{ id: 'g2', name: 'Spin and Lift', placeId: 'I2' }];
+        const { told } = await around([iron, spin]);
+        expect(told('gyms')).toMatchObject([{ id: 'I1', other: true }, { id: 'listed-g2', name: 'Spin and Lift', count: 2, latitude: 30.51, longitude: -97.5 }]);
+        says({ map: 'tapped', id: 'listed-g2' });
+        expect(pickedGym()).toMatchObject({ placeId: 'I2', listed: { id: 'g2' } });
     });
 
     it('a tap picks one: its id to save, never its position, and moving the map keeps it', async () => {

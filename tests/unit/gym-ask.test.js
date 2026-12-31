@@ -202,6 +202,19 @@ describe('a first workout at a gym that isn\'t saved', () => {
         expect(AppState.savedData.location).toBe('My Iron');
     });
 
+    it('one they are not at: saved by Apple\'s id with no position, and asked about right away, with no pin', async () => {
+        await startWorkout('Push');
+        awFindGym();
+        mapUp([{ id: 'I2', name: 'Apple Name Gym', address: '9 Far St', latitude: here.latitude + 0.05, longitude: here.longitude }]);
+        await new Promise((r) => { setTimeout(r, 900); });
+        says({ map: 'tapped', id: 'I2' });
+        document.getElementById('add-location-name-input').value = 'North';
+        await awSaveGymHere();
+        expect(gymsSaved()).toMatchObject([{ name: 'North', placeId: 'I2', latitude: null, longitude: null }]);
+        await vi.waitFor(() => expect(document.getElementById('share-gym-sheet')?.textContent).toMatch(/Is this a public gym\?[\s\S]*North/));
+        expect(JSON.stringify([...store])).not.toMatch(/Apple Name|Far St/);
+    });
+
     it('several in one building: none is picked for them', async () => {
         await startWorkout('Push');
         awFindGym();

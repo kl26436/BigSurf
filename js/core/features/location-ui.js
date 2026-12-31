@@ -1,7 +1,7 @@
 // Location UI Module - core/location-ui.js
 // Handles location management UI - uses Firebase locations
 
-import { isHomeGym } from './shared-gyms.js';
+import { hasPlace, isHomeGym } from './shared-gyms.js';
 import { machinesListed, onlyYouSee } from './gym-list.js';
 import { exerciseSorter, groupMachines, machinesAtGym } from './machines-list.js';
 import { exercisesOfListing } from '../data/machine-add.js';
@@ -18,7 +18,7 @@ import { calculateDistance, getSessionLocation, setSessionLocation, findNearbyLo
 import { once } from '../ui/busy.js';
 import { navigateBack } from '../ui/navigation.js';
 import { EQUIPMENT_LEVELS, LEVEL_LABELS, gymLevel } from './gym-profile.js';
-import { addTheRest, askIfListed, askToShare, askWhichPrivate, isShared, leaveListed, linkToListed, nameForListed, sharingStatus, stopSharing } from '../ui/shared-gym-ui.js';
+import { addTheRest, askIfListed, askToShare, askWhichPrivate, isShared, leaveListed, linkToListed, nameForListed, sharingStatus, stopSharing, tellPlace } from '../ui/shared-gym-ui.js';
 
 let workoutManager = null;
 let cachedLocations = [];
@@ -157,7 +157,7 @@ async function saveGymPinNow(locationId) {
     }
     // The default radius again: the old one belonged to the old spot. Far from
     // there it's another town too, which the gym list looks up by itself.
-    const place = { latitude: spot.latitude, longitude: spot.longitude, radius: null };
+    const place = { latitude: spot.latitude, longitude: spot.longitude, radius: null, placeChecked: null };
     const apart = gym.latitude ? calculateDistance(gym.latitude, gym.longitude, spot.latitude, spot.longitude) : null;
     if (apart === null || apart > 3000) Object.assign(place, { address: null, cityState: null });
     if (apart > 500) place.placeId = null; // another building than the one they found by name
@@ -166,6 +166,7 @@ async function saveGymPinNow(locationId) {
         Object.assign(gym, place);
         closeSheet(MOVE_PIN);
         showNotification('Pin saved', 'success');
+        tellPlace(gym);
         if (detailsId === locationId) showLocationDetail(locationId);
         gymsChanged();
     } catch (error) {
@@ -182,20 +183,22 @@ export function saveNewLocationFromModal(...args) {
     return once('gym-save', () => saveNewLocationFromModalNow(...args));
 }
 
-/** One from the shared list becomes one of theirs. @returns {Promise<object>} the saved gym */
-export async function addListedGym(listed, { placeId = null, name = null } = {}) {
+/** One from the shared list becomes one of theirs. spot: where the phone is there, for one that has no position yet. @returns {Promise<object>} the saved gym */
+export async function addListedGym(listed, { placeId = null, name = null, spot = null } = {}) {
     await loadLocations();
     const had = cachedLocations.find((l) => l.sharedGymId === listed.id);
     if (had) return had;
+    const at = hasPlace(listed) ? listed : spot;
     const saved = await getWorkoutManager().saveLocation({
         name: name || nameForListed(listed, cachedLocations.map((l) => l.name)) || listed.name,
-        latitude: listed.latitude, longitude: listed.longitude, placeId, radius: 150, visitCount: 0,
+        latitude: at?.latitude, longitude: at?.longitude, placeId: placeId || listed.placeId, radius: 150, visitCount: 0,
     });
     await loadLocations();
     const gym = cachedLocations.find((l) => l.id === (saved?.id || saved));
     if (!gym) throw new Error('The gym was not saved');
     // Not linked is fine: it's saved, private, and can be shared from its details.
     await linkToListed(gym, listed).catch((error) => console.error('❌ Linking a gym failed:', error));
+    if (!hasPlace(listed)) tellPlace(gym);
     return gym;
 }
 
@@ -222,7 +225,7 @@ async function saveNewLocationFromModalNow({ here = null, onSaved = (gym) => ope
     // A shared gym has the place people gave it. One from Apple's search gets the
     // phone's, if it's there: Apple's own position may be shown but not saved.
     const isHere = here && (!found || calculateDistance(here.latitude, here.longitude, found.latitude, found.longitude) <= 1000);
-    const coords = found?.listed || pickedPlace() || (found ? await phoneAt(found) : await placeFound()) || (isHere ? here : null);
+    const coords = (hasPlace(found?.listed) && found.listed) || pickedPlace() || (found ? await phoneAt(found) : await placeFound()) || (isHere ? here : null);
     const spot = coords || found;
 
     // Same-spot guard: creating a second gym
@@ -242,13 +245,13 @@ async function saveNewLocationFromModalNow({ here = null, onSaved = (gym) => ope
     }
 
     // One that other people already listed here? Asked before anything is saved.
-    const listed = found?.listed ? { gym: found.listed, asked: true } : await askIfListed({ name: locationName, latitude: spot?.latitude, longitude: spot?.longitude });
+    const listed = found?.listed ? { gym: found.listed, asked: true } : await askIfListed({ name: locationName, latitude: spot?.latitude, longitude: spot?.longitude, placeId: found?.placeId });
     if (!listed) return; // closed without choosing: back to what they typed
     const name = (listed.gym && nameForListed(listed.gym, cachedLocations.map((l) => l.name))) || locationName;
 
     try {
         if (listed.gym) {
-            await onSaved(await addListedGym(listed.gym, { placeId: found?.placeId, name }));
+            await onSaved(await addListedGym(listed.gym, { placeId: found?.placeId, name, spot: coords }));
             showNotification(`Added ${name}`, 'success');
             return;
         }
@@ -268,7 +271,7 @@ async function saveNewLocationFromModalNow({ here = null, onSaved = (gym) => ope
         // By default its own page: its machines are one tap from there.
         if (gym) await onSaved(gym);
         showNotification(!coords && found ? `Added ${name}. Pick it at your first workout there, and Big Surf knows it from then on` : listed.asked ? `Added ${name}. Only you can see it` : `Added ${name}`, 'success', !coords && found ? 5000 : undefined);
-        if (gym && coords && !listed.asked) askToShare(gym, { onDone: () => { if (detailsId === gym.id && document.getElementById('gym-place-map')) showGymDetails(); } });
+        if (gym && (coords || gym.placeId) && !listed.asked) askToShare(gym, { at: found, onDone: () => { if (detailsId === gym.id && document.getElementById('gym-place-map')) showGymDetails(); } });
     } catch (error) {
         console.error('Error adding location:', error);
         showNotification("Couldn't add the gym — try again", 'error');

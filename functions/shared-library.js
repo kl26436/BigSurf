@@ -6,6 +6,7 @@
 // `reportMachine` and `decideShared`, with the uid from context.auth.
 //
 //   sharedGyms/{id}                  name, place, town. Anyone signed in reads it. Never a uid or a date.
+//                                    One from Apple's map has its placeId, and no position until somebody's phone was there.
 //   sharedGyms/{id}/machines/{mid}   what the machine is, and how sure the list is
 //   gymReports/{gym}__{mid}__{uid}   one person's newest answer. Only the owner reads these.
 //   gymReports/{gym}__{mid}          that it left this list once (a uid-less note)
@@ -16,7 +17,7 @@ const { isDeepStrictEqual } = require('util');
 const {
     mayShareGym, sharedMachine, nameIsFit, whichGym, machineAtGym, provenAtGym, checkedBy, startingWeightOffer,
     catalogListingId, newListingId, canBeListed, asListed, byPrivatePlace,
-    isHomeGym, soundsPrivate,
+    isHomeGym, soundsPrivate, hasPlace, onAppleMap,
 } = require('./shared-gyms');
 const { makeGymPhotos } = require('./gym-photos');
 
@@ -24,6 +25,7 @@ const MACHINES_A_DAY = 40; // that one person can add to shared lists
 const AT_ONCE = 10;
 const GONE_A_DAY = 10; // "Not here" per person and gym: a few machines leave a gym at once, not all of them
 const LEAVE_A_DAY = 10; // how many machines people can take off one gym's list a day
+const APPLE_GYMS_A_DAY = 10; // gyms one person can list from Apple's map before the owner looks
 const SAME_A_DAY = 10; // "Listed twice" per person
 const LATE_DAYS = 30; // a workout sent later than this counts from the day it arrives
 const SAID = ['used', 'here', 'gone', 'undo', 'added', 'unadd'];
@@ -319,9 +321,13 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
 
     async function gymsNear(location, tx = null) {
         const span = 0.02; // degrees, a little over 2 km: more than whichGym ever looks
-        const query = db.collection('sharedGyms').where('latitude', '>=', location.latitude - span).where('latitude', '<=', location.latitude + span);
-        const snap = await (tx ? tx.get(query) : query.get());
-        return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        const gyms = db.collection('sharedGyms');
+        const queries = [
+            ...(hasPlace(location) ? [gyms.where('latitude', '>=', location.latitude - span).where('latitude', '<=', location.latitude + span)] : []),
+            ...(onAppleMap(location) ? [gyms.where('placeId', '==', location.placeId)] : []),
+        ];
+        const snaps = await Promise.all(queries.map(q => (tx ? tx.get(q) : q.get())));
+        return [...new Map(snaps.flatMap(s => s.docs).map(d => [d.id, { ...d.data(), id: d.id }])).values()];
     }
 
     /** The shared gym this saved gym is linked to, if it's really there. The link is in the person's own data, so check it. */
@@ -329,7 +335,8 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (!isId(location.sharedGymId)) return null;
         const gym = await dataOf(gymRef(location.sharedGymId));
         if (!gym) return null;
-        const near = whichGym({ ...location, accuracy: 1000 }, [{ ...gym, id: location.sharedGymId }]);
+        if (onAppleMap(location) && gym.placeId === location.placeId) return location.sharedGymId;
+        const near = whichGym({ ...location, placeId: null, accuracy: 1000 }, [{ ...gym, id: location.sharedGymId }]);
         return near.gyms.length ? location.sharedGymId : null;
     }
 
@@ -347,14 +354,27 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     /** Their saved gym moved since it was listed: that one is other people's now, so this is a new gym. */
     async function newGymId(uid, location, seen) {
         const first = idFor(uid, location.id);
-        return await dataOf(gymRef(first)) && !seen.includes(first) ? idFor(first, `${location.latitude},${location.longitude}`) : first;
+        return await dataOf(gymRef(first)) && !seen.includes(first) ? idFor(first, hasPlace(location) ? `${location.latitude},${location.longitude}` : location.placeId) : first;
     }
-    const wasTakenOff = async (gymId) => !!(await dataOf(suggestions().doc(`removed__${gymId}`)));
+    /** Taken off by the owner. One on Apple's map is off for everybody: nobody looks before the next person lists it. */
+    const wasTakenOff = async (gymId, location) => !!(await dataOf(suggestions().doc(`removed__${gymId}`)))
+        || (onAppleMap(location) && !(await suggestions().where('gym.placeId', '==', location.placeId).limit(1).get()).empty);
 
-    /** @param {string[]} seen - the shared gyms near here when this was decided */
-    async function publish(uid, location, seen) {
+    /** Where a gym from Apple's map was saved goes along only once the app saw that Apple has it there too: somebody may have put the pin on their home. */
+    const placeIsSure = (location) => hasPlace(location) && (!onAppleMap(location) || location.placeChecked === true);
+
+    /**
+     * @param {string[]} seen - the shared gyms near here when this was decided
+     * @param {{looked?: boolean}} [o] - looked: the public map or the owner agreed with the spot
+     */
+    async function publish(uid, location, seen, { looked = false } = {}) {
         const id = await newGymId(uid, location, seen);
-        const gym = { name: location.name.trim(), latitude: location.latitude, longitude: location.longitude, ...(await townOf(location)) };
+        const withPlace = hasPlace(location) && (looked || placeIsSure(location));
+        const gym = {
+            name: location.name.trim(),
+            ...(onAppleMap(location) ? { placeId: location.placeId } : {}),
+            ...(withPlace ? { latitude: location.latitude, longitude: location.longitude, ...(await townOf(location)) } : { town: null }),
+        };
         await db.runTransaction(async (tx) => {
             await stillShared(tx, uid, location.id);
             if ((await gymsNear(location, tx)).some(g => whichGym(location, [g]).gyms.length && !seen.includes(g.id))) throw new GymsChanged();
@@ -362,6 +382,16 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             tx.set(mine(uid, 'locations').doc(location.id), { sharedGymId: id, listedGymId: id }, { merge: true });
         });
         return { state: 'shared', gymId: id, ...(await addMachines(uid, location, id)) };
+    }
+
+    /** Listed by Apple's id only, and now somebody's phone was there: from here on it's found by place too. */
+    async function fillPlace(location, gymId) {
+        const missing = (gym) => !!gym && !hasPlace(gym) && gym.placeId === location.placeId;
+        if (!onAppleMap(location) || !placeIsSure(location) || !missing(await dataOf(gymRef(gymId)))) return;
+        const town = await townOf(location);
+        await db.runTransaction(async (tx) => {
+            if (missing(await dataOf(gymRef(gymId), tx))) tx.set(gymRef(gymId), { latitude: location.latitude, longitude: location.longitude, ...town }, { merge: true });
+        });
     }
 
     /**
@@ -379,43 +409,54 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         return once().catch((e) => { if (e instanceof GymsChanged) return once(); throw e; });
     }
 
+    const appleGymsToday = async (uid, but) => (await suggestions().where('userId', '==', uid).where('on', '==', dayOf(now())).get()).docs
+        .filter(d => d.data().apple === true && d.id !== but).length;
+
     async function shareOnce(uid, { locationId, gymId = null, isNew = false } = {}) {
         const location = await myGym(uid, locationId);
         // What they just answered beats the gym it was linked to before.
         const linked = !isNew && (!gymId || gymId === location.sharedGymId) && await linkedGym(location);
-        if (linked) return { state: 'shared', gymId: linked, ...(await addMachines(uid, location, linked)) };
+        if (linked) {
+            await fillPlace(location, linked);
+            return { state: 'shared', gymId: linked, ...(await addMachines(uid, location, linked)) };
+        }
 
         const { answer: found, gyms } = whichGym(location, await gymsNear(location));
-        // They said it's another gym: never joined to the listed one behind their back.
-        const picked = found === 'same' && !isNew && !gymId ? gyms[0]
+        const apple = onAppleMap(location);
+        // They said it's another gym: never joined to the listed one behind their back, unless Apple says it's the same.
+        const picked = apple && gyms[0]?.placeId === location.placeId ? gyms[0] : found === 'same' && !isNew && !gymId ? gyms[0]
             : gyms.find(g => g.id === (isNew ? idFor(uid, locationId) : gymId)) || (found === 'same' && !isNew ? gyms[0] : null);
         if (picked) {
             await link(uid, locationId, picked.id);
+            await fillPlace(location, picked.id);
             return { state: 'shared', gymId: picked.id, ...(await addMachines(uid, location, picked.id)) };
         }
         if (found === 'ask' && !isNew) return { state: 'ask', gyms: gyms.map(({ id, name, town }) => ({ id, name, town: town || null })) };
         if (!nameIsFit(location.name)) throw new ShareError('invalid-argument', 'That name can\'t be shown to others');
 
-        // A new gym waits: a home address shown to strangers can't be taken back.
+        // A new gym waits: a home address shown to strangers can't be taken back. One on Apple's map
+        // goes up at once (Kevin, Dec 31, 2026): all it shows is Apple's id, never a spot from an account.
         const id = idFor(uid, locationId);
         const seen = gyms.map(g => g.id);
         const newId = await newGymId(uid, location, seen);
-        if (await wasTakenOff(newId)) return { state: 'declined' };
+        if (await wasTakenOff(newId, location)) return { state: 'declined' };
         const by = await privateBy(uid, location);
         if (by === 'home') return { state: 'private' };
         // Everyone else's is looked at anyway, and that they keep a gym private is theirs to know.
-        if (uid === ownerUid && !by) return publish(uid, location, seen);
+        if (uid === ownerUid && (!by || apple)) return publish(uid, location, seen);
         const ref = suggestions().doc(`gym__${id}`);
         const had = await dataOf(ref);
         if (had?.status === 'declined') return { state: 'declined' };
         // A second gym at a listed one's spot is most often the same gym, so that's always looked at.
         const near = gyms[0]?.name || null;
-        if (!had && !near && isPublicGym(location, await findPublicGym(location).catch(() => []))) {
-            await ref.set({ kind: 'gym', status: 'public', userId: uid, locationId, name: location.name.trim(), gymId: newId, on: dayOf(now()) });
-            return publish(uid, location, seen);
-        }
+        const listNow = async (o) => {
+            await ref.set({ kind: 'gym', status: 'public', userId: uid, locationId, name: location.name.trim(), gymId: newId, on: dayOf(now()), ...(apple ? { apple } : {}) });
+            return publish(uid, location, seen, o);
+        };
+        if (apple && !near && await appleGymsToday(uid, ref.id) < APPLE_GYMS_A_DAY) return listNow();
+        if (!had && !near && hasPlace(location) && isPublicGym(location, await findPublicGym(location).catch(() => []))) return listNow({ looked: true });
         // Name and town only. The exact spot stays in the person's account until it's approved.
-        if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), near, ...(by && uid === ownerUid ? { byPrivate: true } : {}), ...(await townOf(location)), on: dayOf(now()) });
+        if (!had) await ref.set({ kind: 'gym', status: 'waiting', userId: uid, locationId, name: location.name.trim(), near, ...(by && uid === ownerUid ? { byPrivate: true } : {}), ...(hasPlace(location) ? await townOf(location) : { town: null }), on: dayOf(now()) });
         return { state: 'waiting' };
     }
 
@@ -623,11 +664,11 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             if (await privateBy(s.userId, location) === 'home') throw new ShareError('failed-precondition', 'There\'s a home right there, so this one stays private');
             const same = found === 'same' && !s.near ? gyms[0].id : null; // near: the owner saw it, and said it's a second gym
             const seen = gyms.map(g => g.id);
-            if (!same && await wasTakenOff(await newGymId(s.userId, location, seen))) throw new ShareError('failed-precondition', 'You took that gym off. Put it back under "Taken off".');
+            if (!same && await wasTakenOff(await newGymId(s.userId, location, seen), location)) throw new ShareError('failed-precondition', 'You took that gym off. Put it back under "Taken off".');
             if (same) await link(s.userId, s.locationId, same);
             const result = same
                 ? { state: 'shared', gymId: same, ...(await addMachines(s.userId, location, same)) }
-                : await publish(s.userId, location, seen);
+                : await publish(s.userId, location, seen, { looked: true });
             await ref.set({ status: 'approved', gymId: result.gymId }, { merge: true });
             return result;
         },

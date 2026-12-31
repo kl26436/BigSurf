@@ -6,10 +6,12 @@ import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { FirebaseWorkoutManager } from '../data/firebase-workout-manager.js';
 import { isOfflineError } from '../data/offline.js';
-import { gymPhoto, gymPhotosNow, helpsFillLists, sharedGymsNear, sharedMachinesAt, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
-import { byPrivatePlace, isHomeGym, soundsPrivate, whichGym } from '../features/shared-gyms.js';
+import { gymPhoto, gymPhotosNow, helpsFillLists, sharedGymsByPlace, sharedGymsNear, sharedMachinesAt, shareGym, leaveGym, reportMachine } from '../data/shared-gyms-data.js';
+import { calculateDistance } from '../features/location-service.js';
+import { byPrivatePlace, hasPlace, isHomeGym, onAppleMap, soundsPrivate, whichGym } from '../features/shared-gyms.js';
 import { machineTypeLabel } from '../features/machine-display.js';
 import { escapeHtml, escapeAttr, convertWeight, unitLabel, showNotification } from './ui-helpers.js';
+import { whereIs } from './gym-map.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { promptSheet } from './confirm-sheet.js';
 import { once } from './busy.js';
@@ -25,7 +27,17 @@ const save = (gym, changes) => {
     manager = manager || new FirebaseWorkoutManager(AppState);
     return manager.updateLocation(gym.id, changes).then(() => Object.assign(gym, changes));
 };
-const hasPlace = (gym) => Number.isFinite(gym?.latitude) && Number.isFinite(gym?.longitude);
+const canBeFound = (gym) => hasPlace(gym) || onAppleMap(gym);
+const AT_IT = 300; // meters from where Apple has a gym, and still at it
+
+/** Shared gyms this one could be: listed near it, or under Apple's id for it. Not reached is none. */
+async function sharedAround(gym) {
+    const found = await Promise.all([
+        hasPlace(gym) ? sharedGymsNear(gym).catch(() => []) : [],
+        onAppleMap(gym) ? sharedGymsByPlace([gym.placeId]).catch(() => []) : [],
+    ]);
+    return [...new Map(found.flat().map((g) => [g.id, g])).values()];
+}
 
 /** Handlers for the sheet on top, by name. Each sheet sets its own. */
 const onTap = {};
@@ -64,12 +76,12 @@ export function sharingStatus(gym) {
     if (gym.shared === false && gym.sharedGymId) return { text: 'You keep this gym private. What others added here stays on their list, without your name.', action: helpsFillLists() ? 'share' : null };
     if (privatePlaceBy(gym) === 'home') return { text: 'Only you can see this gym. You have a home gym right there, so it stays private.', action: null };
     if (!helpsFillLists()) return { text: 'Only you can see this gym. Sharing is off in Settings.', action: null };
-    if (!hasPlace(gym)) return { text: 'Only you can see this gym. Set its place on the map if it\'s a public one.', action: null };
+    if (!canBeFound(gym)) return { text: 'Only you can see this gym. Set its place on the map if it\'s a public one.', action: null };
     return { text: 'Only you can see this gym.', action: 'share' };
 }
 
 /** Is there something to ask about this gym? Never for a home, and only once. */
-export const canOfferSharing = (gym) => helpsFillLists() && !!gym && gym.shared === undefined && hasPlace(gym)
+export const canOfferSharing = (gym) => helpsFillLists() && !!gym && gym.shared === undefined && canBeFound(gym)
     && !isHomeGym(gym) && !soundsPrivate(gym.name) && privatePlaceBy(gym) !== 'home';
 
 const isOwner = () => AppState.currentUser?.uid === Config.ADMIN_UID;
@@ -77,23 +89,26 @@ const isOwner = () => AppState.currentUser?.uid === Config.ADMIN_UID;
 const machinesAt = (gym) => (AppState._cachedEquipment || []).filter((e) => (e.locationIds || []).includes(gym.id) && !(e.copiedTo || []).includes(gym.id)).length;
 const yours = (n) => (n === 1 ? 'The machine you have here goes' : `The ${n} machines you have here go`);
 
-const whatIsSeen = (checked = !isOwner()) => `
+const whatIsSeen = (checked = !isOwner(), apple = false) => `
     <details class="block-rationale__more share-gym__more"><summary>What others can see</summary>
     <p class="share-gym__label">They see</p>
     <p class="share-gym__text">The gym's name, where it is, which machines it has, and photos you take of them there.</p>
     <p class="share-gym__label">They never see</p>
     <p class="share-gym__text">Your name, your workouts, your weights, or when you were there.</p>
-    <p class="share-gym__small">${checked ? "We check that it's a public gym before others see it." : 'This goes up right away, because you run the app.'} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} If you picked the wrong kind of gym, change it in the gym's details.</p></details>`;
+    <p class="share-gym__small">${apple ? "This goes up right away, because the gym is on Apple's map." : checked ? "We check that it's a public gym before others see it." : 'This goes up right away, because you run the app.'} Home gyms stay private.${isOwner() ? '' : ' Only the maker of Big Surf can see who asked, and which machines they used on which day, to keep the list right.'} If you picked the wrong kind of gym, change it in the gym's details.</p></details>`;
 
 /**
  * The choice, when a gym is added or from its page.
  * @param {object} gym - the saved gym
- * @param {{onDone?: Function}} [o] - called once something changed
+ * @param {{onDone?: Function, at?: object|null}} [o] - onDone: called once something changed ·
+ *   at: where Apple has it, for a gym saved without a position. Only to look around with, never saved
  */
-export async function askToShare(gym, { onDone = () => {} } = {}) {
-    if (!helpsFillLists() || !gym?.id || isHomeGym(gym) || !hasPlace(gym) || privatePlaceBy(gym) === 'home') return;
+export async function askToShare(gym, { onDone = () => {}, at = null } = {}) {
+    if (!helpsFillLists() || !gym?.id || isHomeGym(gym) || !canBeFound(gym)) return;
+    const there = hasPlace(gym) || !at ? gym : { ...gym, latitude: at.latitude, longitude: at.longitude };
+    if (privatePlaceBy(there) === 'home') return;
     // Nothing found is fine: the server looks again.
-    const near = await sharedGymsNear(gym).then((gyms) => whichGym({ ...gym, accuracy: 0 }, gyms).gyms).catch(() => []);
+    const near = whichGym({ ...there, accuracy: 0 }, await sharedAround(there)).gyms;
     if (near.length && !soundsPrivate(gym.name)) await showNearby(gym, near, onDone);
     else showNewGym(gym, onDone);
 }
@@ -126,7 +141,8 @@ const mayBeAHome = (gym) => soundsPrivate(gym.name) || !gym.placeId;
 
 function showNewGym(gym, onDone) {
     const n = machinesAt(gym);
-    const closeBy = isOwner() && !!privatePlaceBy(gym);
+    const apple = onAppleMap(gym);
+    const closeBy = isOwner() && !apple && !!privatePlaceBy(gym);
     const unsure = mayBeAHome(gym);
     const everyone = button('everyone', "Yes, it's public", unsure ? 'secondary' : 'primary');
     const me = button('me', 'No, keep it private', unsure ? 'primary' : 'secondary');
@@ -140,7 +156,7 @@ function showNewGym(gym, onDone) {
         : `Then ${n ? `${yours(n).replace(/^The/, 'the')} on a list everyone sees, and so does each new one you add` : 'each machine you add here goes on a list everyone sees'}, without your name. Photos you take of them there can too.`}</p>
             ${closeBy ? `<p class="share-gym__text">You have a private gym close by, so this one waits in Shared lists until you say yes there.</p>` : ''}
             <div class="share-gym__buttons">${unsure ? me + button('home', "It's a home gym") + everyone : everyone + me}</div>
-            ${whatIsSeen(closeBy || !isOwner())}
+            ${whatIsSeen(closeBy || !isOwner(), apple)}
         </div>`,
     });
     wire(sheet, {
@@ -163,16 +179,22 @@ export async function listedAround(spot) {
     return withCounts(gyms.sort((a, b) => away(a) - away(b)).slice(0, MARKED));
 }
 
-/** Which of these shared gyms a place on the map is, or null. */
+/** Shared gyms among these places of Apple's, by its ids: also the ones that have no position yet. */
+export async function listedByPlace(places) {
+    if (!helpsFillLists()) return [];
+    return withCounts(await sharedGymsByPlace(places.map((p) => p.id)).catch(() => []));
+}
+
+/** Which of these shared gyms a place on the map is, or null. place.id: Apple's */
 export function sameListed(place, gyms) {
-    const { answer, gyms: [first] } = whichGym({ ...place, accuracy: 0 }, gyms);
+    const { answer, gyms: [first] } = whichGym({ ...place, placeId: place.id, accuracy: 0 }, gyms);
     return answer === 'same' ? first : null;
 }
 
 /** The shared gym that a place on the map is, or null. */
 export async function listedAs(place) {
     if (!helpsFillLists()) return null;
-    const same = sameListed(place, await sharedGymsNear(place).catch(() => []));
+    const same = sameListed(place, await sharedAround({ ...place, placeId: place.id }));
     return same ? (await withCounts([same]))[0] : null;
 }
 
@@ -197,14 +219,14 @@ const YES = "Yes shows you its machines, and the ones you add or use there go on
 /**
  * Before a new gym is saved: is it one that's listed already? Picking it saves
  * a second one nobody needs, and brings its machines.
- * @param {{name: string, latitude: number, longitude: number}} typed
+ * @param {{name: string, latitude: number, longitude: number, placeId?: string}} typed
  * @param {{before?: Function}} [o] - called just before the question shows
  * @returns {Promise<{gym?: object, other?: boolean, asked?: boolean}|null>} gym: the listed one ·
  *   other: a different gym, or nothing is listed there · null: closed without choosing
  */
 export async function askIfListed(typed, { before = () => {} } = {}) {
-    if (!helpsFillLists() || !hasPlace(typed) || soundsPrivate(typed.name)) return { other: true };
-    const near = await sharedGymsNear(typed).then((gyms) => withCounts(whichGym({ ...typed, accuracy: 0 }, gyms).gyms)).catch(() => []);
+    if (!helpsFillLists() || !canBeFound(typed) || soundsPrivate(typed.name)) return { other: true };
+    const near = await withCounts(whichGym({ ...typed, accuracy: 0 }, await sharedAround(typed)).gyms);
     if (!near.length) return { other: true };
     before();
     return new Promise((resolve) => {
@@ -293,7 +315,10 @@ async function joinNow(gym, answer, onDone, wanted) {
             await showNearby(gym, result.gyms, onDone);
             return;
         }
-        if (result.state === 'shared') gym.sharedGymId = result.gymId; // the server saved it
+        if (result.state === 'shared') {
+            gym.sharedGymId = result.gymId; // the server saved it
+            tellPlace(gym);
+        }
         else if (result.state === 'private') await save(gym, { shared: false });
         else await save(gym, { shareState: result.state });
         showNotification({
@@ -313,6 +338,42 @@ async function joinNow(gym, answer, onDone, wanted) {
             await save(gym, { shared: false, sharedGymId: null }).catch(() => {});
             showNotification("Couldn't share the gym — try again", 'error');
         }
+    }
+}
+
+/**
+ * A gym from Apple's map is shared by Apple's id. Its saved position goes along once Apple has the gym
+ * there too: a pin can be on somebody's home by mistake. Nothing waits for this, and it says nothing.
+ */
+export async function tellPlace(gym) {
+    if (!helpsFillLists() || gym?.shared !== true || !gym.sharedGymId || !onAppleMap(gym) || !hasPlace(gym) || gym.placeChecked) return;
+    const { latitude, longitude } = gym;
+    const apple = await whereIs(gym.placeId);
+    // Not reached, somewhere else, or the pin moved meanwhile.
+    if (!apple || calculateDistance(latitude, longitude, apple.latitude, apple.longitude) > AT_IT || gym.latitude !== latitude || gym.longitude !== longitude) return;
+    try {
+        await save(gym, { placeChecked: true });
+        await shareGym({ locationId: gym.id });
+    } catch (error) {
+        if (!isOfflineError(error)) console.error('❌ A shared gym got no position:', error);
+        await save(gym, { placeChecked: null }).catch(() => {}); // the next time
+    }
+}
+
+/**
+ * A gym saved without a position, and they say they're at it now: here is where the phone is.
+ * One from Apple's map takes it only if Apple has the gym here, or can't be asked.
+ */
+export async function placeFromPhone(gym, here) {
+    if (!gym || hasPlace(gym) || !hasPlace(here) || !(here.accuracy <= Config.GPS_CONFIDENT_MATCH_METERS)) return;
+    const apple = onAppleMap(gym) ? await whereIs(gym.placeId) : null;
+    const isThere = apple && calculateDistance(here.latitude, here.longitude, apple.latitude, apple.longitude) <= AT_IT;
+    if (apple && !isThere) return;
+    try {
+        await save(gym, { latitude: here.latitude, longitude: here.longitude, radius: null });
+        tellPlace(gym);
+    } catch (error) {
+        console.error("❌ Saving a gym's position failed:", error); // the next workout there tries again
     }
 }
 

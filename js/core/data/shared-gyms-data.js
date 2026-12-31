@@ -52,6 +52,14 @@ export async function sharedGymsNear({ latitude, longitude }) {
     return snap.docs.map((d) => ({ ...d.data(), id: d.id })).filter((g) => Math.abs(g.longitude - longitude) < 0.1);
 }
 
+/** Shared gyms by Apple's id for them. One that nobody's phone has been to yet has no position to look near. */
+export async function sharedGymsByPlace(placeIds) {
+    const ids = [...new Set(placeIds.filter(Boolean))].slice(0, 30); // the most one query takes
+    if (!ids.length) return [];
+    const snap = await getDocs(query(collection(db, 'sharedGyms'), where('placeId', 'in', ids)));
+    return snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+}
+
 const KEEP_MS = 10 * 60 * 1000;
 const lists = new Map(); // gym id → { at, machines }
 

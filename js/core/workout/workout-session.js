@@ -24,7 +24,6 @@ import { rowAtGym } from '../features/machine-switch.js';
 import { gymIdOf } from '../ui/gear-note.js';
 import { decideGym } from '../features/gym-ask.js';
 import { haptic } from '../utils/haptics.js';
-import { Config } from '../utils/config.js';
 import { formatDuration, getDayName } from '../utils/date-helpers.js';
 import { confirmSheet, promptSheet, saveWorkoutSheet } from '../ui/confirm-sheet.js';
 import { once } from '../ui/busy.js';
@@ -2372,8 +2371,9 @@ export async function confirmWorkoutLocationChange() {
                 const id = selectedOption.dataset.locationId;
                 const gym = savedLocations.find((l) => l.id === id);
                 // A gym saved without a place can never be found. They're there now.
-                if (gym && !gym.latitude && here?.accuracy <= Config.GPS_CONFIDENT_MATCH_METERS) {
-                    await workoutManager.updateLocation(id, { latitude: here.latitude, longitude: here.longitude, radius: null });
+                if (gym && !gym.latitude) {
+                    const placing = import('../ui/shared-gym-ui.js').then((m) => m.placeFromPhone(gym, here));
+                    if (!gym.placeId) await placing; // one from Apple's map is compared with it first, and nothing waits for that
                 }
                 await workoutManager.updateLocationVisit(id);
             }

@@ -6,6 +6,7 @@ import { getCurrentCoords } from '../features/location-service.js';
 import { helpsFillLists, sharedGymsNear } from '../data/shared-gyms-data.js';
 import { openPlacePicker } from '../ui/gym-place.js';
 import { gymsForMap } from '../ui/gyms-page-ui.js';
+import { placeFromPhone } from '../ui/shared-gym-ui.js';
 import { closeSheet } from '../ui/sheet.js';
 import { showNotification } from '../ui/ui-helpers.js';
 import { AppState } from '../utils/app-state.js';
@@ -22,7 +23,7 @@ export async function nameTheGym() {
     if (ask?.kind !== 'which' || ask.latitude == null || !helpsFillLists()) return;
     const found = clearlyAt(getCurrentCoords(), await sharedGymsNear(ask).catch(() => []));
     if (!found || AppState.savedData?.gymAsk !== ask) return; // answered meanwhile
-    ask.listed = { id: found.id, name: found.name, town: found.town || '', latitude: found.latitude, longitude: found.longitude };
+    ask.listed = { id: found.id, name: found.name, town: found.town || '', latitude: found.latitude, longitude: found.longitude, ...(found.placeId ? { placeId: found.placeId } : {}) };
     refreshGymAskBar();
 }
 
@@ -73,6 +74,7 @@ async function useSaved(gym) {
     if (!gym) return;
     closeSheet(SHEET);
     await useGymInWorkout(gym);
+    placeFromPhone(gym, getCurrentCoords()); // nothing waits for it
 }
 
 /** The gym they picked or put on the map, saved as any other and used for this workout. */

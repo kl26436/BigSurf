@@ -12,10 +12,11 @@
 
 import { gymMap } from './gym-map.js';
 import { openSheet } from './sheet.js';
-import { listedAround, listedAs, sameListed } from './shared-gym-ui.js';
+import { listedAround, listedAs, listedByPlace, sameListed } from './shared-gym-ui.js';
 import { escapeHtml, showNotification } from './ui-helpers.js';
 import { functions, httpsCallable } from '../data/firebase-config.js';
 import { helpsFillLists } from '../data/shared-gyms-data.js';
+import { hasPlace } from '../features/shared-gyms.js';
 import { clearlyAt } from '../features/gym-ask.js';
 import { calculateDistance, geoErrorText, getCurrentPosition, getLastGeoError } from '../features/location-service.js';
 import { Config } from '../utils/config.js';
@@ -165,6 +166,7 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
     let left = null;        // where the map was before our own move: it can say so once more on its way
     let listed = [];        // shared gyms around here
     let apples = [];        // gyms Apple knows, on the map now
+    const byId = new Map(); // Apple's id → the shared gym with it, or null
     let lookedAt = null;    // where shared gyms were looked up
     let resting = null;
     let own = null;         // this one's map: another may have taken its place
@@ -181,7 +183,7 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
     /** Everything to mark: a shared gym once, with Apple's id and address when Apple knows it too. */
     function onMap() {
         const both = apples.map((a) => ({ ...a, listed: sameListed(a, listed) }));
-        const alone = listed.filter((l) => !both.some((b) => b.listed?.id === l.id)).map((l) => ({ id: null, name: l.name, address: l.town, latitude: l.latitude, longitude: l.longitude, listed: l }));
+        const alone = listed.filter((l) => hasPlace(l) && !both.some((b) => b.listed?.id === l.id)).map((l) => ({ id: null, name: l.name, address: l.town, latitude: l.latitude, longitude: l.longitude, listed: l }));
         const all = [...alone, ...both].map((g) => ({ ...g, mine: ownOf(g) }));
         if (gym && !all.some(isPicked)) all.push({ ...gym, id: gym.placeId });
         // Theirs where they put it, once. One without a place of its own is where Apple has it.
@@ -197,11 +199,13 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
         const close = sameListed(g, all.filter((m) => m.latitude && m.longitude).map(({ id, name, latitude, longitude }) => ({ id, name, latitude, longitude })));
         return (close && all.find((m) => m.id === close.id)) || null;
     }
+    /** Where people put it, or where Apple has it while nobody has been there. */
+    const placeOf = (g) => { const { latitude, longitude } = hasPlace(g.listed) ? g.listed : g; return { latitude, longitude }; };
     const markId = (g) => (g.mine ? `mine-${g.mine.id}` : g.listed ? `listed-${g.listed.id}` : g.id);
     function mark() {
         if (!add) return;
         const gyms = step === 'look' || step === 'gym' ? onMap() : [];
-        map?.show({ gyms: gyms.map((g) => ({ id: markId(g), name: g.mine?.name || g.listed?.name || g.name, latitude: (g.listed || g).latitude, longitude: (g.listed || g).longitude, count: (g.mine || g.listed)?.count || 0, on: isPicked(g), mine: !!g.mine, other: !g.listed && !g.mine })) });
+        map?.show({ gyms: gyms.map((g) => ({ id: markId(g), name: g.mine?.name || g.listed?.name || g.name, ...placeOf(g), count: (g.mine || g.listed)?.count || 0, on: isPicked(g), mine: !!g.mine, other: !g.listed && !g.mine })) });
     }
     /** The map has stopped somewhere: which gyms are there? */
     function rested() {
@@ -217,6 +221,15 @@ export function placeMap({ el, box, setFooter }, { footer, add = false, start = 
         if (!here()) return;
         if (known && lookedAt === spotNow) listed = known;
         if (found && shown === spotNow) apples = found;
+        // Shared by Apple's id only: those have no position to be found near.
+        const fresh = (found || []).filter((a) => !byId.has(a.id));
+        if (fresh.length) {
+            const more = await listedByPlace(fresh);
+            if (!here()) return;
+            fresh.forEach((a) => byId.set(a.id, more.find((l) => l.placeId === a.id) || null));
+        }
+        const also = [...byId.values()].filter((l) => l && !listed.some((o) => o.id === l.id));
+        if (also.length) listed = [...listed, ...also];
         mark();
         if (!nearest || !found || !phone || moved || step !== 'look') return;
         nearest = false; // once: after that it's up to them

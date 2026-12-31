@@ -126,6 +126,91 @@ describe('a new gym waits for the owner', () => {
     });
 });
 
+describe('a gym picked from Apple\'s map', () => {
+    const NOWHERE = { latitude: null, longitude: null };
+    const apple = (over = {}) => gym({ placeId: 'IABC123', ...NOWHERE, ...over });
+    const only = { name: 'Iron Hall', placeId: 'IABC123', town: null };
+    it('goes up at once by its id, without a position, and the owner sees it went in', async () => {
+        const t = setup({ ann: { place: apple(), gear: { b: belt() } } });
+        expect(await share(t, 'ann')).toMatchObject({ state: 'shared', added: 1 });
+        expect(t.gyms().map(([, g]) => g)).toEqual([only]);
+        expect(t.under('catalogSuggestions/gym__')[0][1]).toMatchObject({ status: 'public', on: '2027-01-05' });
+        expect(await say(t, 'ann', 'used', { equipmentId: 'b' })).toMatchObject({ state: expect.any(String) });
+    });
+    it('a saved position Apple didn\'t confirm stays in the account, the owner\'s too', async () => {
+        for (const uid of ['ann', OWNER]) {
+            const t = setup({ [uid]: { place: apple(AT) } });
+            expect(await share(t, uid)).toMatchObject({ state: 'shared' });
+            expect(t.gyms()[0][1]).toEqual(only);
+        }
+        const sure = setup({ ann: { place: apple({ ...AT, placeChecked: true }) } });
+        await share(sure, 'ann');
+        expect(sure.gyms()[0][1]).toEqual({ ...only, ...AT, town: 'Springfield, OH' });
+    });
+    it('the next person joins it, even one who says it is another gym, and the first phone there gives it its place', async () => {
+        const t = setup({ ann: { place: apple() }, bob: { place: apple({ name: 'My Iron', publicPlace: true }) }, cat: { place: apple({ name: 'Hall', ...AT, placeChecked: true }) } });
+        const { gymId } = await share(t, 'ann');
+        expect(await share(t, 'bob', { isNew: true })).toMatchObject({ state: 'shared', gymId });
+        expect(t.gyms()[0][1]).toEqual(only);
+        expect(await share(t, 'cat')).toMatchObject({ gymId });
+        expect(t.gyms().map(([, g]) => g)).toEqual([{ ...only, ...AT, town: 'Springfield, OH' }]);
+        t.db._docs.set('users/ann/locations/g', apple({ latitude: 40.0003, longitude: -80, placeChecked: true, sharedGymId: gymId }));
+        await share(t, 'ann');
+        expect(t.gyms()[0][1]).toMatchObject(AT); // the first stays
+    });
+    it('homes and gyms nobody said are public stay private, whatever Apple lists', async () => {
+        for (const [over, why] of [[{ equipmentLevel: 'home' }, 'home'], [{ shared: undefined }, 'not-asked'], [{ name: 'The Garage' }, 'sounds-private'], [{ placeId: 'not an id!' }, 'no-place'], [{ placeId: { a: 1 } }, 'no-place']]) {
+            const t = setup({ ann: { place: apple(over) } });
+            await expect(share(t, 'ann')).rejects.toThrow(why);
+            expect(t.db.writes).toEqual([]);
+        }
+        const t = setup({ ann: { place: apple(AT) } });
+        t.db._docs.set('users/ann/locations/h', { name: 'Mine', equipmentLevel: 'home', ...AT });
+        expect(await share(t, 'ann')).toEqual({ state: 'private' });
+        expect(t.gyms()).toEqual([]);
+    });
+    it('taken off by the owner, it is off for the next person too', async () => {
+        const t = setup({ ann: { place: apple() }, bob: { place: apple() } });
+        const { gymId } = await share(t, 'ann');
+        await t.lib.decideShared(OWNER, { action: 'removeGym', id: gymId });
+        for (const uid of ['ann', 'bob']) expect(await share(t, uid)).toEqual({ state: 'declined' });
+    });
+    it('one that was waiting before goes up now; a declined one doesn\'t', async () => {
+        const t = setup({ ann: { place: gym() } });
+        await share(t, 'ann');
+        t.db._docs.set('users/ann/locations/g', apple(AT));
+        expect(await share(t, 'ann')).toMatchObject({ state: 'shared' });
+        const no = setup({ ann: { place: gym() } });
+        await share(no, 'ann');
+        await no.lib.decideShared(OWNER, { action: 'declineGym', id: no.under('catalogSuggestions/')[0][0].split('__')[1] });
+        no.db._docs.set('users/ann/locations/g', apple());
+        expect(await share(no, 'ann')).toEqual({ state: 'declined' });
+    });
+    it('close to a listed one it could be, the owner looks; next to another of Apple\'s, not', async () => {
+        const next = (placeId) => ({ name: 'Steel Works', latitude: 40.001, longitude: -80, ...(placeId ? { placeId } : {}) });
+        const t = setup({ ann: { place: apple(AT) } });
+        t.db._docs.set('sharedGyms/x', next());
+        expect(await share(t, 'ann', { isNew: true })).toEqual({ state: 'waiting' });
+        t.db._docs.set('sharedGyms/x', next('IOTHER'));
+        expect(await share(t, 'ann')).toMatchObject({ state: 'shared' });
+    });
+    it('ten a day from one person, then the owner looks', async () => {
+        const t = setup({ ann: { place: apple() } });
+        const states = [];
+        for (let i = 0; i < 11; i++) {
+            t.db._docs.set(`users/ann/locations/p${i}`, apple({ placeId: `IPLACE${i}` }));
+            states.push((await t.lib.shareGym('ann', { locationId: `p${i}` })).state);
+        }
+        expect(states).toEqual([...Array(10).fill('shared'), 'waiting']);
+    });
+    it('a home or private gym after all: it comes off again', async () => {
+        const t = setup({ ann: { place: apple(), gear: { b: belt() } } });
+        await share(t, 'ann');
+        expect(await t.lib.leaveGym('ann', { locationId: 'g' })).toEqual({ state: 'removed' });
+        expect(t.under('sharedGyms/')).toEqual([]);
+    });
+});
+
 describe('the same gym', () => {
     it('joins one that is there, and asks when it can’t tell', async () => {
         const t = await shared({ ann: { place: gym({ name: 'Iron Hall Gym' }) } });

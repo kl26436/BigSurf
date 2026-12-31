@@ -29,7 +29,7 @@ export function mayShareGym(gym) {
     if (isHomeGym(gym)) return no('home');
     if (gym?.shared !== true) return no('not-asked');
     if (soundsPrivate(gym.name) && gym.publicPlace !== true) return no('sounds-private');
-    if (!hasPlace(gym)) return no('no-place');
+    if (!hasPlace(gym) && !onAppleMap(gym)) return no('no-place');
     return { ok: true, why: null };
 }
 
@@ -97,7 +97,10 @@ const SAME_SPOT = 150; // metres
 const REACH = 500;
 const MAX_REACH = 1000;
 
-const hasPlace = (g) => Number.isFinite(g?.latitude) && Number.isFinite(g?.longitude);
+export const hasPlace = (g) => Number.isFinite(g?.latitude) && Number.isFinite(g?.longitude);
+
+/** Picked from the gyms on Apple's map? Its id for the gym is all we may keep, and enough to share the gym by. */
+export const onAppleMap = (g) => typeof g?.placeId === 'string' && /^[\w.-]{2,100}$/.test(g.placeId);
 
 function metresApart(a, b) {
     const rad = (d) => (d * Math.PI) / 180;
@@ -116,19 +119,23 @@ function namesAlike(a, b) {
 }
 
 /**
- * Place first, name second. A name alone never decides: chains use one for many branches.
- * @param {{name: string, latitude?: number, longitude?: number, accuracy?: number}} here
- * @param {Array<{id: string, name: string, latitude: number, longitude: number}>} gyms
+ * Apple's id first, then the place, then the name. A name alone never decides: chains use one for many branches.
+ * Two gyms with different ids are two gyms, unless name and place agree: Apple can have more than one id for a place.
+ * @param {{name: string, placeId?: string, latitude?: number, longitude?: number, accuracy?: number}} here
+ * @param {Array<{id: string, name: string, placeId?: string, latitude?: number, longitude?: number}>} gyms
  * @returns {{answer: 'same'|'ask'|'new'|'search', gyms: Array}} search: there's no place to go by
  */
 export function whichGym(here, gyms = []) {
+    const known = onAppleMap(here) && gyms.find(g => g.placeId === here.placeId);
+    if (known) return { answer: 'same', gyms: [known] };
     if (!hasPlace(here)) return { answer: 'search', gyms: [] };
     const reach = Math.min(Math.max(here.accuracy || 0, REACH), MAX_REACH);
     const near = gyms.filter(hasPlace).map(gym => ({ gym, metres: metresApart(here, gym) }))
         .filter(n => n.metres <= reach).sort((a, b) => a.metres - b.metres);
     const same = near.filter(n => n.metres <= SAME_SPOT && namesAlike(here.name, n.gym.name));
     if (same.length === 1) return { answer: 'same', gyms: [same[0].gym] };
-    return near.length ? { answer: 'ask', gyms: near.map(n => n.gym) } : { answer: 'new', gyms: [] };
+    const maybe = near.filter(n => same.includes(n) || !(onAppleMap(here) && onAppleMap(n.gym)));
+    return maybe.length ? { answer: 'ask', gyms: maybe.map(n => n.gym) } : { answer: 'new', gyms: [] };
 }
 
 // ── Is the machine at this gym? ──────────────────────────────────────
