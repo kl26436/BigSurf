@@ -38,7 +38,10 @@ export function resolveLocationId(name, locations = []) {
     if (!Array.isArray(locations) || locations.length === 0) {
         return { id: null, method: LOCATION_RESOLVE.NONE, needsReview: false };
     }
-    const hits = locations.filter((l) => normalizeLocationName(l.name) === norm);
+    let hits = locations.filter((l) => normalizeLocationName(l.name) === norm);
+    // Two that differ only in a capital or a space: the one written exactly like this is meant.
+    const same = hits.filter((l) => l.name === name);
+    if (same.length === 1) hits = same;
     if (hits.length === 1) {
         return { id: hits[0].id, method: LOCATION_RESOLVE.EXACT, needsReview: false };
     }

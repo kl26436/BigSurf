@@ -118,7 +118,7 @@ function keepWaiting(rows) {
         else localStorage.removeItem(waitingKey());
     } catch { /* no storage: the next workout says it again */ }
 }
-const sameRow = (a, b) => a.locationId === b.locationId && a.equipmentId === b.equipmentId && a.machineId === b.machineId && (a.said || 'used') === (b.said || 'used');
+const sameRow = (a, b) => a.locationId === b.locationId && a.equipmentId === b.equipmentId && a.machineId === b.machineId && (a.said || 'used') === (b.said || 'used') && a.shot === b.shot;
 
 /**
  * A plan fills in the machine from their usual gym by itself. Picking one here
@@ -195,10 +195,10 @@ export function sendWaiting() {
 async function sendRows() {
     const seen = new Set();
     // Taking a photo down works with sharing off too.
-    const next = () => waiting().find((r) => (helpsFillLists() || r.said === 'unshare') && !seen.has(JSON.stringify([r.locationId, r.equipmentId, r.machineId, r.said])));
+    const next = () => waiting().find((r) => (helpsFillLists() || r.said === 'unshare') && !seen.has(JSON.stringify([r.locationId, r.equipmentId, r.machineId, r.said, r.shot])));
     try {
         for (let row = next(); row; row = next()) {
-            seen.add(JSON.stringify([row.locationId, row.equipmentId, row.machineId, row.said]));
+            seen.add(JSON.stringify([row.locationId, row.equipmentId, row.machineId, row.said, row.shot]));
             const gym = (AppState._cachedLocations || []).find((l) => l.id === row.locationId);
             // Stopped since: there's nobody to tell, and it mustn't hold up the rest.
             if (gym && gym.shared !== true) { keepWaiting(waiting().filter((r) => r.locationId !== row.locationId)); continue; }
@@ -209,7 +209,7 @@ async function sendRows() {
                 gym.sharedGymId = gymId;
             }
             try {
-                const { tries: _tries, said = 'used', ...ask } = row;
+                const { tries: _tries, shot: _shot, said = 'used', ...ask } = row;
                 if (said === 'photo') photoSaid.set(row.equipmentId, (await callPhoto({ action: 'share', ...ask }))?.state);
                 else if (said === 'unshare') await callPhoto({ action: said, ...ask });
                 else {
@@ -260,11 +260,16 @@ export async function gymPhoto(gymId, machineId) {
 const photoSaid = new Map(); // machine id → what the server said about its photo
 
 /** After the machine itself, so it's on the list by then. @returns {Promise<string|undefined>} the server's answer, undefined while there's no signal */
-export function sharePhoto(equipment, gym) {
-    if (!sharesAt(gym)) return Promise.resolve();
+export async function sharePhoto(equipment, gym) {
+    if (!sharesAt(gym)) return undefined;
     photoSaid.delete(equipment.id);
-    keepWaiting([...waiting().filter((r) => !(r.said === 'photo' && r.equipmentId === equipment.id)), { locationId: gym.id, equipmentId: equipment.id, said: 'photo' }]);
-    return sendWaiting().then(() => { photos.delete(gym.sharedGymId); return photoSaid.get(equipment.id); });
+    const shot = `${Date.now()}-${Math.random()}`; // a newer photo isn't taken for the one being sent
+    keepWaiting([...waiting().filter((r) => !(r.said === 'photo' && r.equipmentId === equipment.id)), { locationId: gym.id, equipmentId: equipment.id, said: 'photo', shot }]);
+    await sendWaiting();
+    // Kept just as the last round was ending: nobody sent it yet.
+    if (waiting().some((r) => r.shot === shot)) await sendWaiting();
+    photos.delete(gym.sharedGymId);
+    return photoSaid.get(equipment.id);
 }
 
 /** Their own photo off every shared list, now or as soon as there's signal. */

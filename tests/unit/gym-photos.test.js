@@ -367,3 +367,14 @@ describe('listed twice', () => {
         for (const action of ['constructor', 'toString', undefined]) await expect(t.lib.machinePhoto('ann', { action })).rejects.toThrow('Missing choice');
     });
 });
+
+it('a photo from a gym the machine isn\'t saved at by id is turned down, and leaves no record', async () => {
+    const t = await open();
+    await t.say('ann', 'added', { equipmentId: 'b' });
+    await t.put('users/ann/machinePhotos/b', photo());
+    await t.put('users/ann/equipment/b', belt({ locationIds: ['another'], locations: ['Iron Hall'] }));
+    expect(await t.snap('ann', 'share', { equipmentId: 'b' })).toEqual({ state: 'private' });
+    expect(t.has('gymPhotos/')).toEqual([]);
+    await t.put('users/ann/equipment/b', belt());
+    expect(await t.snap('ann', 'share', { equipmentId: 'b' })).toEqual({ state: 'waiting' });
+});

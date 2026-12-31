@@ -47,8 +47,11 @@ export async function savePhoto(equipment, { nobody, ...photo }, gym) {
     const had = equipment.photoAt;
     const at = nobody === true && gym?.id || null;
     await setDoc(mine('machinePhotos', equipment.id), { ...photo, at });
-    await updateDoc(mine('equipment', equipment.id), { photo: photo.thumb, photoAt: at, photoNo: null });
-    onMachine(equipment, { photo: photo.thumb, photoAt: at, photoNo: null });
+    const ids = equipment.locationIds || [];
+    // The machine may know this gym by name only, and the server takes a photo only from a gym it's saved at.
+    const now = { photo: photo.thumb, photoAt: at, photoNo: null, ...(at && !ids.includes(at) ? { locationIds: [...ids, at] } : {}) };
+    await updateDoc(mine('equipment', equipment.id), now);
+    onMachine(equipment, now);
     if (!at && had) unsharePhoto(equipment.id);
     return { answer: at ? sharePhoto(equipment, gym).then((state) => hear(equipment, photo.thumb, state)) : Promise.resolve(null) };
 }

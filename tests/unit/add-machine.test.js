@@ -330,6 +330,32 @@ describe('photos', () => {
         expect(machineShotHTML(e)).not.toContain('The gym already has one');
     });
 
+    it('a second photo while the first is still being sent goes too', async () => {
+        const { sharePhoto } = await import('../../js/core/data/shared-gyms-data.js');
+        const e = eq();
+        const first = sharePhoto(e, gym('shared'));
+        await Promise.resolve();
+        await Promise.all([first, sharePhoto(e, gym('shared'))]);
+        expect(photoCalls()).toHaveLength(2);
+        expect(localStorage.getItem('bigsurf-gym-answers:u1')).toBeNull();
+    });
+
+    it('two saved gyms named alike: the machine is at the one it was added at, and its photo gets there', async () => {
+        for (const old of ['Iron Hall ', 'iron hall', 'Iron Hall']) {
+            sent.length = 0;
+            AppState._cachedLocations = [...AppState._cachedLocations.filter((l) => l.id !== 'old'), { ...gym('shared'), id: 'old', name: old }];
+            const e = eq({ locations: ['Quiet Gym'], locationIds: ['mine'] });
+            store.set('users/u1/equipment/e1', { ...e });
+            AppState._cachedEquipment = [e];
+            const { equipment } = await addOwned(e, 'Iron Hall');
+            if (old !== 'Iron Hall') expect(equipment.locationIds).toEqual(['mine', 'shared']);
+            await (await savePhoto(equipment, PHOTO, gym('shared'))).answer;
+            // The server turns down a photo from a gym the machine isn't saved at.
+            expect(store.get('users/u1/equipment/e1').locationIds).toEqual(['mine', 'shared']);
+            expect(sent.filter((x) => x.name === 'machinePhoto')).toMatchObject([{ action: 'share', locationId: 'shared', equipmentId: 'e1' }]);
+        }
+    });
+
     it('says why a photo stays theirs at a gym others use', () => {
         const [iron, quiet, garage] = [gym('shared'), gym('mine'), gym('home')];
         expect(whyOnlyYou([iron], null)).toBe("Only you see it. Take it while you're at Iron Hall to share it there");
