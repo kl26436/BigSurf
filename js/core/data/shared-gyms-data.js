@@ -267,10 +267,10 @@ export async function reportPhoto(ask) {
 /** "Listed twice": the owner looks. */
 export const sayTheyAreOne = (equipmentId, otherId) => callPhoto({ action: 'same', equipmentId, otherId });
 
-/** Reported photos, for the owner's list. */
-export async function reportedPhotos() {
-    const snap = await getDocs(query(collection(db, 'gymPhotos'), where('state', '==', 'reported')));
-    return snap.docs.map((d) => d.data());
+/** Photos the owner has to look at: reported ones first, then new ones. */
+export async function photosToSettle() {
+    const snap = await getDocs(query(collection(db, 'gymPhotos'), where('state', 'in', ['reported', 'waiting'])));
+    return snap.docs.map((d) => d.data()).sort((a, b) => (b.state === 'reported') - (a.state === 'reported'));
 }
 
 // ── The owner's list ─────────────────────────────────────────────────

@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fakeAdminDb } from '../fixtures/admin-db-mock.js';
-import { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY } from '../../functions/access.js';
+import { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY } from '../../functions/access.js';
 import { okSubscription, okRestId, okDelay } from '../../functions/rest-alert-check.js';
 
 const ON = { 'appSettings/access': { askFirst: true } };
@@ -80,6 +80,21 @@ describe('the server', () => {
         const db = fakeAdminDb();
         await expect(setAskFirst(db, { listUsers: async () => { throw new Error('down'); } }, true)).rejects.toThrow();
         expect(await isIn(db, 'ann', 'kevin')).toBe(true);
+    });
+    it('someone who never had to ask can be shut out, and let back in', async () => {
+        const auth = { getUser: async (uid) => ({ uid, displayName: 'Ann Lee', email: 'ann@example.test' }), deleteUser: async () => { throw new Error('kept'); } };
+        const db = fakeAdminDb();
+        await shutOut(db, auth, 'ann', now);
+        expect(db._docs.get('access/ann')).toEqual({ status: 'no', name: 'Ann Lee', email: 'ann@example.test', letInAt: now.toISOString(), answeredAt: now.toISOString(), friend: false });
+        expect(await isIn(db, 'ann', 'kevin')).toBe(false);
+        // Their workouts are theirs: the account stays.
+        expect(await clearTurnedDown(db, auth, new Date('2027-06-01T00:00:00Z'))).toBe(0);
+    });
+    it('shutting out someone on the list keeps what it says about them', async () => {
+        const db = fakeAdminDb({ 'access/ann': { status: 'in', name: 'Annie', email: 'a@example.test', letInAt: '2026-12-01T00:00:00Z' } });
+        await shutOut(db, { getUser: async () => { throw Object.assign(new Error('gone'), { code: 'auth/user-not-found' }); } }, 'ann', now);
+        expect(db._docs.get('access/ann')).toMatchObject({ status: 'no', name: 'Annie', email: 'a@example.test', letInAt: '2026-12-01T00:00:00Z' });
+        expect(db._docs.get('access/ann')).not.toHaveProperty('friend', true);
     });
     it('a no goes after 30 days with the sign-in, but never someone who was in', async () => {
         const db = fakeAdminDb({

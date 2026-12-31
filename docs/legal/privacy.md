@@ -17,9 +17,9 @@ Most of it is what you type or choose to connect. You can use the app without an
 
 | What | Details | Why |
 | --- | --- | --- |
-| Your account | Name, email address, profile picture and account ID from Google. We never see your Google password. We also record when you agreed to our terms and to the coach, and which version. | To sign you in and keep your data yours |
+| Your account | Name, email address, profile picture and account ID from Google, or name, email address and account ID from Apple, whichever you sign in with. With Apple you can hide your email address. We never see your password. We also record when you agreed to our terms and to the coach, and which version. | To sign you in and keep your data yours |
 | Your age | We ask for your birth month and year once. In the iPhone app we ask Apple first, and skip the question if Apple says you’re 18 or older. If you’re 18 or older, we save only that you’re an adult, and when you told us. If you’re 16 or 17, we save that, the month you turn 18 if we know it, and when you told us. If you’re younger and already had an account, we save that you’re under 16. | To keep out anyone under 16, keep the coach to adults, and know when you turn 18 |
-| Your request to join | Your name and email address from Google, when you asked, our answer, and whether we marked you as a friend. If you had an account before we asked for requests, you’re on the same list as let in. | To decide who can use Big Surf while it’s being tested, and how much of the coach they get |
+| Your request to join | Your name and email address from Google or Apple, when you asked, our answer, and whether we marked you as a friend. If you had an account before we asked for requests, you’re on the same list as let in. | To decide who can use Big Surf while it’s being tested, and how much of the coach they get |
 | Your training | Workouts, exercises, sets, reps, weights, effort, times, notes, plans, goals and personal records | To log your training and show your progress |
 | About you (optional) | Goal, experience, injuries or limits, height, and notes for the coach | To fit plans and advice to you |
 | Body numbers (optional) | Body weight, measurements, body fat, and the numbers from a body scan (DEXA) | To show how your body changes |
@@ -62,7 +62,7 @@ We ask once for each gym you add: is it public? Nothing is shared until you say 
 
 A public gym has one list for everyone. Other people using Big Surf can see its name, town and position on the map, and its machines with their details, such as a machine’s starting weight and how many people gave it. They can’t see who added them, your workouts, the weights you lift or when you were there. A machine you add at that gym goes on its list right away, and the machines you use there in a workout are added or confirmed.
 
-If you take a photo of a machine while you’re at that gym and share it, it goes on the gym’s list, without your name, and stays there. If it’s a mistake or somebody is in it, you can take it down yourself in the app, right away. We keep a private note of whose photo it is, so that only you can do that. A photo you take anywhere else stays yours. Anyone can report a photo. It’s then hidden from everyone until the maker of Big Surf has looked at it.
+If you take a photo of a machine while you’re at that gym and share it, the maker of Big Surf looks at it first. After that it goes on the gym’s list, without your name, and stays there. If it’s a mistake or somebody is in it, you can take it down yourself in the app, right away. We keep a private note of whose photo it is, so that only you can do that, and so that we can stop someone who shares bad ones. A photo you take anywhere else stays yours. Anyone can report a photo. It’s then hidden from everyone until the maker of Big Surf has looked at it.
 
 Before a new gym is listed, we look its name up on OpenStreetMap, in an area of a mile or two around it, to see if it’s a public gym. If that doesn’t settle it, the maker of Big Surf checks it.
 
@@ -80,6 +80,7 @@ We use other companies to run the app. This is all of them:
 | --- | --- | --- |
 | Google (Firebase) | Sign-in, database, servers and website | Everything stored in the app |
 | Anthropic | The AI features above, and machine look-ups | What the table above lists, and the maker, line and name of machines at public gyms |
+| Apple (sign-in) | Signs you in, if you choose Apple | That you use Big Surf, and when you sign in |
 | Apple (Maps) | Shows the map when you add a gym, move its pin or open its details, finds gyms by name, and looks up a gym’s address | The part of the map you look at, which can be around where you are, what you search for when you add a gym, the position of the gym you open, and your IP address |
 | OpenStreetMap | Address search, town names, and checking that a gym is public | Addresses you search for, the position of gyms you save, rounded to about 1 km, the name of a gym you say is public, and your IP address when it looks up a town |
 | Withings | Your scale, if you connect it | Your permission to read your measurements |
@@ -97,7 +98,7 @@ We share data in two other cases only:
 
 ## Who can see it
 
-Other people using Big Surf can’t see your data, except the details, machines and photos of gyms you say are public. The maker of Big Surf can read error logs, problem reports, records of coach conversations, reported photos, and your answers about public gyms, and can open other account data when needed to fix a fault or answer your request.
+Other people using Big Surf can’t see your data, except the details, machines and photos of gyms you say are public. The maker of Big Surf can read error logs, problem reports, records of coach conversations, photos you share at public gyms, and your answers about public gyms, and can open other account data when needed to fix a fault or answer your request.
 
 Data is encrypted on its way to our servers and while stored there. No service is perfectly secure. If your data is ever exposed, we’ll tell you as the law requires.
 

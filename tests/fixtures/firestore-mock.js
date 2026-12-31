@@ -50,6 +50,7 @@ export function createFirestoreMock(store, control = {}) {
 
     const matchesWhere = (value, op, target) => {
         switch (op) {
+            case 'in': return target.includes(value);
             case '==': return value === target;
             case '>=': return value >= target;
             case '<=': return value <= target;

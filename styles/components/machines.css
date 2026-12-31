@@ -33,6 +33,7 @@
     line-height: 1.5;
 }
 .maker-tag--none { background: none; padding: 0; color: var(--text-muted); font-weight: 400; }
+.row-card__subtitle > .maker-tag + span { margin-left: var(--space-6); }
 /* A tap looks at it, the "+" of its own adds it. */
 .machine-split { display: flex; align-items: center; }
 .machine-split > .row-card { flex: 1; min-width: 0; padding: var(--space-10) 0 var(--space-10) var(--space-16); gap: var(--space-12); background: none; border: 0; border-radius: 0; font-family: inherit; text-align: left; }
@@ -216,7 +217,8 @@ body:has(#find-machine-section:not(.hidden)) .app-toast { margin-bottom: 76px; }
 
 /* ── One machine's page ── */
 .equipment-detail > .group { margin-bottom: var(--space-12); }
-.shared-lists__row .machine-shot { max-height: 180px; }
+/* All of it, so somebody at the edge is seen too. */
+.shared-lists__row .machine-shot { max-height: 320px; object-fit: contain; }
 .machine-shot { display: block; width: 100%; max-height: 260px; margin-bottom: var(--space-12); border-radius: var(--radius-md); object-fit: cover; background: var(--bg-card); }
 .machine-shoot { gap: var(--space-12); margin-bottom: var(--space-12); }
 .machine-shoot > i { color: var(--primary); font-size: var(--font-lg); }

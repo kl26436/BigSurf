@@ -128,6 +128,23 @@ async function setAskFirst(db, auth, on, now = new Date()) {
     return { askFirst: on === true, kept };
 }
 
+/**
+ * Out, also someone who never had to ask. They show under "Turned down", where
+ * they can be let back in. `letInAt` keeps their account and workouts: see clearTurnedDown.
+ */
+async function shutOut(db, auth, uid, now = new Date()) {
+    const at = now.toISOString();
+    const user = await auth.getUser(uid).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; return null; });
+    await db.runTransaction(async (tx) => {
+        const own = await tx.get(accessRef(db, uid));
+        tx.set(accessRef(db, uid), {
+            ...(own.exists ? { letInAt: at, ...own.data() }
+                : { name: clip(user?.displayName, 80), email: clip(user?.email, 200), letInAt: at, friend: false }),
+            status: 'no', answeredAt: at,
+        });
+    });
+}
+
 /** Requests turned down 30 days ago go, with the sign-in. Never someone who was in once: their workouts are theirs. */
 async function clearTurnedDown(db, auth, now = new Date()) {
     const before = new Date(now.getTime() - KEEP_NO_DAYS * 86400000).toISOString();
@@ -143,4 +160,4 @@ async function clearTurnedDown(db, auth, now = new Date()) {
     return gone;
 }
 
-module.exports = { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };
+module.exports = { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown, ASKS_A_DAY, ALERTS_A_DAY };

@@ -31,13 +31,16 @@ function setup(people = {}) {
     }
     const db = fakeAdminDb(docs);
     let day = '2027-01-05';
-    const lib = makeSharedLibrary({ db, ownerUid: OWNER, builtInExercises: [], findTown: async () => 'Springfield, OH', findPublicGym: async () => [], now: () => new Date(`${day}T15:00:00Z`) });
+    const told = [];
+    const out = [];
+    const lib = makeSharedLibrary({ db, ownerUid: OWNER, builtInExercises: [], findTown: async () => 'Springfield, OH', findPublicGym: async () => [], tellOwner: async (what) => { told.push(what); }, shutOut: async (uid) => { out.push(uid); }, now: () => new Date(`${day}T15:00:00Z`) });
     const has = (p) => [...db._docs.entries()].filter(([k]) => k.includes(p));
     return {
-        db, lib, has, on: (d) => { day = d; }, put: (p, v) => db.doc(p).set(v),
+        db, lib, has, told, out, on: (d) => { day = d; }, put: (p, v) => db.doc(p).set(v),
         lines: () => has('/machines/').map(([k]) => k.split('/').pop()),
         shown: () => has('/photos/').map(([, v]) => v),
         say: (uid, said, more) => lib.reportMachine(uid, { locationId: 'g', said, ...more }),
+        settle: (action, machineId = BELT) => lib.decideShared(OWNER, { action, id: has('gymPhotos/').find(([k]) => k.includes(machineId))[1].gymId, machineId }),
         snap: (uid, action, more) => lib.machinePhoto(uid, { action, locationId: 'g', ...more }),
     };
 }
@@ -51,12 +54,18 @@ async function open(people = { ann: { gear: { b: belt() } }, bob: { gear: { b: b
     for (const [k, v] of gear) t.db._docs.set(k, v);
     return t;
 }
-/** Ann's machine is on the list, with her photo. */
-async function withPhoto() {
+/** Ann's machine is on the list. The owner hasn't looked at the photo yet. */
+async function withNewPhoto() {
     const t = await open();
     await t.say('ann', 'added', { equipmentId: 'b' });
     await t.put('users/ann/machinePhotos/b', photo());
-    expect(await t.snap('ann', 'share', { equipmentId: 'b' })).toEqual({ state: 'shared' });
+    expect(await t.snap('ann', 'share', { equipmentId: 'b' })).toEqual({ state: 'waiting' });
+    return t;
+}
+/** And now everyone sees it. */
+async function withPhoto() {
+    const t = await withNewPhoto();
+    await t.settle('photoBack');
     return t;
 }
 
@@ -166,7 +175,9 @@ describe('whose photo shows', () => {
         await t.put('users/bob/machinePhotos/b', photo('B'));
         expect(await t.snap('bob', 'share', { equipmentId: 'b' })).toEqual({ state: 'taken' });
         await t.put('users/ann/machinePhotos/b', photo('C'));
-        expect(await t.snap('ann', 'share', { equipmentId: 'b' })).toEqual({ state: 'shared' });
+        expect(await t.snap('ann', 'share', { equipmentId: 'b' })).toEqual({ state: 'waiting' });
+        expect(t.shown()).toEqual([]);
+        await t.settle('photoBack');
         expect(inside(t.shown()[0].thumb)).toContain('CCC');
     });
     it.each([
@@ -262,7 +273,93 @@ describe('a bad photo', () => {
         // Somebody else may still show a good one.
         await t.say('bob', 'added', { equipmentId: 'b' });
         await t.put('users/bob/machinePhotos/b', photo('B'));
-        expect(await t.snap('bob', 'share', { equipmentId: 'b' })).toEqual({ state: 'shared' });
+        expect(await t.snap('bob', 'share', { equipmentId: 'b' })).toEqual({ state: 'waiting' });
+    });
+});
+
+describe('a new photo from somebody else', () => {
+    it('is seen by nobody until the owner says yes', async () => {
+        const t = await withNewPhoto();
+        expect([...t.shown(), ...t.has('/photosFull/')]).toEqual([]);
+        expect(t.has('gymPhotos/')[0][1]).toMatchObject({ state: 'waiting', name: 'Oakline Belt Squat', userId: 'ann' });
+        expect(inside(t.has('gymPhotos/')[0][1].picture.full)).not.toContain('GPS');
+        expect(await t.snap('bob', 'report', { machineId: BELT })).toEqual({ state: 'gone' });
+        expect(await t.snap('bob', 'report', { machineId: BELT, undo: true })).toEqual({ state: 'gone' });
+        await t.settle('photoBack');
+        expect(t.shown()).toHaveLength(1);
+        expect(t.has('gymPhotos/')[0][1].picture).toBeUndefined();
+    });
+    it('whoever reported the last one can’t let the next one in', async () => {
+        const t = await withPhoto();
+        await t.snap('bob', 'report', { machineId: BELT });
+        await t.settle('photoGone');
+        await t.say('cat', 'added', { equipmentId: 'b' }).catch(() => {});
+        const [key, record] = t.has('gymPhotos/').find(([, r]) => !r.report);
+        await t.put(key, { ...record, userId: 'cat', state: 'waiting', picture: photo() });
+        expect(await t.snap('bob', 'report', { machineId: BELT, undo: true })).toEqual({ state: 'gone' });
+        expect(t.shown()).toEqual([]);
+    });
+    it('no means no: the picture goes, and the same person can’t send another there', async () => {
+        const t = await withNewPhoto();
+        await t.settle('photoGone');
+        expect(JSON.stringify(t.has('gymPhotos/'))).not.toContain('data:image');
+        expect(await t.snap('ann', 'share', { equipmentId: 'b' })).toEqual({ state: 'refused' });
+    });
+    it('can be taken back while it waits, and goes with the account', async () => {
+        for (const how of [(t) => t.snap('ann', 'unshare', { equipmentId: 'b' }), (t) => deleteUserData('ann', { db: t.db })]) {
+            const t = await withNewPhoto();
+            await how(t);
+            expect(t.has('gymPhotos/')).toEqual([]);
+        }
+    });
+    it('the owner’s own goes straight up, with no alert', async () => {
+        const t = await open();
+        await t.put(`users/${OWNER}/equipment/b`, belt());
+        await t.say(OWNER, 'added', { equipmentId: 'b' });
+        await t.put(`users/${OWNER}/machinePhotos/b`, photo());
+        expect(await t.snap(OWNER, 'share', { equipmentId: 'b' })).toEqual({ state: 'shared' });
+        expect(t.shown()).toHaveLength(1);
+        expect(t.told).toEqual([]);
+    });
+    it('sends one alert while photos wait, and one for every report', async () => {
+        const t = await open({ ann: { gear: { b: belt(), c: belt({ function: 'Row', name: 'Oakline — Row' }) } }, bob: {} });
+        for (const equipmentId of ['b', 'c']) {
+            await t.say('ann', 'added', { equipmentId });
+            await t.put(`users/ann/machinePhotos/${equipmentId}`, photo());
+            expect(await t.snap('ann', 'share', { equipmentId })).toEqual({ state: 'waiting' });
+        }
+        expect(t.told).toEqual(['waiting']);
+        await t.settle('photoBack');
+        await t.snap('bob', 'report', { machineId: BELT });
+        expect(t.told).toEqual(['waiting', 'reported']);
+    });
+});
+
+describe('removing whoever put up a photo', () => {
+    it('shuts them out and takes down everything they put up', async () => {
+        const t = await open({ ann: { gear: { b: belt(), c: belt({ function: 'Row', name: 'Oakline — Row' }) } }, bob: { gear: { d: belt({ function: 'Curl', name: 'Oakline — Curl' }) } } });
+        for (const [uid, equipmentId] of [['ann', 'b'], ['ann', 'c'], ['bob', 'd']]) {
+            await t.say(uid, 'added', { equipmentId });
+            await t.put(`users/${uid}/machinePhotos/${equipmentId}`, photo());
+            await t.snap(uid, 'share', { equipmentId });
+        }
+        await t.settle('photoBack');
+        await t.settle('photoBack', 'new--oakline--curl--plate-loaded');
+        await t.snap('bob', 'report', { machineId: BELT });
+        expect(await t.settle('removePerson')).toEqual({ state: 'out' });
+        expect(t.out).toEqual(['ann']);
+        expect(t.shown()).toHaveLength(1); // Bob's
+        expect(t.has('gymPhotos/').filter(([, r]) => r.userId === 'ann').map(([, r]) => [r.state, r.picture])).toEqual([['refused', undefined], ['refused', undefined]]);
+    });
+    it('is the owner’s alone, and never the owner', async () => {
+        const t = await withNewPhoto();
+        const [, { gymId }] = t.has('gymPhotos/')[0];
+        await expect(t.lib.decideShared('ann', { action: 'removePerson', id: gymId, machineId: BELT })).rejects.toThrow('Only the owner');
+        await expect(t.lib.decideShared(OWNER, { action: 'removePerson', id: gymId, machineId: 'nothing' })).rejects.toThrow('isn\'t there');
+        const [key, record] = t.has('gymPhotos/')[0];
+        await t.put(key, { ...record, userId: OWNER });
+        await expect(t.settle('removePerson')).rejects.toThrow('your own');
+        expect(t.out).toEqual([]);
     });
 });
 

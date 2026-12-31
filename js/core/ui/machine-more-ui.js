@@ -81,7 +81,7 @@ export function takeMachinePhoto(id) {
         if (!photo) { showNotification("Couldn't read that photo. Try again", 'error'); return; }
         try {
             await savePhoto(m, photo, gym);
-            showNotification(gym && photo.nobody ? `Saved. People at ${gym.name} see it too` : `Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
+            showNotification(gym && photo.nobody ? `Saved. People at ${gym.name} see it once we've checked it` : `Saved. ${whyOnlyYou(itsGyms(m), getSessionGym())}`, 'success');
         } catch (error) {
             console.error('❌ Saving a machine photo failed:', error);
             showNotification("Couldn't save the photo. Try again", 'error');
@@ -94,7 +94,7 @@ const removeShot = async (m) => {
     closeSheet(MORE, { immediate: true });
     if (m.photoAt && !(await confirmSheet({
         title: 'Take this photo down for everyone?',
-        message: "It's on the gym's list, where it helps others find the machine. Take it down if it's a mistake or somebody is in it.",
+        message: "It helps others at the gym find the machine. Take it down if it's a mistake or somebody is in it.",
         confirmLabel: 'Take it down',
         cancelLabel: 'Leave it up',
         destructive: true,

@@ -9,6 +9,7 @@
 //   sharedGyms/{gym}/photos/{machine}        the small one, for lists. Anyone let in reads it.
 //   sharedGyms/{gym}/photosFull/{machine}    the big one
 //   gymPhotos/{gym}__{machine}               whose it is, and where it stands. Only the owner reads these.
+//                                            state: 'waiting' (nobody else has seen it yet) | 'shown' | 'reported' | 'refused'
 //   gymPhotos/{gym}__{machine}__by__{uid}    who reported it
 const PREFIX = 'data:image/jpeg;base64,';
 const MOST = { thumb: 16 * 1024, full: 160 * 1024 }; // bytes of picture
@@ -55,11 +56,12 @@ function makeGymPhotos({ db, ownerUid, today }) {
     };
 
     /**
-     * @param {{uid, gymId, machineId, equipmentId, photo: {thumb, full}}} o
+     * The owner's own goes straight up. Anyone else's waits until the owner has looked.
+     * @param {{uid, gymId, machineId, equipmentId, name, photo: {thumb, full}}} o - name: the machine's, for the owner's list
      * @param {(tx) => Promise<void>} still - throws once they stopped sharing
-     * @returns {Promise<'shared'|'taken'|'refused'|'later'|'unfit'>} taken: another photo is there already
+     * @returns {Promise<'shared'|'waiting'|'taken'|'refused'|'later'|'unfit'>} taken: another photo is there already, or waiting
      */
-    async function put({ uid, gymId, machineId, equipmentId, photo }, still) {
+    async function put({ uid, gymId, machineId, equipmentId, name = '', photo }, still) {
         const picture = { thumb: onlyThePicture(photo.thumb, MOST.thumb), full: onlyThePicture(photo.full, MOST.full) };
         if (!picture.thumb || !picture.full) return 'unfit';
         if (uid !== ownerUid && await doneToday(uid, false) >= PHOTOS_A_DAY) return 'later';
@@ -70,10 +72,16 @@ function makeGymPhotos({ db, ownerUid, today }) {
             const had = there.exists ? there.data() : null;
             if (had?.state === 'reported') return 'taken'; // it's being looked at
             if (had?.state === 'refused' && had.userId === uid) return 'refused';
-            if (now.exists && had?.userId !== uid) return 'taken';
-            tx.set(ref, { userId: uid, gymId, machineId, equipmentId, state: 'shown', on: today() });
-            show(tx, gymId, machineId, picture);
-            return 'shared';
+            if ((now.exists || had?.state === 'waiting') && had?.userId !== uid) return 'taken';
+            const record = { userId: uid, gymId, machineId, equipmentId, name, on: today() };
+            if (uid === ownerUid) {
+                tx.set(ref, { ...record, state: 'shown' });
+                show(tx, gymId, machineId, picture);
+                return 'shared';
+            }
+            hide(tx, gymId, machineId); // a new one of theirs, in place of the one that was up
+            tx.set(ref, { ...record, state: 'waiting', picture });
+            return 'waiting';
         });
     }
 
@@ -86,7 +94,7 @@ function makeGymPhotos({ db, ownerUid, today }) {
                 const snap = await tx.get(r.ref);
                 if (!snap.exists || snap.data().userId !== uid) return;
                 const { picture: _picture, ...rest } = snap.data();
-                if (rest.state === 'shown') { hide(tx, r.gymId, r.machineId); tx.delete(r.ref); } else tx.set(r.ref, { ...rest, state: 'refused' });
+                if (['shown', 'waiting'].includes(rest.state)) { hide(tx, r.gymId, r.machineId); tx.delete(r.ref); } else tx.set(r.ref, { ...rest, state: 'refused' });
             });
         }
         return theirs.length;
@@ -108,7 +116,7 @@ function makeGymPhotos({ db, ownerUid, today }) {
         });
     }
 
-    /** Back where it was: by whoever reported it by mistake (uid), or by the owner (no uid). */
+    /** Onto the list: back, by whoever reported it by mistake (uid), or by the owner (no uid), who also lets new ones in. */
     async function putBack(gymId, machineId, uid = null) {
         const by = uid && records().doc(`${gymId}__${machineId}__by__${uid}`);
         return db.runTransaction(async (tx) => {
@@ -116,7 +124,7 @@ function makeGymPhotos({ db, ownerUid, today }) {
             const line = await tx.get(db.collection('sharedGyms').doc(gymId).collection('machines').doc(machineId));
             const snap = await tx.get(ref);
             if (by && !(await tx.get(by)).exists) return false;
-            if (snap.data()?.state !== 'reported' || !line.exists) return false;
+            if (!(by ? ['reported'] : ['reported', 'waiting']).includes(snap.data()?.state) || !line.exists) return false;
             const { picture, ...rest } = snap.data();
             tx.set(ref, { ...rest, state: 'shown' });
             show(tx, gymId, machineId, picture);
@@ -126,15 +134,25 @@ function makeGymPhotos({ db, ownerUid, today }) {
     }
 
     /** The owner agrees it's a bad photo: the picture goes for good, and the same person can't add one there again. */
-    async function refuse(gymId, machineId) {
+    async function refuse(gymId, machineId, uid = null) {
         await db.runTransaction(async (tx) => {
             const ref = recordOf(gymId, machineId);
             const snap = await tx.get(ref);
-            if (!snap.exists) return;
+            if (!snap.exists || (uid && snap.data().userId !== uid)) return;
             const { picture: _picture, ...rest } = snap.data();
             hide(tx, gymId, machineId);
             tx.set(ref, { ...rest, state: 'refused' });
         });
+    }
+
+    const whose = async (gymId, machineId) => (await recordOf(gymId, machineId).get()).data()?.userId || null;
+    const waiting = async () => (await records().where('state', '==', 'waiting').get()).docs.length;
+
+    /** Everything this person put up goes for good, whatever state it's in. */
+    async function refuseAll(uid) {
+        const theirs = (await records().where('userId', '==', uid).get()).docs.map(d => d.data()).filter(r => !r.report);
+        for (const r of theirs) await refuse(r.gymId, r.machineId, uid);
+        return theirs.length;
     }
 
     /** A gym's list was taken off or cleared: its photos go with it. */
@@ -146,7 +164,7 @@ function makeGymPhotos({ db, ownerUid, today }) {
         }
     }
 
-    return { put, takeBack, report, putBack, refuse, dropGym, hide };
+    return { put, takeBack, report, putBack, refuse, refuseAll, whose, waiting, dropGym, hide };
 }
 
 module.exports = { makeGymPhotos, onlyThePicture };

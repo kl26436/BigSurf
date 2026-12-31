@@ -4,7 +4,7 @@
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { formatRelative, getDateString } from '../utils/date-helpers.js';
-import { allSharedGyms, decideShared, loadSuggestions, reportedPhotos } from '../data/shared-gyms-data.js';
+import { allSharedGyms, decideShared, loadSuggestions, photosToSettle } from '../data/shared-gyms-data.js';
 import { isOfflineError } from '../data/offline.js';
 import { ownersList } from '../features/gym-list.js';
 import { isPhoto } from './machine-row.js';
@@ -33,7 +33,7 @@ export async function openSharedLists() {
     try {
         const since = new Date();
         since.setDate(since.getDate() - DAYS);
-        const [suggestions, shared, photos] = await Promise.all([loadSuggestions(), allSharedGyms(), reportedPhotos()]);
+        const [suggestions, shared, photos] = await Promise.all([loadSuggestions(), allSharedGyms(), photosToSettle()]);
         rows = toRows(ownersList(suggestions, getDateString(since)), shared, photos);
         paint();
     } catch (error) {
@@ -54,10 +54,16 @@ function toRows({ disputes, twice, gyms, lately, fresh, left, takenOff }, shared
     const gymName = (id) => shared.find((g) => g.id === id)?.name || 'a gym';
     return [
         ...photos.map((p) => line('photo', `${p.gymId}/${p.machineId}`, {
-            yes: { label: 'Show it again', does: { action: 'photoBack', id: p.gymId, machineId: p.machineId }, done: 'Others see it again' },
+            yes: { label: p.state === 'waiting' ? 'Show it' : 'Show it again', does: { action: 'photoBack', id: p.gymId, machineId: p.machineId }, done: p.state === 'waiting' ? 'Others see it now' : 'Others see it again' },
             no: { label: 'Delete photo', danger: true, does: { action: 'photoGone', id: p.gymId, machineId: p.machineId }, done: 'Deleted',
                 sure: { title: 'Delete this photo?', message: "It goes for everyone, and the same photo can't come back. This can't be undone.", confirmLabel: 'Delete photo', cancelLabel: 'Keep it', destructive: true } },
-        }, { part: 'needs', why: 'Someone reported a photo', name: `At ${gymName(p.gymId)}`, picture: p.picture?.thumb, more: 'Nobody sees it until you decide.' })),
+            out: { label: 'Remove this person', danger: true, does: { action: 'removePerson', id: p.gymId, machineId: p.machineId }, done: 'They’re out, and their photos are gone',
+                sure: { title: 'Remove whoever took this?', message: 'They can’t open the app anymore, and all their photos are deleted. Their workouts stay saved. You can let them back in under Requests to join.', confirmLabel: 'Remove them', cancelLabel: 'Keep them', destructive: true } },
+        }, {
+            part: 'needs', why: p.state === 'waiting' ? 'New photo' : 'Someone reported a photo',
+            name: [p.name, gymName(p.gymId)].filter(Boolean).join(', '), picture: p.picture?.full || p.picture?.thumb,
+            more: p.state === 'waiting' ? 'Is it just the machine, with nobody in it? Only they see it until you decide.' : 'Nobody sees it until you decide.',
+        })),
         ...disputes.map((d) => line('dispute', d.id, {
             yes: { label: 'Keep it', does: settle(d, true), done: 'Stays on the list', back: 'no' },
             no: { label: 'Take it off', does: settle(d, false), done: 'Off the list', back: 'yes' },
@@ -107,7 +113,7 @@ function rowHTML(row, i) {
     const page = /^https:\/\//.test(row.page || '') ? `<a class="shared-lists__link" href="${escapeAttr(row.page)}" target="_blank" rel="noopener noreferrer">See the page</a>` : '';
     return `
         <div class="shared-lists__row">
-            ${isPhoto(row.picture) ? `<img class="machine-shot" src="${escapeAttr(row.picture)}" alt="The reported photo">` : ''}
+            ${isPhoto(row.picture) ? `<img class="machine-shot" src="${escapeAttr(row.picture)}" alt="The photo to decide on">` : ''}
             <div class="shared-lists__words">
                 ${row.why ? `<div class="shared-lists__why">${escapeHtml(row.why)}</div>` : ''}
                 <div class="shared-lists__name">${escapeHtml(row.name)}</div>

@@ -1093,6 +1093,7 @@ export async function openFromAlert(address) {
     const params = new URLSearchParams(String(address || '').split('?')[1] || '');
     const open = params.get('open');
     if (open === 'requests') (await import('./ui/access-list-ui.js')).openAccessList();
+    else if (open === 'photos') (await import('./ui/shared-lists-ui.js')).openSharedLists();
     else if (open === 'report-card') {
         const week = params.get('week');
         (await import('./ui/report-card-ui.js')).openReportCard(/^\d{4}-\d{2}-\d{2}$/.test(week || '') ? week : null);

@@ -48,7 +48,7 @@ const REF = /^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/;
 const isId = (v) => typeof v === 'string' && /^[\w-]{1,300}$/.test(v);
 const dayOf = (now) => now.toISOString().slice(0, 10);
 
-function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, findPublicGym = async () => [], now = () => new Date() }) {
+function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, findPublicGym = async () => [], tellOwner = async () => {}, shutOut = async () => {}, now = () => new Date() }) {
     const builtIn = new Set(builtInExercises);
     const reports = () => db.collection('gymReports');
     const suggestions = () => db.collection('catalogSuggestions');
@@ -545,7 +545,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
     /**
      * Put their own photo of a machine on the gym's list. Only one taken at this very gym
      * goes up: never one from a home or another gym, though it's the same machine.
-     * @returns {Promise<{state: 'shared'|'private'|'taken'|'refused'|'later'|'unfit'}>}
+     * @returns {Promise<{state: 'shared'|'waiting'|'private'|'taken'|'refused'|'later'|'unfit'}>}
      */
     async function sharePhoto(uid, { locationId, equipmentId } = {}) {
         const location = await myGym(uid, locationId);
@@ -555,7 +555,11 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (!eq || !photo || photo.at !== locationId || !(eq.locationIds || []).includes(locationId)) return { state: 'private' };
         const m = await machineToShare(eq);
         if (!m || !(await dataOf(listingRef(gymId, m.id)))) return { state: 'private' };
-        return { state: await photos.put({ uid, gymId, machineId: m.id, equipmentId, photo }, (tx) => stillShared(tx, uid, locationId, gymId)) };
+        const name = [m.facts.maker, m.facts.name].filter(Boolean).join(' ');
+        const state = await photos.put({ uid, gymId, machineId: m.id, equipmentId, name, photo }, (tx) => stillShared(tx, uid, locationId, gymId));
+        // One alert, not one per photo: the rest is on the same list.
+        if (state === 'waiting' && await photos.waiting() === 1) await tellOwner('waiting');
+        return { state };
     }
 
     /** They took their photo off the machine, or took a new one somewhere else. */
@@ -573,7 +577,9 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         const id = eq ? (await machineToShare(eq))?.id : machineId;
         if (!gymId || !isId(id)) throw new ShareError('not-found', 'That photo isn\'t there any more');
         if (undo) return { state: await photos.putBack(gymId, id, uid) ? 'shown' : 'gone' };
-        return { state: await photos.report(uid, gymId, id) };
+        const state = await photos.report(uid, gymId, id);
+        if (state === 'hidden' && uid !== ownerUid) await tellOwner('reported');
+        return { state };
     }
 
     /** "Listed twice": two machines everyone can already see are one. The owner looks. Nothing private goes along. */
@@ -706,6 +712,15 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             if (!isId(machineId)) throw new ShareError('invalid-argument', 'Missing choice');
             await photos.refuse(id, machineId);
             return { state: 'gone' };
+        },
+        // Whoever put this photo up is out, and every photo of theirs with them. "Requests to join" lets them back in.
+        removePerson: async ({ id, machineId }) => {
+            const uid = isId(machineId) ? await photos.whose(id, machineId) : null;
+            if (!uid) throw new ShareError('not-found', 'That photo isn\'t there any more');
+            if (uid === ownerUid) throw new ShareError('failed-precondition', 'That\'s your own photo');
+            await shutOut(uid); // first, so nothing new comes in meanwhile
+            await photos.refuseAll(uid);
+            return { state: 'out' };
         },
         doneSame: async ({ id }) => {
             const ref = suggestions().doc(id);

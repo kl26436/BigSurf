@@ -92,6 +92,7 @@
 .shared-lists__link { color: var(--primary); }
 .shared-lists__buttons {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-8);
     margin-top: var(--space-8);
 }

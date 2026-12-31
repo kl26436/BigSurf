@@ -421,6 +421,24 @@ describe("the owner's list", () => {
             { action: 'settleMachine', id: 'x', hidden: true },
         ]);
     });
+    it('has new photos and reported ones, and can remove whoever took one', async () => {
+        const picture = { thumb: 'data:image/jpeg;base64,AA', full: 'data:image/jpeg;base64,BB' };
+        store.set('sharedGyms/S', { name: 'Iron Hall', town: 'Riverton' });
+        store.set('gymPhotos/S__m', { gymId: 'S', machineId: 'm', userId: 'ann', name: 'Oakline Row', state: 'waiting', picture });
+        store.set('gymPhotos/S__n', { gymId: 'S', machineId: 'n', userId: 'bob', state: 'reported', picture });
+        store.set('gymPhotos/S__o', { gymId: 'S', machineId: 'o', userId: 'bob', state: 'shown' });
+        AppState.currentUser = { uid: Config.ADMIN_UID };
+        await owners.openSharedLists();
+        await vi.waitFor(() => expect(text()).toMatch(/Needs you 2.*reported a photo.*Show it again.*New photo.*Oakline Row, Iron Hall.*Show it/));
+        const press = (label) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === label).at(-1).click();
+        press('Show it');
+        await vi.waitFor(() => expect(text()).toContain('Others see it now'));
+        press('Remove this person');
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Remove whoever took this?'));
+        press('Remove them');
+        await vi.waitFor(() => expect(text()).toContain('They’re out'));
+        expect(calls.map(([, d]) => d)).toEqual([{ action: 'photoBack', id: 'S', machineId: 'm' }, { action: 'removePerson', id: 'S', machineId: 'n' }]);
+    });
     it('has every shared gym, and clears one\'s machines after asking', async () => {
         store.set('sharedGyms/T', { name: 'Test Hall', town: 'Riverton' });
         store.set('sharedGyms/T/machines/a', { state: 'listed', maker: 'Oakline', name: 'Row' });

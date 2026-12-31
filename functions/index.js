@@ -41,7 +41,7 @@ const { clearOldLogs } = require('./old-logs');
 const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countTokens, holdFor, costOf, lowAlert, MAX_PDF_TOKENS, LIMITS: AI_LIMITS } = require('./ai-budget');
 const { okSubscription, okRestId, okDelay, okDeviceToken } = require('./rest-alert-check');
 const { pushSender } = require('./send-push');
-const { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, clearTurnedDown } = require('./access');
+const { isIn, isFriend, coachOnForStrangers, addFriend, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown } = require('./access');
 const { saidYesToCoach } = require('./coach-yes');
 const { saveAge } = require('./age');
 const { deleteTalk } = require('./delete-talk');
@@ -2222,6 +2222,21 @@ const sharedLibrary = makeSharedLibrary({
     builtInExercises: require('./data/exercises.json').map(e => e.name),
     findTown: async (latitude, longitude) => (await townAt(latitude, longitude)).formatted,
     findPublicGym,
+    shutOut: (uid) => shutOut(db, admin.auth(), uid),
+    tellOwner: async (what) => {
+        try {
+            await sendToPhone(db.collection('users').doc(ADMIN_UID), {
+                ...(what === 'reported'
+                    ? { title: 'Someone reported a photo', body: 'Nobody sees it until you decide.' }
+                    : { title: 'A new machine photo is waiting', body: 'Others see it once you say yes.' }),
+                tag: 'photos',
+                data: { url: '/?open=photos' },
+            });
+        } catch (e) {
+            // It's on the list either way.
+            console.error('❌ Photo alert not sent:', describePushError(e));
+        }
+    },
 });
 /**
  * Places with this gym's name around there, from OpenStreetMap. It is told only
@@ -2236,7 +2251,7 @@ async function findPublicGym({ name, latitude, longitude }) {
     if (!res.ok) return [];
     return (await res.json()).map(p => ({ name: p.name || '', latitude: Number(p.lat), longitude: Number(p.lon), kind: p.type }));
 }
-const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 300, memory: '512MB', maxInstances: 3 }).https.onCall(async (data, context) => {
+const sharedCall = (what, run, more = {}) => functions.runWith({ ...more, timeoutSeconds: 300, memory: '512MB', maxInstances: 3 }).https.onCall(async (data, context) => {
     if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Sign in first');
     await requireIn(context);
     try {
@@ -2253,7 +2268,7 @@ const sharedCall = (what, run) => functions.runWith({ timeoutSeconds: 300, memor
 exports.shareGym = sharedCall('shareGym', sharedLibrary.shareGym);
 exports.leaveGym = sharedCall('leaveGym', sharedLibrary.leaveGym);
 exports.reportMachine = sharedCall('reportMachine', sharedLibrary.reportMachine);
-exports.machinePhoto = sharedCall('machinePhoto', sharedLibrary.machinePhoto);
+exports.machinePhoto = sharedCall('machinePhoto', sharedLibrary.machinePhoto, { secrets: [vapidPrivateKey] });
 exports.decideShared = sharedCall('decideShared', sharedLibrary.decideShared);
 exports.mySharedAnswers = sharedCall('mySharedAnswers', sharedLibrary.myAnswers);
 
