@@ -1,6 +1,6 @@
-// Requests to join — More, only on Kevin's account (firestore.rules keeps the
+// People — from "Needs you" in More, only on Kevin's account (firestore.rules keeps the
 // list from everyone else). Who's waiting, who's in, and whether people have to
-// ask at all. The alert for a new request opens this. Also everyone who signed up,
+// ask at all. Also everyone who signed up,
 // newest first, and who's a friend: friends
 // keep the coach when the strangers' part of what it may cost is used up.
 
@@ -89,7 +89,7 @@ export function accessListHTML({ people, askFirst, missing = false, ...coach }) 
 const paint = () => sheetById(ID)?.setBody(accessListHTML(_list));
 
 export async function openAccessList() {
-    if (!sheetById(ID)) openSheet({ id: ID, title: 'Requests to join', size: 'full', bodyHTML: '<p class="access-note">Loading…</p>' });
+    if (!sheetById(ID)) openSheet({ id: ID, title: 'People', size: 'full', bodyHTML: '<p class="access-note">Loading…</p>' });
     try {
         const { people, ...rest } = await loadPeople();
         // Kevin is always in, so there's nothing to answer about that account.

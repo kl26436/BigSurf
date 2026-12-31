@@ -302,7 +302,7 @@ Writes are local-first and can take up to 5 s to resolve on bad signal (`commitW
 
 ### Problem reports
 
-A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but no `timestamp`, so the error log neither lists nor trims it. Anything that deletes from `errorLogs` must skip that kind. Reading them and switching the feature off: [docs/running-big-surf.md](docs/running-big-surf.md).
+A report is an `errorLogs` doc with `kind: 'problem-report'` and `sentAt` but no `timestamp`, so the error log neither lists nor trims it. `open: true` keeps it on the owner's Needs you list until Done. Anything that deletes from `errorLogs` must skip that kind. Reading them and switching the feature off: [docs/running-big-surf.md](docs/running-big-surf.md).
 
 ### Shared gyms and machines
 
@@ -326,7 +326,7 @@ The text is in docs/legal/*.md, never in the built pages. After changing the tex
 
 ### Asking to join, and what the coach may cost
 
-While Big Surf is being tested, new people ask and Kevin answers in More, Requests to join. `appSettings/access.askFirst` is the switch, `access/{uid}` the answer; functions/access.js has the story. The database rules (`isIn()`) and every callable (`requireIn`) enforce it, so a new callable needs `await requireIn(context)` right after the sign-in check (`access.test.js` fails otherwise). A new collection rule uses `isIn()` or `isOwner()`, never just `request.auth != null`.
+While Big Surf is being tested, new people ask and Kevin answers in More, Needs you (`ui/needs-you-ui.js`, with everything else that waits for the owner). `data/needs-you.js` says what waits, and `functions/needs-you.js` counts the same for the 6 PM alert: change both. Everyone is under People there. `appSettings/access.askFirst` is the switch, `access/{uid}` the answer; functions/access.js has the story. The database rules (`isIn()`) and every callable (`requireIn`) enforce it, so a new callable needs `await requireIn(context)` right after the sign-in check (`access.test.js` fails otherwise). A new collection rule uses `isIn()` or `isOwner()`, never just `request.auth != null`.
 
 Every call to Anthropic opens a budget (`budgetFor`), adds what it used (`budget.add`) and settles it in a `finally` (functions/ai-budget.js holds the limits in dollars). `ai-budget.test.js` fails otherwise. A refusal says `until: 'day' | 'month' | 'off'`; `limitWords()` has the words. People Kevin hasn't marked as friends (`isFriend` in functions/access.js) share a small part of the money, so they never use up the friends' part; `appSettings/coach.strangers: false` turns the coach off for them. A paid coach later is one more kind of person in `budgetFor`.
 

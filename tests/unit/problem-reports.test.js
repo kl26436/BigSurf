@@ -133,11 +133,9 @@ describe('what stays on the phone', () => {
 describe('reading', () => {
     const forged = { kind: 'problem-report', sentAt: '2026-12-28T10:00:00Z', userName: '<img src=x onerror=1>', text: '<script>1</script>', shots: ['javascript:alert(1)', SHOT], screen: 'dashboard' };
 
-    it('only the admin account gets the row and the list', async () => {
+    it('only the admin account gets the list', async () => {
         const ids = (facts) => moreMenuGroups(facts).flatMap((g) => g.rows.map((r) => r.id));
         expect(ids()).toContain('report');
-        expect(ids()).not.toContain('reports');
-        expect(ids({ readsReports: true })).toContain('reports');
         await ui.openProblemReports();
         expect(document.getElementById('problem-reports-list')).toBeNull();
     });

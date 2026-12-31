@@ -63,10 +63,10 @@ export const whyChecked = (s) => ({
 }[s.checked] || '');
 
 /**
- * The owner's list: what only they can settle, and what went in by itself lately.
+ * The owner's list: what went in by itself lately. What needs their answer is data/needs-you.js.
  * @param {object[]} suggestions - catalogSuggestions docs with their ids
  * @param {string} since - YYYY-MM-DD
- * @returns {{disputes, gyms, lately, fresh, left, takenOff}} left: what two people
+ * @returns {{lately, fresh, left, takenOff}} left: what two people
  *   took off a list lately · fresh: machines other people added that nothing has
  *   confirmed, newest first, so a bad name can go · takenOff: what they took off, to put back
  */
@@ -76,9 +76,6 @@ export function ownersList(suggestions, since) {
     const gyms = suggestions.filter((s) => s.kind === 'gym');
     const removed = new Set(suggestions.filter((s) => s.kind === 'removed-gym').map((s) => s.id.replace('removed__', '')));
     return {
-        disputes: suggestions.filter((s) => s.kind === 'dispute'),
-        twice: suggestions.filter((s) => s.kind === 'same'),
-        gyms: gyms.filter((s) => s.status === 'waiting'),
         lately: [
             ...suggestions.filter((s) => s.kind === 'machine' && s.status !== 'settled' && !s.hidden && ['maker', 'people'].includes(s.checked) && s.checkedOn >= since)
                 .map((s) => ({ kind: 'machine', id: s.machineId, name: named(s.facts), why: whyChecked(s), page: s.makerPage || null, on: s.checkedOn })),

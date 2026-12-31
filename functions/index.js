@@ -42,6 +42,7 @@ const { openBudget, OverBudget, isConsoleLimit, tooBig, cleanMessages, countToke
 const { okSubscription, okRestId, okDelay, okDeviceToken } = require('./rest-alert-check');
 const { pushSender } = require('./send-push');
 const { isIn, isFriend, coachOnForStrangers, catchUpPeople, askToJoin, alertFor, setAskFirst, shutOut, clearTurnedDown } = require('./access');
+const { whatsNew, remember } = require('./needs-you');
 const { saidYesToCoach } = require('./coach-yes');
 const { saveAge } = require('./age');
 const { deleteTalk } = require('./delete-talk');
@@ -2223,20 +2224,6 @@ const sharedLibrary = makeSharedLibrary({
     findTown: async (latitude, longitude) => (await townAt(latitude, longitude)).formatted,
     findPublicGym,
     shutOut: (uid) => shutOut(db, admin.auth(), uid),
-    tellOwner: async (what) => {
-        try {
-            await sendToPhone(db.collection('users').doc(ADMIN_UID), {
-                ...(what === 'reported'
-                    ? { title: 'Someone reported a photo', body: 'Nobody sees it until you decide.' }
-                    : { title: 'A new machine photo is waiting', body: 'Others see it once you say yes.' }),
-                tag: 'photos',
-                data: { url: '/?open=photos' },
-            });
-        } catch (e) {
-            // It's on the list either way.
-            console.error('❌ Photo alert not sent:', describePushError(e));
-        }
-    },
 });
 /**
  * Places with this gym's name around there, from OpenStreetMap. It is told only
@@ -2268,7 +2255,7 @@ const sharedCall = (what, run, more = {}) => functions.runWith({ ...more, timeou
 exports.shareGym = sharedCall('shareGym', sharedLibrary.shareGym);
 exports.leaveGym = sharedCall('leaveGym', sharedLibrary.leaveGym);
 exports.reportMachine = sharedCall('reportMachine', sharedLibrary.reportMachine);
-exports.machinePhoto = sharedCall('machinePhoto', sharedLibrary.machinePhoto, { secrets: [vapidPrivateKey] });
+exports.machinePhoto = sharedCall('machinePhoto', sharedLibrary.machinePhoto);
 exports.decideShared = sharedCall('decideShared', sharedLibrary.decideShared);
 exports.mySharedAnswers = sharedCall('mySharedAnswers', sharedLibrary.myAnswers);
 
@@ -2396,6 +2383,29 @@ exports.clearOldLogs = functions.runWith({
     return null;
 });
 
+/**
+ * Once a day at 6 PM: photos, gyms, machine questions and reports that came in since
+ * the last alert, in one alert (needs-you.js). Someone asking to join gets their own, at once.
+ */
+exports.needsYouAlert = functions.runWith({
+    secrets: [vapidPrivateKey],
+    maxInstances: 1,
+}).pubsub.schedule('every day 18:00').timeZone('America/New_York').onRun(async () => {
+    const { message, waiting } = await whatsNew(db);
+    if (message) {
+        try {
+            await sendToPhone(db.collection('users').doc(ADMIN_UID), message);
+        } catch (e) {
+            // Not remembered, so tomorrow's alert has it. The number on More is there either way.
+            console.error('❌ needsYouAlert not sent:', describePushError(e));
+            return null;
+        }
+    }
+    await remember(db, waiting);
+    console.log(`✅ needsYouAlert: ${waiting.length} waiting, ${message ? 'alert sent' : 'nothing new'}`);
+    return null;
+});
+
 // ── Asking to join (access.js) ───────────────────────────────────────
 
 /** Someone new asks to join. Kevin gets an alert that opens the list. */
@@ -2451,7 +2461,7 @@ exports.coachShareLow = functions.runWith({
     try {
         await sendToPhone(db.collection('users').doc(ADMIN_UID), lowAlert());
     } catch (e) {
-        // The amount is in Requests to join either way.
+        // The amount is under People either way.
         console.error('❌ coachShareLow: alert not sent:', describePushError(e));
     }
     return null;

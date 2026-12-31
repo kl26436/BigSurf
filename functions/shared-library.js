@@ -50,7 +50,7 @@ const REF = /^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/;
 const isId = (v) => typeof v === 'string' && /^[\w-]{1,300}$/.test(v);
 const dayOf = (now) => now.toISOString().slice(0, 10);
 
-function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, findPublicGym = async () => [], tellOwner = async () => {}, shutOut = async () => {}, now = () => new Date() }) {
+function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = async () => null, findPublicGym = async () => [], shutOut = async () => {}, now = () => new Date() }) {
     const builtIn = new Set(builtInExercises);
     const reports = () => db.collection('gymReports');
     const suggestions = () => db.collection('catalogSuggestions');
@@ -598,8 +598,6 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (!m || !(await dataOf(listingRef(gymId, m.id)))) return { state: 'private' };
         const name = [m.facts.maker, m.facts.name].filter(Boolean).join(' ');
         const state = await photos.put({ uid, gymId, machineId: m.id, equipmentId, name, photo }, (tx) => stillShared(tx, uid, locationId, gymId));
-        // One alert, not one per photo: the rest is on the same list.
-        if (state === 'waiting' && await photos.waiting() === 1) await tellOwner('waiting');
         return { state };
     }
 
@@ -619,7 +617,6 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
         if (!gymId || !isId(id)) throw new ShareError('not-found', 'That photo isn\'t there any more');
         if (undo) return { state: await photos.putBack(gymId, id, uid) ? 'shown' : 'gone' };
         const state = await photos.report(uid, gymId, id);
-        if (state === 'hidden' && uid !== ownerUid) await tellOwner('reported');
         return { state };
     }
 
@@ -754,7 +751,7 @@ function makeSharedLibrary({ db, ownerUid, builtInExercises = [], findTown = asy
             await photos.refuse(id, machineId);
             return { state: 'gone' };
         },
-        // Whoever put this photo up is out, and every photo of theirs with them. "Requests to join" lets them back in.
+        // Whoever put this photo up is out, and every photo of theirs with them. "People" lets them back in.
         removePerson: async ({ id, machineId }) => {
             const uid = isId(machineId) ? await photos.whose(id, machineId) : null;
             if (!uid) throw new ShareError('not-found', 'That photo isn\'t there any more');

@@ -146,7 +146,6 @@ function makeGymPhotos({ db, ownerUid, today }) {
     }
 
     const whose = async (gymId, machineId) => (await recordOf(gymId, machineId).get()).data()?.userId || null;
-    const waiting = async () => (await records().where('state', '==', 'waiting').get()).docs.length;
 
     /** Everything this person put up goes for good, whatever state it's in. */
     async function refuseAll(uid) {
@@ -164,7 +163,7 @@ function makeGymPhotos({ db, ownerUid, today }) {
         }
     }
 
-    return { put, takeBack, report, putBack, refuse, refuseAll, whose, waiting, dropGym, hide };
+    return { put, takeBack, report, putBack, refuse, refuseAll, whose, dropGym, hide };
 }
 
 module.exports = { makeGymPhotos, onlyThePicture };

@@ -4,7 +4,6 @@
 // This only picks the screen. firestore.rules and the functions keep people out,
 // so when it can't be read (no signal, a slow gym) the app just opens.
 
-import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 
 const KNOWN = 'bigsurf-in';
@@ -78,12 +77,6 @@ export async function loadPeople() {
         people: snap.docs.map((d) => ({ ...d.data(), uid: d.id })),
         askFirst: settings.exists() && settings.data().askFirst === true,
     };
-}
-
-export async function countWaiting() {
-    if (!isAdmin(AppState.currentUser?.uid)) return null;
-    const { db, collection, getDocs, query, where } = await firestore();
-    return (await getDocs(query(collection(db, 'access'), where('status', '==', 'waiting')))).size;
 }
 
 /** @param {'in'|'no'|'waiting'} status */

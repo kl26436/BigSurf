@@ -141,6 +141,11 @@ service cloud.firestore {
                     && !('id' in request.resource.data)
                     && request.resource.data.keys().size() < 20;
       allow read, delete: if isAdmin();
+      // Done with a problem report, or not after all. Nothing else in it changes.
+      allow update: if isAdmin()
+                    && resource.data.get('kind', '') == 'problem-report'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open'])
+                    && request.resource.data.open is bool;
     }
 
     // Requests to join. A person sees their own; only Kevin sees them all and

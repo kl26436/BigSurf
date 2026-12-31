@@ -142,7 +142,7 @@ const lowAlert = (limits = LIMITS) => ({
     title: 'Strangers are close to their coach limit',
     body: `They’ve used about $${Math.round(limits.strangersMonth * TELL_AT)} of $${limits.strangersMonth} this month. Then it stops for them, not for you and your friends.`,
     tag: 'coach-share',
-    data: { url: '/?open=requests' },
+    data: { url: '/?open=people' },
 });
 
 /** Is this small enough to send? The app never comes close. */

@@ -24,6 +24,7 @@ import { getWorkoutHistory } from './workout/workout-history.js';
 import { initializeWorkoutManagement } from './workout/workout-management-ui.js';
 import { initializeErrorHandler, startConnectionMonitoring } from './utils/error-handler.js';
 import { readAccess, wasIn } from './data/access.js';
+import { watchNeeds } from './ui/needs-count.js';
 import { checkSignal } from './data/offline.js';
 import { openFromPhone } from './data/no-signal-launch.js';
 import { putBackLostSets, followCopies } from './data/workout-sync.js';
@@ -737,6 +738,7 @@ export function setupAuthenticationListener() {
                     // maintenance (flag-gated, so a whole-collection scan runs
                     // once per account, not every launch) and notifications /
                     // push (the callable's cold start no longer blocks launch).
+                    watchNeeds();
                     runLoginMaintenance(user.uid).catch((err) => console.error('❌ Login maintenance failed (non-fatal):', err));
                     startNotificationsInBackground();
                     keptOut(user.uid).catch((e) => console.error('❌ Checking who can join failed:', e));
@@ -1092,8 +1094,9 @@ export function startApplication() {
 export async function openFromAlert(address) {
     const params = new URLSearchParams(String(address || '').split('?')[1] || '');
     const open = params.get('open');
-    if (open === 'requests') (await import('./ui/access-list-ui.js')).openAccessList();
-    else if (open === 'photos') (await import('./ui/shared-lists-ui.js')).openSharedLists();
+    // requests and photos: alerts sent before there was one list
+    if (['needs', 'requests', 'photos'].includes(open)) (await import('./ui/needs-you-ui.js')).openNeedsYou();
+    else if (open === 'people') (await import('./ui/access-list-ui.js')).openAccessList();
     else if (open === 'report-card') {
         const week = params.get('week');
         (await import('./ui/report-card-ui.js')).openReportCard(/^\d{4}-\d{2}-\d{2}$/.test(week || '') ? week : null);

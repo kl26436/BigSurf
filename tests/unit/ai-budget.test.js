@@ -159,7 +159,7 @@ describe('friends and strangers', () => {
         await spend(db, 'friend', 0.05);
         await spend(db, 'f', 0.1, stranger);
         expect(alerts()).toBe(1);
-        expect(lowAlert()).toMatchObject({ body: expect.stringContaining('$8 of $10'), data: { url: '/?open=requests' } });
+        expect(lowAlert()).toMatchObject({ body: expect.stringContaining('$8 of $10'), data: { url: '/?open=people' } });
     });
     it('the app shows the same amount the server holds to', () => { expect(STRANGERS_MONTH).toBe(LIMITS.strangersMonth); });
 });

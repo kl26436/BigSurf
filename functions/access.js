@@ -69,9 +69,11 @@ async function askToJoin(db, { uid, name, email }, now = new Date()) {
         const asked = count.exists && count.data().day === day ? count.data().asked : 0;
         if (asked >= ASKS_A_DAY) return { status: 'full', alert: null };
         const who = { name: clip(name, 80), email: clip(email, 200) };
-        tx.set(accessRef(db, uid), { status: 'waiting', ...who, askedAt: now.toISOString() });
+        const tell = asked < ALERTS_A_DAY;
+        // quiet: no alert of its own, so the 6 PM one counts it as new (needs-you.js)
+        tx.set(accessRef(db, uid), { status: 'waiting', ...who, askedAt: now.toISOString(), ...(tell ? {} : { quiet: true }) });
         tx.set(countRef(db), { day, asked: asked + 1 });
-        return { status: 'waiting', alert: asked < ALERTS_A_DAY ? { ...who, last: asked + 1 === ALERTS_A_DAY } : null };
+        return { status: 'waiting', alert: tell ? { ...who, last: asked + 1 === ALERTS_A_DAY } : null };
     });
 }
 
@@ -81,7 +83,7 @@ function alertFor({ name, email, last }) {
         title: `${name || email || 'Someone'} wants to join`,
         body: [name && email, last && 'That’s the last alert today. More people may be on the list.'].filter(Boolean).join('. ') || 'Tap to answer',
         tag: 'access',
-        data: { url: '/?open=requests' },
+        data: { url: '/?open=needs' },
     };
 }
 

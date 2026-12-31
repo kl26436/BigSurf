@@ -10,7 +10,7 @@
 // on the command line: nobody else's. An account keeps its id, so it signs in with
 // Google as usual. Running it again puts those accounts back to today's live data.
 // They can use the test copy at once; anyone else who finds it has to ask (More,
-// Requests to join, once the admin's account is among them).
+// Needs you, once the admin's account is among them).
 //
 // Left out of an account: its Withings connection, its phones' notification
 // addresses, the daily coach limits, and uploaded scan PDFs.

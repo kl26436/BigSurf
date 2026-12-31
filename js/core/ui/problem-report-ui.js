@@ -6,6 +6,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
+import { canApprove } from '../data/needs-you.js';
 import { formatRelative } from '../utils/date-helpers.js';
 import { escapeHtml, escapeAttr, escapeJsArg, showNotification } from './ui-helpers.js';
 import { confirmSheet } from './confirm-sheet.js';
@@ -18,9 +19,10 @@ import {
 
 const SHEET_ID = 'problem-report-sheet';
 const LIST_ID = 'problem-reports-list';
+const ONE_ID = 'problem-report-one';
 
 /** Only this account's database access can read reports (firestore.rules). */
-export const canReadReports = () => !!AppState.currentUser && AppState.currentUser.uid === Config.ADMIN_UID;
+export const canReadReports = canApprove;
 
 // ===================================================================
 // SENDING
@@ -166,6 +168,11 @@ function paintReports() {
         : '<p class="problem-report__note">No reports yet. They show up here when someone sends one.</p>');
 }
 
+/** One report with everything in it, from "Needs you". */
+export function openOneReport(r) {
+    openSheet({ id: ONE_ID, title: 'Report', size: 'full', bodyHTML: reportCard(r, false) });
+}
+
 /** "Lift screen · Bench Press · Chest day", or the page's name. */
 export function whereLine(r) {
     const c = r.context || {};
@@ -180,7 +187,7 @@ export function whereLine(r) {
 
 // Anyone signed in can write one of these, so every field is escaped and only
 // real JPEG data is shown.
-function reportCard(r) {
+function reportCard(r, canDelete = true) {
     const details = [
         r.build && `Build ${r.build}`,
         r.display && `${r.display.width}×${r.display.height}${r.display.homeScreenApp ? ', home screen app' : ', browser'}`,
@@ -197,7 +204,7 @@ function reportCard(r) {
             <div class="problem-report__meta">${escapeHtml(whereLine(r))}</div>
             ${(Array.isArray(r.shots) ? r.shots : []).filter(isShot).map((s) => `<img class="problem-report__full" src="${escapeAttr(s)}" alt="Screenshot sent with this report">`).join('')}
             <details class="problem-report__details"><summary>Details</summary><pre>${escapeHtml(details)}</pre></details>
-            <button type="button" class="btn-text btn-danger" onclick="removeProblemReport('${escapeJsArg(r.id)}')">Delete report</button>
+            ${canDelete ? `<button type="button" class="btn-text btn-danger" onclick="removeProblemReport('${escapeJsArg(r.id)}')">Delete report</button>` : ''}
         </article>`;
 }
 

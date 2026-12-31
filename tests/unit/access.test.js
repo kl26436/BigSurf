@@ -24,7 +24,7 @@ describe('the server', () => {
         const first = await askToJoin(db, ann, now);
         expect(first).toEqual({ status: 'waiting', alert: { name: 'Ann Lee', email: 'ann@example.test', last: false } });
         expect(await askToJoin(db, ann, now)).toEqual({ status: 'waiting', alert: null });
-        expect(alertFor(first.alert)).toMatchObject({ title: 'Ann Lee wants to join', body: 'ann@example.test', data: { url: '/?open=requests' } });
+        expect(alertFor(first.alert)).toMatchObject({ title: 'Ann Lee wants to join', body: 'ann@example.test', data: { url: '/?open=needs' } });
     });
     it('a flood can’t fill the phone or the list', async () => {
         const db = fakeAdminDb(ON);

@@ -11,6 +11,9 @@
 import { AppState } from '../utils/app-state.js';
 import { Config } from '../utils/config.js';
 import { escapeHtml } from './ui-helpers.js';
+import { needsLine, needsTotal } from '../features/needs-line.js';
+import { canApprove } from '../data/needs-you.js';
+import { lastNeeds, refreshNeeds } from './needs-count.js';
 import { openSheet, closeSheet, sheetById } from './sheet.js';
 
 export const MORE_MENU_ID = 'more-menu';
@@ -26,21 +29,21 @@ const ROW_ACTIONS = {
     gyms: () => window.navigateTo?.('gyms'),
     settings: () => window.navigateTo?.('settings'),
     report: () => window.openProblemReport?.(),
-    reports: () => window.openProblemReports?.(),
-    requests: () => import('./access-list-ui.js').then((m) => m.openAccessList()).catch((e) => console.error('❌ Opening the requests failed:', e)),
-    shared: () => window.openSharedLists?.(),
+    needs: () => import('./needs-you-ui.js').then((m) => m.openNeedsYou()).catch((e) => console.error('❌ Opening what needs you failed:', e)),
 };
 
 /**
  * The menu as data: groups of rows. Pure — the status lines come from what
  * the caller already knows (nothing here reads Firestore).
- * @param {{gymCount?: number|null, lastWeight?: {weight:number, unit:string}|null, readsReports?: boolean, waiting?: number|null, admin?: boolean, seesShared?: boolean}} facts
+ * @param {{gymCount?: number|null, lastWeight?: {weight:number, unit:string}|null, approves?: boolean, needs?: object|null}} facts
  */
-export function moreMenuGroups({ gymCount = null, lastWeight = null, readsReports = false, admin = false, waiting = null, seesShared = false } = {}) {
+export function moreMenuGroups({ gymCount = null, lastWeight = null, approves = false, needs = null } = {}) {
     // Nothing here has to be set up to log a workout, so it says so.
     const gymsStatus = gymCount > 0 ? `${gymCount} gym${gymCount === 1 ? '' : 's'}` : 'Optional';
     const weight = lastWeight?.weight != null ? `${lastWeight.weight} ${lastWeight.unit === 'kg' ? 'kg' : 'lb'}, and your scans` : 'Weight and scans';
     return [
+        // The owner's one place to answer what waits (needs-you-ui.js).
+        ...(approves ? [{ rows: [{ id: 'needs', title: 'Needs you', status: needs ? needsLine(needs) || 'Nothing right now' : '', count: needsTotal(needs) }] }] : []),
         {
             rows: [
                 { id: 'plan', title: 'Your plan', status: "This week and what's coming" },
@@ -56,13 +59,6 @@ export function moreMenuGroups({ gymCount = null, lastWeight = null, readsReport
         ...(Config.PROBLEM_REPORTS_ENABLED ? [{
             rows: [
                 { id: 'report', title: 'Report a problem or idea' },
-                ...(readsReports ? [{ id: 'reports', title: 'Reports people sent' }] : []),
-            ],
-        }] : []),
-        ...(admin ? [{
-            rows: [
-                { id: 'requests', title: 'Requests to join', status: waiting == null ? '' : waiting ? `${waiting} waiting` : 'Nobody’s waiting' },
-                ...(seesShared ? [{ id: 'shared', title: 'Shared lists', status: 'Gyms and machines people added' }] : []),
             ],
         }] : []),
     ];
@@ -75,6 +71,7 @@ function rowHtml(row) {
                 <span class="srow-name">${escapeHtml(row.title)}</span>
                 ${row.status ? `<span class="srow-desc">${escapeHtml(row.status)}</span>` : ''}
             </span>
+            ${row.count ? `<span class="needs-count">${row.count}</span>` : ''}
             <i class="fas fa-chevron-right srow-chev" aria-hidden="true"></i>
         </button>`;
 }
@@ -89,16 +86,11 @@ function moreTab() {
     return document.querySelector('[data-tab="more"]');
 }
 
-const isAdmin = () => AppState.currentUser?.uid === Config.ADMIN_UID;
-let _waiting = null;
-
 const groupsNow = () => moreMenuGroups({
     gymCount: Array.isArray(AppState._cachedLocations) ? AppState._cachedLocations.length : null,
     lastWeight: AppState._lastBodyWeight || null,
-    readsReports: Config.PROBLEM_REPORTS_ENABLED && isAdmin(),
-    admin: isAdmin(),
-    seesShared: Config.SHARED_GYMS_ENABLED && isAdmin(),
-    waiting: _waiting,
+    approves: canApprove(),
+    needs: lastNeeds(),
 });
 const repaint = () => sheetById(MORE_MENU_ID)?.setBody(renderMoreMenu(groupsNow()));
 
@@ -124,9 +116,7 @@ export function openMoreMenu() {
             })
             .catch(() => { /* status line is a bonus */ });
     }
-    if (isAdmin()) {
-        import('../data/access.js').then((m) => m.countWaiting()).then((n) => { _waiting = n; repaint(); }).catch(() => {});
-    }
+    refreshNeeds().then(repaint);
 }
 
 export function closeMoreMenu() {

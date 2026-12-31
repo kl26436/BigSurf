@@ -154,7 +154,7 @@ function showNewGym(gym, onDone) {
             <p class="share-gym__text">${unsure
         ? "Only say yes if anyone can join or walk in. Then its machines go on a list everyone sees, without your name, and photos you take of them there can too. Never for a home: others would see where it is."
         : `Then ${n ? `${yours(n).replace(/^The/, 'the')} on a list everyone sees, and so does each new one you add` : 'each machine you add here goes on a list everyone sees'}, without your name. Photos you take of them there can too.`}</p>
-            ${closeBy ? `<p class="share-gym__text">You have a private gym close by, so this one waits in Shared lists until you say yes there.</p>` : ''}
+            ${closeBy ? `<p class="share-gym__text">You have a private gym close by, so this one waits under Needs you until you say yes there.</p>` : ''}
             <div class="share-gym__buttons">${unsure ? me + button('home', "It's a home gym") + everyone : everyone + me}</div>
             ${whatIsSeen(closeBy || !isOwner(), apple)}
         </div>`,

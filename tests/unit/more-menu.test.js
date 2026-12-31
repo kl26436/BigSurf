@@ -48,9 +48,18 @@ describe('More menu model', () => {
         expect(row.status).toBe('184 lb, and your scans');
     });
 
+    it('"Needs you" is first, only for who approves, with how much waits', () => {
+        expect(ids(more.moreMenuGroups())).not.toContain('needs');
+        const row = (needs) => more.moreMenuGroups({ approves: true, needs })[0].rows[0];
+        expect(row(null)).toMatchObject({ id: 'needs', status: '', count: 0 });
+        expect(row({ people: 0, reports: 0 })).toMatchObject({ status: 'Nothing right now', count: 0 });
+        expect(row({ people: 1, photos: 0, machines: 1, reports: 2 })).toMatchObject({ status: '1 person, 1 machine question, 2 reports', count: 4 });
+        expect(ids(more.moreMenuGroups({ approves: true }))).toHaveLength(9);
+    });
+
     it('every row opens something', () => {
         const src = fs.readFileSync(path.resolve(__dirname, '../../js/core/ui/more-menu.js'), 'utf8');
-        for (const id of ids(more.moreMenuGroups())) {
+        for (const id of ids(more.moreMenuGroups({ approves: true }))) {
             expect(src, id).toMatch(new RegExp(`['"]?${id}['"]?:\\s*\\(\\)\\s*=>`));
         }
     });

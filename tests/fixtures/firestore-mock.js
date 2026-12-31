@@ -110,6 +110,10 @@ export function createFirestoreMock(store, control = {}) {
             return snapshotOf(runQuery(refOrQuery), false);
         },
         getDocsFromCache: async (refOrQuery) => snapshotOf(runQuery(refOrQuery), true),
+        getCountFromServer: async (refOrQuery) => {
+            if (control.serverOffline) throw offlineError();
+            return { data: () => ({ count: runQuery(refOrQuery).length }) };
+        },
         getDoc: async (ref) => ({
             exists: () => store.has(ref.__path),
             data: () => store.get(ref.__path),

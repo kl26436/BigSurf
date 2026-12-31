@@ -275,12 +275,6 @@ export async function reportPhoto(ask) {
 /** "Listed twice": the owner looks. */
 export const sayTheyAreOne = (equipmentId, otherId) => callPhoto({ action: 'same', equipmentId, otherId });
 
-/** Photos the owner has to look at: reported ones first, then new ones. */
-export async function photosToSettle() {
-    const snap = await getDocs(query(collection(db, 'gymPhotos'), where('state', 'in', ['reported', 'waiting'])));
-    return snap.docs.map((d) => d.data()).sort((a, b) => (b.state === 'reported') - (a.state === 'reported'));
-}
-
 // ── The owner's list ─────────────────────────────────────────────────
 
 /** Everything waiting for the owner or gone in lately. The rules let only the owner read it. */

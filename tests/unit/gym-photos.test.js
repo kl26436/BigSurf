@@ -31,12 +31,11 @@ function setup(people = {}) {
     }
     const db = fakeAdminDb(docs);
     let day = '2027-01-05';
-    const told = [];
     const out = [];
-    const lib = makeSharedLibrary({ db, ownerUid: OWNER, builtInExercises: [], findTown: async () => 'Springfield, OH', findPublicGym: async () => [], tellOwner: async (what) => { told.push(what); }, shutOut: async (uid) => { out.push(uid); }, now: () => new Date(`${day}T15:00:00Z`) });
+    const lib = makeSharedLibrary({ db, ownerUid: OWNER, builtInExercises: [], findTown: async () => 'Springfield, OH', findPublicGym: async () => [], shutOut: async (uid) => { out.push(uid); }, now: () => new Date(`${day}T15:00:00Z`) });
     const has = (p) => [...db._docs.entries()].filter(([k]) => k.includes(p));
     return {
-        db, lib, has, told, out, on: (d) => { day = d; }, put: (p, v) => db.doc(p).set(v),
+        db, lib, has, out, on: (d) => { day = d; }, put: (p, v) => db.doc(p).set(v),
         lines: () => has('/machines/').map(([k]) => k.split('/').pop()),
         shown: () => has('/photos/').map(([, v]) => v),
         say: (uid, said, more) => lib.reportMachine(uid, { locationId: 'g', said, ...more }),
@@ -312,26 +311,13 @@ describe('a new photo from somebody else', () => {
             expect(t.has('gymPhotos/')).toEqual([]);
         }
     });
-    it('the owner’s own goes straight up, with no alert', async () => {
+    it('the owner’s own goes straight up', async () => {
         const t = await open();
         await t.put(`users/${OWNER}/equipment/b`, belt());
         await t.say(OWNER, 'added', { equipmentId: 'b' });
         await t.put(`users/${OWNER}/machinePhotos/b`, photo());
         expect(await t.snap(OWNER, 'share', { equipmentId: 'b' })).toEqual({ state: 'shared' });
         expect(t.shown()).toHaveLength(1);
-        expect(t.told).toEqual([]);
-    });
-    it('sends one alert while photos wait, and one for every report', async () => {
-        const t = await open({ ann: { gear: { b: belt(), c: belt({ function: 'Row', name: 'Oakline — Row' }) } }, bob: {} });
-        for (const equipmentId of ['b', 'c']) {
-            await t.say('ann', 'added', { equipmentId });
-            await t.put(`users/ann/machinePhotos/${equipmentId}`, photo());
-            expect(await t.snap('ann', 'share', { equipmentId })).toEqual({ state: 'waiting' });
-        }
-        expect(t.told).toEqual(['waiting']);
-        await t.settle('photoBack');
-        await t.snap('bob', 'report', { machineId: BELT });
-        expect(t.told).toEqual(['waiting', 'reported']);
     });
 });
 

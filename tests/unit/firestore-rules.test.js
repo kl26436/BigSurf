@@ -30,7 +30,7 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
     const as = (uid) => ({ Authorization: `Bearer ${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: uid, user_id: uid, iat: 1, exp: 4102444800, aud: project, iss: `https://securetoken.google.com/${project}` })}.` });
     const admin = { Authorization: 'Bearer owner' };
     const value = (v) => (v === null ? { nullValue: null } : Array.isArray(v) ? { arrayValue: { values: v.map(value) } }
-        : typeof v === 'object' ? { mapValue: { fields: fieldsOf(v) } } : { stringValue: String(v) });
+        : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'object' ? { mapValue: { fields: fieldsOf(v) } } : { stringValue: String(v) });
     const fieldsOf = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, value(v)]));
     const PLAN = 'users/ann/preferences/weekPlan';
     const set = async (path, data, who, only = null) => (await fetch(`${docs}/${path}${only ? `?${only.map(f => `updateMask.fieldPaths=${f}`).join('&')}` : ''}`, { method: 'PATCH', headers: { ...who, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: fieldsOf(data) }) })).status;
@@ -233,5 +233,18 @@ describe.runIf(host)('firestore.rules in the emulator', () => {
         expect(await get(closed[0], as('ann'))).toBe(403);
         expect(await get(closed[1], as('ann'))).toBe(200);
         expect(await get(closed[2], as('ann'))).toBe(403);
+    });
+
+    it('only the owner marks a report done, and changes nothing else in it', async () => {
+        const owner = as(rules.match(/request\.auth\.uid == '(\w+)'/)[1]);
+        const REPORT = { kind: 'problem-report', userId: 'ann', text: 'x' };
+        await set('errorLogs/rep', { ...REPORT, open: true }, admin);
+        await set('errorLogs/err', { userId: 'ann', text: 'x' }, admin);
+        expect(await set('errorLogs/rep', { ...REPORT, open: false }, as('ann'))).toBe(403);
+        expect(await set('errorLogs/rep', { ...REPORT, open: false, text: 'y' }, owner)).toBe(403);
+        expect(await set('errorLogs/err', { userId: 'ann', text: 'x', open: false }, owner)).toBe(403);
+        expect(await set('errorLogs/rep', { ...REPORT, open: false }, owner)).toBe(200);
+        await set('appSettings/needsYou', { keys: 'x' }, admin);
+        expect(await get('appSettings/needsYou', as('ann'))).toBe(403);
     });
 });

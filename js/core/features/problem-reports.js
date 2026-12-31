@@ -14,6 +14,7 @@
 
 import { AppState } from '../utils/app-state.js';
 import { getAppContext, getErrorLog } from '../utils/error-handler.js';
+import { Config } from '../utils/config.js';
 import { buildLabel } from '../utils/app-update.js';
 
 export const REPORT_KIND = 'problem-report';
@@ -127,6 +128,8 @@ export function buildReport({ text, shots = [], moment = {} }, now = new Date())
             homeScreenApp: !!window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true,
         },
         ...moment,
+        // On the owner's "Needs you" list until they tap Done. Their own aren't: they wrote them.
+        ...(user.uid === Config.ADMIN_UID ? {} : { open: true }),
     }));
 }
 
@@ -149,4 +152,10 @@ export async function loadReports() {
 export async function deleteReport(id) {
     const { db, doc, deleteDoc } = await import('../data/firebase-config.js');
     return deleteDoc(doc(db, 'errorLogs', id));
+}
+
+/** Done with it, or not after all. The report stays under All reports. */
+export async function setReportOpen(id, open) {
+    const { db, doc, updateDoc } = await import('../data/firebase-config.js');
+    return updateDoc(doc(db, 'errorLogs', id), { open });
 }

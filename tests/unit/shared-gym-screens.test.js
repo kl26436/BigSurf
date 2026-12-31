@@ -20,6 +20,7 @@ const { Config } = await import('../../js/core/utils/config.js');
 const data = await import('../../js/core/data/shared-gyms-data.js');
 const ui = await import('../../js/core/ui/shared-gym-ui.js');
 const owners = await import('../../js/core/ui/shared-lists-ui.js');
+const { openNeedsYou } = await import('../../js/core/ui/needs-you-ui.js');
 const { machinesListed, ownersList } = await import('../../js/core/features/gym-list.js');
 const { closeAllSheets } = await import('../../js/core/ui/sheet.js');
 
@@ -382,20 +383,23 @@ describe("the owner's list", () => {
         { id: 'machine__b', kind: 'machine', machineId: 'b', status: 'new', facts, checked: null },
         { id: 'machine__c', kind: 'machine', machineId: 'c', status: 'new', facts, checked: 'people', checkedOn: '2026-12-01' },
     ];
-    it('is what needs them, and what went in lately', () => {
+    it('is what went in lately', () => {
         const l = ownersList(docs, '2027-01-01');
-        expect(l.disputes).toHaveLength(1);
-        expect(l.gyms.map((g) => g.id)).toEqual(['gym__q']);
         expect(l.takenOff.map((x) => x.id)).toEqual(['r']);
         expect(l.lately.map((x) => [x.id, x.why])).toEqual([['a', "Found on Oakline's page"], ['p', 'Listed as a public gym']]);
     });
     it('opens for the owner only, and every choice can be undone', async () => {
         for (const d of docs) store.set(`catalogSuggestions/${d.id}`, { ...d, ...(d.checkedOn === '2027-01-05' || d.status === 'public' ? { checkedOn: '2999-01-01', on: '2999-01-01' } : {}) });
         await owners.openSharedLists();
+        await openNeedsYou();
         expect(text()).toBe('');
         AppState.currentUser = { uid: Config.ADMIN_UID };
         await owners.openSharedLists();
-        expect(text()).toMatch(/Needs you 2.*People disagree.*Fourth Street, Riverton.*Went in by itself/);
+        expect(text()).toMatch(/Went in by itself/);
+        expect(text()).not.toMatch(/People disagree|Fourth Street/);
+        closeAllSheets();
+        await openNeedsYou();
+        expect(text()).toMatch(/People disagree.*Fourth Street, Riverton/);
         tap('Take it off');
         await vi.waitFor(() => expect(text()).toContain('Off the list'));
         tap('Undo');
@@ -433,8 +437,8 @@ describe("the owner's list", () => {
         store.set('gymPhotos/S__n', { gymId: 'S', machineId: 'n', userId: 'bob', state: 'reported', picture });
         store.set('gymPhotos/S__o', { gymId: 'S', machineId: 'o', userId: 'bob', state: 'shown' });
         AppState.currentUser = { uid: Config.ADMIN_UID };
-        await owners.openSharedLists();
-        await vi.waitFor(() => expect(text()).toMatch(/Needs you 2.*reported a photo.*Show it again.*New photo.*Oakline Row, Iron Hall.*Show it/));
+        await openNeedsYou();
+        await vi.waitFor(() => expect(text()).toMatch(/reported a photo.*Show it again.*New photo.*Oakline Row, Iron Hall.*Show it/));
         const press = (label) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === label).at(-1).click();
         press('Show it');
         await vi.waitFor(() => expect(text()).toContain('Others see it now'));
@@ -533,7 +537,7 @@ describe('a gym by a private place of yours', () => {
         AppState._cachedLocations = [HOME];
         AppState.currentUser = { uid: Config.ADMIN_UID };
         await ui.askToShare(saved({ placeId: null }));
-        expect(text()).toMatch(/private gym close by, so this one waits in Shared lists/);
+        expect(text()).toMatch(/private gym close by, so this one waits under Needs you/);
         expect(text()).not.toContain('goes up right away');
     });
     it('the server knows of a home this phone has not read: it stays private', async () => {
