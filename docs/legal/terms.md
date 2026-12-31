@@ -16,10 +16,13 @@ These terms are an agreement between you and the creator of Big Surf (“we”, 
 
 **RELEASE OF CLAIMS. PLEASE READ THIS. AS FAR AS THE LAW ALLOWS, YOU ACCEPT THE RISK OF INJURY FROM TRAINING, AND YOU GIVE UP ANY CLAIM AGAINST THE CREATOR OF BIG SURF FOR INJURY, DEATH OR LOSS FROM TRAINING OR FROM USING BIG SURF, INCLUDING CLAIMS CAUSED BY THE NEGLIGENCE OF THE CREATOR OF BIG SURF. THIS DOESN’T COVER GROSS NEGLIGENCE OR INTENTIONAL HARM.**
 
+**If you’re 16 or 17,** this release doesn’t apply to you. When you turn 18, we’ll ask you to agree to it yourself. Until then, lift with someone experienced nearby, and ask them to check your form before you add weight.
+
 ## 2. The coach is AI
 
 The coach is software, not a person. It runs on Claude, made by Anthropic.
 
+- The coach is only for people 18 and over. So is everything else in the app that uses AI on your data: the weekly review, the coach’s comments on your report card, naming a machine from a photo and reading a body scan.
 - It can be wrong, even when it sounds sure. Facts it gives can be false or out of date, so check anything that matters before you rely on it.
 - It works only from what you’ve logged and told it. It can’t see your form or judge an injury.
 - Don’t use it for medical questions, in an emergency, or in place of a professional.
@@ -28,7 +31,11 @@ The coach is software, not a person. It runs on Claude, made by Anthropic.
 
 ## 3. Your account
 
-- You must be at least 18, and by agreeing to these terms you confirm that you are. If we learn that you aren’t, we’ll close your account and erase its data.
+- You must be at least 16. If you tell us you’re younger, we erase a new account right away. An account you’ve used before closes, and you can download your data and delete it. We can also erase it ourselves.
+- If you’re 16 or 17, you may use Big Surf only with a parent or guardian’s permission, and only if they’ve read these terms and agree to them. By using Big Surf, you confirm that they have. In the iPhone app, Apple also asks them where the law requires it.
+- A parent or guardian can take back their permission at any time by emailing support@bigsurf.fit. We’ll then close the account and erase its data. Ask us for a copy first if you want one.
+- Give your real birth month and year when we ask. You can’t change them to an older age in the app. If you made a mistake, email us.
+- When you turn 18, we’ll ask you to agree to these terms as an adult, including the release of claims. After that you can turn on the coach.
 - Use your own details, keep your sign-in safe, and tell us if you think someone else has used your account.
 - One account is for one person.
 - Big Surf is offered only in the United States.

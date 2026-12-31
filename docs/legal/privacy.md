@@ -18,6 +18,7 @@ Most of it is what you type or choose to connect. You can use the app without an
 | What | Details | Why |
 | --- | --- | --- |
 | Your account | Name, email address, profile picture and account ID from Google. We never see your Google password. We also record when you agreed to our terms and to the coach, and which version. | To sign you in and keep your data yours |
+| Your age | We ask for your birth month and year once. In the iPhone app we ask Apple first, and skip the question if Apple says you’re 18 or older. If you’re 18 or older, we save only that you’re an adult, and when you told us. If you’re 16 or 17, we save that, the month you turn 18 if we know it, and when you told us. If you’re younger and already had an account, we save that you’re under 16. | To keep out anyone under 16, keep the coach to adults, and know when you turn 18 |
 | Your request to join | Your name and email address from Google, when you asked, and our answer. If you had an account before we asked for requests, you’re on the same list as let in. | To decide who can use Big Surf while it’s being tested |
 | Your training | Workouts, exercises, sets, reps, weights, effort, times, notes, plans, goals and personal records | To log your training and show your progress |
 | About you (optional) | Goal, experience, injuries or limits, height, and notes for the coach | To fit plans and advice to you |
@@ -39,6 +40,8 @@ If you use the microphone button, your phone or browser turns your speech into t
 The companies that run our servers also see your internet address (IP address), as with any website.
 
 ## The coach and other AI features
+
+These features are only for people 18 and over. Once you’ve told us you’re 16 or 17, nothing about you goes to Anthropic, and any earlier conversations with the coach stay closed. Email us if you want those erased.
 
 These features send data to Anthropic, the company that makes Claude, which returns the answer. We don’t add your name or email address.
 
@@ -103,6 +106,7 @@ Data is encrypted on its way to our servers and while stored there. No service i
 | What | How long |
 | --- | --- |
 | Your account, training, body numbers and coach conversations | Until you delete them or your account |
+| Your age group | Until you delete your account. The month you turn 18 is erased the first time you open the app after that month. |
 | Error logs and records of what the coach was shown | 90 days, or until you delete your account |
 | Problem reports | Until we clear them, or you delete your account |
 | Your answers about public gyms | Until you delete your account, or sooner as “Public gyms” explains |
@@ -134,9 +138,15 @@ We use storage on your device to keep you signed in and to make the app work wit
 
 ## Age and place
 
-Big Surf is for adults, 18 and over. We don’t knowingly collect data from anyone younger. If you think someone under 18 has an account, email us. If they do, we’ll close it and erase its data.
+Big Surf is for people 16 and over. We don’t knowingly collect data from anyone younger. If you think someone under 16 has an account, email us. If they do, we’ll close it and erase its data.
 
-In the iPhone app, Apple may tell us your age group. We use that only to follow the law and keep the app to adults, and we don’t keep it longer than that takes. **\[needs app change 13\]**
+If you tell us you’re under 16, we erase a new account right away. If you’d used it before, it closes, and you can download your data and delete it. Your phone or browser remembers the answer until the month after you turn 16. If anyone makes a new account on it before then, the app tells us that they’re under 16, and we erase that account too.
+
+If you’re 16 or 17, we use your data only to run the parts of the app you use. We don’t sell it, show you ads, or send it to the AI coach. Anything marked optional is your choice, and saying no doesn’t change the rest of the app.
+
+A parent or guardian of a 16 or 17-year-old can email support@bigsurf.fit to get a copy of the data, have it corrected or erased, or take back their permission. We’ll check that they’re the parent or guardian first.
+
+In the iPhone app, Apple may tell us whether you’re 18 or older, 16 or 17, or younger. We use that only for the age rules above and to follow the law. We don’t share it or save Apple’s answer itself, only the age group we work out from it and what you told us.
 
 Big Surf is run from the United States, is offered only to people there, and stores its data there.
 

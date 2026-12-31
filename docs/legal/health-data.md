@@ -42,6 +42,8 @@ You can:
 - Withdraw your consent, or ask us to stop collecting or sharing it
 - Have it deleted
 
+If you’re 16 or 17, a parent or guardian can also use these rights for you.
+
 Use Export all data, Delete account, or the edit and delete buttons in the app, or email support@bigsurf.fit. We’ll answer within 45 days. If we need up to 45 days more, we’ll tell you why within the first 45. We delete data from the app within 30 days of confirming a request is yours, and from backups within 14 weeks after that.
 
 If we refuse, reply to that email to appeal. We’ll answer in writing within 45 days. If we refuse your appeal, you can complain to the [Washington Attorney General](https://www.atg.wa.gov/file-complaint) or the [Nevada Attorney General](https://ag.nv.gov/Complaints/CSU_Complaints___FAQ).
