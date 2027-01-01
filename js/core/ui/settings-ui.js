@@ -14,7 +14,7 @@ import { confirmSheet, promptSheet } from './confirm-sheet.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { once } from './busy.js';
 import { navigateTo } from './navigation.js';
-import { db, doc, setDoc, getDoc } from '../data/firebase-config.js';
+import { db, doc, setDoc, getDoc, deleteField } from '../data/firebase-config.js';
 import { confirmDeleteAccount } from './delete-account.js';
 import { exportWorkoutData } from '../data/data-manager.js';
 import { isManualDeloadActive, manualDeloadEnd, MANUAL_DELOAD_WEIGHT_PCT, weekOverrideOf } from '../features/session-intent.js';
@@ -138,6 +138,8 @@ export const withRestSound = (s) => (s.restSoundPicked ? s : { ...s, restTimerSo
 // only the keys changed here (merge) — the defaults standing in for an
 // unreadable doc (offline, nothing cached) must never overwrite the real one.
 let _settingsLoaded = false;
+// There were none saved yet: the first save writes the defaults too.
+let _noneSaved = false;
 const _dirtyKeys = new Set();
 
 export async function loadUserSettings() {
@@ -153,10 +155,11 @@ export async function loadUserSettings() {
         const early = Object.fromEntries([..._dirtyKeys].map(k => [k, AppState.settings?.[k]]));
         AppState.settings = withRestSound({ ...DEFAULT_SETTINGS, ...userSettings, ...early });
         _settingsLoaded = true;
+        _noneSaved = !settingsDoc.exists();
         // The app doesn't ask for a birthday any more, and doesn't keep one.
         const hadBirthday = Boolean(userSettings.profileBirthday);
         delete AppState.settings.profileBirthday;
-        if (hadBirthday) debouncedSaveSettings();
+        if (hadBirthday) { _dirtyKeys.add('profileBirthday'); debouncedSaveSettings(); }
 
         // Apply to runtime config
         applySettingsToConfig();
@@ -210,22 +213,29 @@ export function decideShowMachines(workouts) {
 }
 
 /**
- * Debounced save to Firestore (500ms).
+ * Debounced save to Firestore (500ms). Only what was changed here: the app can
+ * be open in two places, and the one opened first would write its old copy of
+ * the rest over what the other saved since (days the coach moved, Jan 2027).
  */
 function debouncedSaveSettings() {
     if (saveTimeout) clearTimeout(saveTimeout);
     saveTimeout = setTimeout(async () => {
         if (!AppState.currentUser) return;
+        const keys = [..._dirtyKeys];
+        _dirtyKeys.clear(); // what changes while this is on its way goes with the next one
+        const first = _settingsLoaded && _noneSaved;
         try {
             const ref = doc(db, 'users', AppState.currentUser.uid, 'preferences', 'settings');
-            if (_settingsLoaded) {
+            if (first) {
+                _noneSaved = false;
                 await setDoc(ref, AppState.settings);
-            } else {
-                const changed = Object.fromEntries([..._dirtyKeys].map(k => [k, AppState.settings[k] ?? null]));
-                await setDoc(ref, changed, { merge: true });
+            } else if (keys.length) {
+                const changed = Object.fromEntries(keys.map(k => [k, k === 'profileBirthday' ? deleteField() : AppState.settings[k] ?? null]));
+                await setDoc(ref, changed, { mergeFields: keys }); // each one whole, not merged into what it was
             }
-            _dirtyKeys.clear();
         } catch (error) {
+            for (const k of keys) _dirtyKeys.add(k);
+            if (first) _noneSaved = true;
             console.error('❌ Error saving settings:', error);
         }
     }, 500);
