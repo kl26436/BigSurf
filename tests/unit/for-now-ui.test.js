@@ -36,7 +36,7 @@ const PUSH = [ex('Seated Chest Press'), ex('Triceps Pushdown')];
 const tidy = (el) => el.textContent.replace(/\s+/g, ' ').trim();
 const box = () => document.getElementById('coach-panel');
 const words = () => tidy(box());
-const tap = (label) => { const b = [...box().querySelectorAll('button')].find(x => tidy(x) === label && !x.disabled); if (!b) throw new Error(`no button "${label}" in ${words()}`); b.click(); };
+const tap = (label) => { const b = [...box().querySelectorAll('button')].find(x => tidy(x) === label && !x.disabled); if (!b) throw new Error(`no button "${label}" in ${words()}`); if (label === 'Undo') vi.setSystemTime(Date.now() + 1000); b.click(); }; // Undo waits a second after a change
 const say = (w) => { box().querySelector('textarea').value = w; box().querySelector('form').requestSubmit(); };
 const until = (f) => vi.waitFor(f, { timeout: 4000 });
 const stream = (events) => new Response(new ReadableStream({ start(c) { for (const e of events) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`)); c.close(); } }));
