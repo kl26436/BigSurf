@@ -25,17 +25,33 @@ deploying. Server functions must keep working for the app versions people still 
 
 `.github/workflows/iphone.yml` does it on GitHub's Macs, free for a public repository.
 Pushing a branch named `iphone-…` builds the app and opens it on a simulated iPhone (picture
-under the run's artifacts). Actions → iPhone app → Run workflow, on `main`, sends a build to
-TestFlight. `npm run sync` prepares the files; it runs on Windows too and needs Node 24.
+under the run's artifacts). Actions → iPhone app → Run workflow, on `main`, sends the real app
+to TestFlight, on live data. `npm run sync` prepares the files; it runs on Windows too and needs Node 24.
 
-Secrets for TestFlight, in the repository's `app-store` environment, limited to `main`:
+## Two apps on the phone
+
+| | Big Surf Fit | Surf TEST |
+| --- | --- | --- |
+| Built from | `main`, by hand | `next`, on every push |
+| Data and server | live | the test copy |
+| Id at Apple | `fit.bigsurf.app` | `fit.bigsurf.app.test` (and `.test.rest`) |
+| In the App Store | yes | never, TestFlight only |
+
+The next version is made on `next` and reaches `main` only when the version before it is out.
+While Apple has a version: fixes it asks for go on `main`; `next` can move freely; live functions,
+rules and data stay as they are. Server code for `next` goes to the test copy
+(`firebase deploy --only functions`), which has to have it before the test app needs it.
+`make-test-app.mjs` makes the second app during the build. Server messages don't reach Surf TEST
+unless the test Firebase project has the Apple push key; rest alerts do, the phone makes those.
+
+Secrets for TestFlight, in the repository's `app-store` environment, limited to `main` and `next`:
 
 | Name | What |
 | --- | --- |
 | `APPLE_TEAM_ID` | Team ID, from the Apple Developer membership page |
 | `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID`, `APP_STORE_KEY` | App Store Connect API key with the Admin role; the last one is the text of the `.p8` file |
 | `GOOGLE_SERVICE_INFO` | the text of `GoogleService-Info.plist` from the live Firebase project |
-| `GOOGLE_SERVICE_INFO_TEST` | the same from the test copy, only for builds on test data |
+| `GOOGLE_SERVICE_INFO_TEST` | the same from the test copy's Firebase project, for its app `fit.bigsurf.app.test` |
 
 Never commit any of these. A new App Store version needs a higher `MARKETING_VERSION` in
 `ios/App/App.xcodeproj/project.pbxproj`, the same for both targets; the build number counts by itself.

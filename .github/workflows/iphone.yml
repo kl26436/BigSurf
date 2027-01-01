@@ -2,22 +2,24 @@
 # explains it and lists the secrets.
 #
 #   push to a branch named iphone-…   builds it and opens it on a simulated iPhone
-#   by hand (Actions → iPhone app)    builds it for real and sends it to TestFlight
+#   push to next                      sends Surf TEST to TestFlight: the next version, as
+#                                     an app of its own, on the test copy's data
+#   by hand, on main                  sends the real app to TestFlight, on live data
+#
+# The branch alone decides which app and which data, so nobody can pick wrong.
 name: iPhone app
 
 on:
   push:
-    branches: ['iphone-*']
+    branches: ['iphone-*', next]
   workflow_dispatch:
-    inputs:
-      data:
-        description: Which data the app opens
-        type: choice
-        options: [live, test copy]
-        default: live
 
 permissions:
   contents: read
+
+env:
+  # Surf TEST? Everything but main and the plain iphone-… tries.
+  TEST_APP: ${{ github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/iphone-test') }}
 
 concurrency:
   group: iphone-${{ github.ref }}
@@ -25,7 +27,7 @@ concurrency:
 
 jobs:
   try:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref != 'refs/heads/next'
     # The xcode-27 Macs are often all taken. Apple takes Xcode 26 builds too.
     runs-on: macos-26
     timeout-minutes: 45
@@ -35,10 +37,18 @@ jobs:
         with: { node-version: 24 }
       - name: Put the web app in
         working-directory: phone
-        run: npm ci --legacy-peer-deps && npm run sync
+        run: |
+          npm ci --legacy-peer-deps
+          node build-web.mjs $([ "$TEST_APP" = true ] && echo --test)
+          npx cap sync ios
+      - name: Make it Surf TEST
+        if: env.TEST_APP == 'true'
+        run: node phone/make-test-app.mjs
       # A made-up one: Firebase stops an app that has none.
       - name: Stand-in for the Firebase file
         run: |
+          app_id=fit.bigsurf.app$([ "$TEST_APP" = true ] && echo .test || true)
+          echo "APP_ID=$app_id" >> "$GITHUB_ENV"
           plist=phone/ios/App/App/GoogleService-Info.plist
           plutil -create xml1 "$plist"
           put() { plutil -insert "$1" -string "$2" "$plist"; }
@@ -46,7 +56,7 @@ jobs:
           put GCM_SENDER_ID 123456789012
           put GOOGLE_APP_ID 1:123456789012:ios:0123456789abcdef012345
           put PROJECT_ID stand-in
-          put BUNDLE_ID fit.bigsurf.app
+          put BUNDLE_ID "$app_id"
           put CLIENT_ID 123456789012-standin.apps.googleusercontent.com
           put REVERSED_CLIENT_ID com.googleusercontent.apps.123456789012-standin
       - name: Build
@@ -69,6 +79,8 @@ jobs:
           codesign -d --entitlements - "$app" | tee entitlements.txt
           grep -q applesignin entitlements.txt
           ls "$app/PrivacyInfo.xcprivacy" "$app/public/index.html"
+          [ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$APP_ID" ]
+          [ "$(plutil -extract CFBundleIdentifier raw "$app/PlugIns/RestTimer.appex/Info.plist")" = "$APP_ID.rest" ]
           # The lock screen timer. Apple refuses a part whose numbers differ from the app's.
           for key in CFBundleShortVersionString CFBundleVersion; do
             [ "$(plutil -extract $key raw "$app/Info.plist")" = "$(plutil -extract $key raw "$app/PlugIns/RestTimer.appex/Info.plist")" ]
@@ -82,10 +94,10 @@ jobs:
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/App.app
           mkdir -p shots
-          xcrun simctl launch "$phone" fit.bigsurf.app
+          xcrun simctl launch "$phone" "$APP_ID"
           sleep 60
           xcrun simctl io "$phone" screenshot shots/open.png
-          xcrun simctl spawn "$phone" launchctl list | grep fit.bigsurf.app
+          xcrun simctl spawn "$phone" launchctl list | grep "$APP_ID"
           # The picture itself, small, for whoever can only read the log.
           sips -s format jpeg -s formatOptions 50 -Z 700 shots/open.png --out shots/small.jpg
           { set +x; echo PICTURE-START; base64 -i shots/small.jpg | fold -w 200; echo PICTURE-END; set -x; } 2>/dev/null
@@ -104,7 +116,7 @@ jobs:
           retention-days: 7
 
   testflight:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/next')
     runs-on: macos-26
     timeout-minutes: 60
     environment: app-store
@@ -114,20 +126,23 @@ jobs:
         with: { node-version: 24 }
       - name: Put the web app in
         working-directory: phone
-        env:
-          DATA: ${{ inputs.data }}
         run: |
           npm ci --legacy-peer-deps
-          node build-web.mjs $([ "$DATA" = 'test copy' ] && echo --test)
+          node build-web.mjs $([ "$TEST_APP" = true ] && echo --test)
           npx cap sync ios
+      - name: Make it Surf TEST
+        if: env.TEST_APP == 'true'
+        run: node phone/make-test-app.mjs
       - name: Keys
         env:
-          FIREBASE_FILE: ${{ inputs.data == 'live' && secrets.GOOGLE_SERVICE_INFO || secrets.GOOGLE_SERVICE_INFO_TEST }}
+          FIREBASE_FILE: ${{ github.ref == 'refs/heads/main' && secrets.GOOGLE_SERVICE_INFO || secrets.GOOGLE_SERVICE_INFO_TEST }}
           KEY: ${{ secrets.APP_STORE_KEY }}
         run: |
           umask 077
           printf '%s' "$FIREBASE_FILE" > phone/ios/App/App/GoogleService-Info.plist
           plutil -lint phone/ios/App/App/GoogleService-Info.plist
+          # The Firebase file has to be this app's own, or sign-in fails on the phone.
+          [ "$(plutil -extract BUNDLE_ID raw phone/ios/App/App/GoogleService-Info.plist)" = "fit.bigsurf.app$([ "$TEST_APP" = true ] && echo .test || true)" ]
           printf '%s' "$KEY" > "$RUNNER_TEMP/key.p8"
           echo "SCHEME=$(plutil -extract REVERSED_CLIENT_ID raw phone/ios/App/App/GoogleService-Info.plist)" >> "$GITHUB_ENV"
       # Signed for real only at the export, where Apple holds the certificate, so no
