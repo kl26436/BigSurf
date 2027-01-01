@@ -30,4 +30,8 @@ for (const id of [APP_ID, `${APP_ID}.rest`]) {
 }
 const app = (await ask(`apps?filter[bundleId]=${APP_ID}&limit=200`)).data.find((a) => a.attributes.bundleId === APP_ID);
 console.log(app ? `✔ App "${app.attributes.name}" in App Store Connect` : `✘ No app with ${APP_ID} in App Store Connect (Apps, +, New App)`);
+if (!app) {
+    const ours = (await ask('apps?limit=200')).data.filter((a) => a.attributes.bundleId.startsWith('fit.bigsurf'));
+    console.log(`  Apps there: ${ours.map((a) => `"${a.attributes.name}" with ${a.attributes.bundleId}`).join(', ') || 'none'}`);
+}
 if (!app || missing) process.exit(1);
