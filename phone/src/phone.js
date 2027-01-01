@@ -115,7 +115,7 @@ window.phoneApp = {
 
     /** Apple Health, for js/core/workout/health-link.js. Every time is in milliseconds. Apple's own page comes up only from ask(). */
     health: {
-        /** {available, write: 'ask' | 'on' | 'off'}. Apple doesn't say when reading was refused. */
+        /** {available, write: 'ask' | 'on' | 'off', more: Apple has something new to ask}. Apple doesn't say when reading was refused. */
         state: () => Health.state(),
         ask: () => Health.ask(),
         /** {bpm}, or {} when nothing measured it in the last half minute. */
@@ -131,6 +131,8 @@ window.phoneApp = {
         /** {workouts: [{id, version, startsAt, endsAt}]}: the ones we saved for this account. */
         saved: (which) => Health.saved(which),
         covered: (time) => Health.covered(time),
+        /** {workouts: [{id, kind, startsAt, endsAt, minutes, from, watch, meters?, average?, calories?}]}: what other apps saved. */
+        cardio: (time) => Health.cardio(time),
         /** {average, highest, calories}, or {} without enough heart rate. */
         numbers: (time) => Health.numbers(time),
         /** {samples: [{id, at, kg, from}], gone: [id], anchor}: what changed since the kept anchor. */

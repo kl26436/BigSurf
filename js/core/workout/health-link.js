@@ -17,7 +17,10 @@ const AGAIN_MS = 10 * 60_000;
 export const healthApp = () => phoneApp()?.health || null;
 /** settings.appleHealth: null never asked, false "Not now", or { workouts, weight }. */
 const choice = () => AppState.settings?.appleHealth ?? null;
-const wants = (what) => Boolean(healthApp() && choice()?.[what]);
+/** Each half by itself. Cardio came later: on for whoever connected before it. */
+const halves = () => (choice() ? { workouts: false, weight: false, cardio: true, ...choice() } : { workouts: false, weight: false, cardio: false });
+const ALL = { workouts: true, weight: true, cardio: true };
+const wants = (what) => Boolean(healthApp() && halves()[what]);
 const choose = async (value) => (await import('../ui/settings-ui.js')).updateSetting('appleHealth', value);
 const uid = () => AppState.currentUser?.uid;
 const quietly = (what, job) => job().catch((e) => { console.error(`❌ Apple Health, ${what}:`, e); return null; });
@@ -66,10 +69,10 @@ export const healthStarted = () => quietly('start', async () => {
     if (choice() === null) {
         const yes = await confirmSheet({
             title: 'Save workouts to Apple Health?',
-            message: 'They’ll show in the Fitness app. Big Surf can also show your heart rate and calories, and pick up your body weight.',
+            message: 'They’ll show in the Fitness app. Big Surf can also show your heart rate and calories, and pick up your body weight and cardio.',
             confirmLabel: 'Connect', cancelLabel: 'Not now',
         });
-        await choose(yes ? { workouts: true, weight: true } : false);
+        await choose(yes ? ALL : false);
         if (yes) { await allowed(); bringWeighIns(); }
     }
     if (!wants('workouts')) return healthStopped();
@@ -97,6 +100,12 @@ export const healthStopped = () => {
     return healthApp() ? quietly('stop', () => healthApp().discard()) : Promise.resolve();
 };
 
+/** When it was, with what the watch recorded after the last set left out. */
+async function timesOf(workout) {
+    const at = healthTimes(workout);
+    return at && healthTimes(workout, (await healthApp().cardio(at)).workouts);
+}
+
 const mark = async (id, health) => (await import('../data/data-manager.js')).patchWorkout(AppState, id, { health });
 
 const tile = (value, label) => `<div class="completion-stat"><span class="completion-stat-value">${value}</span><span class="completion-stat-label">${label}</span></div>`;
@@ -105,7 +114,7 @@ const tile = (value, label) => `<div class="completion-stat"><span class="comple
 export const healthFinished = (workout, { tiles, line }) => quietly('finish', async () => {
     stopHeart();
     if (!healthApp()) return;
-    const at = healthTimes(workout);
+    const at = await timesOf(workout).catch(() => healthTimes(workout));
     const nothing = !Object.keys(workout.exercises || {}).length;
     if (workout.health !== 'on' || !at || nothing) return healthStopped();
     const done = await healthApp().finish({ id: workout.workoutId, uid: uid(), version: 1, ...at }).catch((e) => { console.error('❌ Saving to Apple Health failed:', e); return {}; });
@@ -119,7 +128,7 @@ export const healthFinished = (workout, { tiles, line }) => quietly('finish', as
 
 /** A past workout's page. Read from Health each time, never kept by us. */
 export const showPastHeart = (workout, el) => quietly('past workout', async () => {
-    const at = workout.health && healthApp() ? healthTimes(workout) : null;
+    const at = workout.health && healthApp() ? await timesOf(workout) : null;
     if (!at || !el) return;
     const line = heartLine(await healthApp().numbers(at));
     if (!line) return;
@@ -158,7 +167,8 @@ async function tidy() {
     const workouts = await loadAllWorkouts(AppState) || [];
     if (uid() !== who) return;
     const running = AppState.currentWorkout || window.inProgressWorkout ? (AppState.savedData?.workoutId || window.inProgressWorkout?.workoutId) : null;
-    const fix = healthFixes(ours, workouts, { now, running });
+    const { workouts: others } = await health.cardio({ startsAt: now - LOOK_BACK_MS, endsAt: now });
+    const fix = healthFixes(ours, workouts, { now, running, others });
     for (const id of fix.missing) if (await reallyGone(id)) await health.remove({ id });
     for (const w of fix.replace) await health.save({ uid: who, ...w, again: true });
     for (const w of fix.save) {
@@ -217,6 +227,16 @@ async function fromHealth() {
     return (await getDocs(query(collection(db, 'users', uid(), 'measurements'), where('source', '==', HEALTH)))).docs.map((d) => ({ id: d.id }));
 }
 
+// ── Cardio ──────────────────────────────────────────────────────────
+
+/** What other apps saved between two times, for History, or null when it isn't wanted here. */
+export const cardioFromHealth = (startsAt, endsAt) => quietly('cardio', async () => {
+    if (!wants('cardio')) return null;
+    // Connected before there was cardio: Apple asks once more, for the distance.
+    if ((await healthApp().state()).more) await healthApp().ask();
+    return (await healthApp().cardio({ startsAt, endsAt })).workouts;
+});
+
 // ── When the app opens ──────────────────────────────────────────────
 
 let lastLook = 0;
@@ -245,7 +265,7 @@ if (typeof document !== 'undefined') {
 
 export function healthSettingsRow() {
     if (!healthApp()) return '';
-    const on = choice() && (choice().workouts || choice().weight);
+    const on = Object.values(halves()).some(Boolean);
     return `
                 <div class="srow srow--clickable" id="health-settings-item" onclick="openHealthSettings()">
                     <div class="srow-icon ic-primary"><i class="fas fa-heart"></i></div>
@@ -261,7 +281,7 @@ const redrawRow = () => { const row = document.getElementById('health-settings-i
 
 const switchRow = (what, name, about) => `
     <div class="srow"><div class="srow-info"><div class="srow-name">${name}</div><div class="srow-desc">${about}</div></div>
-        <button type="button" class="toggle ${choice()?.[what] ? 'on' : ''}" aria-label="${name}" aria-pressed="${Boolean(choice()?.[what])}" onclick="switchHealth('${what}')"></button></div>`;
+        <button type="button" class="toggle ${halves()[what] ? 'on' : ''}" aria-label="${name}" aria-pressed="${halves()[what]}" onclick="switchHealth('${what}')"></button></div>`;
 
 const NO_HEART = 'No heart rate in your workouts? Check that Heart Rate is on for Big Surf Fit in the Health app.'; // copy-ok: Apple's own name for the switch
 
@@ -273,18 +293,18 @@ async function drawSheet() {
             <div class="group">
                 ${switchRow('workouts', 'Workouts', may.write === 'off' ? 'Turned off in the Health app' : 'Saved to Health and Fitness')}
                 ${switchRow('weight', 'Body weight', 'Comes in from Health')}
+                ${switchRow('cardio', 'Cardio', 'Walks, stairs and runs show in History')}
             </div>
             <p class="health-note">${may.write === 'off' ? 'To save workouts, open the Health app, tap your picture, Apps, Big Surf Fit, and turn on Workouts.' : NO_HEART}</p>
-            <p class="health-note">Big Surf shows your heart rate and calories but doesn’t keep a copy. Your coach doesn’t see anything from Health.</p>`,
+            <p class="health-note">Big Surf shows your cardio, heart rate and calories but doesn’t keep a copy. Your coach doesn’t see anything from Health.</p>`,
     });
 }
 
 export const openHealthSettings = () => quietly('settings', async () => {
     const now = await healthApp().state();
     if (!now.available) { showNotification('This iPhone has no Apple Health', 'info'); return; }
-    const c = choice();
-    if (!c || !(c.workouts || c.weight)) {
-        await choose({ workouts: true, weight: true });
+    if (!Object.values(halves()).some(Boolean)) {
+        await choose(ALL);
         await allowed();
         redrawRow();
         bringWeighIns();
@@ -293,8 +313,8 @@ export const openHealthSettings = () => quietly('settings', async () => {
 });
 
 export const switchHealth = (what) => quietly('switch', async () => {
-    const on = !choice()?.[what];
-    await choose({ workouts: false, weight: false, ...choice(), [what]: on });
+    const on = !halves()[what];
+    await choose({ ...halves(), [what]: on });
     redrawRow();
     await drawSheet();
     if (on) {
@@ -303,6 +323,7 @@ export const switchHealth = (what) => quietly('switch', async () => {
         return;
     }
     if (what === 'workouts') { healthStopped(); return; }
+    if (what === 'cardio') return;
     const found = await fromHealth();
     if (!found.length) return;
     const drop = await confirmSheet({

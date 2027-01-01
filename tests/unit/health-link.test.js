@@ -25,6 +25,7 @@ beforeEach(() => {
         heart: vi.fn(async () => ({ bpm: 121 })), start: vi.fn(async () => ({ live: true })), discard: vi.fn(async () => ({})),
         finish: vi.fn(async () => ({ saved: true })), numbers: vi.fn(async () => ({ average: 118, highest: 156, calories: 300 })),
         weighIns: vi.fn(async () => ({ samples: [], gone: [], anchor: 'x' })), remove: vi.fn(async () => ({})),
+        cardio: vi.fn(async () => ({ workouts: [] })),
         saved: vi.fn(async () => ({ workouts: [{ id: 'gone', version: 1, startsAt: 1, endsAt: 2 }] })),
     };
     window.phoneApp = { health };
@@ -88,6 +89,29 @@ describe('finishing', () => {
     it('saves nothing for a workout that was never connected', async () => {
         expect((await finish({ health: undefined })).line.classList.contains('hidden')).toBe(true);
         expect(health.finish).not.toHaveBeenCalled();
+    });
+});
+
+describe('cardio from other apps', () => {
+    it('comes in for whoever connected before it, after Apple asked for the distance', async () => {
+        AppState.settings.appleHealth = { workouts: true, weight: true };
+        health.state.mockResolvedValue({ available: true, write: 'on', more: true });
+        expect(await link.cardioFromHealth(1, 2)).toEqual([]);
+        expect(health.ask).toHaveBeenCalledTimes(1);
+    });
+    it('is not read when it was never connected or turned off', async () => {
+        for (const c of [null, false, { workouts: true, weight: true, cardio: false }]) {
+            AppState.settings.appleHealth = c;
+            expect(await link.cardioFromHealth(1, 2)).toBeNull();
+        }
+        expect(health.cardio).not.toHaveBeenCalled();
+    });
+    it('ends our workout where the stairs began', async () => {
+        const stairs = Date.parse('2027-01-05T12:40:00Z');
+        health.cardio.mockResolvedValue({ workouts: [{ kind: 'stairs', startsAt: stairs }] });
+        const w = { ...workout(), completedAt: '2027-01-05T13:00:00Z', health: 'on', exercises: { exercise_0: { sets: [{ completed: true, doneAt: '2027-01-05T12:38:00Z' }] } } };
+        await link.healthFinished(w, { tiles: null, line: null });
+        expect(health.finish).toHaveBeenCalledWith(expect.objectContaining({ endsAt: stairs }));
     });
 });
 

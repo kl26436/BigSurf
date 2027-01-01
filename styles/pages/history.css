@@ -67,6 +67,18 @@
     border: 2px solid transparent;
     border-radius: 50%;
 }
+/* A dot on the edge of the circle: cardio that day. */
+.cal-day span { position: relative; }
+.cal-day__cardio {
+    position: absolute;
+    bottom: -3px;
+    left: calc(50% - 4px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px var(--bg-app);
+}
 .cal-day:active:not(:disabled) span { opacity: 0.7; }
 .cal-day.is-done span {
     background: color-mix(in srgb, var(--success) 58%, var(--bg-app));
@@ -100,6 +112,22 @@
     font-weight: 600;
     color: var(--badge-gold);
 }
+.history-week__cardio { float: right; font-weight: 400; color: var(--text-muted); }
+
+/* Cardio from Apple Health: smaller than a workout's picture, in the same column. */
+.history-cardio__icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 14px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--primary) 16%, var(--bg-app));
+    color: var(--primary);
+    font-size: var(--font-md);
+}
+.cardio-part { margin: 0 0 var(--space-8); font-size: var(--font-sm); color: var(--text-secondary); }
 .recent-workouts-section .btn-block { margin-top: var(--space-16); }
 
 /* A type of workout, as a picture in a list. */

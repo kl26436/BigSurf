@@ -10,7 +10,7 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "Health"
     public let pluginMethods: [CAPPluginMethod] = [
         "state", "ask", "heart", "start", "reattach", "discard", "finish", "numbers",
-        "saved", "save", "remove", "covered", "weighIns", "keepAnchor"
+        "saved", "save", "remove", "covered", "cardio", "weighIns", "keepAnchor"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     /// Runs the work and answers with what it gives, or with its error.
@@ -28,11 +28,18 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc func state(_ call: CAPPluginCall) { answer(call) { Health.state } }
+    @objc func state(_ call: CAPPluginCall) {
+        answer(call) {
+            // `more`: something to read that Apple hasn't asked about yet.
+            guard HKHealthStore.isHealthDataAvailable() else { return Health.state }
+            let asked = try await Health.store.statusForAuthorizationRequest(toShare: [.workoutType()], read: Health.toRead)
+            return Health.state.merging(["more": asked == .shouldRequest]) { $1 }
+        }
+    }
 
     @objc func ask(_ call: CAPPluginCall) {
         answer(call) {
-            try await Health.store.requestAuthorization(toShare: [.workoutType()], read: [.workoutType(), Health.heartRate, Health.energy, Health.bodyMass])
+            try await Health.store.requestAuthorization(toShare: [.workoutType()], read: Health.toRead)
             return Health.state
         }
     }
@@ -125,6 +132,14 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
         answer(call) { ["covered": try await Health.savedByAnother(try call.time("startsAt"), try call.time("endsAt"))] }
     }
 
+    /// Workouts other apps saved, such as walks from the watch.
+    @objc func cardio(_ call: CAPPluginCall) {
+        answer(call) {
+            let time = HKQuery.predicateForSamples(withStart: try call.time("startsAt"), end: try call.time("endsAt"))
+            return ["workouts": try await Health.workouts(time).filter { !Health.isOurs($0) }.map { Health.cardio($0) }]
+        }
+    }
+
     @objc func numbers(_ call: CAPPluginCall) {
         answer(call) { try await Health.numbers(try call.time("startsAt"), try call.time("endsAt")) }
     }
@@ -200,6 +215,9 @@ enum Health {
     nonisolated static let bodyMass = HKQuantityType(.bodyMass)
     /// Whose workout it is: two people can use one phone.
     nonisolated static let account = "BigSurfAccount"
+    nonisolated static let onFoot = HKQuantityType(.distanceWalkingRunning)
+    nonisolated static let byBike = HKQuantityType(.distanceCycling)
+    nonisolated static var toRead: Set<HKObjectType> { [.workoutType(), heartRate, energy, bodyMass, onFoot, byBike] }
     nonisolated static let perMinute = HKUnit.count().unitDivided(by: .minute())
     nonisolated static func anchorKey(_ uid: String) -> String { "health-weigh-ins-\(uid)" }
 
@@ -237,6 +255,48 @@ enum Health {
 
     static func workouts(_ predicate: NSPredicate) async throws -> [HKWorkout] {
         try await HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [SortDescriptor(\.startDate)]).result(for: store)
+    }
+
+    /// Also Surf TEST's in Big Surf and the other way round: two apps to Apple, one to the person.
+    static func isOurs(_ workout: HKWorkout) -> Bool {
+        workout.sourceRevision.source.bundleIdentifier.hasPrefix("fit.bigsurf.app")
+    }
+
+    /// What js/core/features/cardio.js reads. Only what was measured is in it.
+    static func cardio(_ workout: HKWorkout) -> [String: Any] {
+        var out: [String: Any] = [
+            "id": workout.uuid.uuidString, "kind": kind(workout), "startsAt": workout.startDate.ms, "endsAt": workout.endDate.ms,
+            "minutes": workout.duration / 60, "from": workout.sourceRevision.source.name,
+            "watch": workout.sourceRevision.productType?.hasPrefix("Watch") == true
+        ]
+        if let far = (workout.statistics(for: onFoot) ?? workout.statistics(for: byBike))?.sumQuantity() { out["meters"] = far.doubleValue(for: .meter()) }
+        if let average = workout.statistics(for: heartRate)?.averageQuantity() { out["average"] = Int(average.doubleValue(for: perMinute).rounded()) }
+        if let calories = workout.statistics(for: energy)?.sumQuantity() { out["calories"] = Int(calories.doubleValue(for: .kilocalorie()).rounded()) }
+        return out
+    }
+
+    private static func kind(_ workout: HKWorkout) -> String {
+        let indoor = workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool
+        func place(_ any: String, _ outdoors: String, _ indoors: String) -> String { indoor.map { $0 ? indoors : outdoors } ?? any }
+        switch workout.workoutActivityType {
+        case .walking: return place("walk", "outdoorWalk", "indoorWalk")
+        case .running: return place("run", "outdoorRun", "indoorRun")
+        case .cycling: return place("ride", "outdoorRide", "indoorRide")
+        case .hiking: return "hike"
+        case .stairClimbing, .stairs, .stepTraining: return "stairs"
+        case .elliptical: return "elliptical"
+        case .rowing: return "row"
+        case .swimming: return "swim"
+        case .highIntensityIntervalTraining: return "intervals"
+        case .jumpRope: return "jumpRope"
+        case .yoga: return "yoga"
+        case .pilates: return "pilates"
+        case .coreTraining: return "core"
+        case .traditionalStrengthTraining, .functionalStrengthTraining: return "strength"
+        case .basketball, .soccer, .tennis, .pickleball, .golf, .baseball, .softball, .volleyball, .americanFootball, .hockey, .badminton, .racquetball, .squash, .tableTennis:
+            return "sport"
+        default: return "other"
+        }
     }
 
     static func ours(id: String) async throws -> HKWorkout? { try await workouts(ourId(id)).last }

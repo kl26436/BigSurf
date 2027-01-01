@@ -15,13 +15,20 @@ export function lastSetAt(workout) {
 /**
  * From when to when it was, in milliseconds, or null when it can't be said. Apple wants
  * nothing untrue in Health: a workout nobody ended stops shortly after its last set.
+ * @param {object} workout
+ * @param {Array<{kind, startsAt}>} [others] - what other apps saved: stairs started on the
+ *   watch after the last set end ours, so that time isn't counted twice
  */
-export function healthTimes(workout) {
+export function healthTimes(workout, others = []) {
     const startsAt = ms(workout?.startedAt);
     let endsAt = ms(workout?.completedAt);
     if (!startsAt || !endsAt || workout.cancelledAt || workout.isManual) return null;
     const last = lastSetAt(workout);
-    if (last && last > startsAt && endsAt - last > FORGOT_MS) endsAt = last + 2 * MIN;
+    if (last && last > startsAt) {
+        const next = Math.min(...others.filter((o) => o.kind !== 'strength' && o.startsAt > last).map((o) => o.startsAt));
+        if (next < endsAt) endsAt = next;
+        if (endsAt - last > FORGOT_MS) endsAt = last + 2 * MIN;
+    }
     return endsAt > startsAt ? { startsAt, endsAt } : null;
 }
 
@@ -29,11 +36,11 @@ export function healthTimes(workout) {
  * What to change in Health so it matches the history.
  * @param {Array<{id, version, startsAt, endsAt}>} inHealth - ours, for this account
  * @param {object[]} workouts - the history
- * @param {{now: number, running?: string|null}} about
+ * @param {{now: number, running?: string|null, others?: object[]}} about - others: see healthTimes
  * @returns {{missing: string[], replace: object[], save: object[], confirm: string[]}}
  *   missing: in Health, not in the history that was read. Make sure it's really gone before removing it.
  */
-export function healthFixes(inHealth, workouts, { now, running = null }) {
+export function healthFixes(inHealth, workouts, { now, running = null, others = [] }) {
     const idOf = (w) => w.workoutId || w.docId || w.id;
     const byId = new Map(workouts.map((w) => [idOf(w), w]));
     const there = new Set(inHealth.map((h) => h.id));
@@ -42,14 +49,14 @@ export function healthFixes(inHealth, workouts, { now, running = null }) {
         if (h.id === running) continue;
         const w = byId.get(h.id);
         if (!w || w.cancelledAt) { out.missing.push(h.id); continue; }
-        const at = healthTimes(w);
+        const at = healthTimes(w, others);
         if (at && (Math.abs(at.startsAt - h.startsAt) > MIN || Math.abs(at.endsAt - h.endsAt) > MIN)) out.replace.push({ id: h.id, version: h.version + 1, ...at });
         if (w.health === 'on') out.confirm.push(h.id);
     }
     for (const w of workouts) {
         // Once saved it isn't put back: they may have deleted it in Health.
         if (w.health !== 'on' || there.has(idOf(w)) || idOf(w) === running) continue;
-        const at = healthTimes(w);
+        const at = healthTimes(w, others);
         if (at && now - at.endsAt < 14 * 24 * 60 * MIN) out.save.push({ id: idOf(w), version: 1, ...at });
     }
     return out;
