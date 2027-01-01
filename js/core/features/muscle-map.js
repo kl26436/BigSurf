@@ -86,6 +86,23 @@ const PARTS_OF_CHEST = [
     [/incline push ?up|decline|high to low|chest dip|lower (chest|pec)/, 'Lower chest'],
 ];
 
+// The parts of the upper arm, first match wins. A name that says no movement
+// stays plain "Biceps" or "Triceps". Pushdowns say all three, though many charts
+// say the outer head: measured over twelve weeks (Maeo 2022) the long head grew
+// most from them too, only less than from the same lift done overhead.
+const PARTS_OF_ARM = {
+    biceps: [
+        [/hammer|neutral grip|cross body/, 'Brachialis, under the biceps'],
+        [/incline|bayesian|behind|drag/, 'Biceps, long head'],
+        [/preacher|concentration|spider|scott/, 'Biceps, short head'],
+        [/curl/, 'Biceps, both heads'],
+    ],
+    triceps: [
+        [/overhead|french press|skull ?crusher|(dumbbell|db) tri(cep)?s? extension/, 'Triceps, long head'],
+        [/push ?down|extension|kickback|\bdips?\b|close grip|diamond|tate press/, 'Triceps, all three heads'],
+    ],
+};
+
 // Arms and Legs say too little to name one muscle.
 const BY_BODY_PART = { chest: 'chest', back: 'back', shoulders: 'shoulders', glutes: 'glutes', core: 'core', calves: 'calves', 'lower back': 'lower-back' };
 
@@ -110,7 +127,8 @@ export function muscleFor(name, bodyPart = '') {
     if (key === 'shoulders' && !/press|front|military|pike/.test(text)) return { key, label: 'Shoulders' };
     // One picture and one count for the chest; the name says which part of it.
     const chest = key === 'chest' && PARTS_OF_CHEST.find(([re]) => re.test(text));
-    return { key, label: chest ? chest[1] : MUSCLES[key] };
+    const arm = PARTS_OF_ARM[key]?.find(([re]) => re.test(text));
+    return { key, label: (chest || arm)?.[1] || MUSCLES[key] };
 }
 
 /** The other words people type for a muscle. */
@@ -138,13 +156,16 @@ const CALLED = new Map([
 export function muscleNameMatches(exercise, search) {
     const text = oneOf(String(search || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim());
     const delts = text === 'delt' || text === 'deltoid';
-    const part = { 'rotator cuff': 'Rotator cuff', 'upper chest': 'Upper chest', 'lower chest': 'Lower chest' }[text];
+    const part = { 'rotator cuff': 'Rotator cuff', 'upper chest': 'Upper chest', 'lower chest': 'Lower chest', brachialis: 'Brachialis, under the biceps' }[text];
+    const head = /^((bi|tri)ceps? )?(long|short) head$/.exec(text);
     const key = CALLED.get(text);
-    if (!key && !delts && !part) return false;
+    if (!key && !delts && !part && !head) return false;
     const ex = typeof exercise === 'string' ? { name: exercise } : exercise || {};
     const muscle = muscleFor(ex.name || ex.machine, ex._view?.bodyPart || ex.bodyPart || ex.category);
     if (!muscle) return false;
     if (part) return muscle.label === part;
+    if (head) return muscle.label.endsWith(`, ${head[3]} head`) && (!head[2] || muscle.key === `${head[2]}ceps`);
+    if (PARTS_OF_ARM[key]) return muscle.key === key;
     if (delts) return / delts$/.test(muscle.label);
     if (key === 'glutes') return groupOfMuscle(muscle.key) === 'Glutes'; // the outer ones too
     return muscle.key === key && muscle.label === MUSCLES[key];
@@ -161,5 +182,5 @@ const GUIDE_WORDS = { Adductors: 'Inner thighs', Tibialis: 'Shins', 'Lower Back'
 export function guideMuscles(words, exerciseName = '') {
     const muscle = exerciseName ? muscleFor(exerciseName) : null;
     const group = muscle && groupOfMuscle(muscle.key);
-    return [...new Set(words.map(w => (w === group ? muscle.label : GUIDE_WORDS[w] || w)))];
+    return [...new Set(words.map(w => (w === group || (muscle && w === MUSCLES[muscle.key]) ? muscle.label : GUIDE_WORDS[w] || w)))];
 }

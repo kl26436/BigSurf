@@ -8,7 +8,7 @@ const label = (name, part) => muscleFor(name, part)?.label ?? null;
 describe('muscleFor', () => {
     it.each([
         ['Leg Curl Machine', 'Legs', 'Hamstrings'],
-        ['Barbell Curl', 'Arms', 'Biceps'],
+        ['Barbell Curl', 'Arms', 'Biceps, both heads'],
         ['Cable Rear Delt Fly', 'Shoulders', 'Rear delts'],
         ['Reverse Pec Deck', 'Shoulders', 'Rear delts'],
         ['Cable Chest Fly', 'Chest', 'Chest'],
@@ -37,11 +37,11 @@ describe('muscleFor', () => {
         ['Leg Press', 'Legs', 'Quads'],
         ['Calf Raise Machine', 'Legs', 'Calves'],
         ['Barbell Shrug', 'Back', 'Traps'],
-        ['Dumbbell Kickback', 'Arms', 'Triceps'],
+        ['Dumbbell Kickback', 'Arms', 'Triceps, all three heads'],
         ['Dumbbell Kickback', 'Glutes', 'Glutes'],
         ['Decline Barbell Press', 'Chest', 'Lower chest'],
-        ['Seated Dip Machine', 'Arms', 'Triceps'],
-        ['Dips Press Machine', undefined, 'Triceps'],
+        ['Seated Dip Machine', 'Arms', 'Triceps, all three heads'],
+        ['Dips Press Machine', undefined, 'Triceps, all three heads'],
         ['Assisted Dip Machine', 'Chest', 'Chest'],
         ['Chest Dip', 'Chest', 'Lower chest'],
         ['Incline Dumbbell Press', 'Chest', 'Upper chest'],
@@ -113,5 +113,40 @@ describe('every other muscle', () => {
         expect(guideMuscles(['Glutes'], 'Hip Abduction Machine')).toEqual(['Outer glutes']);
         expect(guideMuscles(['Adductors'], 'Hip Adduction Machine')).toEqual(['Inner thighs']);
         expect(guideMuscles(['Shoulders', 'Lower Back'])).toEqual(['Shoulders', 'Lower back']);
+    });
+});
+
+describe('the heads of the biceps and triceps', () => {
+    const found = (q) => exercises.filter(e => muscleNameMatches(e, q)).map(e => e.name);
+
+    it.each([
+        ['Cable Overhead Triceps Extension', 'Triceps, long head'],
+        ['Dumbbell Tricep Extensions', 'Triceps, long head'],
+        ['EZ Bar Skull Crusher', 'Triceps, long head'],
+        ['Triceps Pushdown', 'Triceps, all three heads'],
+        ['Close-Grip Bench Press', 'Triceps, all three heads'],
+        ['Incline Dumbbell Curl', 'Biceps, long head'],
+        ['Preacher Curl (EZ Bar)', 'Biceps, short head'],
+        ['Incline Hammer Curl', 'Brachialis, under the biceps'],
+        ['Barbell Reverse Curl', 'Forearms'],
+        ['Kev tricep thing', 'Triceps'],
+    ])('%s is %s', (name, want) => expect(label(name, 'Arms')).toBe(want));
+
+    it('name every built-in arm exercise', () => {
+        const plain = exercises.map(e => muscleFor(e.name, e.bodyPart)?.label).filter(l => l === 'Biceps' || l === 'Triceps');
+        expect(plain).toEqual([]);
+    });
+
+    it('are found by name, and the whole muscle still finds them all', () => {
+        expect(found('triceps long head')).toContain('EZ Bar Skull Crusher');
+        expect(found('long head')).toEqual(expect.arrayContaining(['EZ Bar Skull Crusher', 'Incline Dumbbell Curl']));
+        expect(found('bicep short head')).toContain('Concentration Curl');
+        expect(found('biceps')).toEqual(expect.arrayContaining(['Barbell Curl', 'Rope Hammer Curl', 'Spider Curl']));
+        expect(found('triceps')).toEqual(expect.arrayContaining(['Triceps Pushdown', 'Bench Dip', 'EZ Bar Skull Crusher']));
+    });
+
+    it('are what an exercise\'s guide says it works', () => {
+        expect(guideMuscles(['Triceps'], 'EZ Bar Skull Crusher')).toEqual(['Triceps, long head']);
+        expect(guideMuscles(['Biceps'], 'Lat Pulldown')).toEqual(['Biceps']);
     });
 });
