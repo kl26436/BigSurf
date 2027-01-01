@@ -229,7 +229,7 @@ export function moveSets(rows, at, going, to) {
 
 // ── Last time ───────────────────────────────────────────────────────
 
-const forNow = ({ rpe, weightOk, ...set }) => ({ ...set, completed: true }); // eslint-disable-line no-unused-vars -- how hard it felt was that day
+const forNow = ({ rpe, weightOk, doneAt, ...set }) => ({ ...set, completed: true }); // eslint-disable-line no-unused-vars -- how hard it felt was that day
 
 /**
  * An exercise as it was last logged: its sets and its machine, whole. On the

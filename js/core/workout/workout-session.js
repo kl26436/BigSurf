@@ -40,6 +40,7 @@ import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
 import { copyOf, dropCopy, onlyOnThisPage } from '../data/workout-copies.js';
 import { workoutLogged } from '../data/shared-gyms-data.js';
+import { healthFinished, healthResumed, healthStarted, healthStopped } from './health-link.js';
 import { isOnline, serverLooksReachable, WRITE_ACK_WAIT_MS } from '../data/offline.js';
 
 // ===================================================================
@@ -352,6 +353,7 @@ async function startWorkoutNow(workoutType, { planWeek = true, templateId = null
     // 5.6.2 — usage stats on the template doc (fire-and-forget merge write):
     // most-used floats to the top of the library, cleanup finds the never-used.
     bumpTemplateUsage(AppState.savedData?.workoutType);
+    healthStarted(); // nothing waits for it
     return true;
 }
 
@@ -489,6 +491,7 @@ async function startFreestyleWorkoutNow(focus, seedExercises) {
 
     window.inProgressWorkout = { ...AppState.savedData, originalWorkout: AppState.currentWorkout };
     await saveWorkoutData(AppState);
+    healthStarted(); // nothing waits for it
 
     // Freestyle memory — precompute the "Recent" section (his own recently
     // freestyled exercises) before the add sheet auto-opens, so it renders in
@@ -986,7 +989,7 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
 
             ${prsHtml}
 
-            <div class="completion-stats-grid">
+            <div class="completion-stats-grid" id="completion-stats">
                 <div class="completion-stat">
                     <span class="completion-stat-value">${durationStr}</span>
                     <span class="completion-stat-label">Duration</span>
@@ -1004,6 +1007,8 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
                     <span class="completion-stat-label">Exercises</span>
                 </div>
             </div>
+
+            <p class="completion-health hidden" id="completion-health" aria-live="polite"></p>
 
             <div class="completion-switches" id="completion-switches"></div>
 
@@ -1106,6 +1111,7 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
 
     // Best-effort progressive enhancement — the modal is already usable without it.
     hydratePriorComparison(workoutData, totalVolume);
+    healthFinished(workoutData, { tiles: document.getElementById('completion-stats'), line: document.getElementById('completion-health') });
     import('./completion-switches.js').then(m => m.showSwitches(document.getElementById('completion-switches'), workoutData))
         .catch(e => console.error('❌ Switches on the finish screen failed:', e));
 
@@ -1571,6 +1577,7 @@ export async function cancelWorkout(skipConfirmation = false) {
     }
 
     AppState.savedData.cancelledAt = new Date().toISOString();
+    if (!window.editingHistoricalWorkout) healthStopped();
 
     // Fire-and-forget save — don't block UI on Firebase write
     saveWorkoutData(AppState).catch(err => {
@@ -1601,6 +1608,7 @@ export async function cancelWorkout(skipConfirmation = false) {
 
 /** Finished or cancelled on another device; its sets and this one's are together already. */
 export function closeWorkoutEndedElsewhere({ cancelled = false } = {}) {
+    healthStopped();
     AppState.reset();
     resetLocationState();
     setWorkoutActiveState(false);
@@ -1677,6 +1685,7 @@ export function continueInProgressWorkout() {
         .then(() => loadAutofillForAllExercises({ trigger: 'resume' }))
         .catch(err => console.error('❌ Autofill on resume failed:', err))
         .then(() => renderActiveWorkout());
+    healthResumed(); // nothing waits for it
 
     // Restore location from saved data
     if (window.inProgressWorkout.location) {
@@ -1961,6 +1970,7 @@ export async function discardInProgressWorkout() {
     }
 
     try {
+        healthStopped();
         // Store workout info BEFORE clearing variables
         const workoutToDelete = {
             workoutId: window.inProgressWorkout.workoutId,

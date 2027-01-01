@@ -209,7 +209,7 @@ function addSet() {
     // One that was planned and never ticked is the next one.
     const at = sets.findIndex((set) => !isDone(set));
     const like = at >= 0 && !isBlank(sets[at]) ? sets[at] : last;
-    const { rpe, weightOk, _userEdited, ...same } = like ? copy(like) : { reps: null, weight: null, originalUnit: _s.unit, type: 'working', _new: true }; // eslint-disable-line no-unused-vars -- those were about the other set
+    const { rpe, weightOk, doneAt, _userEdited, ...same } = like ? copy(like) : { reps: null, weight: null, originalUnit: _s.unit, type: 'working', _new: true }; // eslint-disable-line no-unused-vars -- those were about the other set
     sets.splice(at < 0 ? sets.length : at, at < 0 ? 0 : 1, { ...same, completed: true });
     _s.open = -1;
 }

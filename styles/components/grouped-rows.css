@@ -203,3 +203,11 @@ button.row-card > .fa-chevron-right { color: var(--text-muted); }
 
 /* More: what's in the app, then telling us about it. */
 .more-sheet .group + .group { margin-top: var(--space-16); }
+
+/* Plain lines under the rows of the Apple Health sheet. */
+.health-note {
+    margin: var(--space-12) var(--space-4) 0;
+    font-size: var(--font-sm);
+    color: var(--text-muted);
+    line-height: 1.4;
+}

@@ -78,6 +78,7 @@ jobs:
           app=App.xcarchive/Products/Applications/App.app
           codesign -d --entitlements - "$app" | tee entitlements.txt
           grep -q applesignin entitlements.txt
+          grep -q healthkit entitlements.txt
           ls "$app/PrivacyInfo.xcprivacy" "$app/public/index.html"
           [ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$APP_ID" ]
           [ "$(plutil -extract CFBundleIdentifier raw "$app/PlugIns/RestTimer.appex/Info.plist")" = "$APP_ID.rest" ]

@@ -54,6 +54,10 @@
 	<!-- Never asked for: the location library could, so Apple wants the words. -->
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Finds which of your gyms you’re at when you start a workout, and puts a new gym on the map.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Shows your heart rate and calories for a workout, picks up your body weight, and checks that a workout isn't saved twice.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Saves the workouts you log to Health, so they show in the Fitness app.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Finds which of your gyms you’re at when you start a workout, and puts a new gym on the map.</string>
 	<key>NSCameraUsageDescription</key>

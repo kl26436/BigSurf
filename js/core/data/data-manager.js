@@ -29,6 +29,7 @@ import { downloadFile, exportAllUserData } from './data-export-import.js';
 import { confidentEquipmentId } from './equipment-id-resolver.js';
 import { isRecoveryWorkout } from '../features/session-intent.js';
 import { AppState } from '../utils/app-state.js';
+import { phoneApp } from '../utils/phone-app.js';
 import { Config } from '../utils/config.js';
 
 /**
@@ -955,6 +956,7 @@ export async function historyChanged(state) {
  */
 export async function pastWorkoutsChanged(state) {
     await historyChanged(state);
+    if (phoneApp()?.health) import('../workout/health-link.js').then((m) => m.tidyHealth()).catch(() => {});
     import('../features/pr-tracker.js').then((m) => m.refreshRecords())
         .catch((e) => console.error('❌ Refreshing records failed:', e));
 }

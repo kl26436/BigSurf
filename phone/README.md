@@ -14,6 +14,11 @@ from another server. The website itself still has no build step.
   `ios/App/RestTimer/` draws it. RestTimer is a target of its own with its own id at Apple,
   `fit.bigsurf.app.rest`. With the app asleep nothing can redraw the card on time, so what it says
   has to be right before and after 0:00; the alert keeps the time. Its buttons need iOS 17.
+- `ios/App/App/HealthPlugin.swift` is Apple Health: a workout while it's going (iOS 26), saving, replacing
+  and removing it, heart rate, calories, weigh-ins. What goes there and when is decided in
+  `js/core/workout/health-link.js` and `js/core/features/health.js`. Heart rate and calories are read
+  from Health each time and never stored by us, and nothing from Health reaches the coach. Both ids at
+  Apple need the HealthKit capability. A simulated iPhone has no sensors: try it on a real one.
 - `/clip/map` on the website is the gym map (Apple's), for the app and the website alike. It has to be
   live before an app version that uses it.
 - `/clip` on the website plays form videos for the app; `index.html` hands Withings' answer to it.

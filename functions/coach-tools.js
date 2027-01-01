@@ -34,6 +34,7 @@ const { applyPrimaryChoice, pickPrimaries } = require('./progress-scoreboard');
 const { buildPlanTimeline, describeCadence, cadenceOf } = require('./plan-timeline');
 const { draftNextWave, rollWindow, cadenceFromProgram, ROTATION_POLICIES } = require('./plan-roller');
 // TP-1 — goals: the same validation, baseline and status math as the Goals page.
+const { goalsWithoutHealth, withoutHealth } = require('./body-stats');
 const { normalizeGoal, normalizeEvent, captureBaseline, goalsWithStatus, goalName, findSameGoal, GOAL_TYPES, GOAL_STATUSES, EVENT_KINDS } = require('./goal-progress');
 const { inferRole } = require('./movement-patterns');
 const { diceSimilarity } = require('./fuzzy-match');
@@ -1298,11 +1299,11 @@ function makeToolExecutors({ db, userId, source = 'chat', unit: rawUnit = 'lbs',
                     userDoc().collection('measurements').orderBy('date', 'desc').limit(365).get(),
                     userDoc().collection('dexa').orderBy('date', 'desc').limit(50).get(),
                 ]);
-                const goals = gSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const goals = goalsWithoutHealth(gSnap.docs.map(d => ({ id: d.id, ...d.data() })));
                 const events = eSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
                 const data = {
                     workouts: ctx.workouts, templates: ctx.templates,
-                    measurements: mSnap.docs.map(d => d.data()), dexa: dSnap.docs.map(d => d.data()),
+                    measurements: withoutHealth(mSnap.docs.map(d => d.data())), dexa: dSnap.docs.map(d => d.data()),
                     today: date, plates: ctx.plates,
                 };
                 const mainLifts = pickPrimaries({ templates: ctx.templates.filter(t => !t.archived), workouts: ctx.workouts, today: date }).map(p => p.name);

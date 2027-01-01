@@ -29,6 +29,7 @@ import { debugLog } from '../utils/config.js';
 
 // TP-1 — moved to body-stats.js (pure + mirrored, so goals and the report
 // card can use it server-side); re-exported so callers don't change.
+import { withoutHealth } from './body-stats.js';
 export { calculate7DayAverage } from './body-stats.js';
 
 /**
@@ -114,21 +115,22 @@ export async function saveBodyWeight(weight, unit, options = {}) {
 /**
  * Load body weight history from Firestore.
  * @param {number} [maxEntries=365] - Maximum entries to load
+ * @param {{forCoach?: boolean}} [how] - forCoach: without what came from Apple Health
  * @returns {Array} Deduplicated entries sorted by date ascending
  */
-export async function loadBodyWeightHistory(maxEntries = 365) {
+export async function loadBodyWeightHistory(maxEntries = 365, { forCoach = false } = {}) {
     if (!AppState.currentUser) return [];
 
     try {
         const userId = AppState.currentUser.uid;
-        return await _bwCache.get(`history:${maxEntries}`, userId, async () => {
+        return await _bwCache.get(`history:${maxEntries}${forCoach ? ':coach' : ''}`, userId, async () => {
             const ref = collection(db, 'users', userId, 'measurements');
             const q = query(ref, orderBy('date', 'desc'), limit(maxEntries));
             const snapshot = await getDocs(q);
             const entries = [];
             snapshot.forEach(d => entries.push({ id: d.id, ...d.data() }));
             // Deduplicate and sort ascending
-            return deduplicateByDate(entries);
+            return deduplicateByDate(forCoach ? withoutHealth(entries) : entries);
         });
     } catch (error) {
         console.error('❌ Failed to load body weight history:', error);
@@ -137,7 +139,8 @@ export async function loadBodyWeightHistory(maxEntries = 365) {
 }
 
 /**
- * Get the latest body weight entry.
+ * The latest body weight, for the sets of a bodyweight exercise. Not one from Apple
+ * Health: sets go to the coach, and what's in Health doesn't.
  * @returns {Object|null}
  */
 export async function getLatestBodyWeight() {
@@ -146,12 +149,10 @@ export async function getLatestBodyWeight() {
     try {
         const userId = AppState.currentUser.uid;
         const ref = collection(db, 'users', userId, 'measurements');
-        const q = query(ref, orderBy('timestamp', 'desc'), limit(1));
+        const q = query(ref, orderBy('timestamp', 'desc'), limit(40));
         const snapshot = await getDocs(q);
 
-        if (snapshot.empty) return null;
-        const d = snapshot.docs[0];
-        return { id: d.id, ...d.data() };
+        return withoutHealth(snapshot.docs.map(d => ({ id: d.id, ...d.data() })))[0] || null;
     } catch (error) {
         console.error('❌ Failed to get latest body weight:', error);
         return null;

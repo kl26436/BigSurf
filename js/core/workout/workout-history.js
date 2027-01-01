@@ -12,6 +12,7 @@ import { guidesLoaded, loadGuideIndex } from '../features/exercise-guides.js';
 import {
     bestLine, betterLine, effortLine, exercisesOf, logCheckTitle, newBests, setsLine, weeksOfHistory, workoutType,
 } from '../features/history-view.js';
+import { isInHealth, showPastHeart } from './health-link.js';
 import { setsIn } from '../features/home-day.js';
 import { noteOf, placeOf } from '../features/past-workout.js';
 
@@ -408,12 +409,14 @@ export function getWorkoutHistory(appState) {
             content.innerHTML = `
                 ${status === 'completed' || status === 'partial' ? '' : `<div class="wd-status wd-status--${escapeAttr(status)}">${status === 'incomplete' ? 'Not finished' : escapeHtml(formatStatus(status))}</div>`}
                 ${about ? `<p class="wd-about">${escapeHtml(about)}</p>` : ''}
+                <p class="wd-about hidden" data-heart></p>
                 ${workout.sessionLabel ? `<p class="wd-about">${escapeHtml(workout.sessionLabel)}${workout.basedOn ? ', from your plan' : ''}</p>` : ''}
                 ${noteOf(workout) ? `<p class="wd-note">${escapeHtml(noteOf(workout))}</p>` : ''}
                 ${list.some((e) => e.ex) ? '<p class="wd-about">Tap an exercise to fix its sets.</p>' : ''}
                 ${holdHintHtml(list.map((e) => e.name))}
                 ${exerciseGridHtml(list.map((e) => this.detailTileHtml(workout, e, bests))) || '<p class="wd-about">No exercises were saved with this workout.</p>'}
                 <button type="button" class="btn btn-secondary btn-block wd-add" onclick="addPastExercise()"><i class="fas fa-plus" aria-hidden="true"></i> Add exercise</button>`;
+            showPastHeart(workout, content.querySelector('[data-heart]'));
         },
 
         /** What was logged, and what was planned but skipped. */
@@ -496,7 +499,7 @@ window.deleteWorkoutById = async function (docId) {
 
     const confirmDelete = await confirmSheet({
         title: `Delete workout from ${displayDate}?`,
-        message: "This can't be undone.",
+        message: `${isInHealth(workout) ? 'It goes from Apple Health too. ' : ''}This can't be undone.`,
         confirmLabel: 'Delete workout',
         cancelLabel: 'Keep workout',
         destructive: true,

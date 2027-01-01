@@ -40,6 +40,23 @@ beforeEach(() => {
     AppState.exerciseUnits = {};
 });
 
+describe('when a set was done', () => {
+    it('is saved with the tick and goes with it', () => {
+        start({ id: 'm', name: 'Acme Press', equipmentType: 'Selectorized' });
+        tick(0, 85);
+        expect(Math.abs(Date.now() - Date.parse(sets()[0].doneAt))).toBeLessThan(5000);
+        aw.awToggleSet(0, 0);
+        expect(sets()[0].doneAt).toBeUndefined();
+    });
+    it('is not made up for a past workout', () => {
+        start({ id: 'm', name: 'Acme Press', equipmentType: 'Selectorized' });
+        window.editingHistoricalWorkout = true;
+        try { tick(0, 85); } finally { delete window.editingHistoricalWorkout; }
+        expect(sets()[0]).toMatchObject({ completed: true });
+        expect(sets()[0].doneAt).toBeUndefined();
+    });
+});
+
 describe('a mistyped weight', () => {
     it('asks on a machine with no history, and one tap puts the right number in', async () => {
         start({ id: 'm', name: 'Acme Press', equipmentType: 'Selectorized' });

@@ -16,6 +16,7 @@ const { reportWeek, DEFAULT_TIME_ZONE } = require('./report-card');
 const { planTemplatesToArchive } = require('./plan-sessions');
 const { usualGym } = require('./gym-profile');
 const { leftOut } = require('./plan-pool');
+const { goalsWithoutHealth, withoutHealth } = require('./body-stats');
 
 /** Everything the roller (and get_plan / draft_next_wave) read, for one user. */
 async function loadPlanData(userRef, { today }) {
@@ -53,9 +54,9 @@ async function loadPlanData(userRef, { today }) {
         programs: progSnap.docs.map(d => ({ id: d.id, ...d.data() })),
         templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })),
         workouts,
-        goals: gSnap.docs.map(d => ({ id: d.id, ...d.data() })),
+        goals: goalsWithoutHealth(gSnap.docs.map(d => ({ id: d.id, ...d.data() }))),
         events: eSnap.docs.map(d => ({ id: d.id, ...d.data() })),
-        measurements: mSnap.docs.map(d => d.data()),
+        measurements: withoutHealth(mSnap.docs.map(d => d.data())),
         dexa: dSnap.docs.map(d => d.data()),
         settings, unit, today,
         library: [...byName.values()],

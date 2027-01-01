@@ -193,6 +193,7 @@ public class SurfPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
 class SurfViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SurfPlugin())
+        bridge?.registerPluginInstance(HealthPlugin())
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
