@@ -6,6 +6,7 @@ import { isAppleMobile, isInstalled } from './home-screen.js';
 import { AppState } from '../utils/app-state.js';
 import { answerCoach, coachAnswer, coachIsForMe, coachOpens, loadAgreements, termsAnswer } from '../data/agreements.js';
 import { legalIsOn } from '../features/legal.js';
+import { healthSettingsRow } from '../workout/health-link.js';
 import { openCoachAsk } from './coach-ask.js';
 import { Config, APP_VERSION } from '../utils/config.js';
 import { buildLabel } from '../utils/app-update.js';
@@ -64,6 +65,10 @@ export const DEFAULT_SETTINGS = {
     // Target body weight in the user's preferred unit (lbs or kg, matching weightUnit).
     // Older than goals: a body weight goal on the Goals page comes before it.
     bodyWeightGoal: null,
+
+    // Apple Health, in the iPhone app: null = not asked yet, false = "Not now",
+    // or { workouts, weight } (health-link.js).
+    appleHealth: null,
 
     // Plate Calculator
     plateLbs: [45, 35, 25, 10, 5, 2.5],
@@ -584,7 +589,7 @@ export function renderSettings() {
 
             <!-- Connections -->
             <div class="group-label">Connections</div>
-            <div class="group">
+            <div class="group">${healthSettingsRow()}
                 <div id="withings-settings-item" class="srow srow--clickable" onclick="handleWithingsSettingsAction()">
                     <div class="srow-icon ic-primary"><i class="fas fa-link"></i></div>
                     <div class="srow-info">

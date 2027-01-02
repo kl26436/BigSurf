@@ -18,6 +18,7 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		B5000000000000000000A001 /* SurfPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5000000000000000000B001 /* SurfPlugin.swift */; };
+		B5000000000000000000A0F1 /* HealthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5000000000000000000B0F1 /* HealthPlugin.swift */; };
 		B5000000000000000000A002 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B5000000000000000000B002 /* PrivacyInfo.xcprivacy */; };
 		B5000000000000000000A003 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = B5000000000000000000B003 /* GoogleService-Info.plist */; };
 		B5000000000000000000A004 /* RestCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5000000000000000000B004 /* RestCard.swift */; };
@@ -64,6 +65,7 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		B5000000000000000000B001 /* SurfPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SurfPlugin.swift"; sourceTree = "<group>"; };
+		B5000000000000000000B0F1 /* HealthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HealthPlugin.swift"; sourceTree = "<group>"; };
 		B5000000000000000000B002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
 		B5000000000000000000B003 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		B5000000000000000000B004 /* RestCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestCard.swift; sourceTree = "<group>"; };
@@ -124,6 +126,7 @@
 				B5000000000000000000B003 /* GoogleService-Info.plist */,
 				B5000000000000000000B002 /* PrivacyInfo.xcprivacy */,
 				B5000000000000000000B001 /* SurfPlugin.swift */,
+				B5000000000000000000B0F1 /* HealthPlugin.swift */,
 				B5000000000000000000B004 /* RestCard.swift */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
@@ -260,6 +263,7 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				B5000000000000000000A001 /* SurfPlugin.swift in Sources */,
+				B5000000000000000000A0F1 /* HealthPlugin.swift in Sources */,
 				B5000000000000000000A004 /* RestCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

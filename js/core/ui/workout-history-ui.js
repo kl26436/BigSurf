@@ -286,5 +286,6 @@ export function openWorkoutDetailMenu() {
 if (typeof window !== 'undefined') {
     window.openWorkoutDetailMenu = openWorkoutDetailMenu;
     window.openHistoryDay = (date) => window.workoutHistory?.openDay(date);
+    window.openCardioLine = (key) => window.workoutHistory?.openCardioLine(key);
     window.showEarlierHistory = () => window.workoutHistory?.showEarlier();
 }

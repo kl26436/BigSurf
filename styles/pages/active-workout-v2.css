@@ -86,6 +86,16 @@
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
 }
+.aw-title__heart {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: var(--font-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+.aw-title__heart[hidden] { display: none; }
+.aw-title__heart > i { font-size: var(--font-2xs); color: var(--danger); }
 .aw-title__meta {
     font-size: var(--font-2xs);
     color: var(--text-muted);

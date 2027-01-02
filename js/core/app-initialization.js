@@ -774,6 +774,7 @@ export function setupAuthenticationListener() {
                     } catch (e) {
                         console.error('❌ Withings post-auth processing failed:', e);
                     }
+                    if (phoneApp()?.health) import('./workout/health-link.js').then((m) => m.healthAtLaunch()).catch(() => {});
 
                     // Their age and the terms first, then onboarding if it's their first login
                     import('./data/agreements.js').then((m) => m.loadAgreements()).catch(() => {});

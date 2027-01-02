@@ -7,6 +7,7 @@
 // and pushes; the eval runner builds the same request from fixtures.
 
 const { weekViewOf, addDaysTo } = require('./plan-days');
+const { goalsWithoutHealth, withoutHealth } = require('./body-stats');
 const { buildReportCard, reportWeek, cardForModel, parseReportCardReply, DEFAULT_TIME_ZONE } = require('./report-card');
 const { DIGEST_MODEL, REPORT_CARD_SYSTEM } = require('./coach-prompts');
 const { usualGym } = require('./gym-profile');
@@ -58,9 +59,9 @@ async function buildReportCardRequest(userRef, { force = false, now = new Date()
         weekPlan: planSnap.exists ? weekViewOf(planSnap.data() || null, { workouts, templates: tSnap.docs.map(d => ({ id: d.id, ...d.data() })), today: week.today }) : null,
         weekChanges: changeSnap.exists ? changeSnap.data() : null,
         program: progSnap.empty ? null : progSnap.docs[0].data(),
-        measurements: mSnap.docs.map(d => d.data()),
+        measurements: withoutHealth(mSnap.docs.map(d => d.data())),
         dexa: dSnap.docs.map(d => d.data()),
-        goals: gSnap.docs.map(d => ({ id: d.id, ...d.data() })),
+        goals: goalsWithoutHealth(gSnap.docs.map(d => ({ id: d.id, ...d.data() }))),
         events: eSnap.docs.map(d => ({ id: d.id, ...d.data() })),
         settings, unit, week, today: week.today,
         rotation: {

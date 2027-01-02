@@ -45,6 +45,33 @@ describe('a workout has one category', () => {
     });
 });
 
+describe('cardio from Apple Health', () => {
+    const at = (d, h, m = 0) => new Date(2026, 0, d, h, m).getTime();
+    const walk = (id, d, h) => ({ id, kind: 'outdoorWalk', startsAt: at(d, h), endsAt: at(d, h, 30), minutes: 30, meters: 2414, average: 104, watch: true, from: 'Watch' });
+    it('is one line a day with a dot, and not a workout', async () => {
+        history.cardio = [walk('a', 5, 7), walk('b', 5, 18), walk('c', 12, 7)];
+        await show(done('Push'));
+        expect(rows().map((r) => r.querySelector('.row-card__title').textContent)).toEqual(['Outdoor walk', '2 outdoor walks', 'Push']);
+        expect(rows()[1].querySelector('.row-card__subtitle').textContent).toBe('Monday 5, 1 h, 3.0 mi');
+        expect(document.querySelectorAll('.cal-day__cardio').length).toBe(2);
+        expect(day(12).className).toBe('cal-day');
+        expect(document.getElementById('currentMonth').textContent).toMatch(/1 workout, 2 days with cardio/);
+        expect(document.querySelector('.history-week__cardio').textContent).toBe('30 min cardio');
+    });
+    it('opens each walk on its own, and a day with only cardio can still get a workout', async () => {
+        history.cardio = [walk('a', 5, 7), walk('b', 5, 18)];
+        await show();
+        window.openHistoryDay('2026-01-05');
+        const sheet = document.getElementById('cardio-sheet');
+        expect(sheet.querySelectorAll('.cardio-part').length).toBe(2);
+        expect(sheet.textContent).toContain('From your Apple Watch.');
+        window.showAddManualWorkoutModal = vi.fn();
+        expect([...sheet.querySelectorAll('button')].find((b) => b.textContent === 'Add a workout').getAttribute('onclick')).toBe("addWorkoutToDay('2026-01-05')");
+        window.addWorkoutToDay('2026-01-05');
+        expect(window.showAddManualWorkoutModal).toHaveBeenCalledWith('2026-01-05');
+    });
+});
+
 describe('the calendar', () => {
     it('marks the days you trained and counts them', async () => {
         await show(done('Push'), done('Pull', '2026-01-07'), done('Legs', '2025-12-30'));

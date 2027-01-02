@@ -19,6 +19,7 @@ import { selectRotation } from '../features/exercise-rotation.js';
 import { getNextInGroup, isLastInGroupRound, groupExercises, ungroupExercise } from '../features/superset-manager.js';
 import { haptic } from '../utils/haptics.js';
 import { navigateTo } from '../ui/navigation.js';
+import { heartHtml } from './health-link.js';
 import { ensureFreshBodyWeight } from '../features/bodyweight-prompt.js';
 import { scheduleRestNotification, cancelRestNotification, isFCMAvailable } from '../utils/push-notification-manager.js';
 import { videoPlayerHtml } from './form-video.js';
@@ -385,6 +386,7 @@ function renderWorkoutHeader() {
                 <div class="aw-title__name">${escapeHtml(workoutName)}</div>
                 <div class="aw-title__line">
                     <span class="aw-title__elapsed">${elapsed}</span>
+                    ${heartHtml()}
                     ${locName ? `<button type="button" class="aw-title__loc" onclick="changeWorkoutLocation()" aria-label="Change gym, now ${escapeAttr(locName)}"><i class="fas fa-map-marker-alt" aria-hidden="true"></i><span>${escapeHtml(locName)}</span></button>` : ''}
                 </div>
                 ${exerciseCount > 0 ? `<div class="aw-title__meta">Exercise ${currentExerciseIdx + 1}/${exerciseCount}${programMeta}${intentMeta}</div>` : ''}
@@ -2128,6 +2130,7 @@ export function awToggleSet(exerciseIdx, setIdx) {
     if (set.completed) {
         // UN-COMPLETE: allow user to fix mistakes
         set.completed = false;
+        if (!window.editingHistoricalWorkout) delete set.doneAt;
         delete set.weightOk;
         if (_weightAsk?.set === set) _weightAsk = null;
         set._userEdited = true; // keep values visible after unchecking
@@ -2181,6 +2184,8 @@ export function awToggleSet(exerciseIdx, setIdx) {
             }
         }
         set.completed = true;
+        // When it was done: heart rate belongs to a set by its time. Not for a day put in order afterwards.
+        if (!window.editingHistoricalWorkout) set.doneAt = new Date().toISOString();
         set._userEdited = true;
         // Only stamp originalUnit = currentUnit when the user actually typed a
         // value in the current display unit. When falling back to an autofilled

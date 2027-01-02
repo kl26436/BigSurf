@@ -28,6 +28,17 @@ function calculate7DayAverage(entries) {
     });
 }
 
+/** What a weigh-in from Apple Health says it came from. */
+const HEALTH = 'apple-health';
+
+/**
+ * For everything the AI coach reads: nothing that came from Apple Health. Apple allows
+ * it only with a permission of its own, and the app says the coach doesn't see it.
+ */
+const withoutHealth = (weighIns) => (weighIns || []).filter(m => m?.source !== HEALTH);
+/** A goal's starting point can be a weight from Health too (goals.js#createGoal). */
+const goalsWithoutHealth = (goals) => (goals || []).map(g => (g?.baselineFrom === HEALTH ? { ...g, baseline: null } : g));
+
 const DAY = 86400000;
 const toDay = (s) => new Date(`${s}T12:00:00`);
 function shiftDate(dateStr, n) {
@@ -93,4 +104,4 @@ function scansAsOf(scans = [], asOf) {
     return (scans || []).filter(s => s?.date && (!asOf || s.date <= asOf)).sort((a, b) => b.date.localeCompare(a.date));
 }
 
-module.exports = { calculate7DayAverage, shiftDate, daysBetween, OUTLIER_SHARE, dailyWeights, weightAverage, scanLeanMass, scanBodyFatPct, scansAsOf };
+module.exports = { calculate7DayAverage, HEALTH, withoutHealth, goalsWithoutHealth, shiftDate, daysBetween, OUTLIER_SHARE, dailyWeights, weightAverage, scanLeanMass, scanBodyFatPct, scansAsOf };

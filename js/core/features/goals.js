@@ -14,6 +14,7 @@ import { displayWeight } from '../ui/ui-helpers.js';
 import {
     normalizeGoal, normalizeEvent, captureBaseline, goalsWithStatus, findSameGoal, goalName,
 } from './goal-progress.js';
+import { HEALTH, goalsWithoutHealth, shiftDate } from './body-stats.js';
 import { pickPrimaries } from './progress-scoreboard.js';
 
 const uid = () => AppState.currentUser?.uid || null;
@@ -67,13 +68,13 @@ async function templatesNow() {
  * Everything goal math reads, in one object: what measureGoal / captureBaseline
  * / goalsWithStatus take as `data`.
  */
-export async function loadGoalData() {
+export async function loadGoalData({ forCoach = false } = {}) {
     const today = AppState.getTodayDateString();
     const unit = AppState.globalUnit === 'kg' ? 'kg' : 'lbs';
     const [workouts, templates, measurements, dexa] = await Promise.all([
         loadAllWorkouts(AppState).catch(() => []),
         templatesNow(),
-        import('./body-measurements.js').then(m => m.loadBodyWeightHistory(365)).catch(() => []),
+        import('./body-measurements.js').then(m => m.loadBodyWeightHistory(365, { forCoach })).catch(() => []),
         import('./dexa-scan.js').then(m => m.loadDexaHistory(50)).catch(() => []),
     ]);
     const done = (workouts || []).filter(w => w?.completedAt && !w.cancelledAt);
@@ -98,7 +99,8 @@ export async function createGoal(draft, data, { events = [], goals = [] } = {}) 
     const same = findSameGoal(v.goal, goals);
     if (same) return { ok: false, error: `You already have this goal (${goalName(same, { events })}) — change its target from its row instead.` };
     const { baseline, direction } = captureBaseline(v.goal, data);
-    const goal = { ...v.goal, direction, baseline, createdAt: new Date().toISOString(), source: 'app' };
+    const fromHealth = baseline && v.goal.type === 'bodyweight' && (data.measurements || []).some(m => m.source === HEALTH && m.date >= shiftDate(data.today, -7));
+    const goal = { ...v.goal, direction, baseline, ...(fromHealth ? { baselineFrom: HEALTH } : {}), createdAt: new Date().toISOString(), source: 'app' };
     const id = newId('goal');
     try {
         await setDoc(doc(db, 'users', uid(), 'goals', id), goal);
@@ -159,7 +161,8 @@ export async function deleteEvent(id) {
 }
 
 /** Goals + events + statuses, for the page and the coach context. */
-export async function loadGoalsWithStatus() {
-    const [goals, events, data] = await Promise.all([loadGoals(), loadEvents(), loadGoalData()]);
+export async function loadGoalsWithStatus({ forCoach = false } = {}) {
+    const [all, events, data] = await Promise.all([loadGoals(), loadEvents(), loadGoalData({ forCoach })]);
+    const goals = forCoach ? goalsWithoutHealth(all) : all;
     return { goals, events, data, rows: goalsWithStatus(goals, { ...data, events }) };
 }

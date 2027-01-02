@@ -340,7 +340,7 @@ export async function askCoach(question, { note = '', about = null } = {}) {
         let currentPlan = null;
         try {
             const [{ loadGoalsWithStatus }, { formatGoalsContext }] = await Promise.all([import('./goals.js'), import('./goal-progress.js')]);
-            const g = await loadGoalsWithStatus();
+            const g = await loadGoalsWithStatus({ forCoach: true });
             goalsBlock = formatGoalsContext({ goals: g.goals, events: g.events, data: g.data });
             // TP-3 / A2 — the plan line: split, cadence, this week's kind, the next lighter week.
             try {
@@ -1253,7 +1253,7 @@ async function buildHealthSummary(unit) {
     // --- Weight + body-fat trend (Withings scale / manual entries) ---
     try {
         const { loadBodyWeightHistory } = await import('./body-measurements.js');
-        const hist = await loadBodyWeightHistory(365); // ascending by date, deduped
+        const hist = await loadBodyWeightHistory(365, { forCoach: true }); // ascending by date, deduped
         if (hist.length > 0) {
             const toUnit = (e) => convertWeight(e.weight, e.unit || 'lbs', unit);
             const newest = hist[hist.length - 1];

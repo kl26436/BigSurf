@@ -12,10 +12,14 @@ import { guidesLoaded, loadGuideIndex } from '../features/exercise-guides.js';
 import {
     bestLine, betterLine, effortLine, exercisesOf, logCheckTitle, newBests, setsLine, weeksOfHistory, workoutType,
 } from '../features/history-view.js';
+import { cardioFromHealth, healthApp, isInHealth, showPastHeart } from './health-link.js';
+import { cardioDays, cardioLines, cardioMinutes } from '../features/cardio.js';
+import { cardioRowHtml, openCardioSheet } from '../ui/cardio-ui.js';
 import { setsIn } from '../features/home-day.js';
 import { noteOf, placeOf } from '../features/past-workout.js';
 
 const WEEKS = 4;
+const CARDIO_BACK_MS = 90 * 24 * 60 * 60_000; // at first; an earlier month reads more
 const idOf = (w) => w?.docId || w?.id || w?.date;
 const pad = (n) => String(n).padStart(2, '0');
 const localDay = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -53,6 +57,8 @@ export function getWorkoutHistory(appState) {
         currentCalendarDate: new Date(),
         calendarWorkouts: {}, // 'YYYY-MM-DD' -> that day's workouts, for the month on screen
         weeksShown: WEEKS,
+        cardio: [], // from Apple Health, since cardioFrom
+        cardioFrom: 0,
         logTitle: '',
         resolveWorkoutDisplayName,
 
@@ -156,6 +162,31 @@ export function getWorkoutHistory(appState) {
             await this.loadCalendarWorkouts();
             this.updateCalendarDisplay();
             this.checkLog();
+            this.loadCardio({ again: true });
+        },
+
+        /** Cardio from Apple Health, as far back as the page shows. It joins the page when it's there. */
+        async loadCardio({ again = false } = {}) {
+            if (!healthApp()) return;
+            const now = Date.now();
+            const d = this.currentCalendarDate;
+            const need = Math.min(now - CARDIO_BACK_MS, now - this.weeksShown * 7 * 24 * 60 * 60_000 - CARDIO_BACK_MS / 3, new Date(d.getFullYear(), d.getMonth(), 1).getTime(), again ? Infinity : this.cardioFrom || Infinity);
+            if (!again && this.cardioFrom && need >= this.cardioFrom) return;
+            const read = this._cardioRead = (this._cardioRead || 0) + 1;
+            const found = await cardioFromHealth(need, now);
+            if (read !== this._cardioRead) return; // a newer one is on its way
+            this.cardio = found || [];
+            this.cardioFrom = need;
+            this.updateCalendarDisplay();
+        },
+
+        cardioLines() {
+            return this.cardio.length ? cardioLines(this.cardio, this.currentHistory, { unit: unitNow() }) : [];
+        },
+
+        openCardioLine(key) {
+            const line = this.cardioLines().find((l) => l.key === key);
+            if (line) openCardioSheet([line], { unit: unitNow() });
         },
 
         /** The row that says something in the log looks off. After the page is up: it's extra. */
@@ -222,14 +253,16 @@ export function getWorkoutHistory(appState) {
             this.weeksShown = WEEKS;
             await this.loadCalendarWorkouts();
             this.updateCalendarDisplay();
+            this.loadCardio();
         },
 
         updateCalendarDisplay() {
             const title = document.getElementById('currentMonth');
             const n = Object.values(this.calendarWorkouts).flat().filter((w) => w.status === 'completed' || w.status === 'partial').length;
+            const moved = cardioDays(this.cardioLines().filter((l) => l.date.startsWith(localDay(this.currentCalendarDate).slice(0, 7))));
             if (title) {
                 title.innerHTML = `<span class="current-month__name">${this.currentCalendarDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span>
-                    <span class="current-month__count">${n ? plural(n, 'workout') : 'No workouts'}</span>`;
+                    <span class="current-month__count">${n ? plural(n, 'workout') : 'No workouts'}${moved ? `, ${plural(moved, 'day')} with cardio` : ''}</span>`;
             }
             this.generateCalendarGrid();
         },
@@ -240,16 +273,18 @@ export function getWorkoutHistory(appState) {
                 const year = this.currentCalendarDate.getFullYear();
                 const month = this.currentCalendarDate.getMonth();
                 const today = localDay(new Date());
+                const cardio = this.cardioLines();
                 const days = new Date(year, month + 1, 0).getDate();
                 let html = '<span></span>'.repeat(new Date(year, month, 1).getDay());
                 for (let day = 1; day <= days; day++) {
                     const date = `${year}-${pad(month + 1)}-${pad(day)}`;
                     const workouts = this.calendarWorkouts[date] || [];
                     const done = workouts.some((w) => w.status === 'completed' || w.status === 'partial');
-                    const said = workouts.length ? workouts.map((w) => w.name).join(' and ') : date > today ? 'not here yet' : 'no workout, add one';
+                    const moved = cardio.filter((l) => l.date === date).map((l) => l.name);
+                    const said = workouts.length || moved.length ? [...workouts.map((w) => w.name), ...moved].join(' and ') : date > today ? 'not here yet' : 'no workout, add one';
                     html += `<button type="button" class="cal-day${done ? ' is-done' : workouts.length ? ' is-open' : ''}${date === today ? ' is-today' : ''}"
                         onclick="openHistoryDay('${date}')" ${date > today && !workouts.length ? 'disabled' : ''} ${date === today ? 'aria-current="date"' : ''}
-                        aria-label="${escapeAttr(`${longDate(date)}, ${said}`)}"><span>${day}</span></button>`;
+                        aria-label="${escapeAttr(`${longDate(date)}, ${said}`)}"><span>${day}${moved.length ? '<i class="cal-day__cardio"></i>' : ''}</span></button>`;
                 }
                 grid.innerHTML = html;
             }
@@ -262,26 +297,33 @@ export function getWorkoutHistory(appState) {
             const workouts = this.calendarWorkouts[date] || [];
             if (workouts.length > 1) this.showWorkoutPickerModal(date, workouts);
             else if (workouts.length) this.showFixedWorkoutModal(workouts[0].rawData);
+            else if (this.cardioLines().some((l) => l.date === date)) openCardioSheet(this.cardioLines().filter((l) => l.date === date), { unit: unitNow(), add: true });
             else if (date <= localDay(new Date())) window.showAddManualWorkoutModal?.(date);
         },
 
         renderRecentWorkoutsList() {
             const container = document.getElementById('recent-workouts-list');
             if (!container) return;
-            const { weeks, more } = weeksOfHistory(this.currentHistory, {
+            const { weeks, more } = weeksOfHistory([...this.currentHistory, ...this.cardioLines()], {
                 month: localDay(this.currentCalendarDate).slice(0, 7), today: localDay(new Date()), weeks: this.weeksShown,
             });
             const bests = newBests(this.currentHistory, unitNow());
             const earlier = more ? '<button type="button" class="btn btn-secondary btn-block" onclick="showEarlierHistory()">Show earlier</button>' : '';
             container.innerHTML = weeks.length
-                ? weeks.map((w) => `<h3 class="history-week">${escapeHtml(w.name)}</h3>${w.workouts.map((x) => this.workoutRowHtml(x, bests)).join('')}`).join('') + earlier
+                ? weeks.map((w) => `<h3 class="history-week">${escapeHtml(w.name)}${this.weekCardioHtml(w.workouts)}</h3>${w.workouts.map((x) => (x.parts ? cardioRowHtml(x, x.after ? resolveWorkoutDisplayName(x.after) : '') : this.workoutRowHtml(x, bests))).join('')}`).join('') + earlier
                 : `<div class="empty-state-compact"><p>No workouts ${more ? 'lately' : 'this month'}</p>
                     <p class="empty-state-hint">Tap a day above to add one you did.</p></div>${earlier}`;
+        },
+
+        weekCardioHtml(list) {
+            const minutes = cardioMinutes(list.filter((x) => x.parts));
+            return minutes >= 1 ? ` <span class="history-week__cardio">${formatDuration(minutes * 60)} cardio</span>` : '';
         },
 
         showEarlier() {
             this.weeksShown += WEEKS;
             this.renderRecentWorkoutsList();
+            this.loadCardio();
         },
 
         /** One workout in a list: the picture of its type, when it was, and a new best. */
@@ -408,12 +450,14 @@ export function getWorkoutHistory(appState) {
             content.innerHTML = `
                 ${status === 'completed' || status === 'partial' ? '' : `<div class="wd-status wd-status--${escapeAttr(status)}">${status === 'incomplete' ? 'Not finished' : escapeHtml(formatStatus(status))}</div>`}
                 ${about ? `<p class="wd-about">${escapeHtml(about)}</p>` : ''}
+                <p class="wd-about hidden" data-heart></p>
                 ${workout.sessionLabel ? `<p class="wd-about">${escapeHtml(workout.sessionLabel)}${workout.basedOn ? ', from your plan' : ''}</p>` : ''}
                 ${noteOf(workout) ? `<p class="wd-note">${escapeHtml(noteOf(workout))}</p>` : ''}
                 ${list.some((e) => e.ex) ? '<p class="wd-about">Tap an exercise to fix its sets.</p>' : ''}
                 ${holdHintHtml(list.map((e) => e.name))}
                 ${exerciseGridHtml(list.map((e) => this.detailTileHtml(workout, e, bests))) || '<p class="wd-about">No exercises were saved with this workout.</p>'}
                 <button type="button" class="btn btn-secondary btn-block wd-add" onclick="addPastExercise()"><i class="fas fa-plus" aria-hidden="true"></i> Add exercise</button>`;
+            showPastHeart(workout, content.querySelector('[data-heart]'));
         },
 
         /** What was logged, and what was planned but skipped. */
@@ -496,7 +540,7 @@ window.deleteWorkoutById = async function (docId) {
 
     const confirmDelete = await confirmSheet({
         title: `Delete workout from ${displayDate}?`,
-        message: "This can't be undone.",
+        message: `${isInHealth(workout) ? 'It goes from Apple Health too. ' : ''}This can't be undone.`,
         confirmLabel: 'Delete workout',
         cancelLabel: 'Keep workout',
         destructive: true,

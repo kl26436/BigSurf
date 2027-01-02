@@ -13,6 +13,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
 
 const Surf = registerPlugin('Surf'); // ios/App/App/SurfPlugin.swift
+const Health = registerPlugin('Health'); // ios/App/App/HealthPlugin.swift
 const REST = 1; // one rest alert at a time; RestCard.swift moves it by this id
 const REST_OVER = 'Rest is over';
 
@@ -111,4 +112,31 @@ window.phoneApp = {
 
     /** 'adult' (18 and up) | 'teen' (16, 17) | 'under' | 'unknown': what Apple says, if they share it. */
     age: async () => (await Surf.age()).age,
+
+    /** Apple Health, for js/core/workout/health-link.js. Every time is in milliseconds. Apple's own page comes up only from ask(). */
+    health: {
+        /** {available, write: 'ask' | 'on' | 'off', more: Apple has something new to ask}. Apple doesn't say when reading was refused. */
+        state: () => Health.state(),
+        ask: () => Health.ask(),
+        /** {bpm}, or {} when nothing measured it in the last half minute. */
+        heart: () => Health.heart(),
+        /** The workout while it's going. {live: false} before iOS 26. */
+        start: (workout) => Health.start(workout),
+        reattach: (workout) => Health.reattach(workout),
+        discard: () => Health.discard(),
+        /** {saved: true} or {other: true}: another app already has this workout. */
+        finish: (workout) => Health.finish(workout),
+        save: (workout) => Health.save(workout),
+        remove: (workout) => Health.remove(workout),
+        /** {workouts: [{id, version, startsAt, endsAt}]}: the ones we saved for this account. */
+        saved: (which) => Health.saved(which),
+        covered: (time) => Health.covered(time),
+        /** {workouts: [{id, kind, startsAt, endsAt, minutes, from, watch, meters?, average?, calories?}]}: what other apps saved. */
+        cardio: (time) => Health.cardio(time),
+        /** {average, highest, calories}, or {} without enough heart rate. */
+        numbers: (time) => Health.numbers(time),
+        /** {samples: [{id, at, kg, from}], gone: [id], anchor}: what changed since the kept anchor. */
+        weighIns: (who) => Health.weighIns(who),
+        keepAnchor: (anchor) => Health.keepAnchor(anchor),
+    },
 };
