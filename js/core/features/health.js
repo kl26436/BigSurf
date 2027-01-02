@@ -1,5 +1,6 @@
 // What goes to Apple Health and comes from it, as plain rules: times, what to fix there, weigh-ins, the words - core/features/health.js
 
+import { formatRelative } from '../utils/date-helpers.js';
 import { HEALTH } from './body-stats.js';
 
 const MIN = 60_000;
@@ -110,7 +111,7 @@ export function weighInsToSave(samples, { unit, withings }) {
 export function heartNow({ bpm, at } = {}, now = Date.now()) {
     const age = now - at;
     if (!bpm || !(age < 5 * MIN)) return null;
-    return { bpm, old: age > MIN / 2, ago: age >= MIN ? `${Math.floor(age / MIN)}m ago` : '' };
+    return { bpm, old: age > MIN / 2, ago: age >= MIN ? formatRelative(at, { dense: true, now: new Date(now) }) : '' };
 }
 
 /** "Heart rate 118, highest 156 · 312 calories", or the half that was measured. */
