@@ -83,12 +83,6 @@ describe('the rest on the lock screen', () => {
         expect(push.cancelRestNotification).toHaveBeenCalled();
     });
 
-    it('a set keeps how long its rest was meant to be, with +30s', () => {
-        aw.awToggleSet(0, 1);
-        aw.awRestAdd30();
-        expect(AppState.savedData.exercises.exercise_0.sets[1].restSec).toBe(120);
-    });
-
     it('after the very last set it says so', () => {
         AppState.savedData.exercises.exercise_1.sets = sets(2, 1, 40);
         aw.awJumpTo(1);

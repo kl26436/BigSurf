@@ -624,9 +624,6 @@ async function playRestChime() {
     } catch { /* sound is a bonus */ }
 }
 
-let _restSet = null; // the set this rest comes after: it keeps how long the rest was meant to be
-const keepRestLength = () => { if (_restSet?.completed && !window.editingHistoricalWorkout) _restSet.restSec = restTimerDuration; };
-
 function startRestTimer(duration) {
     clearRestTimer();
     restTimerOffered = false;
@@ -641,7 +638,6 @@ function startRestTimer(duration) {
     restTimerRemaining = restTimerDuration;
     restTimerActive = true;
     restTimerDone = false;
-    keepRestLength();
 
     // Schedule server-side push so the user gets a lock-screen notification
     // when rest ends. The local JS timer only runs while the app is open;
@@ -733,7 +729,6 @@ export function awRestAdd30() {
     if (!restTimerActive) return;
     restTimerEndsAt += 30 * 1000;
     restTimerDuration += 30;
-    keepRestLength();
     restTimerRemaining = Math.max(0, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
     updateRestTimerDisplay();
 
@@ -812,7 +807,6 @@ async function takeRestChange() {
     clearRestTimer();
     restTimerEndsAt = change.endsAt;
     restTimerDuration = Math.round((change.endsAt - change.startsAt) / 1000);
-    keepRestLength();
     restTimerActive = true;
     restTimerDone = false;
     resumeRestTimerIfActive();
@@ -2207,7 +2201,7 @@ export function awToggleSet(exerciseIdx, setIdx) {
     if (set.completed) {
         // UN-COMPLETE: allow user to fix mistakes
         set.completed = false;
-        if (!window.editingHistoricalWorkout) { delete set.doneAt; delete set.restSec; }
+        if (!window.editingHistoricalWorkout) delete set.doneAt;
         delete set.weightOk;
         if (_weightAsk?.set === set) _weightAsk = null;
         set._userEdited = true; // keep values visible after unchecking
@@ -2264,7 +2258,6 @@ export function awToggleSet(exerciseIdx, setIdx) {
         // When it was done: heart rate belongs to a set by its time. Not for a day put in order afterwards.
         if (!window.editingHistoricalWorkout) set.doneAt = new Date().toISOString();
         set._userEdited = true;
-        _restSet = set;
         // Only stamp originalUnit = currentUnit when the user actually typed a
         // value in the current display unit. When falling back to an autofilled
         // value, preserve the autofill's own originalUnit so history conversion

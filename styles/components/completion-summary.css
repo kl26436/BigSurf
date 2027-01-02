@@ -41,7 +41,6 @@
     color: var(--text-muted);
     text-align: center;
 }
-.completion-rest { margin: 0 0 var(--space-16); text-align: left; }
 .completion-stat {
     text-align: center;
     padding: var(--space-12) var(--space-4);

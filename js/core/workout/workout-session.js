@@ -40,7 +40,6 @@ import { sessionMarks, todaysVersion } from '../features/just-today.js';
 import { findWorkout } from '../features/plan-sessions.js';
 import { copyOf, dropCopy, onlyOnThisPage } from '../data/workout-copies.js';
 import { workoutLogged } from '../data/shared-gyms-data.js';
-import { restSummary, restWords } from '../features/rest-summary.js';
 import { forgottenFinish } from '../features/health.js';
 import { healthFinished, healthResumed, healthStarted, healthStopped } from './health-link.js';
 import { isOnline, serverLooksReachable, WRITE_ACK_WAIT_MS } from '../data/offline.js';
@@ -864,34 +863,12 @@ async function endedLater(workoutData, pressed) {
     Object.assign(workoutData, pressed);
     const box = document.getElementById('completion-duration');
     if (box) box.textContent = formatDuration(pressed.totalDuration);
-    showRests(workoutData);
     try {
         const { patchWorkout } = await import('../data/data-manager.js');
         await patchWorkout(AppState, workoutData.workoutId, pressed);
     } catch (err) {
         console.error('❌ Changing when the workout ended failed:', err);
         showNotification("Couldn't change the time. Try again from History.", 'error');
-    }
-}
-
-/** How the rests went, next to the same workout last time. Nothing when there's too little to say. */
-async function showRests(workoutData) {
-    const draw = (before) => {
-        const el = document.getElementById('completion-rest');
-        const words = restWords(workoutData, before);
-        if (!el || !words) return;
-        el.innerHTML = `<div class="srow"><div class="srow-info"><div class="srow-name">${words.title}</div>${words.line ? `<div class="srow-desc">${words.line}</div>` : ''}</div></div>`;
-        el.classList.remove('hidden');
-    };
-    draw(null);
-    if (!restSummary(workoutData)) return;
-    try {
-        const before = (await loadAllWorkouts(AppState))
-            .filter(w => w.workoutType === workoutData.workoutType && w.completedAt && !w.cancelledAt && (w.workoutId || w.id) !== workoutData.workoutId && restSummary(w))
-            .sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
-        if (before) draw(before);
-    } catch (err) {
-        console.error('❌ Comparing the rests failed:', err);
     }
 }
 
@@ -1054,7 +1031,6 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
             </div>
 
             ${finishedLate ? `<p class="completion-health" id="completion-ended">Ended at your last set, ${clockTime(finishedLate.ended.completedAt)}. <button type="button" class="btn-text" id="completion-ended-later">I was there until ${clockTime(finishedLate.pressed.completedAt)}</button></p>` : ''}
-            <div class="group completion-rest hidden" id="completion-rest"></div>
             <p class="completion-health hidden" id="completion-health" aria-live="polite"></p>
 
             <div class="completion-switches" id="completion-switches"></div>
@@ -1158,7 +1134,6 @@ export function showWorkoutSummary(workoutData, newPRs = [], templateChanges = n
 
     // Best-effort progressive enhancement — the modal is already usable without it.
     hydratePriorComparison(workoutData, totalVolume);
-    showRests(workoutData);
     document.getElementById('completion-ended-later')?.addEventListener('click', () => endedLater(workoutData, finishedLate.pressed));
     healthFinished(workoutData, { tiles: document.getElementById('completion-stats'), line: document.getElementById('completion-health') });
     import('./completion-switches.js').then(m => m.showSwitches(document.getElementById('completion-switches'), workoutData))
