@@ -67,6 +67,8 @@ import { askSameExercise } from '../ui/same-exercise-ui.js';
 import { exerciseFor, exercisesOn, isSimilar } from '../features/machine-switch.js';
 import { switchNoteHTML } from './switch-note.js';
 import { sessionsOn } from '../features/log-check.js';
+import { settingsIn, stackIn, startAt, startWeightIn, withSettings } from '../features/note-hints.js';
+import { PINNED, fullStackLine, fullStackTarget, pinPlate, stackOf, stepOnStack, withPinned } from '../features/stack-max.js';
 import { askRightMachine, isMachine, machineQuestion, weightAskHTML } from './right-machine-ui.js';
 
 // ===================================================================
@@ -348,7 +350,7 @@ export async function awAnswerRestAlert(yes) {
     if (!(await initializeFCM({ ask: false })) || !restTimerActive) return;
     // This rest counts too.
     const left = Math.max(1, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
-    scheduleRestNotification(left, restAlertName()).catch(() => {});
+    scheduleRestNotification(left, restAlertName(), wayOverAlert()).catch(() => {});
 }
 window.awAnswerRestAlert = awAnswerRestAlert;
 
@@ -622,6 +624,9 @@ async function playRestChime() {
     } catch { /* sound is a bonus */ }
 }
 
+let _restSet = null; // the set this rest comes after: it keeps how long the rest was meant to be
+const keepRestLength = () => { if (_restSet?.completed && !window.editingHistoricalWorkout) _restSet.restSec = restTimerDuration; };
+
 function startRestTimer(duration) {
     clearRestTimer();
     restTimerOffered = false;
@@ -636,12 +641,13 @@ function startRestTimer(duration) {
     restTimerRemaining = restTimerDuration;
     restTimerActive = true;
     restTimerDone = false;
+    keepRestLength();
 
     // Schedule server-side push so the user gets a lock-screen notification
     // when rest ends. The local JS timer only runs while the app is open;
     // push is what wakes them if the phone is locked.
     if (isFCMAvailable()) {
-        scheduleRestNotification(restTimerDuration, restAlertName()).catch(() => {});
+        scheduleRestNotification(restTimerDuration, restAlertName(), wayOverAlert()).catch(() => {});
     }
     showRestCard();
 
@@ -727,6 +733,7 @@ export function awRestAdd30() {
     if (!restTimerActive) return;
     restTimerEndsAt += 30 * 1000;
     restTimerDuration += 30;
+    keepRestLength();
     restTimerRemaining = Math.max(0, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
     updateRestTimerDisplay();
 
@@ -734,7 +741,7 @@ export function awRestAdd30() {
     // cancels any existing notification for this user before creating the new one.
     if (isFCMAvailable()) {
         const remaining = Math.max(1, Math.ceil((restTimerEndsAt - Date.now()) / 1000));
-        scheduleRestNotification(remaining, restAlertName()).catch(() => {});
+        scheduleRestNotification(remaining, restAlertName(), wayOverAlert()).catch(() => {});
     }
     showRestCard();
 }
@@ -756,11 +763,24 @@ function showRestCard() {
         endsAt: restTimerEndsAt,
         alertBody: `Time for ${restAlertName()}`,
         alertSound: restPref('restTimerSound'),
+        lateBody: wayOverAlert(),
     }).catch((error) => console.error('❌ Showing the rest on the lock screen failed:', error));
 }
 
 /** The alert and the lock screen name the same exercise: the one that's next, not the one just finished. */
 const restAlertName = () => restNext().exercise || 'your next set';
+
+/**
+ * The second alert, two minutes after the rest is over (WAY_OVER_SEC in phone.js). By then a set that
+ * started on time is done and ticked. '' when the next set is somewhere else: they may be walking there.
+ */
+function wayOverAlert() {
+    const exercises = AppState.currentWorkout?.exercises || [];
+    const { next } = whereInWorkout(exercises, AppState.savedData?.exercises || {});
+    if (next === 'the next exercise' || next === 'you’re finished' || (AppState.savedData?.exercises?.[`exercise_${currentExerciseIdx}`]?.group || exercises[currentExerciseIdx]?.group)) return '';
+    const { exercise, detail } = restNext();
+    return exercise ? `You’re 2 minutes past your rest. Next: ${[exercise, detail].filter(Boolean).join(', ')}` : '';
+}
 
 /** The next open set, with the numbers its row shows. No exercise: that was the last one. */
 function restNext() {
@@ -792,6 +812,7 @@ async function takeRestChange() {
     clearRestTimer();
     restTimerEndsAt = change.endsAt;
     restTimerDuration = Math.round((change.endsAt - change.startsAt) / 1000);
+    keepRestLength();
     restTimerActive = true;
     restTimerDone = false;
     resumeRestTimerIfActive();
@@ -839,6 +860,7 @@ export function awRestDismiss() {
         banner.classList.remove('aw-rest-timer--done', 'flash');
         banner.classList.add('hidden');
     }
+    cancelRestNotification().catch(() => {}); // the one for a rest that runs long
 }
 
 // ===================================================================
@@ -1103,6 +1125,9 @@ function renderEquipLine(equipmentName, idx, equipmentId = null) {
         const pairs = eq.exerciseSettings?.[getExerciseName(exercise)] || [];
         if (pairs.length) settingsStr = ' · ' + pairs.map(p => `${p.label} ${p.value}`.trim()).join(' · ');
     }
+    const stackUnit = AppState.exerciseUnits?.[idx] || AppState.globalUnit || 'lbs';
+    // Only one they told us: a looked-up stack is a guess.
+    if (eq?.stackMax?.from === 'you' && stackOf(eq, stackUnit)) settingsStr += ` · ${stackOf(eq, stackUnit)} ${unitLabel(stackUnit)} stack`;
     const prompt = machinePrompt(exercise, AppState.exerciseDatabase).line;
     // Picked at another gym: say so, and ask. Never blocks a set.
     const label = state.kind === 'elsewhere' ? `${equipmentName} at ${state.usualGym}.`
@@ -1437,7 +1462,7 @@ function renderLastSessionCard(exerciseName, idx) {
         const r = s.reps || 0;
         const from = s.originalUnit || 'lbs';
         const dw = w > 0 ? convertWeight(w, from, displayUnit) : 0;
-        return own && !dw ? `${r}` : `${r}×${dw}`;
+        return own && !dw ? `${r}` : `${r}×${withPinned(dw, cardEquip, displayUnit)}`;
     }).join(' · ');
     const unitTag = base > 0 ? `${unitLabel(displayUnit)} plates`
         : own ? (added ? `${unitLabel(displayUnit)} added` : 'reps, body weight') : unitLabel(displayUnit);
@@ -1475,7 +1500,11 @@ function renderLastSessionCard(exerciseName, idx) {
     } else {
         nudge = exercise._overloadNudge || null;
     }
+    // They said what to do themselves: that's the line, not ours.
+    const note = exercise._lastSessionOtherMachine ? '' : (exercise._lastNote || '').trim();
+    if (exercise._noteStart) nudge = null;
     if (nudge) nudge = nudge.replace(/\blbs\b/g, 'lb');
+    const noteHtml = note ? `<div class="aw-last__note"><i class="fas fa-pen" aria-hidden="true"></i> You wrote: “${escapeHtml(note)}”</div>` : '';
     const nudgeHtml = nudge
         ? `<div class="aw-last__nudge"><i class="fas fa-bolt" aria-hidden="true"></i> ${nudge}</div>`
         : '';
@@ -1516,12 +1545,60 @@ function renderLastSessionCard(exerciseName, idx) {
             <i class="fas fa-history" aria-hidden="true"></i>
             <div class="aw-last__info">
                 <div class="aw-last__val">Last: ${summary} ${unitTag}${daysLabel ? ` · ${daysLabel}` : ''}${fromTag}</div>
+                ${noteHtml}
                 ${nudgeHtml}
                 ${debugHtml}
             </div>
             <i class="fas fa-chevron-right aw-last__chev" aria-hidden="true"></i>
         </button>
+        ${nudge ? pinnedPlatesHTML(exercise, idx, displayUnit) : ''}
     `;
+}
+
+/** At the top of the stack: a plate to pin on, in one tap. */
+function pinnedPlatesHTML(exercise, idx, unit) {
+    const sets = AppState.savedData?.exercises?.[`exercise_${idx}`]?.sets || [];
+    if (!exercise._progression?.fullStack || !sets.some(s => s && !s.completed && !s._userEdited)) return '';
+    const on = sets.find(s => s?._pinned && !s.completed)?._pinned || 0;
+    return `<div class="chips aw-pins" role="group" aria-label="Pin a plate on">${PINNED[unit === 'kg' ? 'kg' : 'lbs'].map(p =>
+        `<button type="button" class="chip chip--sm${on === p ? ' active' : ''}" aria-pressed="${on === p}" onclick="awPinPlate(${idx}, ${on === p ? 0 : p})">+${p} ${unitLabel(unit)}</button>`).join('')}</div>`;
+}
+
+export function awPinPlate(idx, plate) {
+    const saved = AppState.savedData?.exercises?.[`exercise_${idx}`];
+    const unit = AppState.exerciseUnits?.[idx] || AppState.globalUnit || 'lbs';
+    const eq = gearFor(idx);
+    const max = stackOf(eq, unit);
+    if (!saved?.sets || !max) return;
+    saved.sets = pinPlate(saved.sets, max, plate, unit);
+    // Pinning a plate on says the stack really ends there.
+    if (plate && eq.stackMax.from !== 'you') keepStack(eq, { weight: max, unit });
+    haptic('tap');
+    debouncedSaveWorkoutData(AppState);
+    renderAll();
+}
+
+/** Remember how much this machine holds: at once on this screen, then in their machines. */
+function keepStack(eq, { weight, unit }) {
+    const doc = (AppState._cachedEquipment || []).find(e => e.id === eq?.id);
+    if (!doc || doc.baseWeight > 0) return;
+    const stackMax = { weight, unit: unit === 'kg' ? 'kg' : 'lbs', from: 'you' };
+    if (doc.stackMax?.from === 'you' && doc.stackMax.weight === weight && doc.stackMax.unit === stackMax.unit) return;
+    doc.stackMax = stackMax;
+    saveOnMachine(mgr => mgr.updateEquipment(doc.id, { stackMax }));
+}
+
+/** Save something about a machine mid-workout. The list this screen reads from stays: saving drops it. */
+async function saveOnMachine(save) {
+    const list = AppState._cachedEquipment;
+    try {
+        const { FirebaseWorkoutManager } = await import('../data/firebase-workout-manager.js');
+        await save(new FirebaseWorkoutManager(AppState));
+    } catch (e) {
+        console.error('❌ Saving it on the machine failed:', e);
+    } finally {
+        AppState._cachedEquipment ||= list;
+    }
 }
 
 /**
@@ -2130,7 +2207,7 @@ export function awToggleSet(exerciseIdx, setIdx) {
     if (set.completed) {
         // UN-COMPLETE: allow user to fix mistakes
         set.completed = false;
-        if (!window.editingHistoricalWorkout) delete set.doneAt;
+        if (!window.editingHistoricalWorkout) { delete set.doneAt; delete set.restSec; }
         delete set.weightOk;
         if (_weightAsk?.set === set) _weightAsk = null;
         set._userEdited = true; // keep values visible after unchecking
@@ -2187,6 +2264,7 @@ export function awToggleSet(exerciseIdx, setIdx) {
         // When it was done: heart rate belongs to a set by its time. Not for a day put in order afterwards.
         if (!window.editingHistoricalWorkout) set.doneAt = new Date().toISOString();
         set._userEdited = true;
+        _restSet = set;
         // Only stamp originalUnit = currentUnit when the user actually typed a
         // value in the current display unit. When falling back to an autofilled
         // value, preserve the autofill's own originalUnit so history conversion
@@ -2260,9 +2338,8 @@ export function awToggleSet(exerciseIdx, setIdx) {
                 setExerciseIdx(nextIdx);
             }
 
-            if (isLastInRound) {
-                beginRest(Config.DEFAULT_REST_TIMER_SECONDS);
-            }
+            if (isLastInRound) beginRest(Config.DEFAULT_REST_TIMER_SECONDS);
+            else if (restTimerDone) awRestDismiss();
         } else {
             beginRest(Config.DEFAULT_REST_TIMER_SECONDS);
         }
@@ -2457,6 +2534,22 @@ export function awSaveNotes(exerciseIdx, value) {
     }
     AppState.savedData.exercises[key].notes = value;
     debouncedSaveWorkoutData(AppState);
+    if (!window.editingHistoricalWorkout) keepFromNote(exerciseIdx, value);
+}
+
+/** "Seat 3" and "210 is max for the machine" belong to the machine, not to today. */
+function keepFromNote(idx, note) {
+    const eq = gearFor(idx);
+    const doc = (AppState._cachedEquipment || []).find(e => e.id === eq?.id);
+    if (!doc) return;
+    const exName = getExerciseName(AppState.currentWorkout.exercises[idx]);
+    const pairs = withSettings(doc.exerciseSettings?.[exName], settingsIn(note));
+    if (pairs) {
+        doc.exerciseSettings = { ...doc.exerciseSettings, [exName]: pairs };
+        saveOnMachine(mgr => mgr.saveEquipmentExerciseSettings(doc.id, exName, pairs));
+    }
+    const stack = stackIn(note);
+    if (stack) keepStack(doc, { weight: stack.weight, unit: stack.unit || AppState.exerciseUnits?.[idx] || AppState.globalUnit || 'lbs' });
 }
 
 export function awAutoGrowNotes(el) {
@@ -5353,6 +5446,8 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
     delete exercise._rotateSuggestion;
     delete exercise._lastSessionOtherMachine;
     delete exercise._formVideoUrl;
+    delete exercise._lastNote;
+    delete exercise._noteStart;
 
     // Resolve the form video for this exercise+equipment combo so the hero
     // can show a one-tap play button without an async render. The priority
@@ -5420,6 +5515,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
             // machine>" when the strict-match-failed fallback fired.
             exercise._lastSessionEquipment = lastSession.equipment || null;
             exercise._lastSessionOtherMachine = !sameMachine;
+            exercise._lastNote = lastSession.notes || '';
             // Calculate days ago from the date string (YYYY-MM-DD)
             if (lastSession.date) {
                 const sessionDate = new Date(lastSession.date + 'T12:00:00');
@@ -5449,7 +5545,10 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
                     // string and the seeded targets so they can never disagree.
                     // A pin stack that moves in its own steps uses those.
                     const plates = nudgeUnit === 'kg' ? AppState.settings?.plateKg : AppState.settings?.plateLbs;
-                    const progInc = weightIncrement(nudgeUnit, plates, getEquipmentDoc(equipName, equipId)?.weightStep);
+                    const plainInc = weightIncrement(nudgeUnit, plates, getEquipmentDoc(equipName, equipId)?.weightStep);
+                    // Near the top of a pin stack the last step is what's left of it.
+                    const onStack = stepOnStack(sessions[0]?.topWeight, stackOf(gear, nudgeUnit), plainInc);
+                    const progInc = onStack.inc;
                     exercise._progressionInc = progInc;
                     exercise._progressionSessions = sessions; // AU-3: plate-relative card nudge
                     // AU-11 (2/2) — set rows (and live mode, which reads _progression) pass today:
@@ -5460,6 +5559,11 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
                     // recommended weight/reps + a stall flag. A deload intent
                     // short-circuits to action 'deload' (no bump, no stall rung).
                     exercise._progression = progressionTarget(sessions, nudgeUnit, repTarget, progInc, intent, todayStr);
+                    // Nothing heavier on the stack: no step up, and no "drop back" for staying there.
+                    if (onStack.full && !isBodyweightExercise(exercise) && ['bump', 'start', 'consolidate', 'chase-rep', 'back-off', 'rotate'].includes(exercise._progression?.action) && !exercise._progression.warning) {
+                        exercise._progression = fullStackTarget(sessions[0], repTarget);
+                        exercise._overloadNudge = fullStackLine(exercise._progression);
+                    }
                     // CP-4 — stall rung 3 hands off to the variety engine: name
                     // the stalest same-pattern machine at this gym in the nudge.
                     // Equipment may not be cached yet; then the plain string stands.
@@ -5519,7 +5623,7 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
 
         const fromHistory =!!(lastSession && lastSession.sets && sameMachine);
         const progUnit = AppState.exerciseUnits?.[idx] || AppState.globalUnit || 'lbs';
-        const seeded = fromHistory
+        let seeded = fromHistory
             ? seedSetsFromLastSession(
                 lastSession.sets, exercise._progression, intent, progUnit,
                 exercise._progressionInc || (progUnit === 'kg' ? 2.5 : 5),
@@ -5534,6 +5638,19 @@ export async function loadAutofillForExercise(idx, { reseed = false, trigger = n
                 inc: exercise._progressionInc || weightIncrement(progUnit, progUnit === 'kg' ? AppState.settings?.plateKg : AppState.settings?.plateLbs),
                 unit: progUnit,
             });
+
+        // "Next time start at 62": their own number beats ours. Not in a lighter week, and not one that can't be meant.
+        const asked = fromHistory && intent?.mode !== 'deload' && !isBodyweightExercise(exercise) ? startWeightIn(lastSession.notes) : null;
+        if (asked) {
+            const last = lastSession.sets.filter(s => s.weight > 0 && s.type !== 'warmup');
+            const weight = convertWeight(asked.weight, asked.unit || last[0]?.originalUnit || progUnit, progUnit);
+            const most = Math.max(0, ...last.map(s => convertWeight(s.weight, s.originalUnit || 'lbs', progUnit)));
+            if (most > 0 && weight >= most * 0.4 && weight <= most * 1.6) {
+                const plates = gear?.baseWeight > 0 || bar;
+                seeded = startAt(seeded, weight, progUnit, convertWeight).map(s => (plates && s.weight > 0 ? { ...s, _plateWeight: s.weight } : s));
+                exercise._noteStart = weight;
+            }
+        }
 
         const before = sx.sets || [];
         const allBlank = before.every(isBlankSet);
@@ -5767,6 +5884,7 @@ window.awSkipEquipment = awSkipEquipment;
 window.awSomethingElse = awSomethingElse;
 window.awKeepInPlan = awKeepInPlan;
 window.awNextMorning = awNextMorning;
+window.awPinPlate = awPinPlate;
 window.awEquipFastPath = awEquipFastPath;
 window.awSharedPickSuggestedMachine = awSharedPickSuggestedMachine;
 window.awSharedEquipFastPath = awSharedEquipFastPath;

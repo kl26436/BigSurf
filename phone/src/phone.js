@@ -15,7 +15,10 @@ import { Share } from '@capacitor/share';
 const Surf = registerPlugin('Surf'); // ios/App/App/SurfPlugin.swift
 const Health = registerPlugin('Health'); // ios/App/App/HealthPlugin.swift
 const REST = 1; // one rest alert at a time; RestCard.swift moves it by this id
+const REST_LATE = 2; // the second one, when a rest runs long; RestCard.swift moves and drops it too
+const WAY_OVER_SEC = 120; // the same number is in RestCard.swift
 const REST_OVER = 'Rest is over';
+const STILL_RESTING = 'Still resting?';
 
 /** What a location error looks like in a browser: 1 refused, 2 can't tell, 3 too slow. */
 const placeError = (e) => {
@@ -55,17 +58,19 @@ window.phoneApp = {
      * locked phone or another app: with Big Surf open, chime() does it (presentationOptions in
      * capacitor.config.json leaves it out). Without `sound` the plugin sends a silent alert.
      */
-    async restAlert(seconds, body, sound = true) {
+    async restAlert(seconds, body, sound = true, lateBody = '') {
+        const alert = (id, title, text, after) => ({ id, title, body: text, ...(sound ? { sound: 'rest-chime.wav' } : {}), schedule: { at: new Date(Date.now() + after * 1000) } });
+        if (!lateBody) await LocalNotifications.cancel({ notifications: [{ id: REST_LATE }] });
         await LocalNotifications.schedule({
-            notifications: [{ id: REST, title: REST_OVER, body, ...(sound ? { sound: 'rest-chime.wav' } : {}), schedule: { at: new Date(Date.now() + seconds * 1000) } }],
+            notifications: [alert(REST, REST_OVER, body, seconds), ...(lateBody ? [alert(REST_LATE, STILL_RESTING, lateBody, seconds + WAY_OVER_SEC)] : [])],
         });
     },
-    cancelRestAlert: () => LocalNotifications.cancel({ notifications: [{ id: REST }] }),
+    cancelRestAlert: () => LocalNotifications.cancel({ notifications: [{ id: REST }, { id: REST_LATE }] }),
     /**
      * The rest on the lock screen and in the Dynamic Island. A second call changes the card that's there.
-     * @param {{ exercise: string, detail: string, startsAt: number, endsAt: number, alertBody: string, alertSound: boolean }} rest
+     * @param {{ exercise: string, detail: string, startsAt: number, endsAt: number, alertBody: string, alertSound: boolean, lateBody: string }} rest
      */
-    showRest: (rest) => Surf.showRest({ ...rest, alertTitle: REST_OVER }),
+    showRest: (rest) => Surf.showRest({ ...rest, alertTitle: REST_OVER, lateTitle: STILL_RESTING }),
     endRest: () => Surf.endRest(),
     /** The countdown ended: takes the card away, unless the phone is locked or in another app. */
     restOver: () => Surf.restOver(),

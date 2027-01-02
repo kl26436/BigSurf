@@ -435,6 +435,7 @@ export async function getLastSessionDefaults(exerciseName, equipment = null, loc
                     equipment: exEquipment,
                     equipmentId: exEquipmentId,
                     bar: exData.bar || null,
+                    notes: exData.notes || '',
                     location: wLoc || null,
                     recovery,
                 };

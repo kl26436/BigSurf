@@ -13,6 +13,22 @@ export function lastSetAt(workout) {
 }
 
 /**
+ * Finish was pressed long after the last set: when it really ended, and what was
+ * pressed in case they were still there. Null for a normal finish.
+ * @returns {{ended: {completedAt, totalDuration}, pressed: {completedAt, totalDuration}}|null}
+ */
+export function forgottenFinish(workout, startedAt) {
+    const pressed = ms(workout?.completedAt);
+    const last = lastSetAt(workout);
+    if (!pressed || !last || !(last > startedAt) || pressed - last <= FORGOT_MS) return null;
+    const ended = last + 2 * MIN;
+    return {
+        ended: { completedAt: new Date(ended).toISOString(), totalDuration: Math.floor((ended - startedAt) / 1000) },
+        pressed: { completedAt: workout.completedAt, totalDuration: workout.totalDuration },
+    };
+}
+
+/**
  * From when to when it was, in milliseconds, or null when it can't be said. Apple wants
  * nothing untrue in Health: a workout nobody ended stops shortly after its last set.
  * @param {object} workout

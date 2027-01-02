@@ -215,9 +215,10 @@ async function saveSubscriptionToServer(subscription) {
  *
  * @param {number} delaySeconds - Seconds until notification should be sent
  * @param {string} exerciseName - Name of the exercise for the notification
+ * @param {string} [lateBody] - a second alert when the rest runs long (iPhone app only: the server sends once a minute)
  * @returns {string|null} - Notification ID for cancellation, or null if failed
  */
-export async function scheduleRestNotification(delaySeconds, exerciseName) {
+export async function scheduleRestNotification(delaySeconds, exerciseName, lateBody = '') {
     const endsAt = Date.now() + delaySeconds * 1000;
     const mine = ++_restTurn;
     _cancelled = false;
@@ -226,7 +227,7 @@ export async function scheduleRestNotification(delaySeconds, exerciseName) {
         if (phoneApp()) {
             const wait = (endsAt - Date.now()) / 1000;
             if (wait <= 0 || phoneApp().alerts() !== 'granted') return null;
-            await phoneApp().restAlert(wait, `Time for ${exerciseName}`, AppState.settings?.restTimerSound !== false); // replaces the one before it
+            await phoneApp().restAlert(wait, `Time for ${exerciseName}`, AppState.settings?.restTimerSound !== false, lateBody); // replaces the one before it
             return 'rest';
         }
         // Lazy-recover: if the in-memory pushSubscription went missing (PWA reload

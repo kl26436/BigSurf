@@ -47,7 +47,8 @@ public class SurfPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresent
             exercise: call.getString("exercise") ?? "", detail: call.getString("detail") ?? "",
             startsAt: Date(timeIntervalSince1970: from / 1000), endsAt: Date(timeIntervalSince1970: to / 1000),
             alertTitle: call.getString("alertTitle") ?? "", alertBody: call.getString("alertBody") ?? "",
-            alertSound: call.getBool("alertSound") ?? true
+            alertSound: call.getBool("alertSound") ?? true,
+            lateTitle: call.getString("lateTitle") ?? "", lateBody: call.getString("lateBody") ?? ""
         )
         DispatchQueue.main.async {
             RestCard.inTurn {

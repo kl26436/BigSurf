@@ -635,6 +635,16 @@
     color: var(--primary);
 }
 .aw-last__nudge > i { margin-right: 3px; }
+/* Their own note from last time: words to read, so bigger than the nudge. */
+.aw-last__note {
+    margin-top: 3px;
+    font-size: var(--font-sm);
+    font-weight: 600;
+    color: var(--text-strong);
+    overflow-wrap: anywhere;
+}
+.aw-last__note > i { margin-right: 3px; font-size: var(--font-2xs); color: var(--primary); }
+.aw-pins { margin-top: var(--space-8); }
 /* ?debug-only autofill overlay line (AP-2). */
 .aw-last__debug {
     margin-top: 3px;

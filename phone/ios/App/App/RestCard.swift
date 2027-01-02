@@ -15,6 +15,9 @@ struct RestAttributes: ActivityAttributes {
         var alertTitle: String
         var alertBody: String
         var alertSound: Bool
+        // The second alert, when the rest runs long. No words: there isn't one.
+        var lateTitle: String
+        var lateBody: String
     }
 }
 
@@ -31,6 +34,8 @@ enum RestCard {
     static var onChange: (() -> Void)?
     /// phone.js gives the rest alert this id.
     private static let alertId = "1"
+    private static let lateId = "2"
+    private static let wayOver: TimeInterval = 120
 
     /// One at a time, in the order they came in.
     private static var last: Task<Void, Never>?
@@ -104,21 +109,29 @@ enum RestCard {
 
     private static func dropAlert() {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [alertId])
-        center.removeDeliveredNotifications(withIdentifiers: [alertId])
+        center.removePendingNotificationRequests(withIdentifiers: [alertId, lateId])
+        center.removeDeliveredNotifications(withIdentifiers: [alertId, lateId])
     }
 
     private static func moveAlert(_ state: RestAttributes.ContentState) async {
         dropAlert()
+        let wait = max(1, state.endsAt.timeIntervalSinceNow)
+        await plan(alertId, title: state.alertTitle, body: state.alertBody, sound: state.alertSound, after: wait)
+        if !state.lateBody.isEmpty {
+            await plan(lateId, title: state.lateTitle, body: state.lateBody, sound: state.alertSound, after: wait + wayOver)
+        }
+    }
+
+    private static func plan(_ id: String, title: String, body: String, sound: Bool, after wait: TimeInterval) async {
         let alert = UNMutableNotificationContent()
-        alert.title = state.alertTitle
-        alert.body = state.alertBody
-        if state.alertSound {
+        alert.title = title
+        alert.body = body
+        if sound {
             alert.sound = UNNotificationSound(named: UNNotificationSoundName("public/rest-chime.wav"))
         }
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, state.endsAt.timeIntervalSinceNow), repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
         // Without permission for alerts this fails, and the card still counts down.
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: alertId, content: alert, trigger: trigger))
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: alert, trigger: trigger))
     }
 }
 

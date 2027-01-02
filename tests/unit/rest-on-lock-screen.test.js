@@ -64,14 +64,29 @@ afterEach(async () => {
 describe('the rest on the lock screen', () => {
     it('a ticked set shows the next one, with its numbers', () => {
         aw.awToggleSet(0, 1);
-        expect(card()).toEqual({ exercise: 'Bench Press', detail: 'Set 3 of 3 · 10 × 195 lb', startsAt: NOW, endsAt: NOW + 90000, alertBody: 'Time for Bench Press', alertSound: true });
+        expect(card()).toEqual({ exercise: 'Bench Press', detail: 'Set 3 of 3 · 10 × 195 lb', startsAt: NOW, endsAt: NOW + 90000, alertBody: 'Time for Bench Press', alertSound: true, lateBody: 'You’re 2 minutes past your rest. Next: Bench Press, Set 3 of 3 · 10 × 195 lb' });
     });
 
     it('after the last set of an exercise the card and the alert name the next exercise', () => {
         aw.awToggleSet(0, 1);
         aw.awToggleSet(0, 2);
         expect(card()).toMatchObject({ exercise: 'Cable Fly', detail: 'Set 1 of 3 · 10 × 40 lb', alertBody: 'Time for Cable Fly' });
-        expect(push.scheduleRestNotification).toHaveBeenLastCalledWith(90, 'Cable Fly');
+        expect(push.scheduleRestNotification).toHaveBeenLastCalledWith(90, 'Cable Fly', '');
+        expect(card().lateBody).toBe(''); // on to another machine: no second buzz
+    });
+
+    it('a tick or Dismiss after the rest ran out drops the second alert', () => {
+        aw.awToggleSet(0, 1);
+        vi.advanceTimersByTime(91000);
+        push.cancelRestNotification.mockClear();
+        aw.awRestDismiss();
+        expect(push.cancelRestNotification).toHaveBeenCalled();
+    });
+
+    it('a set keeps how long its rest was meant to be, with +30s', () => {
+        aw.awToggleSet(0, 1);
+        aw.awRestAdd30();
+        expect(AppState.savedData.exercises.exercise_0.sets[1].restSec).toBe(120);
     });
 
     it('after the very last set it says so', () => {
