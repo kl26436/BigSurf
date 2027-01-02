@@ -785,7 +785,7 @@ function renderOnboarding() {
     overlay.innerHTML = `
         <div class="onb-content">
             <img class="onb-mark" src="assets/brand/mark-256.png" alt="">
-            <div class="onb-title">Log your lifts, beat last time</div>
+            <div class="onb-title">Log your lifts. Beat your last PR!</div>
 
             <div class="onb-unit-group">
                 <div class="group-label">I lift in</div>

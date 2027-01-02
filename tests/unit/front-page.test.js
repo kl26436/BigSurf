@@ -89,7 +89,7 @@ describe('the page itself', () => {
     });
     it('opens on logging and progress, and the link preview says the same', () => {
         const title = page.match(/<h1>(.*?)<\/h1>/)[1];
-        expect(title).toBe('Log your lifts. Beat last time.');
+        expect(title).toBe('Log your lifts. Beat your last PR!');
         for (const html of [page, app]) expect(html).toContain(`property="og:title" content="${title}"`);
     });
     it('has a picture and a line for each thing to tell the coach', () => {
