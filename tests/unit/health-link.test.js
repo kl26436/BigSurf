@@ -81,6 +81,21 @@ describe('finishing', () => {
         expect(tiles.textContent).toBe('118Avg heart300Calories');
         await vi.waitFor(() => expect(patchWorkout).toHaveBeenCalledWith(AppState, 'w1', { health: 'saved' }));
     });
+    it('shows calories without a heart rate, and the heart rate when it comes in late', async () => {
+        vi.useFakeTimers();
+        try {
+            health.numbers.mockResolvedValueOnce({ calories: 4 });
+            document.body.innerHTML = '<div id="t"></div>';
+            const tiles = document.getElementById('t');
+            const done = link.healthFinished({ ...workout(), completedAt: '2027-01-05T13:00:00Z', health: 'on' }, { tiles });
+            await vi.advanceTimersByTimeAsync(100);
+            expect(tiles.textContent).toBe('4Calories');
+            await vi.advanceTimersByTimeAsync(5000);
+            await done;
+            expect(tiles.textContent).toBe('118Avg heart300Calories');
+            expect(health.numbers).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'w1' }));
+        } finally { vi.useRealTimers(); }
+    });
     it('says so when it failed, and leaves it to be tried again', async () => {
         health.finish.mockRejectedValue(new Error('no'));
         expect((await finish()).line.textContent).toMatch(/not in apple health yet/i);

@@ -141,7 +141,7 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func numbers(_ call: CAPPluginCall) {
-        answer(call) { try await Health.numbers(try call.time("startsAt"), try call.time("endsAt")) }
+        answer(call) { try await Health.numbers(id: call.getString("id"), try call.time("startsAt"), try call.time("endsAt")) }
     }
 
     @objc func weighIns(_ call: CAPPluginCall) {
@@ -334,17 +334,22 @@ enum Health {
         return Int(newest.bpm.rounded())
     }
 
-    /// Nothing for a heart rate that was hardly measured: a few readings aren't the workout's average.
-    static func numbers(_ from: Date, _ to: Date) async throws -> [String: Any] {
+    /// Calories as the Fitness app shows them: the saved workout's own, else what was measured in that time.
+    /// No heart rate when it was hardly measured: one or two readings aren't the workout's average.
+    static func numbers(id: String?, _ from: Date, _ to: Date) async throws -> [String: Any] {
         let time = HKQuery.predicateForSamples(withStart: from, end: to, options: .strictStartDate)
-        let some = try await HKSampleQueryDescriptor(predicates: [.quantitySample(type: heartRate, predicate: time)], sortDescriptors: [], limit: 50).result(for: store)
-        guard some.reduce(0, { $0 + $1.count }) >= 5 else { return [:] }
-        let beats = try await HKStatisticsQueryDescriptor(predicate: .quantitySample(type: heartRate, predicate: time), options: [.discreteAverage, .discreteMax]).result(for: store)
-        let burned = try? await HKStatisticsQueryDescriptor(predicate: .quantitySample(type: energy, predicate: time), options: .cumulativeSum).result(for: store)
         var out: [String: Any] = [:]
+        var burned: HKQuantity?
+        if let id { burned = try? await ours(id: id)?.statistics(for: energy)?.sumQuantity() }
+        if burned == nil {
+            burned = try? await HKStatisticsQueryDescriptor(predicate: .quantitySample(type: energy, predicate: time), options: .cumulativeSum).result(for: store)?.sumQuantity()
+        }
+        if let calories = burned.map({ Int($0.doubleValue(for: .kilocalorie()).rounded()) }), calories > 0 { out["calories"] = calories }
+        let some = try await HKSampleQueryDescriptor(predicates: [.quantitySample(type: heartRate, predicate: time)], sortDescriptors: [], limit: 50).result(for: store)
+        guard some.reduce(0, { $0 + $1.count }) >= 3 else { return out }
+        let beats = try await HKStatisticsQueryDescriptor(predicate: .quantitySample(type: heartRate, predicate: time), options: [.discreteAverage, .discreteMax]).result(for: store)
         if let average = beats?.averageQuantity() { out["average"] = Int(average.doubleValue(for: perMinute).rounded()) }
         if let highest = beats?.maximumQuantity() { out["highest"] = Int(highest.doubleValue(for: perMinute).rounded()) }
-        if let calories = burned?.sumQuantity() { out["calories"] = Int(calories.doubleValue(for: .kilocalorie()).rounded()) }
         return out
     }
 }

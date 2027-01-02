@@ -61,8 +61,9 @@ describe('what the coach may see', () => {
 });
 
 describe('the words', () => {
-    it('shows calories only with a heart rate', () => {
-        expect(heartLine({ calories: 300 })).toBe('');
+    it('shows what was measured', () => {
+        expect(heartLine({ calories: 300 })).toBe('300 calories');
+        expect(heartLine({})).toBe('');
         expect(heartLine({ average: 118, highest: 156, calories: 312 })).toBe('Heart rate 118, highest 156 · 312 calories');
     });
     it('never says saved when it was not', () => expect([savedLine({ saved: true }), savedLine({ other: true }), savedLine({})]).toEqual(['Saved to Apple Health', 'Already in Apple Health from another app', 'Not in Apple Health yet. Big Surf will try again.']));

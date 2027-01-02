@@ -138,7 +138,7 @@ window.phoneApp = {
         covered: (time) => Health.covered(time),
         /** {workouts: [{id, kind, startsAt, endsAt, minutes, from, watch, meters?, average?, calories?}]}: what other apps saved. */
         cardio: (time) => Health.cardio(time),
-        /** {average, highest, calories}, or {} without enough heart rate. */
+        /** {average, highest, calories}, each only when it was measured. With `id`, the calories of that saved workout. */
         numbers: (time) => Health.numbers(time),
         /** {samples: [{id, at, kg, from}], gone: [id], anchor}: what changed since the kept anchor. */
         weighIns: (who) => Health.weighIns(who),

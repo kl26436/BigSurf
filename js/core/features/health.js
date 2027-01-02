@@ -102,10 +102,9 @@ export function weighInsToSave(samples, { unit, withings }) {
     }));
 }
 
-/** "Heart rate 118, highest 156 · 312 calories". Calories alone are a guess from walking around, so they need a heart rate. */
+/** "Heart rate 118, highest 156 · 312 calories", or the half that was measured. */
 export function heartLine({ average, highest, calories } = {}) {
-    if (!average) return '';
-    return [`Heart rate ${average}${highest ? `, highest ${highest}` : ''}`, calories ? `${calories} calories` : ''].filter(Boolean).join(' · ');
+    return [average ? `Heart rate ${average}${highest ? `, highest ${highest}` : ''}` : '', calories ? `${calories} calories` : ''].filter(Boolean).join(' · ');
 }
 
 /** Under the numbers on the finish screen. */

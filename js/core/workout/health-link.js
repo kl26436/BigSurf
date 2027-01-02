@@ -12,6 +12,7 @@ const SHEET = 'health-sheet';
 const LOOK_BACK_MS = 60 * 24 * 60 * 60_000;
 const HEART_EVERY_MS = 5000;
 const AGAIN_MS = 10 * 60_000;
+const LATE_MS = [5000, 15_000, 40_000]; // looking again on the finish screen
 
 /** null in a browser, and in app versions from before Health. */
 export const healthApp = () => phoneApp()?.health || null;
@@ -108,7 +109,7 @@ async function timesOf(workout) {
 
 const mark = async (id, health) => (await import('../data/data-manager.js')).patchWorkout(AppState, id, { health });
 
-const tile = (value, label) => `<div class="completion-stat"><span class="completion-stat-value">${value}</span><span class="completion-stat-label">${label}</span></div>`;
+const tile = (value, label) => `<div class="completion-stat" data-health><span class="completion-stat-value">${value}</span><span class="completion-stat-label">${label}</span></div>`;
 
 /** The finish screen: saves it, then adds heart rate, calories and where it went. */
 export const healthFinished = (workout, { tiles, line }) => quietly('finish', async () => {
@@ -120,17 +121,30 @@ export const healthFinished = (workout, { tiles, line }) => quietly('finish', as
     const done = await healthApp().finish({ id: workout.workoutId, uid: uid(), version: 1, ...at }).catch((e) => { console.error('❌ Saving to Apple Health failed:', e); return {}; });
     if (line) { line.textContent = savedLine(done); line.classList.remove('hidden'); }
     if (done.saved || done.other) mark(workout.workoutId, done.other ? 'other' : 'saved').catch((e) => console.error('❌ Marking it as in Health failed:', e));
-    const n = await healthApp().numbers(at);
-    if (!n.average || !tiles) return;
-    tiles.classList.add('completion-stats-grid--three');
-    tiles.insertAdjacentHTML('beforeend', tile(n.average, 'Avg heart') + (n.calories ? tile(n.calories, 'Calories') : tile(n.highest, 'Top heart')));
+    await showNumbers(tiles, { id: workout.workoutId, ...at });
 });
+
+/** Readings from a watch reach the phone late, so it looks again for as long as the finish screen is up. */
+async function showNumbers(tiles, which) {
+    if (!tiles) return;
+    for (const wait of [0, ...LATE_MS]) {
+        if (wait) await new Promise((done) => { setTimeout(done, wait); });
+        if (!tiles.isConnected) return;
+        const n = await healthApp().numbers(which);
+        const html = (n.average ? tile(n.average, 'Avg heart') : '') + (n.calories ? tile(n.calories, 'Calories') : n.highest ? tile(n.highest, 'Top heart') : '');
+        if (!html) continue;
+        tiles.querySelectorAll('[data-health]').forEach((el) => el.remove());
+        tiles.classList.add('completion-stats-grid--three');
+        tiles.insertAdjacentHTML('beforeend', html);
+        if (n.average && n.calories) return;
+    }
+}
 
 /** A past workout's page. Read from Health each time, never kept by us. */
 export const showPastHeart = (workout, el) => quietly('past workout', async () => {
     const at = workout.health && healthApp() ? await timesOf(workout) : null;
     if (!at || !el) return;
-    const line = heartLine(await healthApp().numbers(at));
+    const line = heartLine(await healthApp().numbers({ id: workout.workoutId, ...at }));
     if (!line) return;
     el.textContent = line;
     el.classList.remove('hidden');
