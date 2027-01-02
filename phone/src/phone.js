@@ -123,7 +123,7 @@ window.phoneApp = {
         /** {available, write: 'ask' | 'on' | 'off', more: Apple has something new to ask}. Apple doesn't say when reading was refused. */
         state: () => Health.state(),
         ask: () => Health.ask(),
-        /** {bpm}, or {} when nothing measured it in the last half minute. */
+        /** {bpm, at}, the newest reading, or {} when there was none in the last five minutes. */
         heart: () => Health.heart(),
         /** The workout while it's going. {live: false} before iOS 26. */
         start: (workout) => Health.start(workout),

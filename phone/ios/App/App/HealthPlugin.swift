@@ -46,8 +46,8 @@ public class HealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func heart(_ call: CAPPluginCall) {
         answer(call) {
-            guard let bpm = await Health.heartNow() else { return [:] }
-            return ["bpm": bpm]
+            guard let last = await Health.lastHeart() else { return [:] }
+            return ["bpm": Int(last.bpm.rounded()), "at": last.at.ms]
         }
     }
 
@@ -320,18 +320,17 @@ enum Health {
         _ = try await builder.finishWorkout()
     }
 
-    /// Whatever measured it last, AirPods or watch, if that's no more than half a minute ago.
-    static func heartNow() async -> Int? {
+    /// Whatever measured it last, AirPods or watch, in the last five minutes. How old is too old is decided in health.js.
+    static func lastHeart() async -> (at: Date, bpm: Double)? {
         var newest: (at: Date, bpm: Double)?
-        let recent = HKQuery.predicateForSamples(withStart: Date(timeIntervalSinceNow: -30), end: nil)
+        let recent = HKQuery.predicateForSamples(withStart: Date(timeIntervalSinceNow: -300), end: nil)
         let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: heartRate, predicate: recent)], sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)], limit: 1)
         if let sample = try? await query.result(for: store).first {
             let quantity = (sample as? HKDiscreteQuantitySample)?.mostRecentQuantity ?? sample.quantity
             newest = (sample.endDate, quantity.doubleValue(for: perMinute))
         }
         if #available(iOS 26.0, *), let live = LiveWorkout.current?.heart, live.at > (newest?.at ?? .distantPast) { newest = live }
-        guard let newest, newest.at.timeIntervalSinceNow > -30 else { return nil }
-        return Int(newest.bpm.rounded())
+        return newest
     }
 
     /// Calories as the Fitness app shows them: the saved workout's own, else what was measured in that time.

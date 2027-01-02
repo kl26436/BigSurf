@@ -102,6 +102,17 @@ export function weighInsToSave(samples, { unit, withings }) {
     }));
 }
 
+/**
+ * The newest reading during a workout. A watch hands its readings to the phone in
+ * bursts, so the last one stays up, marked as old, instead of coming and going.
+ * @returns {{bpm: number, old: boolean, ago: string}|null}
+ */
+export function heartNow({ bpm, at } = {}, now = Date.now()) {
+    const age = now - at;
+    if (!bpm || !(age < 5 * MIN)) return null;
+    return { bpm, old: age > MIN / 2, ago: age >= MIN ? `${Math.floor(age / MIN)}m ago` : '' };
+}
+
 /** "Heart rate 118, highest 156 · 312 calories", or the half that was measured. */
 export function heartLine({ average, highest, calories } = {}) {
     return [average ? `Heart rate ${average}${highest ? `, highest ${highest}` : ''}` : '', calories ? `${calories} calories` : ''].filter(Boolean).join(' · ');

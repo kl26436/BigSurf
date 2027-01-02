@@ -1,7 +1,7 @@
 // Apple Health in the iPhone app: starts, saves, fixes and removes workouts there, shows heart rate, brings in weigh-ins - core/workout/health-link.js
 
 import { HEALTH } from '../features/body-stats.js';
-import { healthFixes, healthTimes, heartLine, savedLine, weighInId, weighInsToSave } from '../features/health.js';
+import { healthFixes, healthTimes, heartLine, heartNow, savedLine, weighInId, weighInsToSave } from '../features/health.js';
 import { AppState } from '../utils/app-state.js';
 import { phoneApp } from '../utils/phone-app.js';
 import { confirmSheet } from '../ui/confirm-sheet.js';
@@ -28,13 +28,17 @@ const quietly = (what, job) => job().catch((e) => { console.error(`❌ Apple Hea
 
 // ── During a workout ────────────────────────────────────────────────
 
-let heart = null; // the newest reading, or null
+let heart = null; // the newest reading, { bpm, at }, or null
 let timer = null;
 
-export const heartHtml = () => `<span class="aw-title__heart"${heart ? ` aria-label="Heart rate ${heart}"` : ' hidden'}><i class="fas fa-heart" aria-hidden="true"></i> ${heart || ''}</span>`;
+export function heartHtml() {
+    const h = heartNow(heart || {});
+    if (!h) return '<span class="aw-title__heart" hidden></span>';
+    return `<span class="aw-title__heart${h.old ? ' is-old' : ''}" aria-label="${h.old ? 'Last heart rate' : 'Heart rate'} ${h.bpm}${h.ago && `, ${h.ago}`}"><i class="fas fa-heart" aria-hidden="true"></i> ${h.bpm}${h.ago && ` <small>${h.ago}</small>`}</span>`;
+}
 
-function showHeart(bpm) {
-    heart = bpm;
+function showHeart(reading) {
+    if (reading.bpm && !(heart?.at > reading.at)) heart = reading;
     const el = document.querySelector('.aw-title__heart');
     if (el) el.outerHTML = heartHtml();
 }
@@ -43,7 +47,7 @@ function watchHeart() {
     clearInterval(timer);
     const look = () => {
         if (document.hidden) return;
-        healthApp()?.heart().then(({ bpm }) => { if (timer) showHeart(bpm || null); }).catch(() => {});
+        healthApp()?.heart().then((reading) => { if (timer) showHeart(reading); }).catch(() => {});
     };
     timer = setInterval(look, HEART_EVERY_MS);
     look();

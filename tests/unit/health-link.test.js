@@ -22,7 +22,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     health = {
         state: vi.fn(async () => ({ available: true, write: 'on' })), ask: vi.fn(async () => ({ available: true, write: 'on' })),
-        heart: vi.fn(async () => ({ bpm: 121 })), start: vi.fn(async () => ({ live: true })), discard: vi.fn(async () => ({})),
+        heart: vi.fn(async () => ({ bpm: 121, at: Date.now() })), start: vi.fn(async () => ({ live: true })), discard: vi.fn(async () => ({})),
         finish: vi.fn(async () => ({ saved: true })), numbers: vi.fn(async () => ({ average: 118, highest: 156, calories: 300 })),
         weighIns: vi.fn(async () => ({ samples: [], gone: [], anchor: 'x' })), remove: vi.fn(async () => ({})),
         cardio: vi.fn(async () => ({ workouts: [] })),
@@ -50,6 +50,23 @@ describe('starting a workout', () => {
         expect(health.start).toHaveBeenCalledWith({ id: 'w1', uid: 'u1', startsAt: Date.parse('2027-01-05T12:00:00Z') });
         await vi.waitFor(() => expect(document.querySelector('.aw-title__heart').textContent.trim()).toBe('121'));
         await link.healthStopped();
+    });
+    it('keeps the last number up when the next one is late', async () => {
+        AppState.settings.appleHealth = { workouts: true, weight: true };
+        vi.useFakeTimers();
+        try {
+            await link.healthStarted();
+            await vi.advanceTimersByTimeAsync(0);
+            health.heart.mockResolvedValue({});
+            await vi.advanceTimersByTimeAsync(20_000);
+            const el = () => document.querySelector('.aw-title__heart');
+            expect(el().className).toBe('aw-title__heart');
+            await vi.advanceTimersByTimeAsync(65_000);
+            expect(el().classList.contains('is-old')).toBe(true);
+            expect(el().textContent.trim()).toBe('121 1m ago');
+            await vi.advanceTimersByTimeAsync(4 * 60_000);
+            expect(el().hidden).toBe(true);
+        } finally { await link.healthStopped(); vi.useRealTimers(); }
     });
     it('starts nothing when Apple said no, or the workout was cancelled meanwhile', async () => {
         AppState.settings.appleHealth = { workouts: true, weight: true };

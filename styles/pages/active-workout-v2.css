@@ -95,6 +95,9 @@
     line-height: 1.2;
 }
 .aw-title__heart[hidden] { display: none; }
+.aw-title__heart.is-old { opacity: 0.6; }
+.aw-title__heart.is-old > i { color: inherit; }
+.aw-title__heart > small { font-size: var(--font-2xs); font-weight: 400; }
 .aw-title__heart > i { font-size: var(--font-2xs); color: var(--danger); }
 .aw-title__meta {
     font-size: var(--font-2xs);
