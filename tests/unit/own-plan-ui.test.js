@@ -45,7 +45,8 @@ const PUSH = [ex('Seated Chest Press'), ex('Cable Lateral Raise'), ex('Triceps P
 const tidy = (el) => el.textContent.replace(/\s+/g, ' ').trim();
 const box = () => document.getElementById('coach-panel');
 const button = (label, root = box()) => [...root.querySelectorAll('button')].find(b => tidy(b) === label);
-const tap = (label, root) => { const b = button(label, root); if (!b) throw new Error(`no button "${label}"`); b.click(); };
+const later = (ms) => vi.setSystemTime(Date.now() + ms);
+const tap = (label, root) => { const b = button(label, root); if (!b) throw new Error(`no button "${label}"`); if (label === 'Undo') later(1000); b.click(); }; // Undo waits a second after a change
 const words = () => tidy(box());
 const line = () => document.getElementById('coach-wait')?.textContent || '';
 const input = () => box().querySelector('textarea');
@@ -422,6 +423,19 @@ describe('other days, this once', () => {
         tap('Undo');
         await until(() => expect(h.AppState.settings.movedDays).toBeNull());
         expect(words()).toContain('Put back the way it was.');
+    });
+    it('a quick second tap on Change this week isn’t an Undo', async () => {
+        await moved();
+        tap('Change this week');
+        await until(() => expect(words()).toContain('Done, just for this week.'));
+        button('Undo').click();
+        later(900);
+        button('Undo').click();
+        expect([onDate(TODAY), onDate('2027-01-07')]).toEqual(['rest', 'legs']);
+        expect(words()).toContain('Done, just for this week.');
+        later(100);
+        button('Undo').click();
+        await until(() => expect(h.AppState.settings.movedDays).toBeNull());
     });
     it('says it when today’s is ready to start', async () => {
         await moved(card([[TODAY, 'day1'], ['2027-01-07', 'day3']]));

@@ -349,7 +349,7 @@ function makeBox() {
         if (does === 'talk') openEarlier(b.dataset.id);
         if (does === 'ask') send(b.textContent.trim(), { typed: false });
         if (does === 'not-about') notAbout();
-        if (does === 'undo') undo();
+        if (does === 'undo' && !justTook()) undo();
         if (does === 'coach-yes') { b.disabled = true; turnOnCoach().then((on) => { if (!on) b.disabled = false; }); }
         if (does === 'coach-no') {
             answerCoach(false).catch((err) => console.error('❌ Saving a no to the coach failed:', err));
@@ -470,6 +470,9 @@ const undoable = () => {
     return m && !_talk.stop && !_talk.saving && m.page.plan() === m.after ? m : null;
 };
 
+/** Undo shows up where the button they just tapped was, so a quick second tap isn't an Undo. */
+const justTook = () => { const ms = Date.now() - undoable()?.tookAt; return ms >= 0 && ms < 1000; };
+
 async function undo() {
     const t = _talk;
     const m = undoable();
@@ -528,7 +531,7 @@ async function answerOffer(how) {
         if (took.problem) {
             m.end = 'over';
             t.msgs.push({ who: 'it', text: took.problem, at: new Date().toISOString(), on: page.on, via: page.via });
-        } else Object.assign(m, { end: how, said: took.said, after: took.after, undo: took.undo, undone: false });
+        } else Object.assign(m, { end: how, said: took.said, after: took.after, undo: took.undo, undone: false, tookAt: Date.now() });
         page.show(null);
     } catch (e) {
         console.error('❌ Taking the change failed:', e);

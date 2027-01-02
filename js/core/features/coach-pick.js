@@ -17,6 +17,7 @@ const WHOLE = [
 const DAY = '(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:the|this) weekend|this week)';
 /** Days that are in the way, or that they want different this once: "I'm flying on Friday". */
 const DAYS = [
+    /\b(we|you|i)([’']ve)? (already )?(redid|redone|rearranged|reshuffled|reworked|reorgani[sz]ed|changed|switched|moved)\b.{0,30}\b(my|the|this) (week|days)\b/i, // copy-ok: what people type
     /\b(redo|rearrange|reshuffle|shuffle|rework|reorgani[sz]e|change|switch|move)\b.{0,30}\b(my|the|this) (week|days)\b/i,
     /\brest of (my|the|this) week\b/i,
     new RegExp(`\\b(swap|switch)\\b.{0,30}\\b${DAY}\\b`, 'i'),
